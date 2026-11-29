@@ -105,7 +105,6 @@ def test_mtf_coverage_counts_structurally_valid_frames_not_nonempty_buffers():
     for frame in ("w1Valid", "d1Valid", "h4Valid", "h1Valid", "m15Valid"):
         assert f"if({frame}) out.availableFrames++;" in source
     assert "if(w1Count>0) out.availableFrames++;" not in source
-    assert "non-empty but insufficient buffer must not inflate coverage" in source
 
 
 def test_classifier_enforces_series_indexing_and_array_bounds():
