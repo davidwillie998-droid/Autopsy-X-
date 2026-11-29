@@ -135,6 +135,27 @@ void OnStart(void)
    Check("Systemic HALT outranks trade-level NO_TRADE",
          verdict.decision==AX_DECISION_HALT);
 
+   SetSafeInputs(input);
+   input.liquidityScore=101.0;
+   verdict=matrix.Update(input);
+   Check("Out-of-range score is a data-integrity HALT",
+         verdict.decision==AX_DECISION_HALT &&
+         verdict.gates[0].passed==false);
+
+   SetSafeInputs(input);
+   input.hiddenRiskScore=-1.0;
+   verdict=matrix.Update(input);
+   Check("Negative hidden-risk score is rejected",
+         verdict.decision==AX_DECISION_HALT &&
+         verdict.gates[0].passed==false);
+
+   SetSafeInputs(input);
+   input.crisisLevel=(ENUM_AX_CRISIS_LEVEL)99;
+   verdict=matrix.Update(input);
+   Check("Invalid crisis enum is rejected",
+         verdict.decision==AX_DECISION_HALT &&
+         verdict.gates[0].passed==false);
+
    Print("Trade permission harness complete. Passed=",g_passed,
          " Failed=",g_failed);
    if(g_failed>0)
