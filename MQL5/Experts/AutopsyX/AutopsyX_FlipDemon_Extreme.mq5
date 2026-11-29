@@ -63,6 +63,7 @@
 #include <AutopsyX/ExecutionEngine.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
 #include <AutopsyX/ExecutionQualityJournal.mqh>
+#include <AutopsyX/ExecutionAnomalyMonitor.mqh>
 #include <AutopsyX/IQ200Telemetry.mqh>
 #include <AutopsyX/ExitEngine.mqh>
 #include <AutopsyX/SniperEngine.mqh>
@@ -502,6 +503,7 @@ CTradeLifecycle        g_tradeLifecycle;
 CExecutionEngine      g_exec;
 CExecutionLatencyProfiler g_executionLatency;
 CExecutionQualityJournal g_executionQualityJournal;
+CExecutionAnomalyMonitor g_executionAnomalyMonitor;
 bool g_executionQualityJournalReady=false;
 CAxIQ200Telemetry g_iq200Telemetry;
 bool g_iq200TelemetryReady=false;
@@ -5693,6 +5695,7 @@ void OnDeinit(const int reason)
    g_advancedSessionOrb.Cleanup();
    EventKillTimer();
    g_executionLatency.Report();
+   g_executionAnomalyMonitor.Report();
    g_executionQualityJournal.Deinit();
    if(g_iq200TelemetryReady)
      {
@@ -8032,6 +8035,14 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=request.symbol;
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+      if(relevant)
+        {
+         bool newlyQuarantined=g_executionAnomalyMonitor.ObserveRequest(
+                                  result.retcode,result.order,TimeTradeServer());
+         if(newlyQuarantined)
+            PrintFormat("FLIPDEMON EXECUTION ANOMALY: repeated broker transport/lock failures detected. Observational quarantine active; no new execution policy is changed by this monitor. last_retcode=%u order=%I64u.",
+                        result.retcode,result.order);
+        }
      }
    else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0 && HistoryDealSelect(trans.deal))
      {
