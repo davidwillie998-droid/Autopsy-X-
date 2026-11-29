@@ -56,7 +56,7 @@ class LiquidityEventClassificationTests(unittest.TestCase):
 
     def test_classification_runs_once_per_closed_bar_and_is_wired(self):
         source = LIQUIDITY.read_text()
-        self.assertIn("closedBarTime==m_lastClassifiedBarTime", source)
+        self.assertIn("closedBarTime<=m_lastClassifiedBarTime", source)
         self.assertIn("m_lastClassifiedBarTime=closedBarTime", source)
         ea = EA.read_text()
         self.assertIn("g_liq.ClassifyClosedBar", ea)
@@ -180,6 +180,23 @@ class LiquidityEventClassificationTests(unittest.TestCase):
         self.assertTrue(self.observed_cross(101.0, 99.0, 100.0, "sell_side"))
         self.assertFalse(self.observed_cross(102.0, 103.0, 100.0, "buy_side"))
         self.assertTrue(self.observed_cross(99.0, 101.0, 100.0, "buy_side"))
+
+
+    @staticmethod
+    def accept_classification_timestamp(candidate, last_processed):
+        return candidate > last_processed and candidate > 0
+
+    def test_out_of_order_closed_bars_are_rejected(self):
+        self.assertFalse(self.accept_classification_timestamp(900, 1000))
+        self.assertFalse(self.accept_classification_timestamp(1000, 1000))
+        self.assertTrue(self.accept_classification_timestamp(1001, 1000))
+        self.assertFalse(self.accept_classification_timestamp(0, 0))
+
+    def test_mql_classifier_uses_strictly_monotonic_closed_bar_time(self):
+        source = LIQUIDITY.read_text()
+        guard = "closedBarTime<=0 || close<=0.0 || closedBarTime<=m_lastClassifiedBarTime"
+        self.assertIn(guard, source)
+        self.assertIn("m_lastClassifiedBarTime=closedBarTime", source)
 
 
 if __name__ == "__main__":
