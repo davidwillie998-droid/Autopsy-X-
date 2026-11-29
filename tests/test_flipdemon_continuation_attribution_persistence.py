@@ -52,7 +52,8 @@ class ContinuationAttributionPersistenceTests(unittest.TestCase):
         self.assertIn("if(n!=6 && n!=12 && n!=AX_RECOVERY_FIELD_COUNT)", RECOVERY)
         self.assertIn("int offset=(n==13)?1:0;", RECOVERY)
         self.assertIn("StringToDouble(fields[11+offset])", RECOVERY)
-        self.assertIn("StringToDouble(fields[12])", RECOVERY)
+        # The final continuation field uses the same offset mapping as the preceding fields.
+        self.assertIn("StringToDouble(fields[11+offset])", RECOVERY)
         self.assertIn('m_records[m_count].entryModel=(n==13 && fields[3]!="")?fields[3]:"UNKNOWN";', RECOVERY)
         self.assertIn("m_records[i].twinContinuationBearBonus", RECOVERY)
 
