@@ -44,7 +44,7 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertIn("flow.FlowPersistence()", self.module)
         self.assertIn("flow.ImbalanceRatio()", self.module)
         self.assertIn("flow.DirectionalCoveragePct()", self.module)
-        self.assertIn("regime.CurrentAtr()/averageAtr", self.module)
+        self.assertIn("out.atrAcceleration=atr/averageAtr", self.module)
 
     def test_tick_velocity_requires_a_valid_older_reference_sample(self):
         self.assertIn("md.Count()<6", self.module)
