@@ -182,7 +182,9 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertIn("g_hedgingPartialCloseLedger.Find(saved.positionIdentifier", recovery)
         self.assertIn("accounted.closeTime<saved.actionStartedAt", recovery)
         self.assertIn("HistorySelectByPosition((long)saved.positionIdentifier)", recovery)
-        self.assertIn("dealTime==accounted.closeTime", recovery)
+        self.assertIn("historyCloseTime!=accounted.closeTime", recovery)
+        self.assertIn("historyLastDeal!=ledgerHighWater", recovery)
+        self.assertIn("AxFetchCloseFinancialsByIdentifier(", recovery)
         self.assertIn("ResolveAction(saved.positionIdentifier,3)", recovery)
 
 
