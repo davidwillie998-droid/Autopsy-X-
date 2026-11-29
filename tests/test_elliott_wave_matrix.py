@@ -60,3 +60,41 @@ def test_failed_impulse_paths_attempt_bounded_abc_classification():
     source = source_text()
     assert source.count("if(ClassifyCorrection(out))") >= 4
     assert "no plausible ABC candidate was confirmed" in source
+
+
+
+def mtf_source_text() -> str:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "MQL5"
+        / "Include"
+        / "AutopsyX"
+        / "ElliottWaveMultiTimeframe.mqh"
+    )
+    return path.read_text(encoding="utf-8")
+
+
+def test_mtf_aggregator_covers_required_timeframes_without_hidden_io():
+    source = mtf_source_text()
+    for timeframe in ("w1", "d1", "h4", "h1", "m15"):
+        assert f"{timeframe}Rates[]" in source
+        assert f"out.{timeframe}" in source
+    assert "CopyRates(" not in source
+    assert "OrderSend" not in source
+    assert "CTrade" not in source
+
+
+def test_mtf_conflicts_reduce_confidence_and_never_grant_trade_authority():
+    source = mtf_source_text()
+    assert "AX_EW_MTF_CONFLICT" in source
+    assert "out.aggregateConfidence*=out.directionalAgreement/100.0" in source
+    assert "no trade authority granted" in source
+    assert "Directional impulse agreement is descriptive evidence only" in source
+
+
+def test_mtf_missing_and_corrective_frames_do_not_cast_directional_votes():
+    source = mtf_source_text()
+    assert "data unavailable or insufficient" in source
+    assert "if(!frame.structurallyValid)" in source
+    assert "AX_EW_CORRECTIVE_CANDIDATE" not in source
+    assert "No confirmed directional impulse" in source
