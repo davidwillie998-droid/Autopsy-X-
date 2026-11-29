@@ -91,12 +91,16 @@ private:
          bool swingLow=true;
          for(int w=1;w<=AX_EW_FRACTAL_WING;w++)
            {
-            if(rates[i].high<rates[i-w].high || rates[i].high<rates[i+w].high)
+            // Strict comparisons reject tied plateaus instead of selecting
+            // an arbitrary pivot inside an equal-high/equal-low cluster.
+            if(rates[i].high<=rates[i-w].high || rates[i].high<=rates[i+w].high)
                swingHigh=false;
-            if(rates[i].low>rates[i-w].low || rates[i].low>rates[i+w].low)
+            if(rates[i].low>=rates[i-w].low || rates[i].low>=rates[i+w].low)
                swingLow=false;
            }
-         if(!swingHigh && !swingLow)
+         // A wide-range/flat bar can satisfy both tests. It is ambiguous,
+         // so it must not be forced into either side of the pivot sequence.
+         if(swingHigh==swingLow)
             continue;
 
          SAxEwPivot candidate;
@@ -238,7 +242,9 @@ public:
                         p4.isHigh!=p5.isHigh);
       if(!alternating)
         {
-         out.reason="Latest pivots do not form an alternating sequence";
+         if(ClassifyCorrection(out))
+            return(true);
+         out.reason="Latest pivots do not form an alternating sequence or a plausible ABC candidate";
          return(false);
         }
 
@@ -261,7 +267,9 @@ public:
                      p4.price>p1.price && w3>=MathMin(w1,w5));
          if(!rules)
            {
-            out.reason="Bullish impulse candidate failed one or more structural rules";
+            if(ClassifyCorrection(out))
+               return(true);
+            out.reason="Bullish impulse candidate failed structural rules; no plausible ABC candidate was confirmed";
             return(false);
            }
 
@@ -286,7 +294,9 @@ public:
                      p4.price<p1.price && w3>=MathMin(w1,w5));
          if(!rules)
            {
-            out.reason="Bearish impulse candidate failed one or more structural rules";
+            if(ClassifyCorrection(out))
+               return(true);
+            out.reason="Bearish impulse candidate failed structural rules; no plausible ABC candidate was confirmed";
             return(false);
            }
 
