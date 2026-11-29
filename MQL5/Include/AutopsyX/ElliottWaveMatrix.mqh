@@ -220,6 +220,19 @@ public:
       out.classification=AX_EW_UNCERTAIN;
       out.reason="Insufficient confirmed swing structure";
 
+      // Enforce the indexing contract instead of silently reading a
+      // chronological array as though index zero were the newest bar.
+      if(!ArrayGetAsSeries(rates))
+        {
+         out.reason="Input rates must be series-indexed with the newest closed bar at index zero";
+         return(false);
+        }
+      if(count<=0 || count>ArraySize(rates))
+        {
+         out.reason="Invalid rates count; requested count exceeds supplied array bounds";
+         return(false);
+        }
+
       BuildPivots(rates,count);
       out.pivotCount=m_pivotCount;
 
