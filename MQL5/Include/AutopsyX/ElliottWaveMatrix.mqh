@@ -29,6 +29,8 @@ struct SAxElliottWaveResult
    double            wave3Extension;
    double            wave4Retracement;
    double            wave5Extension;
+   double            waveBRetracement;
+   double            waveCExtension;
    double            invalidationPrice;
    double            objectivePrice;
    datetime          structureTime;
@@ -135,6 +137,71 @@ private:
       return(numerator/denominator);
      }
 
+   bool ClassifyCorrection(SAxElliottWaveResult &out)
+     {
+      if(m_pivotCount<4)
+         return(false);
+
+      int b=m_pivotCount-4;
+      SAxEwPivot a0=m_pivots[b];
+      SAxEwPivot a1=m_pivots[b+1];
+      SAxEwPivot a2=m_pivots[b+2];
+      SAxEwPivot a3=m_pivots[b+3];
+
+      bool bearish=(a0.isHigh && !a1.isHigh && a2.isHigh && !a3.isHigh);
+      bool bullish=(!a0.isHigh && a1.isHigh && !a2.isHigh && a3.isHigh);
+      if(!bearish && !bullish)
+         return(false);
+
+      double legA=0.0,legB=0.0,legC=0.0;
+      bool valid=false;
+      if(bearish)
+        {
+         legA=a0.price-a1.price;
+         legB=a2.price-a1.price;
+         legC=a2.price-a3.price;
+         valid=(legA>0.0 && legB>0.0 && legC>0.0 &&
+                a2.price<a0.price && a2.price>a1.price &&
+                a3.price<a1.price);
+        }
+      else
+        {
+         legA=a1.price-a0.price;
+         legB=a1.price-a2.price;
+         legC=a3.price-a2.price;
+         valid=(legA>0.0 && legB>0.0 && legC>0.0 &&
+                a2.price>a0.price && a2.price<a1.price &&
+                a3.price>a1.price);
+        }
+
+      if(!valid)
+         return(false);
+
+      double bRetracement=SafeRatio(legB,legA);
+      double cExtension=SafeRatio(legC,legA);
+      // Broad plausibility bounds only. These do not prove an orthodox zigzag,
+      // flat, or triangle; the output is explicitly a corrective candidate.
+      if(bRetracement<0.10 || bRetracement>1.20 ||
+         cExtension<0.25 || cExtension>3.00)
+         return(false);
+
+      out.classification=AX_EW_CORRECTIVE_CANDIDATE;
+      out.structurallyValid=true;
+      out.waveNumber=3;
+      out.waveBRetracement=bRetracement;
+      out.waveCExtension=cExtension;
+      out.invalidationPrice=a0.price;
+      out.objectivePrice=a3.price;
+      out.structureTime=a3.time;
+      out.confidence=55.0;
+      if(bRetracement>=0.382 && bRetracement<=0.886)
+         out.confidence+=10.0;
+      if(cExtension>=0.618 && cExtension<=1.618)
+         out.confidence+=10.0;
+      out.reason="ABC corrective candidate; subtype and larger-degree context remain unconfirmed";
+      return(true);
+     }
+
 public:
                      CElliottWaveMatrix(void)
      {
@@ -153,7 +220,7 @@ public:
       out.pivotCount=m_pivotCount;
 
       if(m_pivotCount<6)
-         return(false);
+         return(ClassifyCorrection(out));
 
       // Evaluate the latest six alternating pivots as a candidate 1-2-3-4-5.
       int b=m_pivotCount-6;
@@ -233,7 +300,9 @@ public:
         }
       else
         {
-         out.reason="No valid five-wave impulse candidate; correction not yet classified";
+         if(ClassifyCorrection(out))
+            return(true);
+         out.reason="Neither a valid five-wave impulse nor a plausible ABC candidate was confirmed";
          return(false);
         }
 
