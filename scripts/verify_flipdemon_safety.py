@@ -41,6 +41,7 @@ distributed = DISTRIBUTED.read_text(encoding="utf-8")
 regime = REGIME.read_text(encoding="utf-8")
 readme = README.read_text(encoding="utf-8")
 execution_eligibility = EXEC_ELIGIBILITY.read_text(encoding="utf-8")
+autopsy = AUTOPSY.read_text(encoding="utf-8")
 
 require("#property strict" in ea, "MQL5 strict mode is enabled")
 require(EXEC_ELIGIBILITY.is_file(), "execution eligibility source exists")
@@ -282,7 +283,6 @@ require("HistorySelectByPosition((long)positionId)" in ea
 require("g_positionIdentifier          = (ulong)PositionGetInteger(POSITION_IDENTIFIER);" in ea
         and "g_positionIdentifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);" in ea,
         "position identifier is captured on restart reconciliation and fresh position initialization")
-autopsy = AUTOPSY.read_text(encoding="utf-8")
 require("!LoadRiskHistory() || !LoadTradeRecords()" in autopsy
         and "LoadTradeRecordsFile(m_legacyFileName,true" in autopsy
         and "LoadTradeRecordsFile(m_v4FileName,false" in autopsy
