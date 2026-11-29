@@ -69,6 +69,7 @@
 #include <AutopsyX/SniperEngine.mqh>
 #include <AutopsyX/PrecisionEntryEngine.mqh>
 #include <AutopsyX/OrderFlow.mqh>
+#include <AutopsyX/ReflexiveMetrics.mqh>
 #include <AutopsyX/VolumeProfile.mqh>
 #include <AutopsyX/Footprint.mqh>
 #include <AutopsyX/Pulse.mqh>
@@ -116,6 +117,17 @@ input double          InpPyramidLotMultiplier     = 1.5;    // Each tier must ex
 input double          InpPyramidAtrGapMultiplier  = 0.75;   // Minimum favorable continuation distance from the last confirmed tier fill
 input double          InpPyramidMinProfitMoney    = 0.01;   // Require positive broker-reported floating P/L plus swap before considering an add
 input bool            InpEnablePyramidExecution    = false;  // Explicit opt-in; ANALYSIS_ONLY remains the default
+
+input group "=== REFLEXIVE METRICS (OBSERVATIONAL ONLY) ===";
+input int    InpReflexiveVelocityWindowMs = 5000;
+input double InpReflexiveMinEfficiency = 0.35;
+input double InpReflexiveEquilibriumEfficiency = 0.20;
+input double InpReflexiveMinAtrAcceleration = 1.20;
+input double InpReflexiveMinVelocityAtrPerSecond = 0.01;
+input double InpReflexiveMinFlowPersistencePct = 70.0;
+input double InpReflexiveMinAbsImbalance = 0.20;
+input double InpReflexiveMinDirectionalCoveragePct = 50.0;
+input double InpReflexiveMaxSpreadToAtr = 0.15;
 
 input group "=== PURE PRICE ACTION DIAGNOSTICS (SHADOW ONLY) ===";
 input bool InpEnablePurePriceActionDiagnostics = true; // OHLC-only candle and impulse diagnostics; never affects entries or scores
@@ -512,6 +524,9 @@ CSniperEngine         g_sniper;
 CPrecisionEntryEngine g_precisionEntry;
 bool g_precisionEntryReady=false;
 COrderFlowEngine      g_orderFlow;
+CReflexiveMetrics     g_reflexiveMetrics;
+SAxReflexiveSnapshot  g_reflexiveSnapshot;
+bool                  g_reflexiveMetricsReady=false;
 CVolumeProfileEngine  g_volProfile;
 CFootprintEngine      g_footprint;
 CPulseEngine          g_pulse;
@@ -5282,6 +5297,14 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize HTF regime engine (ATR handle)");
       return(INIT_FAILED);
      }
+   g_reflexiveMetricsReady=g_reflexiveMetrics.Configure(
+      InpReflexiveVelocityWindowMs,InpReflexiveMinEfficiency,
+      InpReflexiveEquilibriumEfficiency,InpReflexiveMinAtrAcceleration,
+      InpReflexiveMinVelocityAtrPerSecond,InpReflexiveMinFlowPersistencePct,
+      InpReflexiveMinAbsImbalance,InpReflexiveMinDirectionalCoveragePct,
+      InpReflexiveMaxSpreadToAtr);
+   if(!g_reflexiveMetricsReady)
+      Print("FLIPDEMON REFLEXIVE METRICS: invalid research configuration; snapshot unavailable, existing trading decisions unchanged.");
    if(InpEnableRegimeClassificationAnalysis)
      {
       g_macroRegime.Configure(60.0,40.0,20,PERIOD_M5,50.0);
@@ -7229,6 +7252,11 @@ void AxProcessTick(void)
                               g_structure.IsDisplacement(),closedBarStructureEvent,
                               liquidityClosedBarTime);
      }
+   // Observational reflexive snapshot: consumes existing market, order-flow and regime
+   // outputs. It does not change scores, trade permission, sizing or execution.
+   if(g_reflexiveMetricsReady)
+      g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveSnapshot);
+
    datetime orbServerTime=TimeTradeServer();
    if(orbServerTime<=0) orbServerTime=TimeCurrent();
    g_advancedSessionOrb.Update(_Symbol,orbServerTime,g_md.Point());
