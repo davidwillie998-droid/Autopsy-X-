@@ -64,6 +64,15 @@ class OrderBlockSourceContractTests(unittest.TestCase):
                       "m_zone.priceInside", "m_zone.retested"):
             self.assertIn(token, source)
 
+    def test_failed_history_read_does_not_consume_structure_event(self):
+        source = ENGINE.read_text()
+        copy_check = source.index("if(copied<20)")
+        consume_event = source.index("m_lastProcessedEvent=eventTime;")
+        self.assertGreater(consume_event, copy_check)
+        failure_return = source.index('return(false);', copy_check)
+        self.assertLess(failure_return, consume_event)
+        self.assertIn("Do not consume this structure event", source)
+
     def test_engine_never_sends_or_authorizes_orders(self):
         source = ENGINE.read_text()
         self.assertNotIn("OrderSend(", source)
