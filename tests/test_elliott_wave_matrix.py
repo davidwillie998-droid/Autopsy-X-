@@ -98,3 +98,11 @@ def test_mtf_missing_and_corrective_frames_do_not_cast_directional_votes():
     assert "if(!frame.structurallyValid)" in source
     assert "AX_EW_CORRECTIVE_CANDIDATE" not in source
     assert "No confirmed directional impulse" in source
+
+
+def test_mtf_coverage_counts_structurally_valid_frames_not_nonempty_buffers():
+    source = mtf_source_text()
+    for frame in ("w1Valid", "d1Valid", "h4Valid", "h1Valid", "m15Valid"):
+        assert f"if({frame}) out.availableFrames++;" in source
+    assert "if(w1Count>0) out.availableFrames++;" not in source
+    assert "non-empty but insufficient buffer must not inflate coverage" in source
