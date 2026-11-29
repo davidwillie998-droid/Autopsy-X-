@@ -326,7 +326,7 @@ public:
                                        const ENUM_AX_STRUCTURE_EVENT structureEvent,
                                        const datetime closedBarTime)
      {
-      if(closedBarTime<=0 || close<=0.0 || closedBarTime==m_lastClassifiedBarTime) return;
+      if(closedBarTime<=0 || close<=0.0 || closedBarTime<=m_lastClassifiedBarTime) return;
       m_lastClassifiedBarTime=closedBarTime;
       m_eventClass=AX_LIQ_EVENT_NONE;
       m_eventLevel=0.0;
