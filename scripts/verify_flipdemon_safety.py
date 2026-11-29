@@ -532,10 +532,11 @@ require("FileMove(tempName,0,m_fileName,FILE_REWRITE)" in virtual_exit
         and "written!=expected" in virtual_exit
         and "m_persistOk=false" in virtual_exit,
         "virtual-exit persistence detects short writes and failed staged-file replacement")
-require("bool AxSaveVirtualExitState(const bool allowEmergencyUpdate=false,const bool isNewFill=false)" in ea
+require("bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=false)" in ea
+        and "expectedTicket==0 || !PositionSelectByTicket(expectedTicket)" in ea
         and "POSITION_IDENTIFIER" in ea
         and "POSITION_MAGIC" in ea,
-        "EA state persistence binds the record to broker ticket, position identifier and magic")
+        "EA state persistence binds the record to the exact broker ticket, stable position identifier and magic")
 require("!isNewFill || !stopOnLossSide" in ea
         and "original risk cannot be reconstructed safely" in ea,
         "untracked pre-existing positions cannot receive an invented original-risk denominator")
