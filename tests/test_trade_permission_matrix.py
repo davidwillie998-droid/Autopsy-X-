@@ -58,3 +58,24 @@ def test_native_harness_exercises_veto_precedence_and_soft_failure_ladder():
         assert case in harness
     assert "OrderSend" not in harness
     assert "CTrade" not in harness
+
+
+def test_invalid_or_non_finite_permission_inputs_fail_closed_as_data_integrity():
+    source = MATRIX.read_text(encoding="utf-8")
+    assert "bool InputsValid(const SAxPermissionInputs &in) const" in source
+    assert "MathIsValidNumber(in.liquidityScore)" in source
+    assert "in.executionCostScore<0.0 || in.executionCostScore>100.0" in source
+    assert "in.priceImpactScore<0.0 || in.priceImpactScore>100.0" in source
+    assert "in.alphaScore<0.0 || in.alphaScore>100.0" in source
+    assert "in.capacityScore<0.0 || in.capacityScore>100.0" in source
+    assert "in.crowdingProxyScore<0.0 || in.crowdingProxyScore>100.0" in source
+    assert "in.hiddenRiskScore<0.0 || in.hiddenRiskScore>100.0" in source
+    assert "bool inputsValid=InputsValid(in);" in source
+    assert "(in.dataIntegrityOk && inputsValid)" in source
+
+
+def test_native_harness_covers_invalid_score_and_enum_inputs():
+    harness = HARNESS.read_text(encoding="utf-8")
+    assert "Out-of-range score is a data-integrity HALT" in harness
+    assert "Negative hidden-risk score is rejected" in harness
+    assert "Invalid crisis enum is rejected" in harness
