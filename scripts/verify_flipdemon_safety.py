@@ -546,8 +546,8 @@ require("existing.initialSlPrice" in ea
         "restart restores the original stop and original risk distance instead of substituting a trailed stop")
 require("AxSaveVirtualExitState(newTicket,true)" in ea
         and "PositionSelectByTicket(expectedTicket)" in ea
-        and "RecordBreakEven(g_positionIdentifier,newSl)" in ea
-        and "RecordTrailingStop(g_positionIdentifier,newSl)" in ea,
+        and "g_virtualExitRegistry.RecordBreakEven(live.positionIdentifier" in ea
+        and "g_virtualExitRegistry.RecordTrailingStop(live.positionIdentifier" in ea,
         "confirmed fills persist initial state and broker-confirmed break-even/trailing stops update the registry")
 require("g_virtualExitRegistry.Remove(g_positionIdentifier)" in ea
         and "position closed but state removal failed" in ea,
