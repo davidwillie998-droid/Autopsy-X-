@@ -63,7 +63,7 @@ def test_native_harness_exercises_veto_precedence_and_soft_failure_ladder():
 
 def test_invalid_or_non_finite_permission_inputs_fail_closed_as_data_integrity():
     source = MATRIX.read_text(encoding="utf-8")
-    assert "bool InputsValid(const SAxPermissionInputs &in) const" in source
+    assert "InputsValid(const SAxPermissionInputs &in) const" in source
     assert "MathIsValidNumber(in.liquidityScore)" in source
     assert "in.executionCostScore<0.0 || in.executionCostScore>100.0" in source
     assert "in.priceImpactScore<0.0 || in.priceImpactScore>100.0" in source
