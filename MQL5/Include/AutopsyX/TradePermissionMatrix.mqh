@@ -104,6 +104,26 @@ private:
    int               m_softFailWaitCeiling;        // soft fails <= this (and > reduceRisk ceiling) -> WAIT
                                                      // soft fails beyond this -> NO_TRADE
 
+   bool              InputsValid(const SAxPermissionInputs &in) const
+     {
+      // Every score is a percentage-like 0..100 observation. Non-finite or
+      // out-of-range values are data-integrity failures, never soft failures.
+      if(!MathIsValidNumber(in.liquidityScore) || in.liquidityScore<0.0 || in.liquidityScore>100.0) return(false);
+      if(!MathIsValidNumber(in.executionCostScore) || in.executionCostScore<0.0 || in.executionCostScore>100.0) return(false);
+      if(!MathIsValidNumber(in.priceImpactScore) || in.priceImpactScore<0.0 || in.priceImpactScore>100.0) return(false);
+      if(!MathIsValidNumber(in.alphaScore) || in.alphaScore<0.0 || in.alphaScore>100.0) return(false);
+      if(!MathIsValidNumber(in.capacityScore) || in.capacityScore<0.0 || in.capacityScore>100.0) return(false);
+      if(!MathIsValidNumber(in.crowdingProxyScore) || in.crowdingProxyScore<0.0 || in.crowdingProxyScore>100.0) return(false);
+      if(!MathIsValidNumber(in.hiddenRiskScore) || in.hiddenRiskScore<0.0 || in.hiddenRiskScore>100.0) return(false);
+
+      if(in.crisisLevel<AX_CRISIS_NONE || in.crisisLevel>AX_CRISIS_BLACK_SWAN) return(false);
+      if(in.drawdownState<AX_DD_STATE_NORMAL || in.drawdownState>AX_DD_STATE_HALT) return(false);
+      if(in.volatilityState<AX_VOL_NORMAL || in.volatilityState>AX_VOL_SHOCK) return(false);
+      if(in.compositeDirection<AX_COMPOSITE_BULLISH ||
+         in.compositeDirection>AX_COMPOSITE_INSUFFICIENT_EVIDENCE) return(false);
+      return(true);
+     }
+
 public:
                      CTradePermissionMatrix(void)
      {
@@ -139,8 +159,11 @@ public:
       //--- HARD gates - HALT-tier (systemic): isHaltTier=true set explicitly at each push site, not     ---
       //--- inferred later from array position (code-review finding - see SAxGateResult's own comment). ---
       v.gates[idx].name="DataIntegrity"; v.gates[idx].isHardGate=true; v.gates[idx].isHaltTier=true;
-      v.gates[idx].passed=in.dataIntegrityOk;
-      v.gates[idx].reason=v.gates[idx].passed?"OK":"Data integrity check failed"; idx++;
+      bool inputsValid=InputsValid(in);
+      v.gates[idx].passed=(in.dataIntegrityOk && inputsValid);
+      v.gates[idx].reason=v.gates[idx].passed?"OK":
+         (!in.dataIntegrityOk ? "Data integrity check failed" :
+          "Permission inputs contain non-finite, out-of-range, or invalid enum values"); idx++;
 
       v.gates[idx].name="CrisisBlackSwan"; v.gates[idx].isHardGate=true; v.gates[idx].isHaltTier=true;
       v.gates[idx].passed=(in.crisisLevel!=AX_CRISIS_BLACK_SWAN);
