@@ -245,7 +245,8 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         self.assertIn("return(MathMin(0.5,maximumRisk));", risk_helper)
         self.assertIn("return(MathMin(1.0,maximumRisk));", risk_helper)
         self.assertIn("AxClampD(InpExtremeRiskPercent,0.05,maximumRisk)", risk_helper)
-        self.assertIn("InpMaxAccountStopRiskPercent", risk_helper)
+        self.assertNotIn("InpMaxAccountStopRiskPercent", risk_helper)
+        self.assertIn("const double maximumRisk=2.0;", risk_helper)
         self.assertIn("MathMax(InpMinFreeMarginPercent,brokerFloor)", self.expert)
 
     def test_pyramid_add_arms_uncertainty_before_broker_submission(self):
