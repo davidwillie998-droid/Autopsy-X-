@@ -75,6 +75,9 @@ private:
    bool              m_bearRejectionConfirmed;
 
    int               m_sweepExpirySeconds;
+   double            m_previousBid;
+   double            m_previousAsk;
+   bool              m_hasPreviousQuote;
    ENUM_AX_LIQUIDITY_EVENT_CLASS m_eventClass;
    datetime          m_lastClassifiedBarTime;
    double            m_eventLevel;
@@ -95,6 +98,9 @@ public:
       m_bullSweepActive=false; m_bearSweepActive=false;
       m_bullRejectionConfirmed=false; m_bearRejectionConfirmed=false;
       m_sweepExpirySeconds=120;
+      m_previousBid=0.0;
+      m_previousAsk=0.0;
+      m_hasPreviousQuote=false;
       m_eventClass=AX_LIQ_EVENT_NONE;
       m_lastClassifiedBarTime=0;
       m_eventLevel=0.0;
@@ -244,7 +250,13 @@ public:
    //--- call every tick: evaluate sweep/rejection/displacement against current price ---
    void              UpdateTick(const double bid,const double ask,const double displacementPts,const double point)
      {
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         bid<=0.0 || ask<=0.0 || ask<bid)
+         return;
       double mid = (bid+ask)/2.0;
+      bool havePriorQuote=m_hasPreviousQuote;
+      double previousBid=m_previousBid;
+      double previousAsk=m_previousAsk;
       datetime now = TimeCurrent();
 
       //--- expire stale sweep states ---
@@ -255,7 +267,9 @@ public:
       double nearestLow = NearestLevel(false,mid);
       if(nearestLow>0)
         {
-         if(!m_bullSweepActive && bid<nearestLow)
+         // Require an observed crossing from above, not merely a quote already below.
+         if(!m_bullSweepActive && havePriorQuote &&
+            previousBid>=nearestLow && bid<nearestLow)
            {
             m_bullSweepActive = true;
             m_bullSweepLevel  = nearestLow;
@@ -277,7 +291,9 @@ public:
       double nearestHigh = NearestLevel(true,mid);
       if(nearestHigh>0)
         {
-         if(!m_bearSweepActive && ask>nearestHigh)
+         // Require an observed crossing from below, not merely a quote already above.
+         if(!m_bearSweepActive && havePriorQuote &&
+            previousAsk<=nearestHigh && ask>nearestHigh)
            {
             m_bearSweepActive = true;
             m_bearSweepLevel  = nearestHigh;
@@ -294,6 +310,11 @@ public:
             if(m_bearClassificationPending) m_bearClassificationRejected=true;
            }
         }
+     }
+      // Store only a validated quote pair for the next crossing comparison.
+      m_previousBid=bid;
+      m_previousAsk=ask;
+      m_hasPreviousQuote=true;
      }
 
    //--- classify a sweep only once per completed bar. Reversal requires a reclaimed level,
