@@ -28,8 +28,11 @@ class FlipDemonScoreEvidenceContractTests(unittest.TestCase):
         self.assertIn("minExpectedValueR>=0.0", EXEC_ELIGIBILITY)
 
     def test_live_thesis_does_not_substitute_portfolio_ev_for_setup_ev(self):
-        self.assertIn("executionThesis.expectedValueR=0.0;", EA)
-        self.assertIn("No calibrated per-setup EV estimator is wired into this path yet.", EA)
+        self.assertIn("executionThesis.expectedValueR=EMPTY_VALUE;", EA)
+        self.assertIn("g_afe.CandidateExpectedValueR(_Symbol,dir,lots,point,", EA)
+        self.assertIn("MathAbs(candidateStopPnl)", EA)
+        self.assertIn("executionThesis.expectedValueR,candidateCostR)", EA)
+        self.assertNotIn("executionThesis.expectedValueR=0.0;", EA)
 
     def test_score_record_contains_component_level_evidence(self):
         required = (
