@@ -106,3 +106,11 @@ def test_mtf_coverage_counts_structurally_valid_frames_not_nonempty_buffers():
         assert f"if({frame}) out.availableFrames++;" in source
     assert "if(w1Count>0) out.availableFrames++;" not in source
     assert "non-empty but insufficient buffer must not inflate coverage" in source
+
+
+def test_classifier_enforces_series_indexing_and_array_bounds():
+    source = source_text()
+    assert "if(!ArrayGetAsSeries(rates))" in source
+    assert "count>ArraySize(rates)" in source
+    assert "newest closed bar at index zero" in source
+    assert "requested count exceeds supplied array bounds" in source
