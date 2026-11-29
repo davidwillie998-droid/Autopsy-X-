@@ -145,18 +145,21 @@ public:
       ZeroMemory(out);
       out.bias=AX_EW_MTF_UNAVAILABLE;
 
-      AnalyzeFrame(m_w1,w1Rates,w1Count,"W1",out.w1);
-      AnalyzeFrame(m_d1,d1Rates,d1Count,"D1",out.d1);
-      AnalyzeFrame(m_h4,h4Rates,h4Count,"H4",out.h4);
-      AnalyzeFrame(m_h1,h1Rates,h1Count,"H1",out.h1);
-      AnalyzeFrame(m_m15,m15Rates,m15Count,"M15",out.m15);
+      // A timeframe counts as available only when its supplied closed-bar
+      // history produces a structurally classifiable result. A non-empty
+      // but insufficient buffer must not inflate coverage.
+      bool w1Valid=AnalyzeFrame(m_w1,w1Rates,w1Count,"W1",out.w1);
+      bool d1Valid=AnalyzeFrame(m_d1,d1Rates,d1Count,"D1",out.d1);
+      bool h4Valid=AnalyzeFrame(m_h4,h4Rates,h4Count,"H4",out.h4);
+      bool h1Valid=AnalyzeFrame(m_h1,h1Rates,h1Count,"H1",out.h1);
+      bool m15Valid=AnalyzeFrame(m_m15,m15Rates,m15Count,"M15",out.m15);
 
       out.availableFrames=0;
-      if(w1Count>0) out.availableFrames++;
-      if(d1Count>0) out.availableFrames++;
-      if(h4Count>0) out.availableFrames++;
-      if(h1Count>0) out.availableFrames++;
-      if(m15Count>0) out.availableFrames++;
+      if(w1Valid) out.availableFrames++;
+      if(d1Valid) out.availableFrames++;
+      if(h4Valid) out.availableFrames++;
+      if(h1Valid) out.availableFrames++;
+      if(m15Valid) out.availableFrames++;
 
       Aggregate(out);
       return(out.availableFrames>0);
