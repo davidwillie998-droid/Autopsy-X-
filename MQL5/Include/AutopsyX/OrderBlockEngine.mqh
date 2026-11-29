@@ -165,11 +165,20 @@ public:
       if(eventTime>0 && eventTime!=m_lastProcessedEvent &&
          (IsBullEvent(event) || IsBearEvent(event)))
         {
-         m_lastProcessedEvent=eventTime;
          MqlRates rates[];
          ArraySetAsSeries(rates,true);
          int copied=CopyRates(m_symbol,m_timeframe,1,m_lookbackBars,rates);
-         if(copied<20) { Reset(); m_zone.reason="INSUFFICIENT_CLOSED_HISTORY"; return(false); }
+         if(copied<20)
+           {
+            Reset();
+            m_zone.reason="INSUFFICIENT_CLOSED_HISTORY";
+            // Do not consume this structure event. CopyRates may recover on a
+            // later tick after terminal history synchronization completes.
+            return(false);
+           }
+         // Consume the event only after the required closed-bar history exists.
+         // A valid but non-qualifying event is still processed exactly once.
+         m_lastProcessedEvent=eventTime;
          BuildFromEvent(rates,copied,event,eventTime,displacement);
         }
 
