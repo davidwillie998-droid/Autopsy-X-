@@ -73,7 +73,7 @@ void OnStart(void)
    SAxElliottWaveResult result;
    MqlRates rates[];
 
-   double bullishPrices[6]={80.0,120.0,95.0,140.0,110.0,150.0};
+   double bullishPrices[6]={80.0,120.0,95.0,140.0,125.0,165.0};
    bool bullishTypes[6]={false,true,false,true,false,true};
    BuildFixture(bullishPrices,bullishTypes,6,rates);
    bool ok=engine.Analyze(rates,ArraySize(rates),result);
@@ -82,7 +82,7 @@ void OnStart(void)
                result.structurallyValid,
                " classification="+IntegerToString((int)result.classification));
 
-   double bearishPrices[6]={150.0,110.0,135.0,95.0,120.0,80.0};
+   double bearishPrices[6]={150.0,110.0,135.0,95.0,100.0,70.0};
    bool bearishTypes[6]={true,false,true,false,true,false};
    BuildFixture(bearishPrices,bearishTypes,6,rates);
    ok=engine.Analyze(rates,ArraySize(rates),result);
