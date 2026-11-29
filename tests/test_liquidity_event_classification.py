@@ -147,5 +147,40 @@ class LiquidityEventClassificationTests(unittest.TestCase):
                 self.assertIn(fragment, source)
 
 
+    def test_sweep_requires_observed_crossing_not_already_beyond_level(self):
+        source = LIQUIDITY.read_text()
+        self.assertIn("m_previousBid", source)
+        self.assertIn("m_previousAsk", source)
+        self.assertIn("m_hasPreviousQuote", source)
+        self.assertIn("previousBid>=nearestLow && bid<nearestLow", source)
+        self.assertIn("previousAsk<=nearestHigh && ask>nearestHigh", source)
+        self.assertIn("if(!m_hasPreviousQuote", source) if "if(!m_hasPreviousQuote" in source else self.assertIn("havePriorQuote", source)
+
+    def test_first_quote_only_seeds_crossing_state(self):
+        source = LIQUIDITY.read_text()
+        update = source.split("void              UpdateTick", 1)[1].split(
+            "//--- classify a sweep only once per completed bar", 1
+        )[0]
+        self.assertIn("m_previousBid=bid", update)
+        self.assertIn("m_previousAsk=ask", update)
+        self.assertIn("m_hasPreviousQuote=true", update)
+        self.assertIn("bid<=0.0 || ask<=0.0 || ask<bid", update)
+
+    @staticmethod
+    def observed_cross(previous, current, level, side):
+        if previous is None:
+            return False
+        if side == "sell_side":
+            return previous >= level and current < level
+        return previous <= level and current > level
+
+    def test_crossing_reference_rejects_open_already_beyond_level(self):
+        self.assertFalse(self.observed_cross(None, 99.0, 100.0, "sell_side"))
+        self.assertFalse(self.observed_cross(98.0, 97.0, 100.0, "sell_side"))
+        self.assertTrue(self.observed_cross(101.0, 99.0, 100.0, "sell_side"))
+        self.assertFalse(self.observed_cross(102.0, 103.0, 100.0, "buy_side"))
+        self.assertTrue(self.observed_cross(99.0, 101.0, 100.0, "buy_side"))
+
+
 if __name__ == "__main__":
     unittest.main()
