@@ -113,3 +113,20 @@ def test_classifier_enforces_series_indexing_and_array_bounds():
     assert "count>ArraySize(rates)" in source
     assert "newest closed bar at index zero" in source
     assert "requested count exceeds supplied array bounds" in source
+
+
+def test_native_mql5_harness_contains_controlled_impulse_and_correction_fixtures():
+    harness = (
+        Path(__file__).resolve().parents[1]
+        / "MQL5"
+        / "Scripts"
+        / "AutopsyX"
+        / "ElliottWaveMatrixHarness.mq5"
+    ).read_text(encoding="utf-8")
+    assert "Bullish five-wave fixture" in harness
+    assert "Bearish five-wave fixture" in harness
+    assert "ABC corrective candidate fixture" in harness
+    assert "Chronological array rejected" in harness
+    assert "Out-of-range rates count rejected" in harness
+    assert "OrderSend" not in harness
+    assert "CTrade" not in harness
