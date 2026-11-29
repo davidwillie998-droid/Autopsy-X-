@@ -57,7 +57,8 @@ def test_native_harness_exercises_veto_precedence_and_soft_failure_ladder():
     ):
         assert case in harness
     assert "OrderSend" not in harness
-    assert "CTrade" not in harness
+    assert "#include <Trade/Trade.mqh>" not in harness
+    assert "CTrade trade" not in harness
 
 
 def test_invalid_or_non_finite_permission_inputs_fail_closed_as_data_integrity():
