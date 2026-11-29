@@ -297,7 +297,9 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             proposed_entry_risk("BUY", 1.0, 1.1, 1.099, 100000.0, 1, 0.0)
 
     def test_post_fill_actual_exposure_inside_cap_is_retained(self):
-        self.assertTrue(post_fill_within_cap(10000, 999.99, True))
+        self.assertTrue(post_fill_within_cap(10000, 199.99, True))
+        self.assertTrue(post_fill_within_cap(10000, 200.00, True))
+        self.assertFalse(post_fill_within_cap(10000, 200.02, True))
 
     def test_post_fill_slippage_breach_triggers_defensive_close(self):
         self.assertFalse(post_fill_within_cap(10000, 1005.0, True))
