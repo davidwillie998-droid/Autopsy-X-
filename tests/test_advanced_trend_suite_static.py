@@ -72,8 +72,10 @@ def test_advanced_suite_does_not_change_account_risk_authority():
     assert "g_accountRisk.Evaluate" in EA
     assert "g_accountRiskCoordinator" in EA
     assert "InpExtremeRiskPercent      = 5.0" in EA
-    assert "InpMaxAccountStopRiskPercent = 10.0" in EA
-    assert "InpMaxAccountStopRiskPercent" in EA
+    assert "InpMaxAccountStopRiskPercent" not in EA
+    assert "const double maximumRisk=2.0;" in EA
+    assert "Account-wide stop-risk ceiling is fixed" in EA
+    assert "AxClampD(InpExtremeRiskPercent,0.05,maximumRisk)" in EA
     assert "InpEnablePyramidExecution    = false" in EA
 
 
