@@ -29,6 +29,7 @@ on:
       - 'tests/test_flipdemon_partial_recovery.py'
       - 'tests/test_flipdemon_distributed_risk_retry.py'
       - 'tests/test_flipdemon_score_evidence_contract.py'
+      - 'tests/test_flipdemon_continuation_attribution_persistence.py'
       - 'tests/test_hedging_campaign_lifecycle_contract.py'
       - 'tests/test_position_state_registry_contract.py'
       - 'tests/test_break_even_persistence_contract.py'
