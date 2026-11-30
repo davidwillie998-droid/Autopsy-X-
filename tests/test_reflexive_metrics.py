@@ -123,6 +123,8 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertIn("InpReflexiveRangeLookback = 10", self.ea)
         self.assertIn("InpReflexiveMinRangeExpansion = 1.35", self.ea)
         self.assertIn("CopyRates(_Symbol,InpRegimeTimeframe,0", self.ea)
+        self.assertIn("int reflexiveRequiredBars=InpReflexiveRangeLookback+3", self.ea)
+        self.assertIn("reflexiveBarsCopied>=reflexiveRequiredBars", self.ea)
         self.assertIn("int reflexiveRateCount=(g_reflexiveRatesReady ?", self.ea)
         self.assertIn("reflexiveRateCount,g_reflexiveSnapshot", self.ea)
 
