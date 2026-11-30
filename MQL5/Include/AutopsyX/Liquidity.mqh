@@ -117,6 +117,25 @@ public:
       return(true);
      }
 
+#ifdef AX_TEST_HARNESS
+   // Deterministic fixture injection is compiled only by dedicated test scripts.
+   // Production EA builds expose no method for mutating live liquidity levels.
+   void              SetTestEqualLevels(const double highPrice,const double lowPrice)
+     {
+      m_levelCount=0;
+      if(highPrice>0.0 && lowPrice>0.0 && highPrice>lowPrice)
+        {
+         m_levels[0].price=highPrice;
+         m_levels[0].touches=2;
+         m_levels[0].isHigh=true;
+         m_levels[1].price=lowPrice;
+         m_levels[1].touches=2;
+         m_levels[1].isHigh=false;
+         m_levelCount=2;
+        }
+     }
+#endif
+
    //--- call periodically (e.g. once per new bar) - rebuilds structural levels ---
    void              RefreshLevels(void)
      {
