@@ -49,6 +49,17 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("signalTime<=m_lastSignalBar", self.source)
         self.assertIn("m_lastSignalBar=signalTime", self.source)
 
+    def test_history_depth_is_minimal_for_compression_and_volume_window(self):
+        self.assertIn("int required=(int)MathMax(m_compressionBars+2,22)", self.source)
+
+    def test_unavailable_reflexive_snapshot_does_not_consume_signal_bar(self):
+        branch = self.source.split('if(!reflexive.valid || reflexive.state!=AX_REFLEX_EXPANSION', 1)[1].split(
+            'bool bullish=', 1
+        )[0]
+        self.assertIn('out.reason="REFLEXIVE_CONFIRMATION_UNAVAILABLE"', branch)
+        self.assertIn("return(false)", branch)
+        self.assertNotIn("m_lastSignalBar=signalTime", branch)
+
     def test_observational_only_no_order_or_permission_authority(self):
         for forbidden in ("CTrade", "OrderSend(", "PositionOpen(", "OrderCheck("):
             self.assertNotIn(forbidden, self.source)
