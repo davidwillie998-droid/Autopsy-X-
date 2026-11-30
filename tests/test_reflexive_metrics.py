@@ -108,7 +108,7 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertIn("baseline[lookback/2]", self.module)
         self.assertIn("rangeLookback<5", self.module)
         self.assertIn("out.spreadAdjustedRangeExpansion>=m_minRangeExpansion", self.module)
-        self.assertIn("rangeScore=(rangeReady ?", self.module)
+        self.assertIn("out.rangeExpansionAvailable ?", self.module)
         self.assertIn("0.15*rangeScore", self.module)
 
     def test_missing_range_snapshot_cannot_confirm_reflexive_expansion(self):
