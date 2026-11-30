@@ -147,7 +147,7 @@ public:
                           SAxBrokenPegSnapshot &out)
      {
       Reset(out);
-      int required=m_compressionBars+22;
+      int required=(int)MathMax(m_compressionBars+2,22);
       if(!ArrayGetAsSeries(rates) || count>ArraySize(rates) ||
          count<required || atr<=0.0 || spreadPrice<0.0 ||
          !MathIsValidNumber(atr) || !MathIsValidNumber(spreadPrice))
@@ -262,11 +262,10 @@ public:
          !reflexive.rangeExpansionAvailable ||
          reflexive.spreadToAtr>0.15)
         {
-         out.valid=true;
-         out.state=AX_BROKEN_PEG_COMPRESSED;
+         // Do not consume this completed bar when its companion reflexive
+         // snapshot is unavailable. A later accepted tick may supply valid evidence.
          out.reason="REFLEXIVE_CONFIRMATION_UNAVAILABLE";
-         m_lastSignalBar=signalTime;
-         return(true);
+         return(false);
         }
 
       bool bullish=(upperPeg && rates[1].close>boxHigh+out.breakoutBuffer &&
