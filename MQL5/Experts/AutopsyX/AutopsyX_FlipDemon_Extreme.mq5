@@ -7264,9 +7264,13 @@ void AxProcessTick(void)
      }
    // Observational reflexive snapshot: consumes existing market, order-flow and regime
    // outputs. It does not change scores, trade permission, sizing or execution.
-   if(g_reflexiveMetricsReady && g_reflexiveRatesReady)
+   if(g_reflexiveMetricsReady)
+     {
+      int reflexiveRateCount=(g_reflexiveRatesReady ?
+                              ArraySize(g_reflexiveRates) : 0);
       g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveRates,
-                                  ArraySize(g_reflexiveRates),g_reflexiveSnapshot);
+                                  reflexiveRateCount,g_reflexiveSnapshot);
+     }
 
    datetime orbServerTime=TimeTradeServer();
    if(orbServerTime<=0) orbServerTime=TimeCurrent();
