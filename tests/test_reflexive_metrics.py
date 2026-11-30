@@ -95,7 +95,7 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertNotIn("OrderSend", self.module)
         self.assertNotIn("PositionClose", self.module)
         self.assertNotIn("PositionModify", self.module)
-        self.assertIn("g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveSnapshot)", self.ea)
+        self.assertIn("g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveRates,", self.ea)
         self.assertIn("Observational reflexive snapshot", self.ea)
         self.assertIn("InpEnablePyramidExecution    = false", self.ea)
 
