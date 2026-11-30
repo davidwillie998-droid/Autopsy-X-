@@ -84,14 +84,14 @@ void OnStart(void)
    double ratio=0.0;
    MqlRates rates[];
 
-   BuildRates(rates,12,20.0,10.0,2,0);
+   BuildRates(rates,13,20.0,10.0,2,0);
    bool ok=engine.MeasureClosedBarRangeExpansion(
       rates,ArraySize(rates),10,0.01,ratio);
    Check("Expansion above median baseline",
          ok && MathAbs(ratio-1.998)<0.0001,
          " ratio="+DoubleToString(ratio,4));
 
-   BuildRates(rates,12,10.0,10.0,0,0);
+   BuildRates(rates,13,10.0,10.0,0,0);
    ratio=0.0;
    ok=engine.MeasureClosedBarRangeExpansion(
       rates,ArraySize(rates),10,0.01,ratio);
@@ -99,7 +99,7 @@ void OnStart(void)
          ok && MathAbs(ratio-1.0)<0.0001,
          " ratio="+DoubleToString(ratio,4));
 
-   BuildRates(rates,12,10.0,10.0,2,2);
+   BuildRates(rates,13,10.0,10.0,2,2);
    ratio=0.0;
    ok=engine.MeasureClosedBarRangeExpansion(
       rates,ArraySize(rates),10,0.01,ratio);
@@ -107,7 +107,19 @@ void OnStart(void)
          ok && MathAbs(ratio-1.0)<0.0001,
          " ratio="+DoubleToString(ratio,4));
 
-   BuildRates(rates,12,20.0,10.0,0,0);
+   BuildRates(rates,13,10.0,10.0,0,0);
+   rates[1].high=101.0;
+   rates[1].low=100.0;
+   rates[1].close=100.0;
+   rates[2].close=80.0; // Prior close creates a 20-point upward gap.
+   ratio=0.0;
+   ok=engine.MeasureClosedBarRangeExpansion(
+      rates,ArraySize(rates),10,0.01,ratio);
+   Check("Gap-inclusive true range expansion",
+         ok && MathAbs(ratio-2.1)<0.0001,
+         " ratio="+DoubleToString(ratio,4));
+
+   BuildRates(rates,13,20.0,10.0,0,0);
    ArraySetAsSeries(rates,false);
    ratio=0.0;
    ok=engine.MeasureClosedBarRangeExpansion(
@@ -122,7 +134,7 @@ void OnStart(void)
    Check("Insufficient lookback rejected",
          !ok && ratio==0.0);
 
-   BuildRates(rates,12,0.01,10.0,2,0);
+   BuildRates(rates,13,0.01,10.0,2,0);
    ratio=0.0;
    ok=engine.MeasureClosedBarRangeExpansion(
       rates,ArraySize(rates),10,0.01,ratio);
