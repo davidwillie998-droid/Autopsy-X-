@@ -70,6 +70,7 @@
 #include <AutopsyX/PrecisionEntryEngine.mqh>
 #include <AutopsyX/OrderFlow.mqh>
 #include <AutopsyX/ReflexiveMetrics.mqh>
+#include <AutopsyX/BrokenPegDetector.mqh>
 #include <AutopsyX/VolumeProfile.mqh>
 #include <AutopsyX/Footprint.mqh>
 #include <AutopsyX/Pulse.mqh>
@@ -130,6 +131,14 @@ input double InpReflexiveMinDirectionalCoveragePct = 50.0;
 input double InpReflexiveMaxSpreadToAtr = 0.15;
 input int    InpReflexiveRangeLookback = 10;
 input double InpReflexiveMinRangeExpansion = 1.35;
+input group "=== BROKEN PEG DETECTOR (SHADOW ONLY) ===";
+input bool   InpEnableBrokenPegAnalysis = true; // Closed-bar compression and liquidity-breakout diagnostics only
+input int    InpBrokenPegCompressionBars = 10;
+input double InpBrokenPegMaxCompressionAtr = 1.0;
+input double InpBrokenPegBoundaryToleranceAtr = 0.10;
+input double InpBrokenPegBreakoutBufferAtr = 0.10;
+input double InpBrokenPegMinTickVolumeRatio = 1.80;
+input double InpBrokenPegMinBodyRatio = 0.65;
 
 input group "=== PURE PRICE ACTION DIAGNOSTICS (SHADOW ONLY) ===";
 input bool InpEnablePurePriceActionDiagnostics = true; // OHLC-only candle and impulse diagnostics; never affects entries or scores
@@ -531,6 +540,11 @@ SAxReflexiveSnapshot  g_reflexiveSnapshot;
 bool                  g_reflexiveMetricsReady=false;
 MqlRates              g_reflexiveRates[];
 bool                  g_reflexiveRatesReady=false;
+CBrokenPegDetector    g_brokenPegDetector;
+SAxBrokenPegSnapshot  g_brokenPegSnapshot;
+bool                  g_brokenPegDetectorReady=false;
+MqlRates              g_brokenPegRates[];
+bool                  g_brokenPegRatesReady=false;
 CVolumeProfileEngine  g_volProfile;
 CFootprintEngine      g_footprint;
 CPulseEngine          g_pulse;
@@ -5310,6 +5324,13 @@ int OnInit(void)
       InpReflexiveRangeLookback);
    if(!g_reflexiveMetricsReady)
       Print("FLIPDEMON REFLEXIVE METRICS: invalid research configuration; snapshot unavailable, existing trading decisions unchanged.");
+   g_brokenPegDetectorReady=InpEnableBrokenPegAnalysis &&
+      g_brokenPegDetector.Configure(InpBrokenPegCompressionBars,
+         InpBrokenPegMaxCompressionAtr,InpBrokenPegBoundaryToleranceAtr,
+         InpBrokenPegBreakoutBufferAtr,InpBrokenPegMinTickVolumeRatio,
+         InpBrokenPegMinBodyRatio);
+   if(InpEnableBrokenPegAnalysis && !g_brokenPegDetectorReady)
+      Print("FLIPDEMON BROKEN PEG: invalid configuration; observational detector disabled, trading decisions unchanged.");
    if(InpEnableRegimeClassificationAnalysis)
      {
       g_macroRegime.Configure(60.0,40.0,20,PERIOD_M5,50.0);
@@ -7153,6 +7174,16 @@ void AxProcessTick(void)
                                         reflexiveRequiredBars,
                                         g_reflexiveRates);
       g_reflexiveRatesReady=(reflexiveBarsCopied>=reflexiveRequiredBars);
+      ArraySetAsSeries(g_brokenPegRates,true);
+      int brokenPegRequiredBars=(int)MathMax(InpBrokenPegCompressionBars+2,22);
+      int brokenPegBarsCopied=0;
+      g_brokenPegRatesReady=false;
+      if(g_brokenPegDetectorReady)
+        {
+         brokenPegBarsCopied=CopyRates(_Symbol,InpRegimeTimeframe,0,
+                                       brokenPegRequiredBars,g_brokenPegRates);
+         g_brokenPegRatesReady=(brokenPegBarsCopied>=brokenPegRequiredBars);
+        }
       if(InpEnableRegimeClassificationAnalysis)
         {
          if(g_volatilityReady) g_volatility.Update();
@@ -7273,6 +7304,27 @@ void AxProcessTick(void)
                               ArraySize(g_reflexiveRates) : 0);
       g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveRates,
                                   reflexiveRateCount,g_reflexiveSnapshot);
+     }
+
+   // Broken-peg classification is a shadow observation only. It consumes the
+   // same closed-bar clock, existing equal-liquidity levels and reflexive snapshot.
+   // No score, entry permission, sizing, order or position state is modified.
+   if(g_brokenPegDetectorReady && g_brokenPegRatesReady && g_reflexiveMetricsReady)
+     {
+      SAxBrokenPegSnapshot brokenPegObservation;
+      int brokenPegRateCount=ArraySize(g_brokenPegRates);
+      double brokenPegSpread=g_md.CurrentAsk()-g_md.CurrentBid();
+      if(g_brokenPegDetector.EvaluateClosedBar(
+            g_brokenPegRates,brokenPegRateCount,g_liq,g_reflexiveSnapshot,
+            g_regime.CurrentAtr(),brokenPegSpread,brokenPegObservation))
+        {
+         g_brokenPegSnapshot=brokenPegObservation;
+         if(InpVerboseLogging)
+            PrintFormat("AUTOPSY X BROKEN PEG SHADOW | state=%d direction=%d compression_atr=%.3f volume_ratio=%.2f body_ratio=%.2f reason=%s",
+               (int)g_brokenPegSnapshot.state,g_brokenPegSnapshot.direction,
+               g_brokenPegSnapshot.compressionAtr,g_brokenPegSnapshot.tickVolumeRatio,
+               g_brokenPegSnapshot.bodyRatio,g_brokenPegSnapshot.reason);
+        }
      }
 
    datetime orbServerTime=TimeTradeServer();
