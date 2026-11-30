@@ -248,19 +248,36 @@ public:
         }
 
       out.tickVolumeRatio=(double)rates[1].tick_volume/medianVolume;
-      double signalRange=rates[1].high-rates[1].low;
+      double signalHigh=rates[1].high;
+      double signalLow=rates[1].low;
+      double signalOpen=rates[1].open;
+      double signalClose=rates[1].close;
+      if(!MathIsValidNumber(signalHigh) || !MathIsValidNumber(signalLow) ||
+         !MathIsValidNumber(signalOpen) || !MathIsValidNumber(signalClose) ||
+         signalHigh<=0.0 || signalLow<=0.0 || signalHigh<signalLow ||
+         signalOpen<signalLow || signalOpen>signalHigh ||
+         signalClose<signalLow || signalClose>signalHigh)
+        {
+         out.reason="INVALID_SIGNAL_BAR_OHLC";
+         return(false);
+        }
+      double signalRange=signalHigh-signalLow;
       if(signalRange<=0.0)
         {
          out.reason="ZERO_SIGNAL_RANGE";
          return(false);
         }
-      out.bodyRatio=MathAbs(rates[1].close-rates[1].open)/signalRange;
+      out.bodyRatio=MathAbs(signalClose-signalOpen)/signalRange;
       out.breakoutBuffer=MathMax(1.5*spreadPrice,m_breakoutBufferAtr*atr);
 
       if(!reflexive.valid || reflexive.state!=AX_REFLEX_EXPANSION ||
          !reflexive.directionalAlignment ||
          !reflexive.rangeExpansionAvailable ||
-         reflexive.spreadToAtr>0.15)
+         !MathIsValidNumber(reflexive.spreadToAtr) ||
+         !MathIsValidNumber(reflexive.spreadAdjustedRangeExpansion) ||
+         reflexive.spreadToAtr<0.0 || reflexive.spreadToAtr>0.15 ||
+         reflexive.spreadAdjustedRangeExpansion<=0.0 ||
+         (reflexive.direction!=1 && reflexive.direction!=-1))
         {
          // Do not consume this completed bar when its companion reflexive
          // snapshot is unavailable. A later accepted tick may supply valid evidence.
@@ -268,11 +285,11 @@ public:
          return(false);
         }
 
-      bool bullish=(upperPeg && rates[1].close>boxHigh+out.breakoutBuffer &&
-                    rates[1].close>rates[1].open &&
+      bool bullish=(upperPeg && signalClose>boxHigh+out.breakoutBuffer &&
+                    signalClose>signalOpen &&
                     reflexive.direction>0);
-      bool bearish=(lowerPeg && rates[1].close<boxLow-out.breakoutBuffer &&
-                    rates[1].close<rates[1].open &&
+      bool bearish=(lowerPeg && signalClose<boxLow-out.breakoutBuffer &&
+                    signalClose<signalOpen &&
                     reflexive.direction<0);
 
       if(out.tickVolumeRatio<m_minTickVolumeRatio ||
