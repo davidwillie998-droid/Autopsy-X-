@@ -316,11 +316,14 @@ public:
       double velocityScore=Clamp01(MathAbs(velocity)/0.04);
       double persistenceScore=Clamp01(out.flowPersistencePct/100.0);
       double imbalanceScore=Clamp01(MathAbs(out.flowImbalance)/0.50);
-      out.score=100.0*(0.20*efficiencyScore+
-                       0.20*expansionScore+
-                       0.20*velocityScore+
-                       0.25*persistenceScore+
-                       0.15*imbalanceScore);
+      double rangeScore=(rangeReady ?
+                         Clamp01((rangeExpansion-1.0)/1.0) : 0.0);
+      out.score=100.0*(0.17*efficiencyScore+
+                       0.17*expansionScore+
+                       0.17*velocityScore+
+                       0.22*persistenceScore+
+                       0.12*imbalanceScore+
+                       0.15*rangeScore);
 
       out.valid=true;
       if(out.efficiency<=m_equilibriumEfficiency &&
