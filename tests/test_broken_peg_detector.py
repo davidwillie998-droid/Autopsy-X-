@@ -97,6 +97,23 @@ class BrokenPegDetectorTests(unittest.TestCase):
         for forbidden in ("CTrade", "OrderSend(", "PositionOpen("):
             self.assertNotIn(forbidden, harness)
 
+    def test_ea_integration_remains_shadow_only(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
+        self.assertIn('#include <AutopsyX/BrokenPegDetector.mqh>', ea)
+        self.assertIn("InpEnableBrokenPegAnalysis", ea)
+        self.assertIn("g_brokenPegDetector.Configure", ea)
+        self.assertIn("g_brokenPegDetector.EvaluateClosedBar", ea)
+        self.assertIn("g_liq,g_reflexiveSnapshot", ea)
+        self.assertIn("g_regime.CurrentAtr()", ea)
+        self.assertIn("No score, entry permission, sizing, order or position state is modified.", ea)
+        self.assertIn("g_brokenPegRatesReady=(brokenPegBarsCopied>=brokenPegRequiredBars)", ea)
+        for forbidden in ("g_pendingScore.buyScore", "g_pendingScore.sellScore",
+                          "g_entryEngine.Configure", "g_risk.SetRisk"):
+            detector_block = ea.split("// Broken-peg classification is a shadow observation only.", 1)[1].split(
+                "datetime orbServerTime", 1
+            )[0]
+            self.assertNotIn(forbidden, detector_block)
+
     def test_reference_scenarios(self):
         self.assertEqual(self.classify(True, True, True, 1, 102, 100, 1, 2.0, .8), "BULLISH")
         self.assertEqual(self.classify(True, True, True, -1, 98, 100, 1, 2.0, .8), "BEARISH")
