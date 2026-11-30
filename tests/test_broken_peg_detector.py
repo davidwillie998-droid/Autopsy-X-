@@ -45,6 +45,15 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("rates[1].close>boxHigh+out.breakoutBuffer", self.source)
         self.assertIn("rates[1].close<boxLow-out.breakoutBuffer", self.source)
 
+    def test_signal_ohlc_and_reflexive_numeric_evidence_fail_closed(self):
+        self.assertIn("INVALID_SIGNAL_BAR_OHLC", self.source)
+        self.assertIn("signalOpen<signalLow", self.source)
+        self.assertIn("signalClose>signalHigh", self.source)
+        self.assertIn("MathIsValidNumber(reflexive.spreadToAtr)", self.source)
+        self.assertIn("MathIsValidNumber(reflexive.spreadAdjustedRangeExpansion)", self.source)
+        self.assertIn("reflexive.spreadToAtr<0.0 || reflexive.spreadToAtr>0.15", self.source)
+        self.assertIn("(reflexive.direction!=1 && reflexive.direction!=-1)", self.source)
+
     def test_duplicate_or_out_of_order_bars_are_rejected(self):
         self.assertIn("signalTime<=m_lastSignalBar", self.source)
         self.assertIn("m_lastSignalBar=signalTime", self.source)
