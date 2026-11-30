@@ -68,6 +68,7 @@ on:
       - 'tests/test_flipdemon_volume_profile_nodes.py'
       - 'tests/test_premium_discount_engine.py'
       - 'tests/test_orderflow_regime_scoring.py'
+      - 'tests/test_broken_peg_detector.py'
       - 'tests/test_flipdemon_mql5_hygiene.py'
       - 'tests/test_flipdemon_partial_recovery.py'
       - 'tests/test_flipdemon_distributed_risk_retry.py'
