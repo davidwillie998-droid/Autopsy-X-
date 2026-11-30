@@ -53,6 +53,7 @@ private:
    double   m_minDirectionalCoveragePct;
    double   m_maxSpreadToAtr;
    double   m_minRangeExpansion;
+   int      m_rangeLookback;
 
    double Clamp01(const double value) const
      {
@@ -134,6 +135,7 @@ public:
       m_minDirectionalCoveragePct=50.0;
       m_maxSpreadToAtr=0.15;
       m_minRangeExpansion=1.35;
+      m_rangeLookback=10;
      }
 
    bool Configure(const int velocityWindowMs,
@@ -145,7 +147,8 @@ public:
                   const double minAbsImbalance,
                   const double minDirectionalCoveragePct,
                   const double maxSpreadToAtr,
-                  const double minRangeExpansion)
+                  const double minRangeExpansion,
+                  const int rangeLookback)
      {
       if(velocityWindowMs<1000 || velocityWindowMs>60000 ||
          !MathIsValidNumber(minEfficiency) ||
@@ -166,7 +169,8 @@ public:
          minAbsImbalance<0.0 || minAbsImbalance>1.0 ||
          minDirectionalCoveragePct<0.0 || minDirectionalCoveragePct>100.0 ||
          maxSpreadToAtr<=0.0 || maxSpreadToAtr>1.0 ||
-         minRangeExpansion<=0.0 || minRangeExpansion>5.0)
+         minRangeExpansion<=0.0 || minRangeExpansion>5.0 ||
+         rangeLookback<5 || rangeLookback>30)
          return(false);
 
       m_velocityWindowMs=velocityWindowMs;
@@ -179,6 +183,7 @@ public:
       m_minDirectionalCoveragePct=minDirectionalCoveragePct;
       m_maxSpreadToAtr=maxSpreadToAtr;
       m_minRangeExpansion=minRangeExpansion;
+      m_rangeLookback=rangeLookback;
       return(true);
      }
 
@@ -245,8 +250,7 @@ public:
    // Regime values and rates[] must come from completed bars.
    bool Evaluate(const CMarketData &md,const COrderFlowEngine &flow,
                  const CRegimeEngine &regime,const MqlRates &rates[],
-                 const int ratesCount,const int rangeLookback,
-                 SAxReflexiveSnapshot &out) const
+                 const int ratesCount,SAxReflexiveSnapshot &out) const
      {
       ResetSnapshot(out);
 
@@ -271,7 +275,7 @@ public:
 
       double rangeExpansion=0.0;
       bool rangeReady=MeasureClosedBarRangeExpansion(
-         rates,ratesCount,rangeLookback,point,rangeExpansion);
+         rates,ratesCount,m_rangeLookback,point,rangeExpansion);
       out.efficiency=flow.PricePathEfficiency();
       out.atrAcceleration=atr/averageAtr;
       out.tickVelocityAtrPerSecond=velocity;
