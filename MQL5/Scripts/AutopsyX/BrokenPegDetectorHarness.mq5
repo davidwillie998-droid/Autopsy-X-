@@ -1,11 +1,12 @@
 //+------------------------------------------------------------------+
 //|                     BrokenPegDetectorHarness.mq5                 |
-//| Deterministic fail-closed tests for broken-peg classification.    |
+//| Deterministic positive and fail-closed broken-peg fixtures.    |
 //| Uses no live order functions.                                    |
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
 
+#define AX_TEST_HARNESS
 #include <AutopsyX/BrokenPegDetector.mqh>
 
 int g_passed=0;
@@ -46,6 +47,39 @@ void BuildRates(MqlRates &rates[],const int count,const double range,
    rates[1].low=100.0;
    rates[1].open=100.0;
    rates[1].close=100.0;
+  }
+
+void BuildPegRates(MqlRates &rates[],const bool bullish)
+  {
+   ArrayResize(rates,32);
+   ArraySetAsSeries(rates,true);
+   for(int i=0;i<32;i++)
+     {
+      rates[i].time=D'2026.01.01 00:00'+(32-i)*PeriodSeconds(PERIOD_M1);
+      rates[i].open=100.0;
+      rates[i].close=100.0;
+      rates[i].high=101.0;
+      rates[i].low=99.0;
+      rates[i].tick_volume=100;
+      rates[i].real_volume=0;
+      rates[i].spread=2;
+     }
+   // Closed signal bar at index 1, after the repeated equal-high/equal-low box.
+   rates[1].tick_volume=250;
+   if(bullish)
+     {
+      rates[1].high=102.0;
+      rates[1].low=100.5;
+      rates[1].open=100.6;
+      rates[1].close=101.8;
+     }
+   else
+     {
+      rates[1].high=99.5;
+      rates[1].low=98.0;
+      rates[1].open=99.4;
+      rates[1].close=98.2;
+     }
   }
 
 void BuildReflexive(SAxReflexiveSnapshot &snapshot)
@@ -126,6 +160,46 @@ void OnStart(void)
    Check("Unavailable reflexive snapshot does not create signal",
          !ok && !result.valid &&
          result.reason=="REFLEXIVE_CONFIRMATION_UNAVAILABLE");
+
+   // Positive-path fixtures use test-only injected equal liquidity levels.
+   // The test hook is excluded from production builds by AX_TEST_HARNESS.
+   CLiquidityEngine bullishLiquidity;
+   bullishLiquidity.Init(_Symbol,PERIOD_M1);
+   bullishLiquidity.SetTestEqualLevels(101.0,99.0);
+   CBrokenPegDetector bullishDetector;
+   bullishDetector.Configure(10,1.0,0.10,0.10,1.80,0.65);
+   BuildPegRates(rates,true);
+   BuildReflexive(reflexive);
+   reflexive.direction=1;
+   ok=bullishDetector.EvaluateClosedBar(rates,ArraySize(rates),
+         bullishLiquidity,reflexive,3.0,0.02,result);
+   Check("Bullish equal-high peg breakout confirmed",
+         ok && result.valid && result.state==AX_BROKEN_PEG_BULLISH &&
+         result.direction==1 &&
+         result.reason=="BULLISH_BROKEN_PEG_CONFIRMED",
+         " reason="+result.reason);
+
+   ok=bullishDetector.EvaluateClosedBar(rates,ArraySize(rates),
+         bullishLiquidity,reflexive,3.0,0.02,result);
+   Check("Duplicate bullish signal bar rejected",
+         !ok && !result.valid &&
+         result.reason=="DUPLICATE_OR_OUT_OF_ORDER_SIGNAL_BAR");
+
+   CLiquidityEngine bearishLiquidity;
+   bearishLiquidity.Init(_Symbol,PERIOD_M1);
+   bearishLiquidity.SetTestEqualLevels(101.0,99.0);
+   CBrokenPegDetector bearishDetector;
+   bearishDetector.Configure(10,1.0,0.10,0.10,1.80,0.65);
+   BuildPegRates(rates,false);
+   BuildReflexive(reflexive);
+   reflexive.direction=-1;
+   ok=bearishDetector.EvaluateClosedBar(rates,ArraySize(rates),
+         bearishLiquidity,reflexive,3.0,0.02,result);
+   Check("Bearish equal-low peg breakout confirmed",
+         ok && result.valid && result.state==AX_BROKEN_PEG_BEARISH &&
+         result.direction==-1 &&
+         result.reason=="BEARISH_BROKEN_PEG_CONFIRMED",
+         " reason="+result.reason);
 
    Print("BROKEN PEG DETECTOR HARNESS: passed=",g_passed,
          " failed=",g_failed);
