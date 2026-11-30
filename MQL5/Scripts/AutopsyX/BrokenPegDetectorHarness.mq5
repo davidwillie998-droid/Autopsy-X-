@@ -11,6 +11,7 @@
 
 int g_passed=0;
 int g_failed=0;
+int g_fixtureSequence=0;
 
 void Check(const string name,const bool passed,const string detail="")
   {
@@ -29,11 +30,12 @@ void Check(const string name,const bool passed,const string detail="")
 void BuildRates(MqlRates &rates[],const int count,const double range,
                 const double volume=100.0)
   {
+   g_fixtureSequence++;
    ArrayResize(rates,count);
    ArraySetAsSeries(rates,true);
    for(int i=0;i<count;i++)
      {
-      rates[i].time=D'2026.01.01 00:00'+(count-i)*PeriodSeconds(PERIOD_M1);
+      rates[i].time=D'2026.01.01 00:00'+g_fixtureSequence*3600+(count-i)*PeriodSeconds(PERIOD_M1);
       rates[i].open=100.0;
       rates[i].close=100.0;
       rates[i].high=100.0+range;
@@ -51,11 +53,12 @@ void BuildRates(MqlRates &rates[],const int count,const double range,
 
 void BuildPegRates(MqlRates &rates[],const bool bullish)
   {
+   g_fixtureSequence++;
    ArrayResize(rates,32);
    ArraySetAsSeries(rates,true);
    for(int i=0;i<32;i++)
      {
-      rates[i].time=D'2026.01.01 00:00'+(32-i)*PeriodSeconds(PERIOD_M1);
+      rates[i].time=D'2026.01.01 00:00'+g_fixtureSequence*3600+(32-i)*PeriodSeconds(PERIOD_M1);
       rates[i].open=100.0;
       rates[i].close=100.0;
       rates[i].high=101.0;
@@ -151,12 +154,15 @@ void OnStart(void)
    Check("Chronological rates array rejected",
          !ok && !result.valid);
 
-   BuildRates(rates,32,0.20);
+   CLiquidityEngine missingLiquidity;
+   missingLiquidity.Init(_Symbol,PERIOD_M1);
+   missingLiquidity.SetTestEqualLevels(101.0,99.0);
+   BuildPegRates(rates,true);
    SAxReflexiveSnapshot missing;
    BuildReflexive(missing);
    missing.valid=false;
-   ok=detector.EvaluateClosedBar(rates,ArraySize(rates),liquidity,
-                                 missing,1.0,0.02,result);
+   ok=detector.EvaluateClosedBar(rates,ArraySize(rates),missingLiquidity,
+                                 missing,3.0,0.02,result);
    Check("Unavailable reflexive snapshot does not create signal",
          !ok && !result.valid &&
          result.reason=="REFLEXIVE_CONFIRMATION_UNAVAILABLE");
