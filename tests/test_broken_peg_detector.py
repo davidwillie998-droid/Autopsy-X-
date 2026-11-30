@@ -77,6 +77,17 @@ class BrokenPegDetectorTests(unittest.TestCase):
             return "BEARISH"
         return "COMPRESSED"
 
+    def test_native_harness_covers_fail_closed_fixtures(self):
+        harness = (ROOT / "MQL5/Scripts/AutopsyX/BrokenPegDetectorHarness.mq5").read_text()
+        self.assertIn("#include <AutopsyX/BrokenPegDetector.mqh>", harness)
+        self.assertIn("Compression without tracked equal liquidity", harness)
+        self.assertIn("Wide range is rejected as non-compression", harness)
+        self.assertIn("Insufficient bar history fails closed", harness)
+        self.assertIn("Chronological rates array rejected", harness)
+        self.assertIn("Unavailable reflexive snapshot does not create signal", harness)
+        for forbidden in ("CTrade", "OrderSend(", "PositionOpen("):
+            self.assertNotIn(forbidden, harness)
+
     def test_reference_scenarios(self):
         self.assertEqual(self.classify(True, True, True, 1, 102, 100, 1, 2.0, .8), "BULLISH")
         self.assertEqual(self.classify(True, True, True, -1, 98, 100, 1, 2.0, .8), "BEARISH")
