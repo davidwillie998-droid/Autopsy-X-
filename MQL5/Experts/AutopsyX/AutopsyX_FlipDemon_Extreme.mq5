@@ -5306,7 +5306,8 @@ int OnInit(void)
       InpReflexiveEquilibriumEfficiency,InpReflexiveMinAtrAcceleration,
       InpReflexiveMinVelocityAtrPerSecond,InpReflexiveMinFlowPersistencePct,
       InpReflexiveMinAbsImbalance,InpReflexiveMinDirectionalCoveragePct,
-      InpReflexiveMaxSpreadToAtr,InpReflexiveMinRangeExpansion);
+      InpReflexiveMaxSpreadToAtr,InpReflexiveMinRangeExpansion,
+      InpReflexiveRangeLookback);
    if(!g_reflexiveMetricsReady)
       Print("FLIPDEMON REFLEXIVE METRICS: invalid research configuration; snapshot unavailable, existing trading decisions unchanged.");
    if(InpEnableRegimeClassificationAnalysis)
@@ -7265,8 +7266,7 @@ void AxProcessTick(void)
    // outputs. It does not change scores, trade permission, sizing or execution.
    if(g_reflexiveMetricsReady && g_reflexiveRatesReady)
       g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveRates,
-                                  ArraySize(g_reflexiveRates),InpReflexiveRangeLookback,
-                                  g_reflexiveSnapshot);
+                                  ArraySize(g_reflexiveRates),g_reflexiveSnapshot);
 
    datetime orbServerTime=TimeTradeServer();
    if(orbServerTime<=0) orbServerTime=TimeCurrent();
