@@ -117,7 +117,8 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertIn("InpReflexiveRangeLookback = 10", self.ea)
         self.assertIn("InpReflexiveMinRangeExpansion = 1.35", self.ea)
         self.assertIn("CopyRates(_Symbol,InpRegimeTimeframe,0", self.ea)
-        self.assertIn("ArraySize(g_reflexiveRates),g_reflexiveSnapshot", self.ea)
+        self.assertIn("int reflexiveRateCount=(g_reflexiveRatesReady ?", self.ea)
+        self.assertIn("reflexiveRateCount,g_reflexiveSnapshot", self.ea)
 
     def test_native_harness_covers_valid_and_invalid_fixtures(self):
         harness = HARNESS.read_text()
