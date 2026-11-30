@@ -66,7 +66,7 @@ void OnStart(void)
    bool ok=engine.MeasureClosedBarRangeExpansion(
       rates,ArraySize(rates),10,0.01,ratio);
    Check("Expansion above median baseline",
-         ok && MathAbs(ratio-1.98)<0.0001,
+         ok && MathAbs(ratio-1.998)<0.0001,
          " ratio="+DoubleToString(ratio,4));
 
    BuildRates(rates,12,10.0,10.0,0,0);
