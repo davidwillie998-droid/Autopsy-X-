@@ -30,6 +30,8 @@ struct SAxReflexiveSnapshot
    double                     atrAcceleration;
    double                     tickVelocityAtrPerSecond;
    double                     spreadToAtr;
+   double                     spreadAdjustedRangeExpansion;
+   bool                       rangeExpansionAvailable;
    double                     flowPersistencePct;
    double                     flowImbalance;
    double                     directionalCoveragePct;
@@ -50,6 +52,7 @@ private:
    double   m_minAbsImbalance;
    double   m_minDirectionalCoveragePct;
    double   m_maxSpreadToAtr;
+   double   m_minRangeExpansion;
 
    double Clamp01(const double value) const
      {
@@ -67,6 +70,8 @@ private:
       out.atrAcceleration=0.0;
       out.tickVelocityAtrPerSecond=0.0;
       out.spreadToAtr=0.0;
+      out.spreadAdjustedRangeExpansion=0.0;
+      out.rangeExpansionAvailable=false;
       out.flowPersistencePct=0.0;
       out.flowImbalance=0.0;
       out.directionalCoveragePct=0.0;
@@ -128,6 +133,7 @@ public:
       m_minAbsImbalance=0.20;
       m_minDirectionalCoveragePct=50.0;
       m_maxSpreadToAtr=0.15;
+      m_minRangeExpansion=1.35;
      }
 
    bool Configure(const int velocityWindowMs,
@@ -138,7 +144,8 @@ public:
                   const double minFlowPersistencePct,
                   const double minAbsImbalance,
                   const double minDirectionalCoveragePct,
-                  const double maxSpreadToAtr)
+                  const double maxSpreadToAtr,
+                  const double minRangeExpansion)
      {
       if(velocityWindowMs<1000 || velocityWindowMs>60000 ||
          !MathIsValidNumber(minEfficiency) ||
@@ -149,6 +156,7 @@ public:
          !MathIsValidNumber(minAbsImbalance) ||
          !MathIsValidNumber(minDirectionalCoveragePct) ||
          !MathIsValidNumber(maxSpreadToAtr) ||
+         !MathIsValidNumber(minRangeExpansion) ||
          minEfficiency<=0.0 || minEfficiency>1.0 ||
          equilibriumEfficiency<0.0 ||
          equilibriumEfficiency>=minEfficiency ||
@@ -157,7 +165,8 @@ public:
          minFlowPersistencePct<0.0 || minFlowPersistencePct>100.0 ||
          minAbsImbalance<0.0 || minAbsImbalance>1.0 ||
          minDirectionalCoveragePct<0.0 || minDirectionalCoveragePct>100.0 ||
-         maxSpreadToAtr<=0.0 || maxSpreadToAtr>1.0)
+         maxSpreadToAtr<=0.0 || maxSpreadToAtr>1.0 ||
+         minRangeExpansion<=0.0 || minRangeExpansion>5.0)
          return(false);
 
       m_velocityWindowMs=velocityWindowMs;
@@ -169,13 +178,75 @@ public:
       m_minAbsImbalance=minAbsImbalance;
       m_minDirectionalCoveragePct=minDirectionalCoveragePct;
       m_maxSpreadToAtr=maxSpreadToAtr;
+      m_minRangeExpansion=minRangeExpansion;
       return(true);
      }
 
+   // rates[] must be a series array: index 0 is forming, index 1 is the
+   // latest completed bar. Baseline is the median of prior completed bars.
+   bool MeasureClosedBarRangeExpansion(const MqlRates &rates[],
+                                       const int count,
+                                       const int lookback,
+                                       const double point,
+                                       double &ratioOut) const
+     {
+      ratioOut=0.0;
+      if(!ArrayGetAsSeries(rates) || count>ArraySize(rates) ||
+         lookback<5 || lookback>30 || count<lookback+2 ||
+         point<=0.0)
+         return(false);
+
+      double baseline[];
+      if(ArrayResize(baseline,lookback)!=lookback)
+         return(false);
+
+      double currentRange=(rates[1].high-rates[1].low)-
+                          ((double)rates[1].spread*point);
+      if(!MathIsValidNumber(currentRange) || currentRange<=0.0)
+         return(false);
+
+      for(int i=0;i<lookback;i++)
+        {
+         int index=i+2;
+         double adjusted=(rates[index].high-rates[index].low)-
+                         ((double)rates[index].spread*point);
+         if(!MathIsValidNumber(adjusted) || adjusted<=0.0)
+            return(false);
+         baseline[i]=adjusted;
+        }
+
+      // Insertion sort, bounded by a maximum of 30 observations.
+      for(int i=1;i<lookback;i++)
+        {
+         double key=baseline[i];
+         int j=i-1;
+         while(j>=0 && baseline[j]>key)
+           {
+            baseline[j+1]=baseline[j];
+            j--;
+           }
+         baseline[j+1]=key;
+        }
+
+      double median=0.0;
+      if((lookback%2)==1)
+         median=baseline[lookback/2];
+      else
+         median=(baseline[lookback/2-1]+baseline[lookback/2])*0.5;
+
+      if(median<=0.0)
+         return(false);
+
+      ratioOut=currentRange/median;
+      return(MathIsValidNumber(ratioOut) && ratioOut>0.0);
+     }
+
    // Call after MarketData and OrderFlow have consumed the same accepted tick.
-   // Regime values must have been refreshed from completed bars.
+   // Regime values and rates[] must come from completed bars.
    bool Evaluate(const CMarketData &md,const COrderFlowEngine &flow,
-                 const CRegimeEngine &regime,SAxReflexiveSnapshot &out) const
+                 const CRegimeEngine &regime,const MqlRates &rates[],
+                 const int ratesCount,const int rangeLookback,
+                 SAxReflexiveSnapshot &out) const
      {
       ResetSnapshot(out);
 
@@ -198,10 +269,15 @@ public:
          return(false);
         }
 
+      double rangeExpansion=0.0;
+      bool rangeReady=MeasureClosedBarRangeExpansion(
+         rates,ratesCount,rangeLookback,point,rangeExpansion);
       out.efficiency=flow.PricePathEfficiency();
       out.atrAcceleration=atr/averageAtr;
       out.tickVelocityAtrPerSecond=velocity;
       out.spreadToAtr=(spreadPts*point)/atr;
+      out.rangeExpansionAvailable=rangeReady;
+      out.spreadAdjustedRangeExpansion=(rangeReady ? rangeExpansion : 0.0);
       out.flowPersistencePct=flow.FlowPersistence();
       out.flowImbalance=flow.ImbalanceRatio();
       out.directionalCoveragePct=flow.DirectionalCoveragePct();
@@ -255,6 +331,8 @@ public:
       bool confirmed=(out.regimeAllowed &&
                       out.efficiency>=m_minEfficiency &&
                       out.atrAcceleration>=m_minAtrAcceleration &&
+                      out.rangeExpansionAvailable &&
+                      out.spreadAdjustedRangeExpansion>=m_minRangeExpansion &&
                       MathAbs(velocity)>=m_minVelocityAtrPerSecond &&
                       out.flowPersistencePct>=m_minFlowPersistencePct &&
                       MathAbs(out.flowImbalance)>=m_minAbsImbalance &&
