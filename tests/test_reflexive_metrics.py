@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "MQL5/Include/AutopsyX/ReflexiveMetrics.mqh"
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+HARNESS = ROOT / "MQL5/Scripts/AutopsyX/ReflexiveMetricsHarness.mq5"
 
 
 def classify_reference(*, efficiency, atr_acceleration, velocity,
@@ -97,6 +98,38 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertIn("g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveSnapshot)", self.ea)
         self.assertIn("Observational reflexive snapshot", self.ea)
         self.assertIn("InpEnablePyramidExecution    = false", self.ea)
+
+
+    def test_spread_adjusted_closed_bar_expansion_uses_median_prior_bars(self):
+        self.assertIn("ArrayGetAsSeries(rates)", self.module)
+        self.assertIn("rates[1].high-rates[1].low", self.module)
+        self.assertIn("(double)rates[1].spread*point", self.module)
+        self.assertIn("index=i+2", self.module)
+        self.assertIn("baseline[lookback/2]", self.module)
+        self.assertIn("rangeLookback<5", self.module)
+        self.assertIn("out.spreadAdjustedRangeExpansion>=m_minRangeExpansion", self.module)
+
+    def test_missing_range_snapshot_cannot_confirm_reflexive_expansion(self):
+        self.assertIn("out.rangeExpansionAvailable", self.module)
+        self.assertIn("out.rangeExpansionAvailable &&", self.module)
+        self.assertIn("InpReflexiveRangeLookback = 10", self.ea)
+        self.assertIn("InpReflexiveMinRangeExpansion = 1.35", self.ea)
+        self.assertIn("CopyRates(_Symbol,InpRegimeTimeframe,0", self.ea)
+        self.assertIn("ArraySize(g_reflexiveRates),g_reflexiveSnapshot", self.ea)
+
+    def test_native_harness_covers_valid_and_invalid_fixtures(self):
+        harness = HARNESS.read_text()
+        for fixture in (
+            "Expansion above median baseline",
+            "No expansion at baseline",
+            "Spread-adjusted current and baseline ranges",
+            "Chronological array rejected",
+            "Insufficient lookback rejected",
+            "Spread-consumed range rejected",
+        ):
+            self.assertIn(fixture, harness)
+        self.assertNotIn("CTrade", harness)
+        self.assertNotIn("OrderSend", harness)
 
     def test_invalid_configuration_is_rejected(self):
         for token in (
