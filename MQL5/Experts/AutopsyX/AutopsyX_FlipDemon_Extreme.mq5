@@ -7146,10 +7146,13 @@ void AxProcessTick(void)
       g_lastBarTime = barTime;
       g_regime.Update();
       ArraySetAsSeries(g_reflexiveRates,true);
+      // Current closed bar plus the prior-close sample needed to calculate
+      // gap-inclusive true range for each baseline observation.
+      int reflexiveRequiredBars=InpReflexiveRangeLookback+3;
       int reflexiveBarsCopied=CopyRates(_Symbol,InpRegimeTimeframe,0,
-                                        InpReflexiveRangeLookback+2,
+                                        reflexiveRequiredBars,
                                         g_reflexiveRates);
-      g_reflexiveRatesReady=(reflexiveBarsCopied>=InpReflexiveRangeLookback+2);
+      g_reflexiveRatesReady=(reflexiveBarsCopied>=reflexiveRequiredBars);
       if(InpEnableRegimeClassificationAnalysis)
         {
          if(g_volatilityReady) g_volatility.Update();
