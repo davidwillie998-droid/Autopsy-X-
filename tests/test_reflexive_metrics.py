@@ -102,9 +102,13 @@ class ReflexiveMetricsTests(unittest.TestCase):
 
     def test_spread_adjusted_closed_bar_expansion_uses_median_prior_bars(self):
         self.assertIn("ArrayGetAsSeries(rates)", self.module)
-        self.assertIn("rates[1].high-rates[1].low", self.module)
+        self.assertIn("currentHigh-currentLow", self.module)
+        self.assertIn("MathAbs(currentHigh-priorClose)", self.module)
+        self.assertIn("MathAbs(currentLow-priorClose)", self.module)
         self.assertIn("(double)rates[1].spread*point", self.module)
+        self.assertIn("count<lookback+3", self.module)
         self.assertIn("index=i+2", self.module)
+        self.assertIn("Gap-inclusive true range expansion", (ROOT / "MQL5/Scripts/AutopsyX/ReflexiveMetricsHarness.mq5").read_text())
         self.assertIn("baseline[lookback/2]", self.module)
         self.assertIn("rangeLookback<5", self.module)
         self.assertIn("out.spreadAdjustedRangeExpansion>=m_minRangeExpansion", self.module)
