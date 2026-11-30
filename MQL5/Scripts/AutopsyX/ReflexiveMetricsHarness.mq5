@@ -56,6 +56,28 @@ void BuildRates(MqlRates &rates[],const int count,
      }
   }
 
+void BuildExpansionEvidence(SAxReflexiveSnapshot &evidence,
+                             const int direction)
+  {
+   evidence.valid=false;
+   evidence.regimeAllowed=true;
+   evidence.directionalAlignment=false;
+   evidence.direction=0;
+   evidence.state=AX_REFLEX_UNAVAILABLE;
+   evidence.efficiency=0.48;
+   evidence.atrAcceleration=1.35;
+   evidence.tickVelocityAtrPerSecond=(direction>0 ? 0.025 : -0.025);
+   evidence.spreadToAtr=0.09;
+   evidence.spreadAdjustedRangeExpansion=1.60;
+   evidence.rangeExpansionAvailable=true;
+   evidence.flowPersistencePct=82.0;
+   evidence.flowImbalance=(direction>0 ? 0.31 : -0.31);
+   evidence.directionalCoveragePct=68.0;
+   evidence.score=0.0;
+   evidence.sampleAgeMsc=5000;
+   evidence.reason="";
+  }
+
 void OnStart(void)
   {
    CReflexiveMetrics engine;
@@ -106,6 +128,57 @@ void OnStart(void)
       rates,ArraySize(rates),10,0.01,ratio);
    Check("Spread-consumed range rejected",
          !ok && ratio==0.0);
+
+
+   SAxReflexiveSnapshot evidence;
+
+   BuildExpansionEvidence(evidence,1);
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Bullish reflexive expansion fixture",
+         ok && evidence.state==AX_REFLEX_EXPANSION &&
+         evidence.direction==1 && evidence.directionalAlignment);
+
+   BuildExpansionEvidence(evidence,-1);
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Bearish reflexive expansion fixture",
+         ok && evidence.state==AX_REFLEX_EXPANSION &&
+         evidence.direction==-1 && evidence.directionalAlignment);
+
+   BuildExpansionEvidence(evidence,1);
+   evidence.efficiency=0.12;
+   evidence.atrAcceleration=0.92;
+   evidence.flowImbalance=0.08;
+   evidence.tickVelocityAtrPerSecond=0.001;
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Low-efficiency equilibrium fixture",
+         ok && evidence.state==AX_REFLEX_EQUILIBRIUM);
+
+   BuildExpansionEvidence(evidence,1);
+   evidence.flowImbalance=-0.31;
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Conflicting velocity and order-flow fixture",
+         ok && evidence.state==AX_REFLEX_RESTRICTED &&
+         !evidence.directionalAlignment);
+
+   BuildExpansionEvidence(evidence,1);
+   evidence.spreadToAtr=0.21;
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Wide-spread restriction fixture",
+         ok && evidence.state==AX_REFLEX_RESTRICTED &&
+         evidence.reason=="SPREAD_COST_RESTRICTED");
+
+   BuildExpansionEvidence(evidence,1);
+   evidence.rangeExpansionAvailable=false;
+   evidence.spreadAdjustedRangeExpansion=0.0;
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Missing completed-bar range evidence fixture",
+         ok && evidence.state==AX_REFLEX_RESTRICTED);
+
+   BuildExpansionEvidence(evidence,1);
+   evidence.efficiency=-1.0;
+   ok=engine.ClassifyEvidence(evidence);
+   Check("Invalid evidence returns unavailable fixture",
+         !ok && evidence.state==AX_REFLEX_UNAVAILABLE);
 
    Print("REFLEXIVE METRICS HARNESS: passed=",g_passed,
          " failed=",g_failed);
