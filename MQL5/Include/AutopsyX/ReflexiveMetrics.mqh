@@ -285,25 +285,52 @@ public:
                                        double &ratioOut) const
      {
       ratioOut=0.0;
+      // Need one prior close for the current bar and one for each baseline bar.
       if(!ArrayGetAsSeries(rates) || count>ArraySize(rates) ||
-         lookback<5 || lookback>30 || count<lookback+2 ||
-         point<=0.0)
+         lookback<5 || lookback>30 || count<lookback+3 ||
+         point<=0.0 || !MathIsValidNumber(point))
          return(false);
 
       double baseline[];
       if(ArrayResize(baseline,lookback)!=lookback)
          return(false);
 
-      double currentRange=(rates[1].high-rates[1].low)-
-                          ((double)rates[1].spread*point);
+      // True range includes gaps from the preceding close. Spread is then
+      // deducted in price units so quote cost does not masquerade as expansion.
+      double currentHigh=rates[1].high;
+      double currentLow=rates[1].low;
+      double priorClose=rates[2].close;
+      double currentSpread=(double)rates[1].spread*point;
+      if(!MathIsValidNumber(currentHigh) || !MathIsValidNumber(currentLow) ||
+         !MathIsValidNumber(priorClose) || !MathIsValidNumber(currentSpread) ||
+         currentHigh<=0.0 || currentLow<=0.0 || priorClose<=0.0 ||
+         currentHigh<currentLow || rates[1].spread<0)
+         return(false);
+
+      double currentTrueRange=MathMax(currentHigh-currentLow,
+                              MathMax(MathAbs(currentHigh-priorClose),
+                                      MathAbs(currentLow-priorClose)));
+      double currentRange=currentTrueRange-currentSpread;
       if(!MathIsValidNumber(currentRange) || currentRange<=0.0)
          return(false);
 
       for(int i=0;i<lookback;i++)
         {
          int index=i+2;
-         double adjusted=(rates[index].high-rates[index].low)-
-                         ((double)rates[index].spread*point);
+         double high=rates[index].high;
+         double low=rates[index].low;
+         double previousClose=rates[index+1].close;
+         double spread=(double)rates[index].spread*point;
+         if(!MathIsValidNumber(high) || !MathIsValidNumber(low) ||
+            !MathIsValidNumber(previousClose) || !MathIsValidNumber(spread) ||
+            high<=0.0 || low<=0.0 || previousClose<=0.0 ||
+            high<low || rates[index].spread<0)
+            return(false);
+
+         double trueRange=MathMax(high-low,
+                          MathMax(MathAbs(high-previousClose),
+                                  MathAbs(low-previousClose)));
+         double adjusted=trueRange-spread;
          if(!MathIsValidNumber(adjusted) || adjusted<=0.0)
             return(false);
          baseline[i]=adjusted;
