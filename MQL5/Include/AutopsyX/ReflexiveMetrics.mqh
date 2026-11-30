@@ -187,6 +187,95 @@ public:
       return(true);
      }
 
+   // Deterministic evidence classifier. Exposed for native harness fixtures;
+   // it has no execution or permission authority.
+   bool ClassifyEvidence(SAxReflexiveSnapshot &out) const
+     {
+      out.valid=false;
+      out.direction=0;
+      out.directionalAlignment=false;
+      out.score=0.0;
+
+      if(!MathIsValidNumber(out.efficiency) ||
+         !MathIsValidNumber(out.atrAcceleration) ||
+         !MathIsValidNumber(out.tickVelocityAtrPerSecond) ||
+         !MathIsValidNumber(out.spreadToAtr) ||
+         !MathIsValidNumber(out.flowPersistencePct) ||
+         !MathIsValidNumber(out.flowImbalance) ||
+         !MathIsValidNumber(out.directionalCoveragePct) ||
+         (out.rangeExpansionAvailable &&
+          !MathIsValidNumber(out.spreadAdjustedRangeExpansion)) ||
+         out.efficiency<0.0 || out.efficiency>1.0 ||
+         out.atrAcceleration<=0.0 ||
+         out.spreadToAtr<0.0 ||
+         out.flowPersistencePct<0.0 || out.flowPersistencePct>100.0 ||
+         MathAbs(out.flowImbalance)>1.000001 ||
+         out.directionalCoveragePct<0.0 ||
+         out.directionalCoveragePct>100.0 ||
+         (out.rangeExpansionAvailable &&
+          out.spreadAdjustedRangeExpansion<=0.0))
+        {
+         out.state=AX_REFLEX_UNAVAILABLE;
+         out.reason="INVALID_ENGINE_SNAPSHOT";
+         return(false);
+        }
+
+      int velocityDirection=(out.tickVelocityAtrPerSecond>0.0 ? 1 :
+                             (out.tickVelocityAtrPerSecond<0.0 ? -1 : 0));
+      int flowDirection=(out.flowImbalance>0.0 ? 1 :
+                         (out.flowImbalance<0.0 ? -1 : 0));
+      out.direction=(velocityDirection==flowDirection ? velocityDirection : 0);
+      out.directionalAlignment=(out.direction!=0);
+
+      double efficiencyScore=Clamp01(out.efficiency/0.60);
+      double expansionScore=Clamp01((out.atrAcceleration-1.0)/0.80);
+      double velocityScore=Clamp01(MathAbs(out.tickVelocityAtrPerSecond)/0.04);
+      double persistenceScore=Clamp01(out.flowPersistencePct/100.0);
+      double imbalanceScore=Clamp01(MathAbs(out.flowImbalance)/0.50);
+      double rangeScore=(out.rangeExpansionAvailable ?
+                         Clamp01((out.spreadAdjustedRangeExpansion-1.0)/1.0) : 0.0);
+      out.score=100.0*(0.17*efficiencyScore+
+                       0.17*expansionScore+
+                       0.17*velocityScore+
+                       0.22*persistenceScore+
+                       0.12*imbalanceScore+
+                       0.15*rangeScore);
+
+      out.valid=true;
+      if(out.efficiency<=m_equilibriumEfficiency &&
+         out.atrAcceleration<1.05 &&
+         MathAbs(out.flowImbalance)<m_minAbsImbalance)
+        {
+         out.state=AX_REFLEX_EQUILIBRIUM;
+         out.reason="LOW_EFFICIENCY_EQUILIBRIUM";
+         return(true);
+        }
+
+      bool confirmed=(out.regimeAllowed &&
+                      out.efficiency>=m_minEfficiency &&
+                      out.atrAcceleration>=m_minAtrAcceleration &&
+                      out.rangeExpansionAvailable &&
+                      out.spreadAdjustedRangeExpansion>=m_minRangeExpansion &&
+                      MathAbs(out.tickVelocityAtrPerSecond)>=m_minVelocityAtrPerSecond &&
+                      out.flowPersistencePct>=m_minFlowPersistencePct &&
+                      MathAbs(out.flowImbalance)>=m_minAbsImbalance &&
+                      out.directionalCoveragePct>=m_minDirectionalCoveragePct &&
+                      out.spreadToAtr<=m_maxSpreadToAtr &&
+                      out.directionalAlignment);
+      if(confirmed)
+        {
+         out.state=AX_REFLEX_EXPANSION;
+         out.reason="REFLEXIVE_EXPANSION_CONFIRMED";
+        }
+      else
+        {
+         out.state=AX_REFLEX_RESTRICTED;
+         out.reason=(out.spreadToAtr>m_maxSpreadToAtr ?
+                     "SPREAD_COST_RESTRICTED" : "CONFIRMATION_INCOMPLETE");
+        }
+      return(true);
+     }
+
    // rates[] must be a series array: index 0 is forming, index 1 is the
    // latest completed bar. Baseline is the median of prior completed bars.
    bool MeasureClosedBarRangeExpansion(const MqlRates &rates[],
@@ -288,75 +377,8 @@ public:
       out.regimeAllowed=regime.TradingAllowed();
       out.sampleAgeMsc=sampleAge;
 
-      if(!MathIsValidNumber(out.efficiency) ||
-         !MathIsValidNumber(out.atrAcceleration) ||
-         !MathIsValidNumber(out.flowPersistencePct) ||
-         !MathIsValidNumber(out.flowImbalance) ||
-         !MathIsValidNumber(out.directionalCoveragePct) ||
-         out.efficiency<0.0 || out.efficiency>1.0 ||
-         out.atrAcceleration<=0.0 ||
-         out.flowPersistencePct<0.0 || out.flowPersistencePct>100.0 ||
-         MathAbs(out.flowImbalance)>1.000001 ||
-         out.directionalCoveragePct<0.0 ||
-         out.directionalCoveragePct>100.0)
-        {
-         ResetSnapshot(out);
-         out.reason="INVALID_ENGINE_SNAPSHOT";
+      if(!ClassifyEvidence(out))
          return(false);
-        }
-
-      int velocityDirection=(velocity>0.0 ? 1 : (velocity<0.0 ? -1 : 0));
-      int flowDirection=(out.flowImbalance>0.0 ? 1 :
-                         (out.flowImbalance<0.0 ? -1 : 0));
-      out.direction=(velocityDirection==flowDirection ? velocityDirection : 0);
-      out.directionalAlignment=(out.direction!=0);
-
-      double efficiencyScore=Clamp01(out.efficiency/0.60);
-      double expansionScore=Clamp01((out.atrAcceleration-1.0)/0.80);
-      double velocityScore=Clamp01(MathAbs(velocity)/0.04);
-      double persistenceScore=Clamp01(out.flowPersistencePct/100.0);
-      double imbalanceScore=Clamp01(MathAbs(out.flowImbalance)/0.50);
-      double rangeScore=(rangeReady ?
-                         Clamp01((rangeExpansion-1.0)/1.0) : 0.0);
-      out.score=100.0*(0.17*efficiencyScore+
-                       0.17*expansionScore+
-                       0.17*velocityScore+
-                       0.22*persistenceScore+
-                       0.12*imbalanceScore+
-                       0.15*rangeScore);
-
-      out.valid=true;
-      if(out.efficiency<=m_equilibriumEfficiency &&
-         out.atrAcceleration<1.05 &&
-         MathAbs(out.flowImbalance)<m_minAbsImbalance)
-        {
-         out.state=AX_REFLEX_EQUILIBRIUM;
-         out.reason="LOW_EFFICIENCY_EQUILIBRIUM";
-         return(true);
-        }
-
-      bool confirmed=(out.regimeAllowed &&
-                      out.efficiency>=m_minEfficiency &&
-                      out.atrAcceleration>=m_minAtrAcceleration &&
-                      out.rangeExpansionAvailable &&
-                      out.spreadAdjustedRangeExpansion>=m_minRangeExpansion &&
-                      MathAbs(velocity)>=m_minVelocityAtrPerSecond &&
-                      out.flowPersistencePct>=m_minFlowPersistencePct &&
-                      MathAbs(out.flowImbalance)>=m_minAbsImbalance &&
-                      out.directionalCoveragePct>=m_minDirectionalCoveragePct &&
-                      out.spreadToAtr<=m_maxSpreadToAtr &&
-                      out.directionalAlignment);
-      if(confirmed)
-        {
-         out.state=AX_REFLEX_EXPANSION;
-         out.reason="REFLEXIVE_EXPANSION_CONFIRMED";
-        }
-      else
-        {
-         out.state=AX_REFLEX_RESTRICTED;
-         out.reason=(out.spreadToAtr>m_maxSpreadToAtr ?
-                     "SPREAD_COST_RESTRICTED" : "CONFIRMATION_INCOMPLETE");
-        }
       return(true);
      }
   };
