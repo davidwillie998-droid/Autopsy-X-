@@ -42,8 +42,8 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("m_minTickVolumeRatio", self.source)
         self.assertIn("m_minBodyRatio", self.source)
         self.assertIn("MathMax(1.5*spreadPrice,m_breakoutBufferAtr*atr)", self.source)
-        self.assertIn("rates[1].close>boxHigh+out.breakoutBuffer", self.source)
-        self.assertIn("rates[1].close<boxLow-out.breakoutBuffer", self.source)
+        self.assertIn("signalClose>boxHigh+out.breakoutBuffer", self.source)
+        self.assertIn("signalClose<boxLow-out.breakoutBuffer", self.source)
 
     def test_signal_ohlc_and_reflexive_numeric_evidence_fail_closed(self):
         self.assertIn("INVALID_SIGNAL_BAR_OHLC", self.source)
@@ -94,8 +94,24 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("Insufficient bar history fails closed", harness)
         self.assertIn("Chronological rates array rejected", harness)
         self.assertIn("Unavailable reflexive snapshot does not create signal", harness)
+        self.assertIn("Bullish equal-high peg breakout confirmed", harness)
+        self.assertIn("Bearish equal-low peg breakout confirmed", harness)
         for forbidden in ("CTrade", "OrderSend(", "PositionOpen("):
             self.assertNotIn(forbidden, harness)
+
+    def test_native_harness_has_positive_bullish_and_bearish_fixtures(self):
+        harness = (ROOT / "MQL5/Scripts/AutopsyX/BrokenPegDetectorHarness.mq5").read_text()
+        liquidity = (ROOT / "MQL5/Include/AutopsyX/Liquidity.mqh").read_text()
+        self.assertIn("#define AX_TEST_HARNESS", harness)
+        self.assertIn("SetTestEqualLevels(101.0,99.0)", harness)
+        self.assertIn("Bullish equal-high peg breakout confirmed", harness)
+        self.assertIn("Bearish equal-low peg breakout confirmed", harness)
+        self.assertIn("Duplicate bullish signal bar rejected", harness)
+        self.assertIn("#ifdef AX_TEST_HARNESS", liquidity)
+        self.assertIn("void              SetTestEqualLevels", liquidity)
+        self.assertIn("#endif", liquidity)
+        self.assertIn("m_levels[0].touches=2", liquidity)
+        self.assertIn("m_levels[1].touches=2", liquidity)
 
     def test_ea_integration_remains_shadow_only(self):
         ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
