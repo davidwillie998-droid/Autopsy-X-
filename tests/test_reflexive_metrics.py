@@ -114,6 +114,8 @@ class ReflexiveMetricsTests(unittest.TestCase):
     def test_missing_range_snapshot_cannot_confirm_reflexive_expansion(self):
         self.assertIn("out.rangeExpansionAvailable", self.module)
         self.assertIn("out.rangeExpansionAvailable &&", self.module)
+        self.assertIn("bool ClassifyEvidence(SAxReflexiveSnapshot &out) const", self.module)
+        self.assertIn("if(!ClassifyEvidence(out))", self.module)
         self.assertIn("InpReflexiveRangeLookback = 10", self.ea)
         self.assertIn("InpReflexiveMinRangeExpansion = 1.35", self.ea)
         self.assertIn("CopyRates(_Symbol,InpRegimeTimeframe,0", self.ea)
@@ -129,6 +131,13 @@ class ReflexiveMetricsTests(unittest.TestCase):
             "Chronological array rejected",
             "Insufficient lookback rejected",
             "Spread-consumed range rejected",
+            "Bullish reflexive expansion fixture",
+            "Bearish reflexive expansion fixture",
+            "Low-efficiency equilibrium fixture",
+            "Conflicting velocity and order-flow fixture",
+            "Wide-spread restriction fixture",
+            "Missing completed-bar range evidence fixture",
+            "Invalid evidence returns unavailable fixture",
         ):
             self.assertIn(fixture, harness)
         self.assertNotIn("CTrade", harness)
