@@ -6824,7 +6824,14 @@ void AxProcessTick(void)
          snapshotCaptured=g_marketSnapshotRecorder.Record(rawSnapshotTick,g_lastScore,
             (int)g_engineState,g_pendingActive,g_haveOpenPosition,(int)g_posState.dir,
             AccountInfoDouble(ACCOUNT_EQUITY),AccountInfoDouble(ACCOUNT_BALANCE),
-            AccountInfoDouble(ACCOUNT_MARGIN_FREE),AccountInfoDouble(ACCOUNT_MARGIN_LEVEL));
+            AccountInfoDouble(ACCOUNT_MARGIN_FREE),AccountInfoDouble(ACCOUNT_MARGIN_LEVEL),
+            g_regimeClassificationAvailable,g_regimeClassification.timestamp,
+            (int)g_regimeClassification.regime,g_regimeClassification.regimeConfidence,
+            (g_volatilityReady && g_volatility.SuperTrendAvailable()),
+            (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendDirection():0,
+            (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendValue():0.0,
+            (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendMultiplier():0.0,
+            (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendBarTime():0);
      }
    // Check the weekly close timestamp before any entry or pyramid decision.
    // Update() performs no history copy unless a new W1 candle has closed.
@@ -7477,7 +7484,14 @@ void AxProcessTick(void)
       g_marketSnapshotRecorder.UpdateLastDecision(g_lastScore,(int)g_engineState,
          g_pendingActive,g_haveOpenPosition,(int)g_posState.dir,
          AccountInfoDouble(ACCOUNT_EQUITY),AccountInfoDouble(ACCOUNT_BALANCE),
-         AccountInfoDouble(ACCOUNT_MARGIN_FREE),AccountInfoDouble(ACCOUNT_MARGIN_LEVEL));
+         AccountInfoDouble(ACCOUNT_MARGIN_FREE),AccountInfoDouble(ACCOUNT_MARGIN_LEVEL),
+         g_regimeClassificationAvailable,g_regimeClassification.timestamp,
+         (int)g_regimeClassification.regime,g_regimeClassification.regimeConfidence,
+         (g_volatilityReady && g_volatility.SuperTrendAvailable()),
+         (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendDirection():0,
+         (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendValue():0.0,
+         (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendMultiplier():0.0,
+         (g_volatilityReady && g_volatility.SuperTrendAvailable())?g_volatility.SuperTrendBarTime():0);
    g_accuracy.OnTickUpdate(g_md.CurrentMid());
    //--- sample into the accuracy engine on signal-direction change or at most once/second -   ---
    //--- registering every tick of a sustained signal would saturate the ring buffer on fast-  ---
