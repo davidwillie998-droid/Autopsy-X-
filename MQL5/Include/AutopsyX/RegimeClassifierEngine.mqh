@@ -290,6 +290,29 @@ public:
          (baseRegime==AX_REGIME_STRONG_TREND || baseRegime==AX_REGIME_TREND || baseRegime==AX_REGIME_BREAKOUT)
          && slope!=0;
 
+      // Reconcile the already-computed SuperTrend observation with the classifier's
+      // existing directional read. This is evidence only: it does not alter regime
+      // selection, confidence, trade permission or execution.
+      if(vol.SuperTrendAvailable() && vol.SuperTrendBarTime()==lastClosedBarTime)
+        {
+         if(hasClearLocalDirection)
+           {
+            int localDirection=(slope>0.0)?1:-1;
+            if(localDirection==vol.SuperTrendDirection())
+               AppendFactor(s.supportingFactors,
+                            "Trend agreement: base-regime slope and closed-bar adaptive SuperTrend point in the same direction");
+            else
+               AppendFactor(s.conflictingFactors,
+                            "Trend conflict: base-regime slope and closed-bar adaptive SuperTrend disagree; observation only");
+           }
+         else
+            AppendFactor(s.supportingFactors,
+                         "SuperTrend is fresh for this bar; no clear base-regime direction exists for agreement scoring");
+        }
+      else if(vol.SuperTrendAvailable())
+         AppendFactor(s.conflictingFactors,
+                      "SuperTrend timestamp does not match classifier bar; stale trend evidence excluded from agreement");
+
       //--- own direction-sign bookkeeping, run unconditionally every successful sample regardless of      ---
       //--- which priority branch ends up firing below - see the member declarations above for why this     ---
       //--- is tracked separately from regimeIntel's exact-enum history. ---
