@@ -27,7 +27,7 @@ void OnStart(void)
    double trending[];
    ArrayResize(trending,64);
    for(int j=0;j<ArraySize(trending);j++)
-      trending[j]=0.1*(double)j;
+      trending[j]=(double)j;
 
    if(!estimator.Evaluate(trending,60.0,result) ||
       result.state!=AX_OU_NOT_MEAN_REVERTING)
