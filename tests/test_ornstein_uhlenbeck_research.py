@@ -46,6 +46,13 @@ class OrnsteinUhlenbeckResearchTests(unittest.TestCase):
         self.assertIn("AX_OU_WEAK_FIT", self.source)
         self.assertIn("OU_FIT_QUALITY_BELOW_THRESHOLD", self.source)
 
+    def test_native_harness_covers_stationary_trend_and_insufficient_fixtures(self):
+        harness = ROOT / "MQL5" / "Scripts" / "AutopsyX" / "OrnsteinUhlenbeckResearchHarness.mq5"
+        source = harness.read_text(encoding="utf-8-sig")
+        self.assertIn("AX_OU_MEAN_REVERTING", source)
+        self.assertIn("AX_OU_NOT_MEAN_REVERTING", source)
+        self.assertIn("insufficient sample was accepted", source)
+
     def test_reference_half_life_for_known_ar1_coefficient(self):
         # For beta=0.90 and 60-second sampling, exact OU half-life:
         # ln(2) / (-ln(0.90)/60) = approximately 394.6 seconds.
