@@ -308,10 +308,6 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertIn("DISTRIBUTED_RISK_REQUEST_BUFFER_ALLOCATION_FAILED", source)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class D1InstitutionalDirectionTests(unittest.TestCase):
     """Static contract checks for the closed-bar D1 institutional layer."""
 
@@ -448,3 +444,5 @@ class ExecutionSingleShotHygieneTests(unittest.TestCase):
         )
         self.assertIn("definitive rejection, re-evaluate only on a later fresh tick", self.execution)
 
+if __name__ == "__main__":
+    unittest.main()
