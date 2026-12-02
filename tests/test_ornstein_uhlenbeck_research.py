@@ -63,7 +63,7 @@ class OrnsteinUhlenbeckResearchTests(unittest.TestCase):
         beta = 0.90
         interval = 60.0
         half_life = math.log(2.0) / (-math.log(beta) / interval)
-        self.assertAlmostEqual(half_life, 394.59, delta=0.1)
+        self.assertAlmostEqual(half_life, 394.73, delta=0.01)
 
     def test_reference_equilibrium_for_known_intercept_and_beta(self):
         alpha, beta = 0.2, 0.8
