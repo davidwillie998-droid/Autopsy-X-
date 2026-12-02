@@ -234,7 +234,7 @@ def test_regime_evidence_rejects_mixed_symbols(tmp_path):
         evidence_row(1, 200000, class_time=200, symbol="XAUUSD"),
     ])
 
-    with pytest.raises(ValueError, match="exactly one symbol"):
+    with pytest.raises(ValueError, match="failed integrity preflight"):
         audit_regime_evidence(path)
 
 
