@@ -581,5 +581,25 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertIn("Closed-bar SuperTrend unavailable", self.classifier)
 
 
+    def test_volatility_engine_reinitialization_releases_and_resets_state(self):
+        init_start = self.volatility.index("bool              Init(")
+        init_end = self.volatility.index("void              Deinit(", init_start)
+        init = self.volatility[init_start:init_end]
+        self.assertIn("if(m_atrHandle!=INVALID_HANDLE)", init)
+        self.assertIn("IndicatorRelease(m_atrHandle);", init)
+        self.assertIn("m_atrHandle=INVALID_HANDLE;", init)
+        self.assertIn("ResetAdaptiveCluster();", init)
+        self.assertIn("ResetSuperTrend();", init)
+        self.assertIn("if(StringLen(symbol)<=0 || atrPeriod<1)", init)
+        self.assertIn("if(m_atrHandle==INVALID_HANDLE)", init)
+
+    def test_invalid_adaptive_multiplier_configuration_clears_stale_observation(self):
+        start = self.volatility.index("void ConfigureAdaptiveMultipliers(")
+        end = self.volatility.index("void              Classify(void)", start)
+        body = self.volatility[start:end]
+        self.assertIn("ResetAdaptiveCluster();", body)
+        self.assertIn("ResetSuperTrend();", body)
+
+
 if __name__ == "__main__":
     unittest.main()
