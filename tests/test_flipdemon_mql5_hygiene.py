@@ -457,7 +457,9 @@ class ExecutionRequestJournalHygieneTests(unittest.TestCase):
     def test_request_journal_has_bounded_persistent_identity_and_recovery(self):
         for token in (
             "AX_EXECUTION_REQUEST_CAPACITY 2048",
-            "AX_EXECUTION_REQUEST_FIELD_COUNT 11",
+            "AX_EXECUTION_REQUEST_FIELD_COUNT 12",
+            "terminalRequestId",
+            "FindTerminalRequestIndex(record.terminalRequestId)>=0",
             "requestId",
             "decisionId",
             "positionIdentifier",
@@ -492,6 +494,8 @@ class ExecutionRequestJournalHygieneTests(unittest.TestCase):
             "orderTicket!=previous.orderTicket",
             "dealTicket!=previous.dealTicket",
             "positionIdentifier!=previous.positionIdentifier",
+            "terminalRequestId!=previous.terminalRequestId",
+            "terminalOwner>=0 && terminalOwner!=index",
             "confirmedVolume+0.0000001<previous.confirmedVolume",
         ):
             self.assertIn(token, self.journal)
