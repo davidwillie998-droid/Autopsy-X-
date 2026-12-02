@@ -80,6 +80,7 @@
 #include <AutopsyX/AdaptiveFlipEngine.mqh>
 #include <AutopsyX/AccountFlipEngine.mqh>
 #include <AutopsyX/VWAPEngine.mqh>
+#include <AutopsyX/AdvancedVWAPIntelligence.mqh>
 #include <AutopsyX/VWAPResidualSampler.mqh>
 #include <AutopsyX/OrnsteinUhlenbeckResearch.mqh>
 #include <AutopsyX/ContinuationIntelligence.mqh>
@@ -558,6 +559,9 @@ CHeatmapEngine        g_heatmap;
 CAdaptiveFlipEngine   g_afe;
 CAccountFlipEngine    g_accountFlip;
 CVWAPEngine           g_vwap;
+CAdvancedVWAPIntelligence g_advancedVwap;
+SAxAdvancedVwapSnapshot g_advancedVwapSnapshot;
+bool g_advancedVwapReady=false;
 CVWAPResidualSampler  g_vwapResidualSampler;
 COrnsteinUhlenbeckResearch g_ouResearch;
 SAxOUResult           g_ouResearchResult;
@@ -5523,6 +5527,13 @@ int OnInit(void)
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
+   g_advancedVwapReady=g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe,
+                                                PERIOD_H4,240,3,3,10,20,1.0);
+   if(!g_advancedVwapReady)
+      Print("AUTOPSY X ADVANCED VWAP: configuration rejected; five-engine evidence remains unavailable.");
+   else
+      PrintFormat("AUTOPSY X ADVANCED VWAP: configured | execution=%s confirmation=%s macro=H4 | swing=3/3 | bands=1.0/2.0 stdev | crossover MVWAP(10)/EMA(20). OBSERVATIONAL ONLY.",
+                  EnumToString(InpRegimeTimeframe),EnumToString(InpHtfTimeframe));
    g_ouResearchReady=false;
    if(InpEnableSwingOUResearch)
      {
@@ -7270,6 +7281,27 @@ void AxProcessTick(void)
          g_lastClosedBarClose = closedBarCloseCandidate;
          g_vwapValue = g_vwap.GetVWAP(_Symbol,InpRegimeTimeframe);
          g_vwapTrend = g_vwap.ClassifyVWAPTrend(g_lastClosedBarClose,g_vwapValue,g_regime.CurrentAtr());
+         if(g_advancedVwapReady && g_advancedVwap.Update(true))
+           {
+            g_advancedVwapSnapshot=g_advancedVwap.Read();
+            if(InpVerboseLogging)
+               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/7. OBSERVATIONAL ONLY.",
+                           g_advancedVwapSnapshot.dynamicSwingVwap,
+                           g_advancedVwapSnapshot.swingHighAnchoredVwap,
+                           g_advancedVwapSnapshot.swingLowAnchoredVwap,
+                           g_advancedVwapSnapshot.mtfBullishVotes,
+                           g_advancedVwapSnapshot.mtfBearishVotes,
+                           g_advancedVwapSnapshot.bandZScore,
+                           g_advancedVwapSnapshot.crossoverDirection==AX_DIR_BUY ? "BULLISH" :
+                           g_advancedVwapSnapshot.crossoverDirection==AX_DIR_SELL ? "BEARISH" : "NONE",
+                           g_advancedVwapSnapshot.confluenceScore);
+           }
+         else if(g_advancedVwapReady)
+           {
+            g_advancedVwapSnapshot=g_advancedVwap.Read();
+            if(InpVerboseLogging)
+               Print("AUTOPSY X ADV VWAP: data unavailable or incomplete; no confluence evidence emitted.");
+           }
          if(g_ouResearchReady)
            {
             datetime ouClosedBarTime=iTime(_Symbol,InpRegimeTimeframe,1);
