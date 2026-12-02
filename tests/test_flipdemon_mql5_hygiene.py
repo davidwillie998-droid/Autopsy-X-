@@ -420,7 +420,7 @@ class ExecutionSingleShotHygieneTests(unittest.TestCase):
         ).read_text(encoding="utf-8-sig")
 
     def test_execution_engine_has_no_blocking_sleep_or_retry_loop(self):
-        self.assertNotRegex(self.execution, r"\\bSleep\\s*\\(")
+        self.assertNotRegex(self.execution, r"\bSleep\s*\(")
         self.assertNotIn("m_retryDelayMs", self.execution)
         self.assertNotIn("m_maxRetries", self.execution)
         methods = (
@@ -434,8 +434,8 @@ class ExecutionSingleShotHygieneTests(unittest.TestCase):
             end = self.execution.find(end_token, start + len(start_token))
             self.assertGreater(end, start, f"Missing end boundary: {end_token}")
             body = self.execution[start:end]
-            self.assertNotRegex(body, r"for\\s*\\(\\s*int\\s+attempt")
-            self.assertNotRegex(body, r"\\bSleep\\s*\\(")
+            self.assertNotRegex(body, r"for\s*\(\s*int\s+attempt")
+            self.assertNotRegex(body, r"\bSleep\s*\(")
 
     def test_legacy_retry_input_is_explicitly_non_operational(self):
         self.assertIn(
