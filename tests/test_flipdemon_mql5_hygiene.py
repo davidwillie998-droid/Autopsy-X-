@@ -696,10 +696,11 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
             '"TICK",2,row.sequence',
         ):
             self.assertIn(token, recorder)
-        self.assertIn("g_regimeClassification.timestamp", self.ea)
-        self.assertIn("g_volatility.SuperTrendBarTime()", self.ea)
-        self.assertIn("g_marketSnapshotRecorder.Record(", self.ea)
-        self.assertIn("g_marketSnapshotRecorder.UpdateLastDecision(", self.ea)
+        ea = (MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        self.assertIn("g_regimeClassification.timestamp", ea)
+        self.assertIn("g_volatility.SuperTrendBarTime()", ea)
+        self.assertIn("g_marketSnapshotRecorder.Record(", ea)
+        self.assertIn("g_marketSnapshotRecorder.UpdateLastDecision(", ea)
 
 
 if __name__ == "__main__":
