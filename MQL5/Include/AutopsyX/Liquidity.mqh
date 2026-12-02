@@ -329,7 +329,6 @@ public:
             if(m_bearClassificationPending) m_bearClassificationRejected=true;
            }
         }
-     }
       // Store only a validated quote pair for the next crossing comparison.
       m_previousBid=bid;
       m_previousAsk=ask;
