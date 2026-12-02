@@ -73,3 +73,29 @@ identify the symbol, broker/server, date range, tick model, spread/commission/
 slippage assumptions, terminal build, EA commit and tester report artifact.
 
 No historical performance claim is permitted until that actual MT5 run exists.
+
+
+## Spread-aware forward-outcome comparison
+
+A research-only forward-outcome evaluator is available:
+
+```bash
+python -m autopsyx.mt5_regime_ablation MQL5/Files/AutopsyX_MarketSnapshots_<symbol>_<magic>_<session>.csv --horizon-ms 60000 --max-label-lag-ms 5000 --minimum-samples 30
+```
+
+It compares the baseline directional regime classification against a stricter
+subset that only retains observations where a fresh SuperTrend direction agrees
+with the regime direction. It uses the first available quote at or after the
+requested horizon. Long outcomes enter at ask and exit at bid; short outcomes
+enter at bid and exit at ask, so the observed round-trip spread is included.
+
+The report separates development (first 60%), validation (next 20%) and holdout
+(final 20%) chronologically. A forward label that crosses its split's final
+decision timestamp is discarded. The minimum-sample threshold marks small
+groups ineligible rather than presenting unstable metrics as evidence.
+
+This is not a complete trading backtest. Commission, slippage, latency, fill
+probability, position sizing, overlapping exposure and portfolio constraints
+are not modelled. The enhanced subset is conditional on SuperTrend agreement,
+not a counterfactual rerun of the EA with SuperTrend disabled. Treat the report
+as a quote-level research diagnostic only. Evaluate each instrument separately.
