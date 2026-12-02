@@ -80,6 +80,8 @@
 #include <AutopsyX/AdaptiveFlipEngine.mqh>
 #include <AutopsyX/AccountFlipEngine.mqh>
 #include <AutopsyX/VWAPEngine.mqh>
+#include <AutopsyX/VWAPResidualSampler.mqh>
+#include <AutopsyX/OrnsteinUhlenbeckResearch.mqh>
 #include <AutopsyX/ContinuationIntelligence.mqh>
 #include <AutopsyX/EmergencyControls.mqh>
 #include <AutopsyX/TradeReconciliation.mqh>
@@ -118,6 +120,10 @@ input double          InpPyramidLotMultiplier     = 1.5;    // Each tier must ex
 input double          InpPyramidAtrGapMultiplier  = 0.75;   // Minimum favorable continuation distance from the last confirmed tier fill
 input double          InpPyramidMinProfitMoney    = 0.01;   // Require positive broker-reported floating P/L plus swap before considering an add
 input bool            InpEnablePyramidExecution    = false;  // Explicit opt-in; ANALYSIS_ONLY remains the default
+
+input group "=== SWING OU RESEARCH (OBSERVATIONAL ONLY) ===";
+input bool InpEnableSwingOUResearch = true; // Closed-bar close-minus-existing-VWAP residual diagnostics only
+input int  InpSwingOUResearchSamples = 128; // Bounded chronological sample window
 
 input group "=== REFLEXIVE METRICS (OBSERVATIONAL ONLY) ===";
 input int    InpReflexiveVelocityWindowMs = 5000;
@@ -552,6 +558,11 @@ CHeatmapEngine        g_heatmap;
 CAdaptiveFlipEngine   g_afe;
 CAccountFlipEngine    g_accountFlip;
 CVWAPEngine           g_vwap;
+CVWAPResidualSampler  g_vwapResidualSampler;
+COrnsteinUhlenbeckResearch g_ouResearch;
+SAxOUResult           g_ouResearchResult;
+ENUM_AX_OU_STATE      g_lastOuResearchState = AX_OU_INSUFFICIENT_DATA;
+bool                  g_ouResearchReady = false;
 CContinuationIntelligence g_continuationIntelligence;
 datetime g_lastContinuationDiagnosticBar=0;
 CAdvancedSessionORBEngine g_advancedSessionOrb;
@@ -5512,6 +5523,15 @@ int OnInit(void)
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
+   g_ouResearchReady=false;
+   if(InpEnableSwingOUResearch)
+     {
+      int ouIntervalSeconds=PeriodSeconds(InpRegimeTimeframe);
+      g_ouResearchReady=(ouIntervalSeconds>0 &&
+                         g_vwapResidualSampler.Configure(InpSwingOUResearchSamples,ouIntervalSeconds));
+      if(!g_ouResearchReady)
+         Print("AUTOPSY X OU RESEARCH: disabled, invalid timeframe interval or sample configuration.");
+     }
    if(InpUseContinuationIntelligence)
      {
       bool continuationReady=g_continuationIntelligence.Init(_Symbol,InpRegimeTimeframe,InpContinuationADXPeriod);
@@ -7249,6 +7269,33 @@ void AxProcessTick(void)
          g_lastClosedBarClose = closedBarCloseCandidate;
          g_vwapValue = g_vwap.GetVWAP(_Symbol,InpRegimeTimeframe);
          g_vwapTrend = g_vwap.ClassifyVWAPTrend(g_lastClosedBarClose,g_vwapValue,g_regime.CurrentAtr());
+         if(g_ouResearchReady)
+           {
+            datetime ouClosedBarTime=iTime(_Symbol,InpRegimeTimeframe,1);
+            if(g_vwapResidualSampler.Push(ouClosedBarTime,g_lastClosedBarClose,g_vwapValue) &&
+               g_vwapResidualSampler.Ready())
+              {
+               double ouResiduals[];
+               int ouCopied=g_vwapResidualSampler.CopyObservations(ouResiduals);
+               if(ouCopied>=30)
+                 {
+                  SAxOUResult ouCandidate;
+                  if(g_ouResearch.Evaluate(ouResiduals,(double)g_vwapResidualSampler.IntervalSeconds(),ouCandidate))
+                    {
+                     g_ouResearchResult=ouCandidate;
+                     if(g_ouResearchResult.state!=g_lastOuResearchState)
+                       {
+                        PrintFormat("AUTOPSY X OU RESEARCH: state=%d samples=%d beta=%.5f halfLife=%.1fs z=%.3f R2=%.3f reason=%s. OBSERVATIONAL ONLY.",
+                                    g_ouResearchResult.state,g_ouResearchResult.sampleCount,
+                                    g_ouResearchResult.autoregressiveCoefficient,
+                                    g_ouResearchResult.halfLifeSeconds,g_ouResearchResult.currentZScore,
+                                    g_ouResearchResult.rSquared,g_ouResearchResult.reason);
+                        g_lastOuResearchState=g_ouResearchResult.state;
+                       }
+                    }
+                 }
+              }
+           }
         }
       else
         {
