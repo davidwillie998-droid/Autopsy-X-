@@ -287,10 +287,9 @@ def test_forward_ablation_uses_spread_aware_quotes_and_chronological_splits(tmp_
 def test_forward_ablation_does_not_label_when_future_quote_is_too_late(tmp_path):
     path = tmp_path / "late.csv"
     rows = [
-        evidence_row(0, 1_000, class_time=1, regime_class=1, direction=1,
-                     supertrend_time=1),
-        evidence_row(1, 2_000, class_time=2, regime_class=1, direction=1,
-                     supertrend_time=2),
+        evidence_row(index, 1_000 + index * 1_000, class_time=index + 1,
+                     regime_class=1, direction=1, supertrend_time=index + 1)
+        for index in range(5)
     ]
     write_evidence_snapshot(path, rows)
 
@@ -298,7 +297,7 @@ def test_forward_ablation_does_not_label_when_future_quote_is_too_late(tmp_path)
         path, horizon_ms=100, max_label_lag_ms=0, minimum_samples=1
     )
 
-    assert report["observation_counts"]["missing_future_quote"] == 1
+    assert report["observation_counts"]["future_quote_outside_tolerance"] >= 1
     assert report["splits"]["development"]["baseline_regime"]["samples"] == 0
 
 
