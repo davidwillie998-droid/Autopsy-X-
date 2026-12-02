@@ -1,0 +1,74 @@
+"""Static contract checks for the five-engine closed-bar VWAP module."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = ROOT / "MQL5" / "Include" / "AutopsyX" / "AdvancedVWAPIntelligence.mqh"
+EA = ROOT / "MQL5" / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"
+
+
+class AdvancedVWAPIntelligenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = HEADER.read_text(encoding="utf-8-sig")
+        cls.ea = EA.read_text(encoding="utf-8-sig")
+
+    def test_module_guard_and_signal_only_scope(self):
+        self.assertIn("#ifndef AX_ADVANCED_VWAP_INTELLIGENCE_MQH", self.source)
+        self.assertIn("#endif // AX_ADVANCED_VWAP_INTELLIGENCE_MQH", self.source)
+        self.assertIsNone(re.search(r"\b(OrderSend|PositionOpen|CTrade)\b", self.source))
+
+    def test_all_five_engine_outputs_exist(self):
+        required = (
+            "dynamicSwingVwap",
+            "swingHighAnchoredVwap",
+            "swingLowAnchoredVwap",
+            "mtfExecutionVwap",
+            "mtfConfirmationVwap",
+            "mtfMacroVwap",
+            "bandUpper1",
+            "bandLower1",
+            "bandUpper2",
+            "bandLower2",
+            "movingVwap",
+            "ema",
+            "bullishCross",
+            "bearishCross",
+        )
+        for field in required:
+            with self.subTest(field=field):
+                self.assertIn(field, self.source)
+
+    def test_market_data_uses_closed_bars_only(self):
+        self.assertIn("CopyRates(m_symbol,m_executionTf,1,required,rates)", self.source)
+        self.assertIn("CopyRates(m_symbol,tf,1,m_historyBars,rates)", self.source)
+        self.assertIn("iTime(m_symbol,m_executionTf,1)", self.source)
+        self.assertNotRegex(self.source, r"CopyRates\([^;]*,\s*0\s*,")
+
+    def test_swings_are_confirmed_before_anchor_selection(self):
+        self.assertIn("shift<m_swingRight", self.source)
+        self.assertIn("shift+m_swingLeft>=ArraySize(rates)", self.source)
+        self.assertIn("for(int i=m_swingRight;i+m_swingLeft<count;i++)", self.source)
+
+    def test_volume_weighting_uses_consistent_real_or_tick_volume(self):
+        self.assertIn("positive*2>count", self.source)
+        self.assertIn("rates[i].real_volume", self.source)
+        self.assertIn("rates[i].tick_volume", self.source)
+        self.assertIn("sumV<=0.0", self.source)
+
+    def test_moving_vwap_cross_uses_prior_closed_bar_values(self):
+        self.assertIn("CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars,1)", self.source)
+        self.assertIn("priorVwap<=priorMoving", self.source)
+        self.assertIn("priorVwap>=priorMoving", self.source)
+
+    def test_ea_wires_module_as_observational_only(self):
+        self.assertIn("#include <AutopsyX/AdvancedVWAPIntelligence.mqh>", self.ea)
+        self.assertIn("g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe", self.ea)
+        self.assertIn("g_advancedVwap.Update(true)", self.ea)
+        self.assertIn("OBSERVATIONAL ONLY.", self.ea)
+        self.assertNotIn("g_advancedVwapSnapshot.confluenceScore", self.ea[self.ea.find("bool AxCanEnter"):]) if "bool AxCanEnter" in self.ea else None
+
+
+if __name__ == "__main__":
+    unittest.main()
