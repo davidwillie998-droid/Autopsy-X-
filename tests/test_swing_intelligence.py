@@ -17,6 +17,10 @@ class SwingIntelligenceContractTests(unittest.TestCase):
         self.assertRegex(self.source, r"(?m)^#define AX_SWINGINTELLIGENCE_MQH$")
         self.assertIn("#endif // AX_SWINGINTELLIGENCE_MQH", self.source)
 
+    def test_dynamic_string_result_is_reset_without_zero_memory(self):
+        self.assertNotIn("ZeroMemory(out)", self.source)
+        self.assertIn('out.reason="SWING_EVIDENCE_INSUFFICIENT"', self.source)
+
     def test_multitimeframe_evidence_is_explicit_and_closed_bar_stamped(self):
         for field in (
             "w1Direction", "d1Direction", "h4Direction", "h1Direction",
