@@ -271,6 +271,19 @@ public:
       else
          AppendFactor(s.supportingFactors,"ATR K-means volatility cluster unavailable; no adaptive multiplier supplied");
 
+      if(vol.SuperTrendAvailable())
+        {
+         string trendLabel=(vol.SuperTrendDirection()>0)?"BULLISH":"BEARISH";
+         string multiplierMode=vol.SuperTrendUsesAdaptiveMultiplier()?"ADAPTIVE":"BASELINE";
+         AppendFactor(s.supportingFactors,
+                      StringFormat("Closed-bar SuperTrend=%s; value=%.8f; multiplier=%.2f (%s); bar=%s",
+                                   trendLabel,vol.SuperTrendValue(),
+                                   vol.SuperTrendMultiplier(),multiplierMode,
+                                   TimeToString(vol.SuperTrendBarTime(),TIME_DATE|TIME_MINUTES)));
+        }
+      else
+         AppendFactor(s.supportingFactors,"Closed-bar SuperTrend unavailable; no trend observation supplied");
+
       ENUM_AX_REGIME_CLASS newClass = AX_RC_RANGE_CHOP; // residual default - see file header
 
       bool hasClearLocalDirection =
