@@ -601,5 +601,70 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertIn("ResetSuperTrend();", body)
 
 
+    @staticmethod
+    def _reference_supertrend(rates, atr, multiplier):
+        """Independent deterministic reference for the MQL5 band recurrence."""
+        if len(rates) != len(atr) or not rates:
+            raise ValueError("rates and ATR must have matching non-empty samples")
+        final_upper = final_lower = 0.0
+        trend = 1
+        seeded = False
+        for index in range(len(rates) - 1, -1, -1):
+            high, low, close = rates[index]
+            if high < low or atr[index] <= 0 or multiplier <= 0:
+                raise ValueError("invalid market sample")
+            midpoint = (high + low) * 0.5
+            basic_upper = midpoint + multiplier * atr[index]
+            basic_lower = midpoint - multiplier * atr[index]
+            if not seeded:
+                final_upper = basic_upper
+                final_lower = basic_lower
+                trend = 1 if close >= midpoint else -1
+                seeded = True
+                continue
+            previous_close = rates[index + 1][2]
+            previous_upper = final_upper
+            previous_lower = final_lower
+            final_upper = (
+                basic_upper
+                if basic_upper < previous_upper or previous_close > previous_upper
+                else previous_upper
+            )
+            final_lower = (
+                basic_lower
+                if basic_lower > previous_lower or previous_close < previous_lower
+                else previous_lower
+            )
+            if trend > 0:
+                trend = -1 if close < final_lower else 1
+            else:
+                trend = 1 if close > final_upper else -1
+        return trend, final_upper, final_lower
+
+    def test_supertrend_reference_fixture_covers_direction_reversal_and_bands(self):
+        rates = [
+            (101.0, 99.0, 100.0),
+            (102.0, 100.0, 101.0),
+            (103.0, 101.0, 102.0),
+            (102.0, 99.0, 99.5),
+            (100.0, 97.0, 97.5),
+            (98.0, 95.0, 95.5),
+        ]
+        trend, upper, lower = self._reference_supertrend(rates, [1.0] * 6, 2.0)
+        self.assertEqual(trend, 1)
+        self.assertAlmostEqual(upper, 102.0, places=8)
+        self.assertAlmostEqual(lower, 100.0, places=8)
+        self.assertIn("finalUpper=(basicUpper<previousUpper || previousClose>previousUpper)?", self.volatility)
+        self.assertIn("finalLower=(basicLower>previousLower || previousClose<previousLower)?", self.volatility)
+        self.assertIn("trend=(rates[i].close<finalLower)?-1:1;", self.volatility)
+        self.assertIn("trend=(rates[i].close>finalUpper)?1:-1;", self.volatility)
+
+    def test_supertrend_reference_rejects_invalid_market_samples(self):
+        with self.assertRaises(ValueError):
+            self._reference_supertrend([(99.0, 101.0, 100.0)], [1.0], 2.0)
+        with self.assertRaises(ValueError):
+            self._reference_supertrend([(101.0, 99.0, 100.0)], [0.0], 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()
