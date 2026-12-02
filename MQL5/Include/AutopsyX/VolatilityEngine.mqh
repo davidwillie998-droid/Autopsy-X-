@@ -85,7 +85,7 @@ private:
       if(m_atrHandle==INVALID_HANDLE || m_currentAtr<=0.0)
          return;
 
-      const int lookback=MathMax(50,m_percentileLookback);
+      const int lookback=(int)MathMax(50,m_percentileLookback);
       MqlRates rates[];
       double atr[];
       ArraySetAsSeries(rates,true);
