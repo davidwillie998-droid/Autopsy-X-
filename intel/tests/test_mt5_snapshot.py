@@ -169,7 +169,7 @@ def test_regime_evidence_deduplicates_ticks_by_classification_bar(tmp_path):
     write_evidence_snapshot(path, [
         evidence_row(0, 100000),
         evidence_row(1, 100050, direction=-1),
-        evidence_row(2, 200000, class_time=200),
+        evidence_row(2, 200000, class_time=200, supertrend_time=200),
     ])
 
     result = audit_regime_evidence(path)
@@ -197,7 +197,7 @@ def test_regime_evidence_counts_unavailable_and_non_directional_states(tmp_path)
     path = tmp_path / "evidence.csv"
     write_evidence_snapshot(path, [
         evidence_row(0, 100000, class_time=100, regime_available=0, regime_class=0),
-        evidence_row(1, 200000, class_time=200, regime_class=3),
+        evidence_row(1, 200000, class_time=200, regime_class=3, supertrend_time=200),
     ])
 
     result = audit_regime_evidence(path)
