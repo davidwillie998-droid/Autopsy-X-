@@ -8,7 +8,7 @@
 #include "Defs.mqh"
 
 #define AX_EXECUTION_REQUEST_CAPACITY 2048
-#define AX_EXECUTION_REQUEST_FIELD_COUNT 11
+#define AX_EXECUTION_REQUEST_FIELD_COUNT 12
 
 enum ENUM_AX_EXEC_REQUEST_ACTION
   {
@@ -33,6 +33,7 @@ enum ENUM_AX_EXEC_REQUEST_STATE
 struct SAxExecutionRequestRecord
   {
    ulong requestId;
+   uint terminalRequestId; // MT5-generated MqlTradeResult.request_id for transaction correlation
    ulong decisionId;
    ENUM_AX_EXEC_REQUEST_ACTION action;
    ENUM_AX_EXEC_REQUEST_STATE state;
@@ -87,6 +88,14 @@ private:
       return(-1);
      }
 
+   int FindTerminalRequestIndex(const uint terminalRequestId) const
+     {
+      if(terminalRequestId==0) return(-1);
+      for(int i=0;i<m_count;i++)
+         if(m_records[i].terminalRequestId==terminalRequestId) return(i);
+      return(-1);
+     }
+
    bool IsTerminal(const ENUM_AX_EXEC_REQUEST_STATE state) const
      {
       return(state==AX_EXEC_STATE_FILLED ||
@@ -129,11 +138,11 @@ private:
 
    string Serialize(const SAxExecutionRequestRecord &record) const
      {
-      return(StringFormat("%I64u|%I64u|%d|%d|%I64u|%I64u|%I64u|%.8f|%.8f|%u|%I64d",
-             record.requestId,record.decisionId,(int)record.action,(int)record.state,
-             record.orderTicket,record.dealTicket,record.positionIdentifier,
-             record.requestedVolume,record.confirmedVolume,record.retcode,
-             (long)record.updatedAt));
+      return(StringFormat("%I64u|%u|%I64u|%d|%d|%I64u|%I64u|%I64u|%.8f|%.8f|%u|%I64d",
+             record.requestId,record.terminalRequestId,record.decisionId,
+             (int)record.action,(int)record.state,record.orderTicket,
+             record.dealTicket,record.positionIdentifier,record.requestedVolume,
+             record.confirmedVolume,record.retcode,(long)record.updatedAt));
      }
 
    bool Parse(const string line,SAxExecutionRequestRecord &record) const
@@ -142,28 +151,31 @@ private:
       if(StringSplit(line,'|',fields)!=AX_EXECUTION_REQUEST_FIELD_COUNT)
          return(false);
       long requestId=StringToInteger(fields[0]);
-      long decisionId=StringToInteger(fields[1]);
-      long action=StringToInteger(fields[2]);
-      long state=StringToInteger(fields[3]);
-      long orderTicket=StringToInteger(fields[4]);
-      long dealTicket=StringToInteger(fields[5]);
-      long positionId=StringToInteger(fields[6]);
-      long retcode=StringToInteger(fields[9]);
-      long updatedAt=StringToInteger(fields[10]);
-      if(requestId<=0 || decisionId<=0 || orderTicket<0 || dealTicket<0 ||
+      long terminalRequestId=StringToInteger(fields[1]);
+      long decisionId=StringToInteger(fields[2]);
+      long action=StringToInteger(fields[3]);
+      long state=StringToInteger(fields[4]);
+      long orderTicket=StringToInteger(fields[5]);
+      long dealTicket=StringToInteger(fields[6]);
+      long positionId=StringToInteger(fields[7]);
+      long retcode=StringToInteger(fields[10]);
+      long updatedAt=StringToInteger(fields[11]);
+      if(requestId<=0 || terminalRequestId<0 || terminalRequestId>4294967295 ||
+         decisionId<=0 || orderTicket<0 || dealTicket<0 ||
          positionId<0 || retcode<0 || updatedAt<=0 ||
          !ValidAction((int)action) || !ValidState((int)state))
          return(false);
       ZeroMemory(record);
       record.requestId=(ulong)requestId;
+      record.terminalRequestId=(uint)terminalRequestId;
       record.decisionId=(ulong)decisionId;
       record.action=(ENUM_AX_EXEC_REQUEST_ACTION)action;
       record.state=(ENUM_AX_EXEC_REQUEST_STATE)state;
       record.orderTicket=(ulong)orderTicket;
       record.dealTicket=(ulong)dealTicket;
       record.positionIdentifier=(ulong)positionId;
-      record.requestedVolume=StringToDouble(fields[7]);
-      record.confirmedVolume=StringToDouble(fields[8]);
+      record.requestedVolume=StringToDouble(fields[8]);
+      record.confirmedVolume=StringToDouble(fields[9]);
       record.retcode=(uint)retcode;
       record.updatedAt=(datetime)updatedAt;
       return(ValidRecord(record));
@@ -260,7 +272,8 @@ public:
             valid=false;
             break;
            }
-         if(FindIndex(record.requestId)>=0)
+         if(FindIndex(record.requestId)>=0 ||
+            FindTerminalRequestIndex(record.terminalRequestId)>=0)
            {
             valid=false;
             break;
@@ -313,6 +326,7 @@ public:
      }
 
    bool              UpdateRequest(const ulong requestId,
+                                   const uint terminalRequestId,
                                    const ENUM_AX_EXEC_REQUEST_STATE nextState,
                                    const ulong orderTicket,
                                    const ulong dealTicket,
@@ -327,6 +341,12 @@ public:
       SAxExecutionRequestRecord previous=m_records[index];
       if(!AllowedTransition(previous.state,nextState))
          return(false);
+      if(terminalRequestId>0 && previous.terminalRequestId>0 &&
+         terminalRequestId!=previous.terminalRequestId)
+         return(false);
+      int terminalOwner=FindTerminalRequestIndex(terminalRequestId);
+      if(terminalOwner>=0 && terminalOwner!=index)
+         return(false);
       if(orderTicket>0 && previous.orderTicket>0 && orderTicket!=previous.orderTicket)
          return(false);
       if(dealTicket>0 && previous.dealTicket>0 && dealTicket!=previous.dealTicket)
@@ -338,6 +358,7 @@ public:
          confirmedVolume>previous.requestedVolume+0.0000001)
          return(false);
       m_records[index].state=nextState;
+      if(terminalRequestId>0) m_records[index].terminalRequestId=terminalRequestId;
       if(orderTicket>0) m_records[index].orderTicket=orderTicket;
       if(dealTicket>0) m_records[index].dealTicket=dealTicket;
       if(positionIdentifier>0) m_records[index].positionIdentifier=positionIdentifier;
