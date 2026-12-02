@@ -122,3 +122,130 @@ def test_mql5_snapshot_capture_precedes_downstream_gates_and_attaches_decision()
     assert score_assignment < decision_attach
     assert '"score_updated"' in recorder
     assert 'FileWrite(m_file,"SUMMARY",m_dropped)' in recorder
+
+
+from autopsyx.mt5_regime_evidence import audit_regime_evidence
+
+
+EVIDENCE_FIELDS = FIELDS + [
+    "schema_version", "score_updated", "regime_classification_available",
+    "regime_classification_time", "regime_class", "regime_confidence",
+    "supertrend_available", "supertrend_direction", "supertrend_value",
+    "supertrend_multiplier", "supertrend_bar_time",
+]
+
+
+def evidence_row(sequence, time_msc, *, class_time=100, regime_class=1,
+                 regime_available=1, supertrend_available=1, direction=1,
+                 supertrend_time=100, symbol="EURUSD", score_updated=1):
+    item = row(sequence, time_msc)
+    item.update({
+        "schema_version": "2",
+        "score_updated": str(score_updated),
+        "regime_classification_available": str(regime_available),
+        "regime_classification_time": str(class_time),
+        "regime_class": str(regime_class),
+        "regime_confidence": "75.0",
+        "supertrend_available": str(supertrend_available),
+        "supertrend_direction": str(direction),
+        "supertrend_value": "1.10100",
+        "supertrend_multiplier": "3.0",
+        "supertrend_bar_time": str(supertrend_time),
+        "symbol": symbol,
+    })
+    return item
+
+
+def write_evidence_snapshot(path, rows):
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=EVIDENCE_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def test_regime_evidence_deduplicates_ticks_by_classification_bar(tmp_path):
+    path = tmp_path / "evidence.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 100000),
+        evidence_row(1, 100050, direction=-1),
+        evidence_row(2, 200000, class_time=200),
+    ])
+
+    result = audit_regime_evidence(path)
+
+    assert result["scored_classification_bars"] == 2
+    assert result["evidence_counts"]["valid_directional_pairs"] == 2
+    assert result["evidence_counts"]["directional_alignment"] == 1
+    assert result["evidence_counts"]["directional_conflict"] == 1
+    assert result["directional_alignment_rate"] == 0.5
+
+
+def test_regime_evidence_rejects_stale_supertrend_timestamp(tmp_path):
+    path = tmp_path / "evidence.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 100000, class_time=100, supertrend_time=99),
+    ])
+
+    result = audit_regime_evidence(path)
+
+    assert result["evidence_counts"]["stale_timestamp"] == 1
+    assert result["evidence_counts"].get("valid_directional_pairs", 0) == 0
+
+
+def test_regime_evidence_counts_unavailable_and_non_directional_states(tmp_path):
+    path = tmp_path / "evidence.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 100000, class_time=100, regime_available=0, regime_class=0),
+        evidence_row(1, 200000, class_time=200, regime_class=3),
+    ])
+
+    result = audit_regime_evidence(path)
+
+    assert result["evidence_counts"]["regime_unavailable"] == 1
+    assert result["evidence_counts"]["non_directional_regime"] == 1
+    assert result["valid_pair_coverage"] == 0.0
+
+
+def test_regime_evidence_rejects_legacy_schema_version(tmp_path):
+    path = tmp_path / "evidence.csv"
+    item = evidence_row(0, 100000)
+    item["schema_version"] = "1"
+    write_evidence_snapshot(path, [item])
+
+    with pytest.raises(ValueError, match="requires schema version 2"):
+        audit_regime_evidence(path)
+
+
+def test_regime_evidence_rejects_missing_v2_columns(tmp_path):
+    path = tmp_path / "evidence.csv"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow(row(0, 100000))
+
+    with pytest.raises(ValueError, match="schema-v2 evidence columns missing"):
+        audit_regime_evidence(path)
+
+
+def test_regime_evidence_rejects_mixed_symbols(tmp_path):
+    path = tmp_path / "evidence.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 100000, symbol="EURUSD"),
+        evidence_row(1, 200000, class_time=200, symbol="XAUUSD"),
+    ])
+
+    with pytest.raises(ValueError, match="exactly one symbol"):
+        audit_regime_evidence(path)
+
+
+def test_unscored_ticks_are_excluded_from_evidence_samples(tmp_path):
+    path = tmp_path / "evidence.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 100000, score_updated=0),
+        evidence_row(1, 200000, class_time=200, score_updated=1),
+    ])
+
+    result = audit_regime_evidence(path)
+
+    assert result["ignored_unscored_ticks"] == 1
+    assert result["scored_classification_bars"] == 1
