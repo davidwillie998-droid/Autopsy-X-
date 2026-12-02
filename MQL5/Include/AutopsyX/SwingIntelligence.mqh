@@ -53,7 +53,6 @@ struct SAxSwingThesis
    bool     strategicAlignment;
    bool     tacticalAlignment;
    bool     entryTimingConfirmed;
-   bool     thesisInvalidated;
    datetime evidenceTime;
    string   reason;
   };
@@ -176,7 +175,6 @@ public:
 
       out.state=(out.direction==AX_SWING_DIR_BULLISH ?
                  AX_SWING_BULLISH_THESIS : AX_SWING_BEARISH_THESIS);
-      out.thesisInvalidated=false;
       out.reason=(out.entryTimingConfirmed ?
                   "SWING_THESIS_AND_M15_TIMING_CONFIRMED" :
                   "SWING_THESIS_VALID_WAIT_FOR_M15_TRIGGER");
