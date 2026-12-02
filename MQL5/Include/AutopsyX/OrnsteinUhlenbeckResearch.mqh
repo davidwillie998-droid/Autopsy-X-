@@ -39,8 +39,17 @@ private:
 
    void Reset(SAxOUResult &out) const
      {
-      ZeroMemory(out);
       out.state=AX_OU_INSUFFICIENT_DATA;
+      out.sampleCount=0;
+      out.autoregressiveCoefficient=0.0;
+      out.intercept=0.0;
+      out.equilibrium=0.0;
+      out.residualStdDev=0.0;
+      out.stationaryStdDev=0.0;
+      out.meanReversionSpeed=0.0;
+      out.halfLifeSeconds=0.0;
+      out.currentZScore=0.0;
+      out.rSquared=0.0;
       out.reason="OU_DATA_INSUFFICIENT";
      }
 
