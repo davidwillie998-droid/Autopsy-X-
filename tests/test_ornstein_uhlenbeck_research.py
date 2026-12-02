@@ -19,6 +19,10 @@ class OrnsteinUhlenbeckResearchTests(unittest.TestCase):
         self.assertIn("observational OU fit", self.source)
         self.assertIsNone(re.search(r"\b(OrderSend|PositionOpen|CTrade)\b", self.source))
 
+    def test_dynamic_string_result_is_reset_without_zero_memory(self):
+        self.assertNotIn("ZeroMemory(out)", self.source)
+        self.assertIn('out.reason="OU_DATA_INSUFFICIENT"', self.source)
+
     def test_stationary_ar1_domain_is_enforced(self):
         self.assertIn("if(beta<=0.0 || beta>=1.0)", self.source)
         self.assertIn("OU_AR_COEFFICIENT_OUTSIDE_STATIONARY_RANGE", self.source)
