@@ -125,6 +125,7 @@ def test_mql5_snapshot_capture_precedes_downstream_gates_and_attaches_decision()
 
 
 from autopsyx.mt5_regime_evidence import audit_regime_evidence
+from autopsyx.mt5_regime_ablation import evaluate_regime_ablation
 
 
 EVIDENCE_FIELDS = FIELDS + [
@@ -249,3 +250,65 @@ def test_unscored_ticks_are_excluded_from_evidence_samples(tmp_path):
 
     assert result["ignored_unscored_ticks"] == 1
     assert result["scored_classification_bars"] == 1
+
+
+def test_forward_ablation_uses_spread_aware_quotes_and_chronological_splits(tmp_path):
+    path = tmp_path / "forward.csv"
+    rows = []
+    sequence = 0
+    for index in range(20):
+        timestamp = 1_000 + index * 1_000
+        entry = evidence_row(sequence, timestamp, class_time=index + 1,
+                             regime_class=1, direction=1, supertrend_time=index + 1)
+        entry["bid"], entry["ask"] = "1.10000", "1.10010"
+        rows.append(entry)
+        sequence += 1
+        exit_tick = evidence_row(sequence, timestamp + 100, class_time=index + 1,
+                                 regime_class=1, direction=1, supertrend_time=index + 1,
+                                 score_updated=0)
+        exit_tick["bid"], exit_tick["ask"] = "1.10100", "1.10110"
+        rows.append(exit_tick)
+        sequence += 1
+    write_evidence_snapshot(path, rows)
+
+    report = evaluate_regime_ablation(
+        path, horizon_ms=100, max_label_lag_ms=0, minimum_samples=1
+    )
+
+    assert report["splits"]["development"]["baseline_regime"]["samples"] == 11
+    assert report["splits"]["validation"]["baseline_regime"]["samples"] == 3
+    assert report["splits"]["holdout"]["baseline_regime"]["samples"] == 3
+    assert report["splits"]["holdout"]["supertrend_agreement_filter"]["win_rate"] == 1.0
+    assert report["splits"]["holdout"]["baseline_regime"]["mean_net_bps"] > 0
+    assert report["splits"]["holdout"]["enhanced_sample_coverage"] == 1.0
+    assert report["observation_counts"]["label_crosses_split_boundary"] == 3
+
+
+def test_forward_ablation_does_not_label_when_future_quote_is_too_late(tmp_path):
+    path = tmp_path / "late.csv"
+    rows = [
+        evidence_row(0, 1_000, class_time=1, regime_class=1, direction=1,
+                     supertrend_time=1),
+        evidence_row(1, 2_000, class_time=2, regime_class=1, direction=1,
+                     supertrend_time=2),
+    ]
+    write_evidence_snapshot(path, rows)
+
+    report = evaluate_regime_ablation(
+        path, horizon_ms=100, max_label_lag_ms=0, minimum_samples=1
+    )
+
+    assert report["observation_counts"]["missing_future_quote"] == 1
+    assert report["splits"]["development"]["baseline_regime"]["samples"] == 0
+
+
+def test_forward_ablation_rejects_invalid_horizon_and_mixed_symbols(tmp_path):
+    path = tmp_path / "invalid.csv"
+    write_evidence_snapshot(path, [
+        evidence_row(0, 1_000, class_time=1),
+        evidence_row(1, 2_000, class_time=2, symbol="XAUUSD"),
+    ])
+    with pytest.raises(ValueError, match="exactly one symbol"):
+        evaluate_regime_ablation(path, horizon_ms=100)
+    with pytest.raises(ValueError, match="horizon must be positive"):
+        evaluate_regime_ablation(path, horizon_ms=0)
