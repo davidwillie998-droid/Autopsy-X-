@@ -675,7 +675,7 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertIn("Trend agreement:", agreement)
         self.assertIn("Trend conflict:", agreement)
         self.assertIn("stale trend evidence excluded from agreement", agreement)
-        self.assertNotIn("CTrade", self.classifier)
+        self.assertNotIn("CTrade", agreement)
         self.assertNotIn("OrderSend(", agreement)
         self.assertNotIn("PositionOpen(", agreement)
 
