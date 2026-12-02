@@ -266,9 +266,34 @@ public:
    bool              Init(const string symbol,const ENUM_TIMEFRAMES tf,
                            const int atrPeriod=AX_VOL_ATR_PERIOD_DEFAULT,const int percentileLookback=100)
      {
-      m_symbol=symbol; m_tf=tf; m_percentileLookback=(int)MathMin(AX_VOL_MAX_CLUSTER_SAMPLES,MathMax(20,percentileLookback));
-      m_atrHandle = iATR(m_symbol,m_tf,atrPeriod);
-      return(m_atrHandle!=INVALID_HANDLE);
+      // Reinitialisation must release the previous indicator handle before replacement.
+      if(m_atrHandle!=INVALID_HANDLE)
+        {
+         IndicatorRelease(m_atrHandle);
+         m_atrHandle=INVALID_HANDLE;
+        }
+      ResetAdaptiveCluster();
+      ResetSuperTrend();
+      m_currentAtr=0.0;
+      m_percentileRank=0.0;
+      m_accelerationPct=0.0;
+      m_state=AX_VOL_NORMAL;
+
+      if(StringLen(symbol)<=0 || atrPeriod<1)
+         return(false);
+
+      m_symbol=symbol;
+      m_tf=tf;
+      m_percentileLookback=(int)MathMin(AX_VOL_MAX_CLUSTER_SAMPLES,
+                                       MathMax(20,percentileLookback));
+      m_atrHandle=iATR(m_symbol,m_tf,atrPeriod);
+      if(m_atrHandle==INVALID_HANDLE)
+        {
+         ResetAdaptiveCluster();
+         ResetSuperTrend();
+         return(false);
+        }
+      return(true);
      }
 
    void              Deinit(void)
@@ -352,6 +377,7 @@ public:
          lowVolatility>mediumVolatility || mediumVolatility>highVolatility)
         {
          ResetAdaptiveCluster();
+         ResetSuperTrend();
          return;
         }
       m_lowMultiplier=lowVolatility;
