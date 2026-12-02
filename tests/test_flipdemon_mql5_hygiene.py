@@ -444,5 +444,67 @@ class ExecutionSingleShotHygieneTests(unittest.TestCase):
         )
         self.assertIn("definitive rejection, re-evaluate only on a later fresh tick", self.execution)
 
+
+class ExecutionRequestJournalHygieneTests(unittest.TestCase):
+    """Durable request state must be fail-closed before async transport is enabled."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.journal = (
+            MQL_ROOT / "Include" / "AutopsyX" / "ExecutionRequestJournal.mqh"
+        ).read_text(encoding="utf-8-sig")
+
+    def test_request_journal_has_bounded_persistent_identity_and_recovery(self):
+        for token in (
+            "AX_EXECUTION_REQUEST_CAPACITY 2048",
+            "AX_EXECUTION_REQUEST_FIELD_COUNT 11",
+            "requestId",
+            "decisionId",
+            "positionIdentifier",
+            "m_nextRequestId",
+            "FindIndex(record.requestId)>=0",
+            "m_nextRequestId=record.requestId+1",
+            "m_persistOk=false;",
+            "return(false);",
+        ):
+            self.assertIn(token, self.journal)
+
+    def test_snapshot_write_flushes_verifies_and_replaces_without_truncating_active_file(self):
+        start = self.journal.index("bool RewriteFile(void)")
+        end = self.journal.index("\npublic:", start)
+        body = self.journal[start:end]
+        for token in (
+            'm_fileName+".tmp"',
+            "FileFlush(handle);",
+            "FileSize(handle)",
+            "actualBytes!=expectedBytes",
+            "FileMove(tempName,0,m_fileName,FILE_REWRITE)",
+            "m_persistOk=false;",
+        ):
+            self.assertIn(token, body)
+
+    def test_request_state_machine_blocks_duplicate_identity_and_regression(self):
+        for token in (
+            "AllowedTransition(",
+            "if(IsTerminal(from)) return(false);",
+            "if(to==AX_EXEC_STATE_SUBMITTED) return(false);",
+            "from==AX_EXEC_STATE_UNCERTAIN",
+            "orderTicket!=previous.orderTicket",
+            "dealTicket!=previous.dealTicket",
+            "positionIdentifier!=previous.positionIdentifier",
+            "confirmedVolume+0.0000001<previous.confirmedVolume",
+        ):
+            self.assertIn(token, self.journal)
+
+    def test_journal_must_be_persisting_before_a_request_can_be_registered(self):
+        start = self.journal.index("bool BeginRequest(")
+        end = self.journal.index("bool UpdateRequest(", start)
+        body = self.journal[start:end]
+        self.assertIn("if(!m_persistOk", body)
+        self.assertIn("if(!RewriteFile())", body)
+        self.assertIn("requestIdOut=record.requestId;", body)
+        self.assertLess(body.index("if(!RewriteFile())"),
+                        body.index("requestIdOut=record.requestId;"))
+
 if __name__ == "__main__":
     unittest.main()
