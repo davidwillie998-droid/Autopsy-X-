@@ -5794,6 +5794,7 @@ void OnDeinit(const int reason)
    g_mfi.Deinit();
    g_slingshot.Deinit();
    g_chandelier.Deinit();
+   g_h4TrendBreakout.Release();
    g_precisionEntry.Release();
    g_pyramidEngine.Release();
    g_pyramidCampaignRegistry.Deinit();
