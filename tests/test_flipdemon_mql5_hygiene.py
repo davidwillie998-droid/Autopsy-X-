@@ -527,7 +527,8 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         for token in (
             "AX_VOL_MAX_CLUSTER_SAMPLES 512",
             "ClassifyAdaptiveCluster(const double &atrBuf[])",
-            "ArraySort(sorted,sampleCount,0,MODE_ASCEND)",
+            "if(!ArraySort(sorted))",
+            "if(ArrayResize(sorted,sampleCount)!=sampleCount)",
             "centroids[0]=sorted[0]",
             "centroids[1]=sorted[sampleCount/2]",
             "centroids[2]=sorted[sampleCount-1]",
