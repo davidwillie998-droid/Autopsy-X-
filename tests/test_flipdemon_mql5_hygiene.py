@@ -407,3 +407,44 @@ class LiquidityUpdateTickScopeTests(unittest.TestCase):
                 f"{token} must remain inside UpdateTick, not at class scope",
             )
 
+class ExecutionSingleShotHygieneTests(unittest.TestCase):
+    """Execution requests must never block the EA thread for retry delays."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.execution = (
+            MQL_ROOT / "Include" / "AutopsyX" / "ExecutionEngine.mqh"
+        ).read_text(encoding="utf-8-sig")
+        cls.ea = (
+            MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"
+        ).read_text(encoding="utf-8-sig")
+
+    def test_execution_engine_has_no_blocking_sleep_or_retry_loop(self):
+        self.assertNotRegex(self.execution, r"\\bSleep\\s*\\(")
+        self.assertNotIn("m_retryDelayMs", self.execution)
+        self.assertNotIn("m_maxRetries", self.execution)
+        methods = (
+            ("bool              OpenMarket(", "//--- add to an existing NETTING position"),
+            ("bool              ClosePartial(", "//--- flip = close, confirm flat"),
+            ("bool              CancelPendingOrder(", "CTrade*"),
+        )
+        for start_token, end_token in methods:
+            start = self.execution.find(start_token)
+            self.assertGreaterEqual(start, 0, f"Missing method: {start_token}")
+            end = self.execution.find(end_token, start + len(start_token))
+            self.assertGreater(end, start, f"Missing end boundary: {end_token}")
+            body = self.execution[start:end]
+            self.assertNotRegex(body, r"for\\s*\\(\\s*int\\s+attempt")
+            self.assertNotRegex(body, r"\\bSleep\\s*\\(")
+
+    def test_legacy_retry_input_is_explicitly_non_operational(self):
+        self.assertIn(
+            "InpMaxExecRetries          = 2;        // Legacy compatibility; in-call retries disabled",
+            self.ea,
+        )
+        self.assertIn(
+            "requests are single-shot and re-evaluated only on a later fresh tick",
+            self.execution,
+        )
+        self.assertIn("definitive rejection, re-evaluate only on a later fresh tick", self.execution)
+
