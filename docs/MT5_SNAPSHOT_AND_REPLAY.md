@@ -10,6 +10,13 @@ Rows also carry engine/pending/position state, account equity and margin fields,
 the symbol's execution/volume specifications. The `score_updated` field distinguishes
 a same-tick decision from a raw tick that was rejected before scoring.
 
+Schema version 2 also exports the regime-classifier availability flag, its
+classification timestamp, regime class and confidence, plus SuperTrend
+availability, direction, value, multiplier and closed-bar timestamp. These
+fields allow a paired regime ablation to reject stale or unavailable trend
+observations instead of silently treating them as neutral. Schema version 2
+does not change the legacy score or execution fields.
+
 The recorder is observational only. It does not grant execution authority, change
 risk calculations, or participate in entry eligibility. Rows are buffered in memory
 and flushed by `OnTimer`, outside the tick handler. The buffer holds 4,096 rows;
