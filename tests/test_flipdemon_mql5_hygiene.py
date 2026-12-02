@@ -497,8 +497,8 @@ class ExecutionRequestJournalHygieneTests(unittest.TestCase):
             self.assertIn(token, self.journal)
 
     def test_journal_must_be_persisting_before_a_request_can_be_registered(self):
-        start = self.journal.index("bool BeginRequest(")
-        end = self.journal.index("bool UpdateRequest(", start)
+        start = self.journal.index("BeginRequest(")
+        end = self.journal.index("UpdateRequest(", start)
         body = self.journal[start:end]
         self.assertIn("if(!m_persistOk", body)
         self.assertIn("if(!RewriteFile())", body)
