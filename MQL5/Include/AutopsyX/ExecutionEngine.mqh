@@ -17,8 +17,6 @@ private:
    CTrade            m_trade;
    string            m_symbol;
    ulong             m_magic;
-   int               m_maxRetries;
-   int               m_retryDelayMs;
 
    bool              RetryableRetcode(const uint code) const
      {
@@ -117,10 +115,19 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_magic=0; m_maxRetries=2; m_retryDelayMs=200; }
+                     CExecutionEngine(void) { m_magic=0; }
 
+   // maxRetries remains for input compatibility. Broker requests are single-shot.
+   // A later fresh tick may re-evaluate a definitive rejection after full preflight.
    bool              Init(const string symbol,const ulong magic,const int deviationPts,const int maxRetries=2)
      {
+      if(maxRetries<0)
+        {
+         Print("FLIPDEMON EXECUTION BLOCK: legacy retry count cannot be negative.");
+         return(false);
+        }
+      if(maxRetries>0)
+         PrintFormat("FLIPDEMON EXECUTION: configured in-call retries=%d ignored; requests are single-shot and re-evaluated only on a later fresh tick.",maxRetries);
       ENUM_ORDER_TYPE_FILLING fillingMode;
       if(!DetectFillingMode(symbol,fillingMode))
         {
@@ -133,7 +140,6 @@ public:
       m_trade.SetDeviationInPoints(deviationPts);
       m_trade.SetTypeFilling(fillingMode);
       m_trade.SetAsyncMode(false);
-      m_maxRetries = maxRetries;
       return(true);
      }
 
@@ -440,9 +446,8 @@ public:
       if(!hedgingAccount && PositionSelect(symbol))
         { errorReason="Fresh entry blocked: netting symbol position already exists; use the netting-add lifecycle"; return(false); }
 
-      for(int attempt=0;attempt<=m_maxRetries;attempt++)
-        {
-         if(attempt>0) Sleep(m_retryDelayMs);
+      // One synchronous submission only. A definitive transient rejection returns
+      // to the caller; the next tick must rebuild and revalidate the full intent.
          if(!hedgingAccount && PositionSelect(symbol))
            {
             outcomeUncertain=true;
@@ -454,7 +459,11 @@ public:
          double freshBid=SymbolInfoDouble(symbol,SYMBOL_BID);
          double freshAsk=SymbolInfoDouble(symbol,SYMBOL_ASK);
          if(freshBid<=0.0 || freshAsk<=0.0)
-           { errorReason="Invalid quote on retry"; continue; }
+           {
+            errorReason="Invalid quote; execution deferred until a fresh tick";
+            latencyMsOut=(int)(GetTickCount()-startTick);
+            return(false);
+           }
          double alignedSl=slPrice,alignedTp=tpPrice;
          if(!PrepareProtectionPrices(symbol,dir,alignedSl,alignedTp,false,0.0,0.0,errorReason))
             return(false);
@@ -514,9 +523,8 @@ public:
 
          errorReason=StringFormat("OrderSend failed: %u %s",
                                   retcode,m_trade.ResultRetcodeDescription());
-         if(!RetryableRetcode(retcode))
-            return(false);
-        }
+         if(RetryableRetcode(retcode))
+            errorReason+="; definitive rejection, re-evaluate only on a later fresh tick";
       latencyMsOut=(int)(GetTickCount()-startTick);
       return(false);
      }
@@ -837,9 +845,8 @@ public:
       long marginMode=AccountInfoInteger(ACCOUNT_MARGIN_MODE);
       bool isHedging=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       bool ok=false;
-      for(int attempt=0;attempt<=m_maxRetries;attempt++)
-        {
-         if(attempt>0) Sleep(m_retryDelayMs);
+      // One close request per invocation. The caller persists an action lock and
+      // re-evaluates only after this definitive rejection has been reconciled.
          if(!PositionSelectByTicket(positionTicket))
            { errorReason="Tracked position closed before partial could execute"; return(false); }
          if(PositionGetString(POSITION_SYMBOL)!=symbol ||
@@ -971,8 +978,8 @@ public:
                         m_trade.ResultRetcodeDescription();
             return(false);
            }
-         if(!RetryableRetcode(retcode)) return(false);
-        }
+         if(RetryableRetcode(retcode))
+            errorReason+="; definitive rejection, scale-out may be re-evaluated on a later tick";
       return(false);
      }
 
@@ -1274,9 +1281,8 @@ public:
       if(ticket==0)
         { errorReason="Invalid pending-order ticket"; return(false); }
 
-      for(int attempt=0; attempt<=m_maxRetries; attempt++)
-        {
-         if(attempt>0) Sleep(m_retryDelayMs);
+      // Cancellation is single-shot. A later manager pass must re-read the exact
+      // order and history before deciding whether another delete is safe.
          if(!OrderSelect(ticket))
            {
             if(HistoryOrderSelect(ticket) &&
@@ -1312,8 +1318,8 @@ public:
             retcode==TRADE_RETCODE_TIMEOUT ||
             retcode==TRADE_RETCODE_CONNECTION || retcode==0)
             return(false);
-         if(!RetryableRetcode(retcode)) return(false);
-        }
+         if(RetryableRetcode(retcode))
+            errorReason+="; cancellation may be re-evaluated after exact order-state refresh";
       return(false);
      }
 
