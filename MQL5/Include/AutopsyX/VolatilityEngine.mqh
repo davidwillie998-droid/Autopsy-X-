@@ -57,6 +57,104 @@ private:
    double m_mediumMultiplier;
    double m_highMultiplier;
 
+   // Closed-bar adaptive SuperTrend observation. This does not authorize orders.
+   bool              m_superTrendAvailable;
+   bool              m_superTrendAdaptive;
+   int               m_superTrendDirection; // +1 bullish, -1 bearish, 0 unavailable
+   double            m_superTrendValue;
+   double            m_superTrendUpper;
+   double            m_superTrendLower;
+   double            m_superTrendMultiplier;
+   datetime          m_superTrendBarTime;
+
+   void ResetSuperTrend(void)
+     {
+      m_superTrendAvailable=false;
+      m_superTrendAdaptive=false;
+      m_superTrendDirection=0;
+      m_superTrendValue=0.0;
+      m_superTrendUpper=0.0;
+      m_superTrendLower=0.0;
+      m_superTrendMultiplier=0.0;
+      m_superTrendBarTime=0;
+     }
+
+   void CalculateAdaptiveSuperTrend(void)
+     {
+      ResetSuperTrend();
+      if(m_atrHandle==INVALID_HANDLE || m_currentAtr<=0.0)
+         return;
+
+      const int lookback=MathMax(50,m_percentileLookback);
+      MqlRates rates[];
+      double atr[];
+      ArraySetAsSeries(rates,true);
+      ArraySetAsSeries(atr,true);
+      if(CopyRates(m_symbol,m_tf,1,lookback,rates)!=lookback ||
+         CopyBuffer(m_atrHandle,0,1,lookback,atr)!=lookback)
+         return;
+
+      double multiplier=m_clusterValid?m_adaptiveMultiplier:m_mediumMultiplier;
+      if(!MathIsValidNumber(multiplier) || multiplier<=0.0)
+         return;
+
+      double finalUpper=0.0;
+      double finalLower=0.0;
+      int trend=1;
+      bool seeded=false;
+      for(int i=lookback-1;i>=0;i--)
+        {
+         if(!MathIsValidNumber(atr[i]) || atr[i]<=0.0 ||
+            !MathIsValidNumber(rates[i].high) ||
+            !MathIsValidNumber(rates[i].low) ||
+            !MathIsValidNumber(rates[i].close) ||
+            rates[i].high<rates[i].low || rates[i].close<=0.0)
+            return;
+
+         double midpoint=(rates[i].high+rates[i].low)*0.5;
+         double basicUpper=midpoint+(multiplier*atr[i]);
+         double basicLower=midpoint-(multiplier*atr[i]);
+         if(!seeded)
+           {
+            finalUpper=basicUpper;
+            finalLower=basicLower;
+            trend=(rates[i].close>=midpoint)?1:-1;
+            seeded=true;
+            continue;
+           }
+
+         double previousClose=rates[i+1].close;
+         double previousUpper=finalUpper;
+         double previousLower=finalLower;
+         finalUpper=(basicUpper<previousUpper || previousClose>previousUpper)?
+                    basicUpper:previousUpper;
+         finalLower=(basicLower>previousLower || previousClose<previousLower)?
+                    basicLower:previousLower;
+
+         if(trend>0)
+            trend=(rates[i].close<finalLower)?-1:1;
+         else
+            trend=(rates[i].close>finalUpper)?1:-1;
+        }
+
+      if(!seeded || !MathIsValidNumber(finalUpper) ||
+         !MathIsValidNumber(finalLower) || finalUpper<=finalLower)
+         return;
+
+      m_superTrendDirection=trend;
+      m_superTrendUpper=finalUpper;
+      m_superTrendLower=finalLower;
+      m_superTrendValue=(trend>0)?finalLower:finalUpper;
+      m_superTrendMultiplier=multiplier;
+      m_superTrendAdaptive=m_clusterValid;
+      m_superTrendBarTime=rates[0].time;
+      m_superTrendAvailable=(m_superTrendBarTime>0 &&
+                             MathIsValidNumber(m_superTrendValue) &&
+                             m_superTrendValue>0.0);
+      if(!m_superTrendAvailable)
+         ResetSuperTrend();
+     }
+
    void ResetAdaptiveCluster(void)
      {
       m_clusterValid=false;
@@ -162,6 +260,7 @@ public:
       m_currentAtr=0; m_percentileRank=0; m_accelerationPct=0; m_state=AX_VOL_NORMAL;
       m_lowMultiplier=2.5; m_mediumMultiplier=3.0; m_highMultiplier=3.5;
       ResetAdaptiveCluster();
+      ResetSuperTrend();
      }
 
    bool              Init(const string symbol,const ENUM_TIMEFRAMES tf,
@@ -175,6 +274,9 @@ public:
    void              Deinit(void)
      {
       if(m_atrHandle!=INVALID_HANDLE) IndicatorRelease(m_atrHandle);
+      m_atrHandle=INVALID_HANDLE;
+      ResetSuperTrend();
+      ResetAdaptiveCluster();
      }
 
    void              Configure(const double lowPercentile,const double highPercentile,
@@ -189,7 +291,7 @@ public:
    //--- call once per new bar (cheap) ---
    void              Update(void)
      {
-      if(m_atrHandle==INVALID_HANDLE) { m_state=AX_VOL_NORMAL; m_currentAtr=0; ResetAdaptiveCluster(); return; }
+      if(m_atrHandle==INVALID_HANDLE) { m_state=AX_VOL_NORMAL; m_currentAtr=0; ResetAdaptiveCluster(); ResetSuperTrend(); return; }
 
       int need = m_percentileLookback+AX_VOL_ACCEL_LOOKBACK+2;
       double atrBuf[];
@@ -201,6 +303,7 @@ public:
          // fabricate a percentile/state from a partial window
          m_state=AX_VOL_NORMAL; m_currentAtr=(copied>0)?atrBuf[0]:0; m_percentileRank=0; m_accelerationPct=0;
          ResetAdaptiveCluster();
+         ResetSuperTrend();
          return;
         }
 
@@ -209,6 +312,7 @@ public:
         {
          m_currentAtr=0.0; m_percentileRank=0.0; m_accelerationPct=0.0; m_state=AX_VOL_NORMAL;
          ResetAdaptiveCluster();
+         ResetSuperTrend();
          return;
         }
 
@@ -233,6 +337,7 @@ public:
 
       Classify();
       ClassifyAdaptiveCluster(atrBuf);
+      CalculateAdaptiveSuperTrend();
      }
 
    // Configure the three volatility-conditioned SuperTrend multipliers.
@@ -277,6 +382,14 @@ public:
    double                   LowClusterCentroid(void) const { return(m_clusterLow); }
    double                   MediumClusterCentroid(void) const { return(m_clusterMedium); }
    double                   HighClusterCentroid(void) const { return(m_clusterHigh); }
+   bool                     SuperTrendAvailable(void) const { return(m_superTrendAvailable); }
+   bool                     SuperTrendUsesAdaptiveMultiplier(void) const { return(m_superTrendAvailable && m_superTrendAdaptive); }
+   int                      SuperTrendDirection(void) const { return(m_superTrendAvailable?m_superTrendDirection:0); }
+   double                   SuperTrendValue(void) const { return(m_superTrendAvailable?m_superTrendValue:0.0); }
+   double                   SuperTrendUpper(void) const { return(m_superTrendAvailable?m_superTrendUpper:0.0); }
+   double                   SuperTrendLower(void) const { return(m_superTrendAvailable?m_superTrendLower:0.0); }
+   double                   SuperTrendMultiplier(void) const { return(m_superTrendAvailable?m_superTrendMultiplier:0.0); }
+   datetime                 SuperTrendBarTime(void) const { return(m_superTrendAvailable?m_superTrendBarTime:0); }
   };
 //+------------------------------------------------------------------+
 #endif // AX_VOLATILITYENGINE_MQH
