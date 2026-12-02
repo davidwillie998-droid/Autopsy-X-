@@ -666,5 +666,18 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
             self._reference_supertrend([(101.0, 99.0, 100.0)], [0.0], 2.0)
 
 
+    def test_regime_classifier_fuses_fresh_supertrend_as_observation_only(self):
+        start = self.classifier.index("bool hasClearLocalDirection")
+        end = self.classifier.index("int currentDirSign", start)
+        agreement = self.classifier[start:end]
+        self.assertIn("vol.SuperTrendBarTime()==lastClosedBarTime", agreement)
+        self.assertIn("localDirection==vol.SuperTrendDirection()", agreement)
+        self.assertIn("Trend agreement:", agreement)
+        self.assertIn("Trend conflict:", agreement)
+        self.assertIn("stale trend evidence excluded from agreement", agreement)
+        self.assertNotIn("CTrade", self.classifier)
+        self.assertNotIn("trade permission", agreement.lower().replace("does not alter regime", ""))
+
+
 if __name__ == "__main__":
     unittest.main()
