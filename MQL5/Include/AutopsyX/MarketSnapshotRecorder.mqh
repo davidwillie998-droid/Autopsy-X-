@@ -225,7 +225,7 @@ public:
          SAxMarketSnapshotRow row=m_rows[m_head];
          double spreadPts=(m_point>0.0)?(row.tick.ask-row.tick.bid)/m_point:0.0;
          uint result=FileWrite(m_file,
-            "TICK",1,row.sequence,m_symbol,m_magic,row.tick.time_msc,
+            "TICK",2,row.sequence,m_symbol,m_magic,row.tick.time_msc,
             row.tick.bid,row.tick.ask,row.tick.last,row.tick.volume,row.tick.volume_real,row.tick.flags,
             m_digits,m_point,m_tickSize,m_tickValue,
             m_volumeMin,m_volumeMax,m_volumeStep,spreadPts,
