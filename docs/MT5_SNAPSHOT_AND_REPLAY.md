@@ -44,6 +44,26 @@ can share the same millisecond timestamp.
 A passing validator means only that the CSV is structurally eligible for import.
 It does not mean the strategy was replayed, compiled, or profitable.
 
+## Regime/SuperTrend evidence audit
+
+Run from the `intel` package environment:
+
+```bash
+python -m autopsyx.mt5_regime_evidence MQL5/Files/AutopsyX_MarketSnapshots_<symbol>_<magic>_<session>.csv
+```
+
+This schema-v2-only report performs the snapshot integrity preflight, then
+deduplicates scored observations by closed-bar classification timestamp. It
+reports classifier/SuperTrend availability, timestamp freshness, directional
+alignment and conflict rates, and non-directional regime coverage. A file must
+contain one symbol and pass the existing no-drop/no-gap integrity gate.
+
+The current export does not contain a counterfactual regime classification
+with SuperTrend disabled, forward-return labels, or trade-outcome attribution.
+The report is therefore a descriptive evidence audit, not a true performance
+ablation and not a prediction-quality estimate. Do not use its alignment rate
+as evidence of profitability or improved trade expectancy.
+
 ## Actual EA replay and performance claims
 
 The Python validator does not execute MQL5. Actual strategy replay must run the
