@@ -82,7 +82,10 @@ def evaluate_regime_ablation(path: str|Path, *, horizon_ms: int=60_000,
         if not sample["st_valid"]: counts["supertrend_missing_or_stale"]+=1
         elif sample["st_direction"]==sample["direction"]: counts["supertrend_agreements"]+=1
         else: counts["supertrend_conflicts"]+=1
-        target=sample["timestamp"]+horizon_ms; xi=bisect.bisect_left(times,target)
+        target=sample["timestamp"]+horizon_ms
+        if target>ends[split]:
+            counts["label_crosses_split_boundary"]+=1; continue
+        xi=bisect.bisect_left(times,target)
         if xi>=len(ticks): counts["missing_future_quote"]+=1; continue
         xt,xbid,xask=ticks[xi]
         if xt-target>max_label_lag_ms: counts["future_quote_outside_tolerance"]+=1; continue
