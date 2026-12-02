@@ -25,6 +25,15 @@ struct SAxMarketSnapshotRow
    double      freeMargin;
    double      marginLevel;
    ulong       droppedBefore;
+   bool        regimeClassificationAvailable;
+   datetime    regimeClassificationTime;
+   int         regimeClass;
+   double      regimeConfidence;
+   bool        superTrendAvailable;
+   int         superTrendDirection;
+   double      superTrendValue;
+   double      superTrendMultiplier;
+   datetime    superTrendBarTime;
   };
 
 class CMarketSnapshotRecorder
@@ -58,7 +67,10 @@ private:
          "volume_min","volume_max","volume_step","spread_points",
          "buy_score","sell_score","confidence","score_updated","action","regime","score_time",
          "engine_state","pending_entry","has_position","position_direction",
-         "equity","balance","free_margin","margin_level","dropped_before");
+         "equity","balance","free_margin","margin_level","dropped_before",
+         "regime_classification_available","regime_classification_time","regime_class",
+         "regime_confidence","supertrend_available","supertrend_direction","supertrend_value",
+         "supertrend_multiplier","supertrend_bar_time");
       return(written>0);
      }
 
@@ -129,7 +141,12 @@ public:
    bool Record(const MqlTick &tick,const SAxScore &score,const int engineState,
                const bool pending,const bool hasPosition,const int positionDirection,
                const double equity,const double balance,const double freeMargin,
-               const double marginLevel)
+               const double marginLevel,
+               const bool regimeClassificationAvailable,const datetime regimeClassificationTime,
+               const int regimeClass,const double regimeConfidence,
+               const bool superTrendAvailable,const int superTrendDirection,
+               const double superTrendValue,const double superTrendMultiplier,
+               const datetime superTrendBarTime)
      {
       if(!m_enabled || !m_ready) return(false);
       if(m_count>=AX_MARKET_SNAPSHOT_CAPACITY)
@@ -152,6 +169,15 @@ public:
       m_rows[tail].freeMargin=freeMargin;
       m_rows[tail].marginLevel=marginLevel;
       m_rows[tail].droppedBefore=m_dropped;
+      m_rows[tail].regimeClassificationAvailable=regimeClassificationAvailable;
+      m_rows[tail].regimeClassificationTime=regimeClassificationTime;
+      m_rows[tail].regimeClass=regimeClass;
+      m_rows[tail].regimeConfidence=regimeConfidence;
+      m_rows[tail].superTrendAvailable=superTrendAvailable;
+      m_rows[tail].superTrendDirection=superTrendDirection;
+      m_rows[tail].superTrendValue=superTrendValue;
+      m_rows[tail].superTrendMultiplier=superTrendMultiplier;
+      m_rows[tail].superTrendBarTime=superTrendBarTime;
       m_count++;
       return(true);
      }
@@ -159,7 +185,12 @@ public:
    void UpdateLastDecision(const SAxScore &score,const int engineState,
                             const bool pending,const bool hasPosition,const int positionDirection,
                             const double equity,const double balance,const double freeMargin,
-                            const double marginLevel)
+                            const double marginLevel,
+                            const bool regimeClassificationAvailable,const datetime regimeClassificationTime,
+                            const int regimeClass,const double regimeConfidence,
+                            const bool superTrendAvailable,const int superTrendDirection,
+                            const double superTrendValue,const double superTrendMultiplier,
+                            const datetime superTrendBarTime)
      {
       if(!m_ready || m_count<=0) return;
       int tail=(m_head+m_count-1)%AX_MARKET_SNAPSHOT_CAPACITY;
@@ -173,6 +204,15 @@ public:
       m_rows[tail].balance=balance;
       m_rows[tail].freeMargin=freeMargin;
       m_rows[tail].marginLevel=marginLevel;
+      m_rows[tail].regimeClassificationAvailable=regimeClassificationAvailable;
+      m_rows[tail].regimeClassificationTime=regimeClassificationTime;
+      m_rows[tail].regimeClass=regimeClass;
+      m_rows[tail].regimeConfidence=regimeConfidence;
+      m_rows[tail].superTrendAvailable=superTrendAvailable;
+      m_rows[tail].superTrendDirection=superTrendDirection;
+      m_rows[tail].superTrendValue=superTrendValue;
+      m_rows[tail].superTrendMultiplier=superTrendMultiplier;
+      m_rows[tail].superTrendBarTime=superTrendBarTime;
      }
 
    int Flush(const int maxRows=0)
@@ -192,7 +232,11 @@ public:
             row.score.buyScore,row.score.sellScore,row.score.confidence,(int)row.scoreUpdated,
             (int)row.score.action,(int)row.score.regime,(long)row.score.time,
             row.engineState,(int)row.pending,(int)row.hasPosition,row.positionDirection,
-            row.equity,row.balance,row.freeMargin,row.marginLevel,row.droppedBefore);
+            row.equity,row.balance,row.freeMargin,row.marginLevel,row.droppedBefore,
+            (int)row.regimeClassificationAvailable,(long)row.regimeClassificationTime,
+            row.regimeClass,row.regimeConfidence,(int)row.superTrendAvailable,
+            row.superTrendDirection,row.superTrendValue,row.superTrendMultiplier,
+            (long)row.superTrendBarTime);
          if(result==0)
            {
             PrintFormat("AUTOPSY X SNAPSHOT: write failed (error %d); %d buffered rows retained for retry.",
