@@ -308,7 +308,7 @@ def test_forward_ablation_rejects_invalid_horizon_and_mixed_symbols(tmp_path):
         evidence_row(0, 1_000, class_time=1),
         evidence_row(1, 2_000, class_time=2, symbol="XAUUSD"),
     ])
-    with pytest.raises(ValueError, match="exactly one symbol"):
+    with pytest.raises(ValueError, match="failed integrity preflight"):
         evaluate_regime_ablation(path, horizon_ms=100)
     with pytest.raises(ValueError, match="horizon must be positive"):
         evaluate_regime_ablation(path, horizon_ms=0)
