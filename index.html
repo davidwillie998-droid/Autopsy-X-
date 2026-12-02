@@ -12,21 +12,21 @@
     /* core palette — same hues throughout; --grey and --oxblood-bright below are
        corrected values (originals measured under 4.5:1 text contrast on panel
        surfaces), everything else unchanged */
-    --obsidian:#0A0B0C;
-    --panel:#131417;
-    --panel-raised:#1A1B1F;
-    --panel-sunken:#0D0E11;
-    --hairline:#2B2C31;
-    --hairline-strong:#6E7078;
-    --gold:#B8923E;
-    --gold-bright:#D9B25C;
-    --bone:#EAE6DC;
-    --bone-dim:#8C8A83;
-    --grey:#82848B;
-    --emerald:#3A6E52;
-    --emerald-bright:#5C9B78;
-    --oxblood:#8A3A32;
-    --oxblood-bright:#D46C5F;
+    --obsidian:#050609;
+    --panel:#10151D;
+    --panel-raised:#171F29;
+    --panel-sunken:#080B10;
+    --hairline:#27313D;
+    --hairline-strong:#596575;
+    --gold:#A88A4F;
+    --gold-bright:#C5A46D;
+    --bone:#E3E5E8;
+    --bone-dim:#A2AAB4;
+    --grey:#929BA6;
+    --emerald:#087C60;
+    --emerald-bright:#16A47A;
+    --oxblood:#8F343E;
+    --oxblood-bright:#C44750;
 
     /* spacing rhythm — 4px base */
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px;
@@ -722,10 +722,10 @@
 
   /* FLIPDEMON EXTREME intelligence architecture dashboard */
   :root{
-    --fdx-obsidian:#080B10;--fdx-graphite:#0D121A;--fdx-gunmetal:#131A24;--fdx-steel:#26313D;
-    --fdx-white:#F2F5F7;--fdx-slate:#8B98A8;--fdx-gold:#D6A84F;--fdx-gold-hi:#F2C75C;
-    --fdx-emerald:#16C784;--fdx-crimson:#FF4D5A;--fdx-cyan:#22D3EE;--fdx-violet:#A855F7;
-    --fdx-amber:#F59E0B;--fdx-teal:#14B8A6;
+    --fdx-obsidian:#050609;--fdx-graphite:#10151D;--fdx-gunmetal:#171F29;--fdx-steel:#27313D;
+    --fdx-white:#E3E5E8;--fdx-slate:#A2AAB4;--fdx-gold:#A88A4F;--fdx-gold-hi:#C5A46D;
+    --fdx-emerald:#16A47A;--fdx-crimson:#C44750;--fdx-cyan:#087C70;--fdx-violet:#594078;
+    --fdx-amber:#D49B43;--fdx-teal:#19A99A;
   }
   .fdx-intel{margin-top:var(--sp-5);background:var(--fdx-obsidian);border:1px solid var(--fdx-steel);box-shadow:var(--shadow-panel);}
   .fdx-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:20px 24px;border-bottom:1px solid var(--fdx-steel);background:var(--fdx-graphite);}
@@ -763,6 +763,82 @@
   .fdx-final-label{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--fdx-slate);letter-spacing:.6px;text-transform:uppercase;}.fdx-final-value{font-family:'Fraunces',serif;font-size:27px;color:var(--fdx-gold-hi);}.fdx-final-note{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--fdx-slate);text-align:right;}
   .fdx-foot{padding:10px 20px;border-top:1px solid var(--fdx-steel);font-size:9.5px;color:var(--fdx-slate);line-height:1.5;background:#070A0E;}
   @media(max-width:600px){.fdx-state-row{grid-template-columns:1fr auto;}.fdx-state-meta{grid-column:1/-1;text-align:left;margin-top:-4px;}.fdx-evidence{grid-template-columns:1fr;}.fdx-trace-row{grid-template-columns:24px 110px 1fr;}.fdx-conf-grid{grid-template-columns:1fr 1fr;}}
+
+
+  /* AUTOPSY X premium institutional skin. Presentation-only overrides. */
+  :root{
+    --teal:#087C70;--teal-bright:#19A99A;--plum:#594078;
+    --panel-glass:rgba(16,21,29,.92);
+    --shadow-premium:0 18px 48px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.025);
+    --r-panel:10px;
+  }
+  body{
+    background:
+      radial-gradient(ellipse at 12% -8%,rgba(8,124,112,.11),transparent 34%),
+      radial-gradient(ellipse at 92% 4%,rgba(89,64,120,.10),transparent 30%),
+      var(--obsidian);
+  }
+  .masthead{
+    position:relative;background:linear-gradient(115deg,rgba(16,21,29,.96),rgba(5,6,9,.94) 62%);
+    border-bottom-color:rgba(197,164,109,.24);box-shadow:0 12px 36px rgba(0,0,0,.18);
+  }
+  .masthead:after{
+    content:"";position:absolute;left:48px;right:48px;bottom:-1px;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(197,164,109,.62),rgba(8,124,112,.45),transparent);
+    pointer-events:none;
+  }
+  .masthead-mark{letter-spacing:.8px;text-shadow:0 3px 24px rgba(197,164,109,.12);}
+  .masthead-mark span{color:var(--gold-bright);}
+  .shell{max-width:1440px;}
+  .console,.scanner-panel,.mt5-panel,.mode-panel,.survival-scores,.evidence-list,
+  .align-panel,.risk-panel,.fdx-intel{
+    border-color:var(--hairline);border-radius:var(--r-panel);
+    box-shadow:var(--shadow-premium);overflow:hidden;
+  }
+  .console{
+    background:linear-gradient(135deg,rgba(23,31,41,.97),rgba(13,17,24,.98));
+    border-color:rgba(197,164,109,.28);position:relative;
+  }
+  .console:before,.fdx-head:before{
+    content:"";position:absolute;inset:0 auto 0 0;width:2px;
+    background:linear-gradient(180deg,var(--gold-bright),var(--teal),transparent);pointer-events:none;
+  }
+  .console button,.mt5-form button:not(.disconnect){
+    background:linear-gradient(135deg,#C5A46D,#A88A4F);
+    box-shadow:0 5px 18px rgba(168,138,79,.16);border-radius:5px;
+  }
+  .console button:hover:not(:disabled),.mt5-form button:hover:not(:disabled){
+    background:linear-gradient(135deg,#D7B982,#B99A5D);transform:translateY(-1px);
+  }
+  .console input,.mt5-field input,.mt5-field select,.mode-panel select,.order-confirm-input{
+    border-radius:5px;border-color:#3B4858;background:linear-gradient(180deg,#171F29,#111720);
+  }
+  .console input:focus,.mt5-field input:focus,.mt5-field select:focus,.mode-panel select:focus{
+    border-color:var(--gold-bright);box-shadow:0 0 0 3px rgba(197,164,109,.10);
+  }
+  .mt5-title,.fdx-title{letter-spacing:.25px;}
+  .mt5-panel,.mode-panel,.scanner-panel{background:linear-gradient(145deg,#111720,#0D121A);}
+  .fdx-intel{border-color:rgba(197,164,109,.26);}
+  .fdx-head{position:relative;background:linear-gradient(110deg,#141D27,#0D121A);}
+  .fdx-panel{background:linear-gradient(145deg,#121A24,#0D121A);}
+  .fdx-conf,.fdx-family,.fdx-final{border-radius:6px;background:linear-gradient(145deg,#192330,#121A24);}
+  .fdx-badge{border-radius:4px;}
+  .fdx-badge.good{color:#42C69A;border-color:rgba(22,164,122,.4);background:rgba(22,164,122,.09);}
+  .fdx-badge.bad{color:#E17A82;border-color:rgba(196,71,80,.4);background:rgba(196,71,80,.09);}
+  .fdx-badge.warn{color:#E0B66D;border-color:rgba(212,155,67,.4);background:rgba(212,155,67,.09);}
+  .fdx-badge.gold{color:#D8BD8D;border-color:rgba(197,164,109,.42);background:rgba(197,164,109,.09);}
+  .pill,.ev-state,.risk-impact,.mt5-status,.verdict-sticky .vs-status{border-radius:4px;}
+  .sv-track{background:#293442;}
+  .sv-fill{background:linear-gradient(90deg,var(--teal),var(--gold-bright));}
+  .verdict-sticky{background:rgba(5,6,9,.96);backdrop-filter:blur(16px);border-top-color:rgba(197,164,109,.3);}
+  button,a,.watch-chip{transition:background-color 150ms ease,border-color 150ms ease,transform 150ms ease,box-shadow 150ms ease;}
+  @media(max-width:600px){
+    .masthead:after{left:20px;right:20px;}
+    .console{padding:16px;}
+    .console-field,.console input{width:100%;}
+    .console button{width:100%;align-self:stretch;}
+  }
+
 </style>
 </head>
 <body>
