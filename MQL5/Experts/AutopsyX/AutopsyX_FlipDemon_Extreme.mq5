@@ -406,7 +406,7 @@ input group "=== EXECUTION ===";
 input ulong          InpMagicNumber             = 24091500; // Magic number
 input int            InpDeviationPoints         = 20;       // Min allowed price deviation, points (floor)
 input double          InpDeviationSpreadMultiplier = 1.5;   // Deviation also scales to spread*this, whichever is larger
-input int            InpMaxExecRetries          = 2;        // Max retries on transient broker errors
+input int            InpMaxExecRetries          = 2;        // Legacy compatibility; in-call retries disabled
 
 input group "=== LIVE EXECUTION QUALITY ===";
 input int             InpMaxFillLatencyMs        = 800;     // Fill considered "slow" past this, ms
