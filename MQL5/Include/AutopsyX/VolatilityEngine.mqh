@@ -77,7 +77,9 @@ private:
          ArraySize(atrBuf)<sampleCount)
          return;
 
-      double sorted[AX_VOL_MAX_CLUSTER_SAMPLES];
+      double sorted[];
+      if(ArrayResize(sorted,sampleCount)!=sampleCount)
+         return;
       for(int i=0;i<sampleCount;i++)
         {
          double value=atrBuf[i];
@@ -85,7 +87,7 @@ private:
             return;
          sorted[i]=value;
         }
-      if(ArraySort(sorted,sampleCount,0,MODE_ASCEND)!=sampleCount)
+      if(!ArraySort(sorted))
          return;
 
       double centroids[3];
