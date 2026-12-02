@@ -680,5 +680,27 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertNotIn("PositionOpen(", agreement)
 
 
+    def test_market_snapshot_exports_timestamped_regime_and_supertrend_evidence(self):
+        recorder_path = ROOT / "MQL5/Include/AutopsyX/MarketSnapshotRecorder.mqh"
+        recorder = recorder_path.read_text()
+        for token in (
+            "regime_classification_available",
+            "regime_classification_time",
+            "regime_class",
+            "regime_confidence",
+            "supertrend_available",
+            "supertrend_direction",
+            "supertrend_value",
+            "supertrend_multiplier",
+            "supertrend_bar_time",
+            '"TICK",2,row.sequence',
+        ):
+            self.assertIn(token, recorder)
+        self.assertIn("g_regimeClassification.timestamp", self.ea)
+        self.assertIn("g_volatility.SuperTrendBarTime()", self.ea)
+        self.assertIn("g_marketSnapshotRecorder.Record(", self.ea)
+        self.assertIn("g_marketSnapshotRecorder.UpdateLastDecision(", self.ea)
+
+
 if __name__ == "__main__":
     unittest.main()
