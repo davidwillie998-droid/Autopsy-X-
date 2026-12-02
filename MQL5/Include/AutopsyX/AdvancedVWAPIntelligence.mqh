@@ -193,13 +193,13 @@ private:
      }
 
    double CalculateMovingVWAP(const MqlRates &rates[],const int count,
-                              const int period,const int window) const
+                              const int period,const int window,const int startShift=0) const
      {
-      if(period<2 || window<2 || period+window-1>count) return(-1.0);
+      if(period<2 || window<2 || startShift<0 || startShift+period+window-1>count) return(-1.0);
       double sum=0.0;
       for(int i=0;i<period;i++)
         {
-         double value=WindowVWAP(rates,i,window);
+         double value=WindowVWAP(rates,startShift+i,window);
          if(value<=0.0) return(-1.0);
          sum+=value;
         }
@@ -305,7 +305,7 @@ public:
       Reset();
       MqlRates rates[];
       ArraySetAsSeries(rates,true);
-      int required=MathMax(m_historyBars,movingRequired());
+      int required=movingRequired();
       int copied=CopyRates(m_symbol,m_executionTf,1,required,rates);
       if(copied<required || !ValidRates(rates,copied))
         {
@@ -372,7 +372,7 @@ public:
       m_read.movingVwap=CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars);
       m_read.ema=CalculateEMA(rates,copied,m_emaPeriod,0);
       double priorVwap=WindowVWAP(rates,1,m_historyBars);
-      double priorMoving=CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars);
+      double priorMoving=CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars,1);
       double priorEma=CalculateEMA(rates,copied,m_emaPeriod,1);
       if(m_read.movingVwap>0.0 && m_read.ema>0.0 &&
          priorVwap>0.0 && priorMoving>0.0 && priorEma>0.0)
