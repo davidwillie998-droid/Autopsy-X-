@@ -554,5 +554,32 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertIn("return(m_clusterValid?m_adaptiveMultiplier:0.0);", self.volatility)
 
 
+    def test_adaptive_supertrend_uses_closed_bars_and_bounded_history(self):
+        for token in (
+            "CalculateAdaptiveSuperTrend(void)",
+            "CopyRates(m_symbol,m_tf,1,lookback,rates)!=lookback",
+            "CopyBuffer(m_atrHandle,0,1,lookback,atr)!=lookback",
+            "const int lookback=(int)MathMax(50,m_percentileLookback);",
+            "m_clusterValid?m_adaptiveMultiplier:m_mediumMultiplier",
+            "m_superTrendBarTime=rates[0].time;",
+            "m_superTrendAdaptive=m_clusterValid;",
+            "ResetSuperTrend();",
+        ):
+            self.assertIn(token, self.volatility)
+
+    def test_supertrend_is_observational_and_exported_with_availability_guards(self):
+        for token in (
+            "SuperTrendAvailable(void) const",
+            "SuperTrendUsesAdaptiveMultiplier(void) const",
+            "SuperTrendDirection(void) const",
+            "SuperTrendValue(void) const",
+            "SuperTrendBarTime(void) const",
+        ):
+            self.assertIn(token, self.volatility)
+        self.assertNotIn("CTrade", self.volatility)
+        self.assertIn("Closed-bar SuperTrend=", self.classifier)
+        self.assertIn("Closed-bar SuperTrend unavailable", self.classifier)
+
+
 if __name__ == "__main__":
     unittest.main()
