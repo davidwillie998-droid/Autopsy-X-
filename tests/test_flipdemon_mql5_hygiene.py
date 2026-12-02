@@ -379,3 +379,31 @@ class D1InstitutionalDirectionTests(unittest.TestCase):
         self.assertIn("NearestValidSwingLevel", self.d1)
         self.assertIn("g_d1Institutional.NearestValidSwingLevel(wantHighLevel,intendedPrice)", self.ea)
         self.assertIn("bool correctSide", self.ea)
+
+class LiquidityUpdateTickScopeTests(unittest.TestCase):
+    """Keep validated quote-history writes inside the liquidity tick method."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (
+            MQL_ROOT / "Include" / "AutopsyX" / "Liquidity.mqh"
+        ).read_text(encoding="utf-8-sig")
+
+    def test_previous_quote_state_is_updated_inside_update_tick(self):
+        start = self.source.index("void              UpdateTick(")
+        end = self.source.index("void              ClassifyClosedBar(", start)
+        body = self.source[start:end]
+        method_close = body.rfind("}")
+        self.assertGreaterEqual(method_close, 0)
+        for token in (
+            "m_previousBid=bid;",
+            "m_previousAsk=ask;",
+            "m_hasPreviousQuote=true;",
+        ):
+            self.assertIn(token, body)
+            self.assertLess(
+                body.index(token),
+                method_close,
+                f"{token} must remain inside UpdateTick, not at class scope",
+            )
+
