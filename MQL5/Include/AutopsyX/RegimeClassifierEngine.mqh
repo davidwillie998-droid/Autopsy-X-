@@ -258,6 +258,18 @@ public:
       double volRatio = regime.VolRatio();
       ENUM_AX_VOLATILITY_STATE volState = vol.State();
       double momPersistence = mom.PersistenceRatio();
+      if(vol.ClusterAvailable())
+        {
+         string clusterLabel=(vol.ClusterState()==0)?"LOW":
+                             (vol.ClusterState()==1)?"MEDIUM":"HIGH";
+         AppendFactor(s.supportingFactors,
+                      StringFormat("ATR K-means volatility cluster=%s; adaptive SuperTrend multiplier=%.2f; centroids=%.8f/%.8f/%.8f",
+                                   clusterLabel,vol.AdaptiveMultiplier(),
+                                   vol.LowClusterCentroid(),vol.MediumClusterCentroid(),
+                                   vol.HighClusterCentroid()));
+        }
+      else
+         AppendFactor(s.supportingFactors,"ATR K-means volatility cluster unavailable; no adaptive multiplier supplied");
 
       ENUM_AX_REGIME_CLASS newClass = AX_RC_RANGE_CHOP; // residual default - see file header
 
