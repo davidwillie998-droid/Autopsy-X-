@@ -510,5 +510,48 @@ class ExecutionRequestJournalHygieneTests(unittest.TestCase):
         self.assertLess(body.index("if(!RewriteFile())"),
                         body.index("requestIdOut=record.requestId;"))
 
+
+class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
+    """K-means volatility classification must be deterministic and fail closed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.volatility = (
+            MQL_ROOT / "Include" / "AutopsyX" / "VolatilityEngine.mqh"
+        ).read_text(encoding="utf-8-sig")
+        cls.classifier = (
+            MQL_ROOT / "Include" / "AutopsyX" / "RegimeClassifierEngine.mqh"
+        ).read_text(encoding="utf-8-sig")
+
+    def test_cluster_uses_bounded_closed_bar_atr_samples_and_deterministic_seeds(self):
+        for token in (
+            "AX_VOL_MAX_CLUSTER_SAMPLES 512",
+            "ClassifyAdaptiveCluster(const double &atrBuf[])",
+            "ArraySort(sorted,sampleCount,0,MODE_ASCEND)",
+            "centroids[0]=sorted[0]",
+            "centroids[1]=sorted[sampleCount/2]",
+            "centroids[2]=sorted[sampleCount-1]",
+            "for(int iteration=0;iteration<12;iteration++)",
+            "if(counts[k]<=0)",
+            "ResetAdaptiveCluster();",
+        ):
+            self.assertIn(token, self.volatility)
+
+    def test_adaptive_multiplier_is_ordered_validated_and_observational(self):
+        self.assertIn("ConfigureAdaptiveMultipliers(", self.volatility)
+        self.assertIn("lowVolatility>mediumVolatility", self.volatility)
+        self.assertIn("mediumVolatility>highVolatility", self.volatility)
+        self.assertIn("AdaptiveMultiplier(void) const", self.volatility)
+        self.assertIn("m_adaptiveMultiplier=0.0;", self.volatility)
+        self.assertIn("ATR K-means volatility cluster=", self.classifier)
+        self.assertIn("ATR K-means volatility cluster unavailable", self.classifier)
+        self.assertNotIn("CTrade", self.volatility)
+
+    def test_cluster_failure_does_not_replace_existing_volatility_state(self):
+        self.assertIn("Classify();\n      ClassifyAdaptiveCluster(atrBuf);", self.volatility)
+        self.assertIn("if(!m_clusterValid)\n         ResetAdaptiveCluster();", self.volatility)
+        self.assertIn("return(m_clusterValid?m_adaptiveMultiplier:0.0);", self.volatility)
+
+
 if __name__ == "__main__":
     unittest.main()
