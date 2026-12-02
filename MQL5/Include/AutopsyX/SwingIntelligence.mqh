@@ -72,8 +72,15 @@ private:
 
    void Reset(SAxSwingThesis &out) const
      {
-      ZeroMemory(out);
       out.state=AX_SWING_DATA_INSUFFICIENT;
+      out.direction=AX_SWING_DIR_NEUTRAL;
+      out.directionalScore=0.0;
+      out.opposingScore=0.0;
+      out.alignmentRatio=0.0;
+      out.strategicAlignment=false;
+      out.tacticalAlignment=false;
+      out.entryTimingConfirmed=false;
+      out.evidenceTime=0;
       out.reason="SWING_EVIDENCE_INSUFFICIENT";
      }
 
