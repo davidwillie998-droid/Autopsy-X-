@@ -24,6 +24,13 @@ class Mql5SourceHygieneTests(unittest.TestCase):
             for path in cls.sources
         }
 
+    def test_restart_recovery_writes_real_record_line_endings(self):
+        source = self.text[
+            MQL_ROOT / "Include" / "AutopsyX" / "RestartRecovery.mqh"
+        ]
+        self.assertIn('string payload=line+"\\r\\n";', source)
+        self.assertNotIn('string payload=line+"\\\\r\\\\n";', source)
+
     def test_every_project_header_has_a_matching_include_guard(self):
         headers = [p for p in self.sources if p.suffix.lower() == ".mqh"]
         self.assertGreater(len(headers), 0, "No MQL5 headers discovered")
