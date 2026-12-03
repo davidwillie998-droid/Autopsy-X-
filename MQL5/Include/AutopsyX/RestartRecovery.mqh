@@ -102,7 +102,7 @@ private:
                         m_records[i].vwapPullbackBullBonus,m_records[i].vwapPullbackBearBonus,
                         m_records[i].overnightBiasBullBonus,m_records[i].overnightBiasBearBonus,
                         m_records[i].twinContinuationBullBonus,m_records[i].twinContinuationBearBonus);
-         string payload=line+"\\r\\n";
+         string payload=line+"\r\n";
          uint expected=(uint)StringLen(payload);
          uint written=FileWriteString(handle,payload);
          if(written!=expected)
