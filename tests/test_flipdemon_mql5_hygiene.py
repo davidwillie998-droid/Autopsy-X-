@@ -710,5 +710,75 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
         self.assertIn("g_marketSnapshotRecorder.UpdateLastDecision(", ea)
 
 
+class HedgingCampaignLifecycleHygieneTests(unittest.TestCase):
+    """Static contracts for ticket-by-ticket multi-position campaign integrity."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lifecycle = (
+            MQL_ROOT / "Include" / "AutopsyX" / "HedgingCampaignLifecycle.mqh"
+        ).read_text(encoding="utf-8-sig")
+        cls.ea = (
+            MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"
+        ).read_text(encoding="utf-8-sig")
+
+    def test_campaign_audit_requires_complete_broker_and_durable_registries(self):
+        for token in (
+            "positions.IsComplete()",
+            "virtualExits.IsPersisting()",
+            "campaigns.IsPersisting()",
+            'snapshot.failureReason="INCOMPLETE_BROKER_OR_DURABLE_STATE";',
+        ):
+            self.assertIn(token, self.lifecycle)
+
+    def test_every_live_leg_must_match_its_own_virtual_exit_and_campaign_identity(self):
+        for token in (
+            "virtualExits.Find(live.positionIdentifier,exitRecord)",
+            "exitRecord.positionIdentifier!=live.positionIdentifier",
+            "exitRecord.ticket!=live.ticket",
+            "exitRecord.symbol!=live.symbol",
+            "exitRecord.dir!=live.direction",
+            "campaigns.Find(live.positionIdentifier,campaign)",
+            "campaign.positionIdentifier!=live.positionIdentifier",
+            "campaign.ticket!=live.ticket",
+            "campaign.symbol!=live.symbol",
+            "campaign.dir!=live.direction",
+            "campaign.lastTierDealTicket==0",
+        ):
+            self.assertIn(token, self.lifecycle)
+
+    def test_mixed_direction_unprotected_or_action_locked_campaigns_fail_closed(self):
+        for token in (
+            'snapshot.failureReason="MIXED_DIRECTION_CAMPAIGN";',
+            "if(exitRecord.actionLocked)",
+            'snapshot.failureReason="TICKET_HAS_UNRESOLVED_EXIT_ACTION";',
+            "if(!snapshot.allProtected)",
+            'snapshot.failureReason="ONE_OR_MORE_LEGS_LACK_VALID_BROKER_STOP";',
+        ):
+            self.assertIn(token, self.lifecycle)
+
+    def test_main_tick_runs_campaign_audit_after_broker_and_registry_reconciliation(self):
+        refresh = self.ea.index("if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))",
+                                self.ea.index("// Refresh broker tickets each valid tick."))
+        virtual_reconcile = self.ea.index("if(!AxReconcileVirtualExitTickets(false))", refresh)
+        pyramid_reconcile = self.ea.index("if(!AxReconcilePyramidCampaignTickets(false))", virtual_reconcile)
+        audit = self.ea.index("g_hedgingCampaignLifecycle.Evaluate(", pyramid_reconcile)
+        self.assertLess(refresh, virtual_reconcile)
+        self.assertLess(virtual_reconcile, pyramid_reconcile)
+        self.assertLess(pyramid_reconcile, audit)
+
+    def test_campaign_audit_failure_pauses_engine_and_blocks_new_execution(self):
+        start = self.ea.index("if(!g_hedgingCampaignLifecycle.Evaluate(")
+        end = self.ea.index("if(g_hedgingPositionManager.HasMultiplePositions())", start)
+        failure_path = self.ea[start:end]
+        for token in (
+            "g_hedgingLifecycleLock=true;",
+            "g_pyramidReady=false;",
+            "g_engineState=AX_ENGINE_PAUSED;",
+            "all new execution remains blocked.",
+        ):
+            self.assertIn(token, failure_path)
+
+
 if __name__ == "__main__":
     unittest.main()
