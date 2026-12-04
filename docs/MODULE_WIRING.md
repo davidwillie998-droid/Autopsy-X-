@@ -1,140 +1,138 @@
-# Module Wiring Map (Section B)
+# FlipDemon Extreme Module Wiring Audit
 
-**Applies to commit:** 805ac80
-**Method:** not a description of intent — derived mechanically from the
-actual `#include` graph and global-instance declarations in
-`AutopsyX_FlipDemon_Extreme.mq5`, cross-checked against every `.mqh`
-file's own internal `#include`s to rule out transitive wiring. Commands
-used are reproducible: `grep` over `#include` lines and `g_[A-Za-z0-9_]+;`
-declarations. This is not an audit of correctness (Section A covers the
-one path that matters for risk) — it is an audit of **what is even
-reachable from the live EA at all.**
+**Branch:** `claude/autopsy-flipdemon-extreme-l4ei3d`  
+**Audit baseline commit:** `66bd62304575a2c0e1414c6dba1a9c6c7526b7ff`  
+**Main EA:** `MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5`  
+**Main EA blob inspected:** `467dc0e7408f4fad40bfa60b25d076a5f8d8d3e6`  
+**Method:** source-level inspection of direct include declarations, global component declarations, and calls reachable from `OnInit`, `OnTick`, `AxProcessTick`, `OnTimer`, `OnTradeTransaction`, and `OnDeinit`. This is not a native compiler or runtime trace.
 
----
+## 1. Critical corrections to the previous wiring map
 
-## Headline finding
+The previous `MODULE_WIRING.md` was explicitly tied to commit `805ac80`. Its headline counts and conclusions are no longer valid.
 
-Of **53** files in `MQL5/Include/AutopsyX/`, exactly **25** (24 engine
-classes + `Defs.mqh`) are `#include`d, directly or transitively, from
-`AutopsyX_FlipDemon_Extreme.mq5`. The other **28** are compiled by
-nothing, referenced by nothing, and reachable from nothing in the live
-EA — confirmed by checking not just the main file's own `#include` list,
-but every wired file's own internal includes, to rule out an indirect
-path in.
+The current main EA has:
+- **83 direct AutopsyX include directives**, not 25.
+- A defined `OnTradeTransaction` handler. The prior claim that this handler did not exist is false for this baseline.
+- A much larger event-driven component graph, including market intelligence, risk coordination, recovery, multi-position lifecycle, execution telemetry and reconciliation components.
+- `OnTick` delegates to `AxProcessTick`; the main decision path is therefore inside that function, not directly in the short event handler.
 
-**This was already the stated, repeated design intent throughout this
-build** ("nothing gets wired into the live OnTick loop as part of this
-build" appears in this session's own standing rules) — this document
-exists to make that intent a checkable fact rather than a claim, and to
-give a single place that lists exactly what is and isn't live.
+Do not reuse the old 24-live / 28-dormant classification. Recompute it from the source baseline before making further architecture or release claims.
 
-There is also no `OnTradeTransaction` handler in the file at all —
-confirmed by grepping for MQL5's four standard event-handler signatures
-(`OnInit`, `OnDeinit`, `OnTick`, `OnTimer` all exist; `OnTradeTransaction`
-does not). Anything built assuming trade-transaction-driven reconciliation
-runs is dormant for that reason specifically, not merely unreferenced.
+## 2. Event topology
 
----
+| Event | Current responsibility established by source inspection |
+|---|---|
+| `OnInit` | Initializes broker compatibility, market data, risk coordinators, strategy engines, research/telemetry journals, recovery stores, hedging lifecycle and dashboard. Performs startup reconciliation and protection checks. |
+| `OnTick` | Calls `AxProcessTick()` and records tick timing. |
+| `AxProcessTick` | Updates market state, evaluates strategy evidence and scores, manages existing positions, checks risk and execution eligibility, and reaches the entry/exit decision paths. |
+| `OnTimer` | Performs deferred reconciliation, reservation resolution, markout processing, telemetry flushing, market-depth refresh and dashboard rendering. |
+| `OnTradeTransaction` | Marks account exposure dirty; observes broker request outcomes; processes confirmed deal/order history; queues deferred risk reconciliation; records telemetry and execution feedback; handles campaign close/reversal safeguards. |
+| `OnDeinit` | Flushes journals/telemetry, reports execution diagnostics, releases resources and shuts down coordinators. |
 
-## Wired (live) — 24 engine instances, instantiated as globals and called from OnInit/OnTick/OnTimer
+### OnTradeTransaction boundary
 
-| File | Class | Global instance(s) |
+The handler exists and is materially used. It does not perform HTTP or file I/O inside the callback. It marks the aggregate-risk snapshot for refresh and defers ambiguous reservation resolution to timer-driven reconciliation. Entry deals mark pyramid state as needing reconciliation. Confirmed exit history can finalize a campaign only after the position is flat and close financial history is available. Netting reversal events are quarantined rather than treated as ordinary closes.
+
+This establishes source-level wiring, not proof of correct behaviour against every broker transaction ordering. That still requires native MT5 testing and controlled broker simulation.
+
+## 3. Decision path and authority boundaries
+
+The source-level decision sequence inside `AxProcessTick` is broadly:
+
+1. Refresh market data and broker-sensitive observations.
+2. Reconcile existing positions, campaign state and account-wide risk.
+3. Update momentum, microstructure, gap, regime, volatility, structure, liquidity, volume, VWAP and session components.
+4. Build institutional evidence snapshots.
+5. Evaluate the primary score with `g_scorer.Evaluate(g_md,g_mom,g_micro,g_liq,g_regime)`.
+6. Add configured trend-suite evidence and apply higher-timeframe direction checks.
+7. Manage open-position exits and protective stops.
+8. Run account-risk evaluation, flip checks, entry preflight and sniper timing.
+9. Submit/modify orders only through the execution path, subject to the execution-mode and risk controls.
+
+This is a call-path summary, not a claim that every component above contributes an independent vote. Several are management, diagnostic or supervisory components.
+
+### Primary decision and execution components called from the event path
+
+- `g_scorer`: primary score calculation.
+- `g_mom`, `g_micro`, `g_liq`, `g_regime`: primary score inputs.
+- `g_alphaTrend`, `g_mfi`, `g_slingshot`, `g_ultimateTrendAlpha`: configured trend-suite reads/evaluation.
+- `g_w1Institutional`, `g_d1Institutional`, `g_h4TrendBreakout`: higher-timeframe context and direction constraints.
+- `g_flip`, `g_chop`: flip and cooldown controls.
+- `g_entryEngine`, `g_sniper`: preflight and entry timing.
+- `g_accountRisk`, `g_distributedRiskCoordinator`, `g_risk`, `g_marginGuard`, `g_emergency`: account risk, reservation/reconciliation, strategy risk and emergency controls.
+- `g_exec`, `g_exit`: broker execution and exit management.
+
+## 4. Active call-path components
+
+"Called" means a method is invoked from one or more inspected event functions. It does not automatically mean the component changes the final trade score or grants execution permission.
+
+| Family | Components with event-path method calls | Observed role |
 |---|---|---|
-| MarketData.mqh | CMarketData | g_md |
-| Momentum.mqh | CMomentumEngine | g_mom |
-| Microstructure.mqh | CMicrostructureEngine | g_micro |
-| Liquidity.mqh | CLiquidityEngine | g_liq |
-| Regime.mqh | CRegimeEngine | g_regime, g_regimeHtf |
-| SignalScore.mqh | CSignalScorer | g_scorer |
-| FlipEngine.mqh | CFlipEngine | g_flip |
-| AntiChop.mqh | CAntiChopEngine | g_chop |
-| RiskEngine.mqh | CRiskEngine | g_risk |
-| EmergencyControls.mqh | CEmergencyControls | g_emergency |
-| EntryEngine.mqh | CEntryEngine | g_entryEngine |
-| ExecutionEngine.mqh | CExecutionEngine | g_exec |
-| ExitEngine.mqh | CExitEngine | g_exit |
-| SniperEngine.mqh | CSniperEngine | g_sniper |
-| OrderFlow.mqh | COrderFlowEngine | g_orderFlow |
-| VolumeProfile.mqh | CVolumeProfileEngine | g_volProfile |
-| Footprint.mqh | CFootprintEngine | g_footprint |
-| Pulse.mqh | CPulseEngine | g_pulse |
-| Heatmap.mqh | CHeatmapEngine | g_heatmap |
-| AdaptiveFlipEngine.mqh | CAdaptiveFlipEngine | g_afe |
-| VWAPEngine.mqh | CVWAPEngine | g_vwap |
-| TradeAutopsy.mqh | CTradeAutopsy | g_autopsy |
-| Statistics.mqh | CStatistics, CAccuracyEngine | g_stats, g_accuracy |
-| Dashboard.mqh | CDashboard | g_dash |
+| Market data and cost | `g_md`, `g_brokerCompatibility`, `g_spreadCost`, `g_micro` | Data acquisition, broker constraints, spread and microstructure observations |
+| Momentum and trend | `g_mom`, `g_alphaTrend`, `g_mfi`, `g_slingshot`, `g_chandelier`, `g_shadowRiver`, `g_ultimateTrendAlpha`, `g_vpMacd`, `g_continuationIntelligence` | Updates and selected reads; some are configured as optional or advisory |
+| Structure and institutional context | `g_structure`, `g_w1Institutional`, `g_d1Institutional`, `g_premiumDiscount`, `g_orderBlock`, `g_fvg`, `g_marketMakerModel`, `g_dailyExtremeProjection`, `g_h4TrendBreakout`, `g_purePriceAction` | Structure, HTF context, dealing-range location, FVG/OB and diagnostics |
+| Liquidity and volume | `g_liq`, `g_volProfile`, `g_footprint`, `g_orderFlow`, `g_pulse`, `g_heatmap` | Liquidity levels, profile/footprint, flow and depth observations |
+| Regime and volatility | `g_regime`, `g_regimeHtf`, `g_macroRegime`, `g_regimeIntelligence`, `g_regimeClassifier`, `g_adaptiveMarketRegime`, `g_volatility`, `g_antiChop` where referenced through the strategy control | Regime/volatility state, classification, anti-chop controls |
+| VWAP and statistical research | `g_vwap`, `g_advancedVwap`, `g_vwapResidualSampler`, `g_ouResearch` | Canonical VWAP plus additional VWAP/residual research readings |
+| Gap and event context | `g_gapIntelligence`, `g_gapExecution`, `g_gapJournal`, `g_gapAnalytics`, `g_newsDefense`, `g_advancedSessionOrb` | Gap assessment, news defense, session/opening-range context and records |
+| Evidence and scoring | `g_evidenceArbitrator`, `g_institutionalEvidenceAdapter`, `g_scorer`, `g_compositeDirection` | Primary scoring plus a separate institutional evidence shadow calculation |
+| Risk and execution | `g_accountRisk`, `g_accountRiskCoordinator`, `g_distributedRiskCoordinator`, `g_risk`, `g_marginGuard`, `g_emergency`, `g_entryEngine`, `g_executionEligibility`, `g_exec`, `g_flip`, `g_chop`, `g_sniper`, `g_afe`, `g_accountFlip` | Risk decisions, reservations, preflight, execution, flip and account protection |
+| Lifecycle and recovery | `g_tradeLifecycle`, `g_tradeReconciler`, `g_restartRecovery`, `g_positionStateRegistry`, `g_virtualExitRegistry`, `g_hedgingPartialCloseLedger`, `g_hedgingFullCloseLedger`, `g_hedgingPositionManager`, `g_hedgingCampaignLifecycle`, `g_pyramidEngine`, `g_pyramidCampaignRegistry` | Position/campaign state, restart and broker reconciliation, multi-position controls |
+| Telemetry and operations | `g_marketSnapshotRecorder`, `g_executionLatency`, `g_executionQualityJournal`, `g_executionAnomalyMonitor`, `g_executionFeedback`, `g_iq200Telemetry`, `g_regimeJournal`, `g_autopsy`, `g_stats`, `g_accuracy`, `g_dash` | Observability, performance diagnostics, persistence and dashboard |
 
-`Defs.mqh` is a shared type/enum header with no class of its own —
-included everywhere, correctly not an "engine."
+The table is a component-family map, not a one-to-one mapping of each header to one class. Confirm exact class ownership in the relevant header before refactoring.
 
-This set is fully closed: none of these 24 files' own internal
-`#include`s reach outside this set (verified per-file, not assumed).
+## 5. Explicitly shadow, observational or research-only paths
 
----
+These components are called, but their current source comments/configuration or consumption path do not justify treating them as independent live signal authorities:
 
-## Dormant — 28 files, zero reachability from the live EA
+- **Evidence arbitration:** `g_evidenceArbitrator` receives W1, D1 and structure evidence and resolves a result named `shadowResult`. The code labels its output "EVIDENCE SHADOW"; it is logged only when verbose logging is enabled. It is not the primary score authority in the inspected path.
+- **Pure price action:** configured as diagnostics; its comments state that it does not affect entries or scores.
+- **Broken Peg:** configured as shadow analysis; its outputs are diagnostic, not a separate entry trigger.
+- **Swing OU:** configured as observational residual diagnostics. Its result must not be described as a validated predictive edge.
+- **Reflexive metrics:** input group explicitly labels these observational.
+- **Market Maker model:** input comment labels it observational and its score weight defaults to zero.
+- **Daily extreme projection:** input comment labels it observational projection zones, not an independent entry trigger.
+- **Market snapshots, journals, telemetry and execution quality feedback:** record/measure state; do not describe them as alpha models merely because they are updated from the event path.
+- **Advanced VWAP intelligence:** updated/read in the event path, but its exact effect on score or permission must be verified at each consumer before promoting it from advisory/observational status.
+- **Hawkes event intensity:** updated and snapshotted; a downstream decision consumer was not established by this call-path pass. Keep it observational until that consumer is proven.
 
-Grouped by which phase of this build produced them. "Dormant" here means
-precisely: not `#include`d by `AutopsyX_FlipDemon_Extreme.mq5`, and not
-`#include`d by anything that IS — the code exists on disk, was balance-
-checked and code-reviewed as a standalone module at build time (per this
-session's own established pattern for every phase), but is not compiled
-into the EA that would actually run.
+A method invocation is not proof of score contribution. For every component promoted to a live model, document the producer method, output fields, consuming method, configuration gate, freshness rule, and effect on final decision.
 
-### FLIPDEMON EXTREME rewrite, Phases 2-6 (TradeThesis/execution-layer build)
+## 6. Included does not mean live
 
-| File | Class | Built for |
-|---|---|---|
-| StructureEngine.mqh | CStructureEngine | BOS/CHoCH/MSS structure classification (signal-only, verified in Phase 6 of the institutional build) |
-| CompositeDirection.mqh | CCompositeDirectionEngine | Weighted multi-engine directional vote |
-| ExecutionEligibility.mqh | CExecutionEligibility | Thesis-quality + composite-direction gate (funnels into RiskEngine, which itself IS wired independently) |
-| TradeLifecycle.mqh | (lifecycle state machine) | Position lifecycle state tracking beyond the simple `g_posState` struct already used live |
-| DuplicateGuard.mqh | (duplicate-order guard) | Order duplication protection at the execution layer |
-| RestartRecovery.mqh | (restart recovery) | Re-hydrating position state after an EA/terminal restart |
-| TradeReconciliation.mqh | CTradeReconciler | `OnTradeTransaction`-driven reconciliation — **moot regardless of wiring, since no `OnTradeTransaction` handler exists in this file at all** |
-| MonteCarlo.mqh | (Monte Carlo simulator) | Report-only Monte Carlo projection over closed-trade history |
-| KellyRuin.mqh | CKellyRuinEngine | Report-only Kelly-fraction diagnostic — explicitly documented in its own file header as "NEVER let this class's output authorize or size a live trade," so its dormancy is by design, not an oversight |
+All 83 direct include directives are compiled into the translation unit if their include paths resolve, but some included components may only be used for type declarations, startup, cleanup, diagnostics or research. This audit does not claim all 83 headers are independent live engines.
 
-### Institutional engine build, Phases 2-10 (this session's later, larger build)
+Likewise, components with no direct object-method call from the six inspected functions may still be used by helper functions called from those functions. A complete transitive call graph requires parsing all local helper functions and each header's internal calls. Do not label a component DORMANT solely from absence in the top-level event-handler text.
 
-| File | Class | Layer |
-|---|---|---|
-| DataIntegrity.mqh | CDataIntegrityEngine | Layer 0 — data-quality gate |
-| MacroRegime.mqh | CMacroRegimeEngine | Layer 1 — macro/cross-asset regime |
-| VolatilityEngine.mqh | CVolatilityEngine | Layer 2 — volatility regime |
-| LiquidityScoreEngine.mqh | CLiquidityScoreEngine | Layer 3 — liquidity scoring |
-| TickDirectionEngine.mqh | CTickDirectionEngine | Layer 4 — Lee & Ready tick/quote classification |
-| PriceImpactEngine.mqh | CPriceImpactEngine | Price impact |
-| InformationContentEngine.mqh | CInformationContentEngine | Signal-pressure / order-flow vocabulary layer |
-| AlphaEngine.mqh | CAlphaEngine | Composite alpha score |
-| DrawdownEngine.mqh | CDynamicDrawdownEngine | Dynamic drawdown state + LADD |
-| HiddenRiskDetector.mqh | CHiddenRiskDetector | Building-but-not-yet-realized risk |
-| CrisisEngine.mqh | CCrisisEngine | Crisis/black-swan severity ladder |
-| CapacityCrowdingEngine.mqh | CCapacityCrowdingEngine | Capacity + self-crowding proxy |
-| TradePermissionMatrix.mqh | CTradePermissionMatrix | 15-gate final decision aggregator |
-| DynamicPositionSizing.mqh | CDynamicPositionSizing | Size-down-only multiplier stack |
-| PerformanceAttribution.mqh | CPerformanceAttribution | Regime/direction/flip-origin P&L attribution |
-| DrawdownAnalytics.mqh | CDrawdownAnalytics | Historical drawdown-episode analysis |
-| ExplainabilityEngine.mqh | CExplainabilityEngine | Per-decision JSON explanation builder |
-| ExplainabilityLog.mqh | CExplainabilityLog | JSONL persistence for the above |
-| InstitutionalDashboard.mqh | CInstitutionalDashboard | Dashboard v3 (7-panel institutional view) |
+## 7. Execution mode and account-risk controls
 
----
+The source separates two controls:
 
-## What this means in practice
+- `InpMode = AX_MODE_AGGRESSIVE`: strategy aggression and stop-risk sizing mode.
+- `InpExecutionMode = AX_EXEC_ANALYSIS_ONLY`: execution mode; the source comment says ANALYSIS_ONLY sends no orders.
 
-- **The live EA today trades on exactly the FLIPDEMON EXTREME v1 signal/risk stack** (momentum, microstructure, liquidity, regime, signal score, flip/anti-chop, order-flow suite, AFE, VWAP) gated by `RiskEngine`/`EmergencyControls`, sized by `CalculateLotSize()` (Section A), logged by `TradeAutopsy`/`Statistics`, displayed by `Dashboard`.
-- **None of the institutional-engine build (LADD, Crisis Mode, the 15-gate permission matrix, Dashboard v3, etc.) affects a single live trading decision** in the current `.mq5` file. It is real, reviewed, tested-where-testable (Python side) code sitting inert on disk.
-- **None of the FLIPDEMON EXTREME Phase 2-6 execution-layer redesign (TradeThesis/CompositeDirection/ExecutionEligibility/lifecycle/reconciliation) is live either** — the EA still runs on the original, simpler entry/exit gate chain from the pre-institutional-build architecture.
-- Wiring any of the 28 dormant files into `OnInit`/`OnTick`/`OnTimer` (and, for `TradeReconciliation.mqh` specifically, adding an `OnTradeTransaction` handler that doesn't currently exist) is future work, explicitly out of scope for every phase of this build per its own standing rules, and is not claimed as done anywhere in this repository's code.
+Do not conflate these settings. Preserve the analysis-only execution default unless the user explicitly approves a separate execution-policy change.
 
-**Correction against an earlier draft of this document:** an earlier version of this
-paragraph claimed "every dormant file's own header already says so" (i.e. explicitly
-flags its own not-wired status in a code comment). That was checked and found false -
-only 5 of the 28 (`KellyRuin.mqh`, `CrisisEngine.mqh`, `TradePermissionMatrix.mqh`,
-`DynamicPositionSizing.mqh`, `InstitutionalDashboard.mqh`) carry that specific
-self-disclaimer in their own header text. The other 23 are dormant for the structural
-reason established above (absent from the `#include` graph, confirmed by grep), not
-because each one says so about itself - this document, not individual file comments,
-is the authoritative source for wiring status.
+The main source comment states the account-wide stop-risk ceiling is fixed in `AccountRiskCalculator.mqh` at 2.0%. The existing automated test suite has a test named `test_account_wide_stop_risk_ceiling_is_immutable_at_two_percent`; this is evidence of a test assertion, not proof of a native MT5 runtime invariant. Continue to verify the actual calculator, distributed coordinator, persisted reservations and broker snapshots together.
+
+## 8. Audit limits and next tasks
+
+This pass establishes current event handlers, direct includes, important component method calls and the difference between the primary score and shadow evidence. It does not yet establish:
+- the full transitive helper call graph for all 83 headers;
+- whether each included header compiles cleanly under the target MetaEditor build;
+- whether every indicator handle is released on all failure paths;
+- whether all evidence timestamps and data freshness are correct in live broker feeds;
+- whether multi-position state is fully recoverable under real restart/fill/partial-close sequences;
+- measured HFT throughput, broker latency, slippage or profitability.
+
+### Next technical task
+
+Generate a machine-readable include/call graph and add source-contract tests that fail if:
+1. `OnTradeTransaction` disappears without an explicit architecture decision;
+2. the primary scorer silently changes its canonical input engines;
+3. shadow-only models become score/permission inputs without a reviewed promotion;
+4. the analysis-only execution default changes;
+5. account-wide stop-risk no longer fails closed at the fixed 2.0% ceiling.
+
+Do not add indicators or wire new models until those contracts and the transitive graph are complete.
