@@ -52,8 +52,45 @@ void AxHarnessBuildPositionState(const ulong ticket,const double price,
    state.initialSlPrice=price*0.99;
    state.initialTpPrice=price*1.02;
    state.originalSlPrice=price*0.99;
+   state.breakEvenDone=false;
    state.bestFavorablePrice=price;
+   state.mfeCurrency=0.0;
+   state.maeCurrency=0.0;
+   state.entryBuyScore=0.0;
+   state.entrySellScore=0.0;
+   state.entryConfidence=0.0;
+   state.vwapPullbackBullBonus=0.0;
+   state.vwapPullbackBearBonus=0.0;
+   state.overnightBiasBullBonus=0.0;
+   state.overnightBiasBearBonus=0.0;
+   state.twinContinuationBullBonus=0.0;
+   state.twinContinuationBearBonus=0.0;
+   state.entryRegime=(ENUM_AX_REGIME)0;
+   state.entryReason="";
+   state.setupId="HARNESS_SETUP";
+   state.entryModel="HARNESS_MODEL";
+   state.entryDealId=0;
+   state.vwapStateAtEntry="";
+   state.vpMacdStateAtEntry="";
+   state.orderFlowStateAtEntry="";
+   state.structureStateAtEntry="";
+   state.liquidityStateAtEntry="";
+   state.newsStateAtEntry="";
+   state.sessionAtEntry="";
+   state.entrySpreadPts=0.0;
+   state.entrySlippagePts=0.0;
+   state.flipSeq=0;
    state.active=true;
+   state.modifyFailCount=0;
+   state.partialTaken=false;
+   state.lastAccountedDealTicket=0;
+   state.afeCapitalState=(ENUM_AX_CAPITAL_STATE)0;
+   state.afeRiskOfRuinPct=0.0;
+   state.afeExpectedValueR=0.0;
+   state.afeWinProbability=0.0;
+   state.afeRiskMultiplier=0.0;
+   state.impactCostPct=0.0;
+   state.vwapAlignedAtEntry=false;
   }
 
 void AxHarnessBuildVirtualExit(const ulong ticket,const ulong positionId,
@@ -91,7 +128,7 @@ void AxHarnessBuildFullClose(const ulong positionId,const ulong dealTicket,
    record.finalDealTicket=dealTicket;
    record.lastExitDealTicket=dealTicket;
    record.symbol=_Symbol;
-   record.magic=AX_HARNESS_MAGIC;
+   record.magic=(ulong)AX_HARNESS_MAGIC;
    record.direction=AX_DIR_BUY;
    record.entryTime=TimeCurrent()-60;
    record.entryPrice=price;
