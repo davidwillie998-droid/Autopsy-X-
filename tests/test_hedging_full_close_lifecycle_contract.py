@@ -88,10 +88,15 @@ class HedgingFullCloseLifecycleTests(unittest.TestCase):
         self.assertIn("no retry issued", body)
 
     def test_startup_and_tick_recover_full_closes_before_normal_reconciliation(self):
-        self.assertIn("AxRecoverLockedHedgingFullCloseActions() &&", EA)
+        self.assertIn("bool startupFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();", EA)
+        self.assertIn("startupFullCloseResolved && startupPartialCloseResolved", EA)
+        self.assertIn("bool tickFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();", EA)
         tick = EA.split("void AxProcessTick(void)", 1)[1]
         self.assertLess(tick.index("AxRecoverLockedHedgingFullCloseActions"),
+                        tick.index("AxRecoverLockedPartialCloseActions"))
+        self.assertLess(tick.index("AxRecoverLockedPartialCloseActions"),
                         tick.index("AxReconcileVirtualExitTickets(false)"))
+        self.assertIn("if(!tickFullCloseResolved || !tickPartialCloseResolved) return;", tick)
 
     def test_recovery_revisits_registry_index_after_removing_a_closed_leg(self):
         body = EA.split("bool AxRecoverLockedHedgingFullCloseActions", 1)[1].split(
