@@ -2487,7 +2487,8 @@ bool AxRecoverLockedHedgingFullCloseActions(void)
       i--;
      }
    // A single unresolved identifier still blocks execution, even though other
-   // independently verified campaigns may now have completed recovery.
+   // independently verified campaigns may now have completed recovery. Keep the
+   // unresolved record intact so the next tick/restart can retry its own evidence.
    return(allActionsResolved);
   }
 
