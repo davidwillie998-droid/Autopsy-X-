@@ -1460,6 +1460,30 @@ void AxExecutePartialClose(const double volumeToClose)
 void AxRetryPendingPartialClose(void)
   {
    if(!g_partialClosePending || !g_posState.active) return;
+
+   // Recovery runs earlier in the tick. If it has durably advanced the partial
+   // deal cursor and cleared the action lock, reconcile the in-memory pending
+   // latch against the exact live position instead of waiting for another volume delta.
+   SAxVirtualExitRecord recoveredPartial;
+   if(g_positionIdentifier>0 &&
+      g_virtualExitRegistry.Find(g_positionIdentifier,recoveredPartial) &&
+      !recoveredPartial.actionLocked &&
+      recoveredPartial.partialLastDealTicket>0 &&
+      g_posState.lastAccountedDealTicket>=recoveredPartial.partialLastDealTicket &&
+      PositionSelectByTicket(g_posState.ticket) &&
+      (ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier &&
+      (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagicNumber)
+     {
+      double recoveredVolume=PositionGetDouble(POSITION_VOLUME);
+      double recoveredTolerance=MathMax(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5,0.0000001);
+      if(MathIsValidNumber(recoveredVolume) &&
+         MathAbs(recoveredVolume-g_posState.lots)<=recoveredTolerance)
+        {
+         g_partialClosePending=false;
+         g_pendingPartialCloseVolume=0.0;
+         return;
+        }
+     }
    if(!PositionSelectByTicket(g_posState.ticket))
      {
       // The tracked ticket is gone. The final-close history query will consume all unaccounted exit deals.
