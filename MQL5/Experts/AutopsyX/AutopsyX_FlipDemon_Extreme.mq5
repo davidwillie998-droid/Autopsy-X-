@@ -2161,8 +2161,8 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
       if(!g_virtualExitRegistry.ResolveAction(saved.positionIdentifier,3) ||
          !g_virtualExitRegistry.IsPersisting())
          return(false);
-      PrintFormat("FLIPDEMON HEDGING PARTIAL RECOVERY: identifier=%I64u verified broker slice %.8f at final deal=%I64u; action lock cleared.",
-                  saved.positionIdentifier,historyClosedVolume,ledgerHighWater);
+      PrintFormat("FLIPDEMON HEDGING PARTIAL RECOVERY: identifier=%I64u verified durable slice %.8f at final deal=%I64u; action lock cleared.",
+                  saved.positionIdentifier,accounted.closedVolume,ledgerHighWater);
       return(true);
      }
 
