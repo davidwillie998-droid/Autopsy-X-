@@ -80,13 +80,11 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
 
     def test_final_trade_journal_failure_retains_durable_recovery_records(self):
         finalize = extract_function(self.ea, "AxFinalizeTrade")
-        journal_failure = finalize.find(
-            "final exit persistence is unverified"
-        )
+        journal_guard = finalize.find("if(!g_autopsy.IsPersisting()")
         campaign_aggregation = finalize.find("AxGetCampaignNetProfit(")
-        self.assertGreaterEqual(journal_failure, 0)
-        self.assertGreater(campaign_aggregation, journal_failure)
-        guard = finalize[journal_failure:campaign_aggregation]
+        self.assertGreaterEqual(journal_guard, 0)
+        self.assertGreater(campaign_aggregation, journal_guard)
+        guard = finalize[journal_guard:campaign_aggregation]
         self.assertIn("g_virtualExitReady=false;", guard)
         self.assertIn("g_hedgingLifecycleLock=true;", guard)
         self.assertIn("return;", guard)
@@ -94,11 +92,11 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
 
     def test_lifecycle_transition_failure_retains_durable_recovery_records(self):
         finalize = extract_function(self.ea, "AxFinalizeTrade")
-        lifecycle_failure = finalize.find("could not complete journal/autopsy transitions")
+        lifecycle_guard = finalize.find("if(!lifecycleClosed)")
         campaign_aggregation = finalize.find("AxGetCampaignNetProfit(")
-        self.assertGreaterEqual(lifecycle_failure, 0)
-        self.assertGreater(campaign_aggregation, lifecycle_failure)
-        guard = finalize[lifecycle_failure:campaign_aggregation]
+        self.assertGreaterEqual(lifecycle_guard, 0)
+        self.assertGreater(campaign_aggregation, lifecycle_guard)
+        guard = finalize[lifecycle_guard:campaign_aggregation]
         self.assertIn("g_hedgingLifecycleLock=true;", guard)
         self.assertIn("return;", guard)
         self.assertNotIn("g_virtualExitRegistry.Remove", guard)
