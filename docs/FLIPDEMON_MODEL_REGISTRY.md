@@ -175,7 +175,7 @@ For each candidate: define the hypothesis, exact formula, source data, sample mi
 2. Trace each included engine from `OnInit`, `OnTick`, `OnTimer`, and `OnTradeTransaction` to its actual consumers.
 3. Mark each model LIVE-VERIFIED, INCLUDED-UNVERIFIED, DORMANT, OBSERVATIONAL, RESEARCH, GAP, or OUT-OF-SCOPE.
 4. Reconcile the model registry with the current source and tests.
-5. Verify the execution-mode default. At the inspected baseline, the main EA declares `InpMode = AX_MODE_AGGRESSIVE`; this differs from the safer ANALYSIS_ONLY default expected for analysis work. Do not silently change it in a documentation-only phase. Resolve it explicitly before any execution-path release.
+5. Verify the two separate mode controls. At the inspected baseline, `InpMode = AX_MODE_AGGRESSIVE` selects strategy aggression and stop-risk sizing, while `InpExecutionMode = AX_EXEC_ANALYSIS_ONLY` is the separate execution control that prevents order submission. The ANALYSIS_ONLY execution default is present. Do not confuse the two inputs or change either without an explicit policy decision.
 6. Verify the 2.0% account-wide stop-risk invariant against the actual coordinator and persisted-state migration.
 
 ### Phase 1 — Shared data contracts
