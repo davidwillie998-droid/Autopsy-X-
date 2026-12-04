@@ -2214,6 +2214,7 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
       !g_hedgingPartialLedgerReady || !g_hedgingPartialCloseLedger.IsPersisting() ||
       saved.positionIdentifier==0 || saved.symbol=="" || saved.entryTime<=0 ||
       saved.entryPrice<=0.0 || saved.entryVolume<=0.0 ||
+      saved.actionBaselineVolume<=0.0 || !MathIsValidNumber(saved.actionBaselineVolume) ||
       (saved.dir!=AX_DIR_BUY && saved.dir!=AX_DIR_SELL) ||
       !g_hedgingPositionManager.IsComplete() ||
       !HistorySelectByPosition((long)saved.positionIdentifier))
