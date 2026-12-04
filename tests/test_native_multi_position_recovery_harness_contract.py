@@ -59,4 +59,4 @@ def test_harness_is_non_trading_and_reports_scope():
     assert 'CTrade' not in HARNESS
     assert 'AX MULTI RECOVERY HARNESS PASS:' in HARNESS
     assert 'AX MULTI RECOVERY HARNESS FAIL:' in HARNESS
-    assert 'No orders are submitted' in HARNESS
+    assert 'No broker orders are submitted' in HARNESS
