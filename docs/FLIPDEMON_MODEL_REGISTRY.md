@@ -1,7 +1,8 @@
 # AUTOPSY X / FlipDemon Extreme Model Registry
 
 **Branch:** `claude/autopsy-flipdemon-extreme-l4ei3d`  
-**Baseline inspected:** `b0a807fff2e4a34754572aae6b75b059d843858a`  
+**Latest wiring audit baseline:** `66bd62304575a2c0e1414c6dba1a9c6c7526b7ff`  
+**Registry refresh commit:** `58f84311f754d11244c51590cab5e085edf8ecd1`  
 **Scope:** architecture and implementation registry for the 250 model capabilities catalogued in the project discussion.  
 **Change type:** documentation only. No MQL5 source, inputs, scoring, risk, execution, or dashboard behaviour is changed by this registry.
 
@@ -226,12 +227,12 @@ For each candidate: define the hypothesis, exact formula, source data, sample mi
 
 ## 8. Immediate next action
 
-The next engineering task is **Phase 0: regenerate the current-branch wiring and call-path audit**. The existing `docs/MODULE_WIRING.md` identifies itself as applying to commit `805ac80`, while the inspected branch baseline is `b0a807fff2e4a34754572aae6b75b059d843858a`. It must not be treated as current truth until regenerated.
+The current-branch event-path audit has now been regenerated in `docs/MODULE_WIRING.md` against source baseline `66bd62304575a2c0e1414c6dba1a9c6c7526b7ff`. It confirms 83 direct AutopsyX includes, a live `OnTradeTransaction` handler, a primary scorer using the canonical momentum/microstructure/liquidity/regime inputs, and a separate institutional evidence shadow result. The next task is to generate the transitive include/call graph and protect these boundaries with source-contract tests.
 
 No production model should be newly activated until that audit identifies the true live path, the execution-mode default discrepancy is resolved, and the risk invariants are verified.
 
 ## 9. Evidence boundary
 
-At the inspected baseline, the main EA source includes many market, structure, VWAP, quantitative, risk, execution and lifecycle modules. Inclusion alone does not prove runtime use. The repository's own status documentation distinguishes source-built, Python-tested, real-data-tested, MetaEditor-compiled, Strategy-Tested, forward-tested and live-validated states. This registry preserves those distinctions.
+At the audited baseline, the main EA has 83 direct AutopsyX include directives and calls component methods across its initialization, tick, timer, trade-transaction and deinitialization paths. Inclusion alone does not prove that a component changes the trade score or grants execution permission. The current wiring map distinguishes the primary score path from shadow, observational and research components. The repository's own status documentation distinguishes source-built, Python-tested, real-data-tested, MetaEditor-compiled, Strategy-Tested, forward-tested and live-validated states. This registry preserves those distinctions.
 
 No profitability, HFT throughput, native MQL5 compilation, Strategy Tester, demo-forward, or live-broker result is asserted by this document.
