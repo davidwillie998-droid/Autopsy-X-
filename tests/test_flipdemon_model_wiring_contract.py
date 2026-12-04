@@ -78,6 +78,31 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("TRADE_TRANSACTION_DEAL_ADD", tx)
         self.assertIn("TRADE_TRANSACTION_HISTORY_ADD", tx)
 
+    def test_final_trade_journal_failure_retains_durable_recovery_records(self):
+        finalize = extract_function(self.ea, "AxFinalizeTrade")
+        journal_failure = finalize.find(
+            "final exit persistence is unverified"
+        )
+        campaign_aggregation = finalize.find("AxGetCampaignNetProfit(")
+        self.assertGreaterEqual(journal_failure, 0)
+        self.assertGreater(campaign_aggregation, journal_failure)
+        guard = finalize[journal_failure:campaign_aggregation]
+        self.assertIn("g_virtualExitReady=false;", guard)
+        self.assertIn("g_hedgingLifecycleLock=true;", guard)
+        self.assertIn("return;", guard)
+        self.assertNotIn("g_restartRecovery.RemoveOpenSetup", guard)
+
+    def test_lifecycle_transition_failure_retains_durable_recovery_records(self):
+        finalize = extract_function(self.ea, "AxFinalizeTrade")
+        lifecycle_failure = finalize.find("could not complete journal/autopsy transitions")
+        campaign_aggregation = finalize.find("AxGetCampaignNetProfit(")
+        self.assertGreaterEqual(lifecycle_failure, 0)
+        self.assertGreater(campaign_aggregation, lifecycle_failure)
+        guard = finalize[lifecycle_failure:campaign_aggregation]
+        self.assertIn("g_hedgingLifecycleLock=true;", guard)
+        self.assertIn("return;", guard)
+        self.assertNotIn("g_virtualExitRegistry.Remove", guard)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
