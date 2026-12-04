@@ -21,6 +21,10 @@ void AxHarnessDeleteFiles(const string eaName,const string symbol,
   {
    FileDelete(StringFormat("%s_%s_%I64u_%s_OpenSetups_v3.csv",
                            eaName,symbol,accountLogin,IntegerToString((long)magic)));
+   FileDelete(StringFormat("%s_%s_%s_OpenSetups_v2.csv",
+                           eaName,symbol,IntegerToString((long)magic)));
+   FileDelete(StringFormat("%s_%s_%s_OpenSetups_v2.csv.legacy_unscoped",
+                           eaName,symbol,IntegerToString((long)magic)));
    FileDelete(StringFormat("%s_%s_%I64u_%I64u_PositionState_v1.csv",
                            eaName,symbol,accountLogin,magic));
    FileDelete(StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v1.csv",
