@@ -1,0 +1,87 @@
+"""Source-contract tests for the authoritative FlipDemon model wiring."""
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from generate_flipdemon_wiring_graph import build_graph, extract_function  # noqa: E402
+
+EA_PATH = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+RISK_PATH = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
+
+
+class FlipDemonModelWiringContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ea = EA_PATH.read_text(encoding="utf-8-sig")
+        cls.graph = build_graph(ROOT)
+
+    def test_direct_include_graph_matches_reviewed_baseline(self):
+        self.assertEqual(83, self.graph["direct_autopsyx_include_count"])
+        self.assertIn("SignalScore.mqh", self.graph["direct_autopsyx_includes"])
+        self.assertIn("DistributedRiskCoordinator.mqh", self.graph["direct_autopsyx_includes"])
+
+    def test_tick_event_delegates_to_single_strategy_pipeline(self):
+        on_tick = extract_function(self.ea, "OnTick")
+        self.assertIn("AxProcessTick();", on_tick)
+        self.assertTrue(self.graph["events"]["AxProcessTick"]["present"])
+
+    def test_primary_scorer_uses_canonical_four_engine_contract(self):
+        tick = extract_function(self.ea, "AxProcessTick")
+        self.assertIn(
+            "g_scorer.Evaluate(g_md,g_mom,g_micro,g_liq,g_regime)",
+            tick,
+        )
+        self.assertNotIn(
+            "g_evidenceArbitrator.Resolve(TimeCurrent()).direction",
+            tick,
+        )
+
+    def test_institutional_evidence_arbitration_remains_shadow_only(self):
+        tick = extract_function(self.ea, "AxProcessTick")
+        start = tick.find("g_evidenceArbitrator.Clear();")
+        end = tick.find("//--- SCORE ---", start)
+        self.assertGreaterEqual(start, 0)
+        self.assertGreater(end, start)
+        shadow_block = tick[start:end]
+        self.assertIn("SAxArbitrationResult shadowResult=", shadow_block)
+        self.assertIn("AUTOPSY X EVIDENCE SHADOW", shadow_block)
+        self.assertNotIn("g_scorer.", shadow_block)
+        self.assertNotIn("score.action=", shadow_block)
+
+    def test_trade_transaction_handler_remains_present_and_marks_risk_dirty(self):
+        tx = extract_function(self.ea, "OnTradeTransaction")
+        self.assertTrue(tx)
+        self.assertIn("g_accountRiskReconciliationPending=true;", tx)
+        self.assertIn("TRADE_TRANSACTION_DEAL_ADD", tx)
+        self.assertIn("TRADE_TRANSACTION_HISTORY_ADD", tx)
+
+    def test_execution_mode_remains_analysis_only_by_default(self):
+        self.assertRegex(
+            self.ea,
+            r"InpExecutionMode\s*=\s*AX_EXEC_ANALYSIS_ONLY",
+        )
+
+    def test_account_wide_stop_risk_ceiling_remains_fixed_at_two_percent(self):
+        risk = RISK_PATH.read_text(encoding="utf-8-sig")
+        self.assertIn(
+            "#define AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT 2.0",
+            risk,
+        )
+        self.assertNotRegex(
+            self.ea,
+            r"input\s+double\s+\w*(?:Account|Portfolio)\w*Risk\w*\s*=",
+        )
+
+    def test_graph_discloses_its_static_analysis_limits(self):
+        self.assertEqual(
+            "direct EA event-function calls only",
+            self.graph["scope"],
+        )
+        self.assertTrue(self.graph["limitations"])
+        self.assertIn("OnTradeTransaction", self.graph["events"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
