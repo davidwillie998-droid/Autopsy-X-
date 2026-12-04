@@ -2124,34 +2124,40 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
          accounted.closeTime<saved.actionStartedAt)
          return(false);
 
-      double historyClosePrice=0.0,historyGross=0.0,historyCommission=0.0;
-      double historySwap=0.0,historyClosedVolume=0.0;
-      datetime historyCloseTime=0;
-      ulong historyLastDeal=saved.partialLastDealTicket;
-      if(!AxFetchCloseFinancialsByIdentifier(saved.positionIdentifier,saved.symbol,
-                                              InpMagicNumber,saved.dir,
-                                              saved.partialLastDealTicket,
-                                              historyClosePrice,historyGross,
-                                              historyCommission,historySwap,
-                                              historyCloseTime,historyLastDeal,
-                                              historyClosedVolume) ||
-         historyLastDeal!=ledgerHighWater ||
-         historyCloseTime!=accounted.closeTime ||
-         MathAbs(historyClosedVolume-accounted.closedVolume)>tolerance ||
-         MathAbs(historyClosePrice-accounted.closePrice)>
-            MathMax(SymbolInfoDouble(saved.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51,0.00000001) ||
-         MathAbs(historyGross-accounted.grossProfit)>0.0000001 ||
-         MathAbs(historyCommission-accounted.commission)>0.0000001 ||
-         MathAbs(historySwap-accounted.swap)>0.0000001)
-         return(false);
+      // If the registry cursor already equals the ledger high-water mark,
+      // the history slice has already been committed. Re-querying strictly
+      // after that cursor returns an empty slice, so validate the durable
+      // ledger against the broker volume above and release only the action lock.
+      if(saved.partialLastDealTicket<ledgerHighWater)
+        {
+         double historyClosePrice=0.0,historyGross=0.0,historyCommission=0.0;
+         double historySwap=0.0,historyClosedVolume=0.0;
+         datetime historyCloseTime=0;
+         ulong historyLastDeal=saved.partialLastDealTicket;
+         if(!AxFetchCloseFinancialsByIdentifier(saved.positionIdentifier,saved.symbol,
+                                                 InpMagicNumber,saved.dir,
+                                                 saved.partialLastDealTicket,
+                                                 historyClosePrice,historyGross,
+                                                 historyCommission,historySwap,
+                                                 historyCloseTime,historyLastDeal,
+                                                 historyClosedVolume) ||
+            historyLastDeal!=ledgerHighWater ||
+            historyCloseTime!=accounted.closeTime ||
+            MathAbs(historyClosedVolume-accounted.closedVolume)>tolerance ||
+            MathAbs(historyClosePrice-accounted.closePrice)>
+               MathMax(SymbolInfoDouble(saved.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51,0.00000001) ||
+            MathAbs(historyGross-accounted.grossProfit)>0.0000001 ||
+            MathAbs(historyCommission-accounted.commission)>0.0000001 ||
+            MathAbs(historySwap-accounted.swap)>0.0000001)
+            return(false);
 
-      // If the ledger write won the crash race, advance the durable virtual
-      // cursor now. If both were committed, this is an idempotent no-op.
-      if(saved.partialLastDealTicket<ledgerHighWater &&
-         (!g_virtualExitRegistry.RecordPartialClose(saved.positionIdentifier,
-                                                     accounted.closedVolume,ledgerHighWater) ||
-          !g_virtualExitRegistry.IsPersisting()))
-         return(false);
+         // The ledger write won the crash race. Advance the durable cursor
+         // only after the complete multi-deal history slice matches the row.
+         if(!g_virtualExitRegistry.RecordPartialClose(saved.positionIdentifier,
+                                                        accounted.closedVolume,ledgerHighWater) ||
+            !g_virtualExitRegistry.IsPersisting())
+            return(false);
+        }
       if(!g_virtualExitRegistry.ResolveAction(saved.positionIdentifier,3) ||
          !g_virtualExitRegistry.IsPersisting())
          return(false);
