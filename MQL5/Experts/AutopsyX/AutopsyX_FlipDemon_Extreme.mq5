@@ -772,13 +772,15 @@ bool AxFetchCloseFinancialsByIdentifier(const ulong positionIdentifier,
                                         const ENUM_AX_DIR expectedDirection,
                                         const ulong sinceTicketExclusive,
                                         double &closePrice,double &grossProfit,
-                                        double &commission,double &swap,datetime &closeTime,
-                                        ulong &lastDealTicketOut,double &closedVolumeOut)
+                                        double &commission,double &swap,double &fees,
+                                        datetime &closeTime,ulong &lastDealTicketOut,
+                                        double &closedVolumeOut)
   {
    closePrice=0.0;
    grossProfit=0.0;
    commission=0.0;
    swap=0.0;
+   fees=0.0;
    closeTime=0;
    lastDealTicketOut=sinceTicketExclusive;
    closedVolumeOut=0.0;
@@ -814,15 +816,17 @@ bool AxFetchCloseFinancialsByIdentifier(const ulong positionIdentifier,
       const double dealProfit=HistoryDealGetDouble(dealTicket,DEAL_PROFIT);
       const double dealCommission=HistoryDealGetDouble(dealTicket,DEAL_COMMISSION);
       const double dealSwap=HistoryDealGetDouble(dealTicket,DEAL_SWAP);
+      const double dealFees=HistoryDealGetDouble(dealTicket,DEAL_FEE);
       if(!MathIsValidNumber(dealVolume) || dealVolume<=0.0 ||
          !MathIsValidNumber(dealPrice) || dealPrice<=0.0 ||
          !MathIsValidNumber(dealProfit) || !MathIsValidNumber(dealCommission) ||
-         !MathIsValidNumber(dealSwap))
+         !MathIsValidNumber(dealSwap) || !MathIsValidNumber(dealFees))
          return(false);
 
       grossProfit+=dealProfit;
       commission+=dealCommission;
       swap+=dealSwap;
+      fees+=dealFees;
       closedVolumeOut+=dealVolume;
       weightedCloseValue+=dealPrice*dealVolume;
       if(dealTicket>lastDealTicketOut)
@@ -842,7 +846,8 @@ bool AxFetchCloseFinancialsByIdentifier(const ulong positionIdentifier,
 bool AxRecordHedgingPartialCloseLedger(const SAxVirtualExitRecord &saved,
                                        const double closePrice,const double grossProfit,
                                        const double commission,const double swap,
-                                       const datetime closeTime,const ulong lastDealTicket,
+                                       const double fees,const datetime closeTime,
+                                       const ulong lastDealTicket,
                                        const double closedVolume)
   {
    if(!g_hedgingPartialLedgerReady || !g_hedgingPartialCloseLedger.IsPersisting() ||
@@ -852,7 +857,7 @@ bool AxRecordHedgingPartialCloseLedger(const SAxVirtualExitRecord &saved,
       closedVolume<=0.0 || closedVolume>=saved.entryVolume ||
       !MathIsValidNumber(closePrice) || !MathIsValidNumber(grossProfit) ||
       !MathIsValidNumber(commission) || !MathIsValidNumber(swap) ||
-      !MathIsValidNumber(closedVolume))
+      !MathIsValidNumber(fees) || !MathIsValidNumber(closedVolume))
       return(false);
 
    SAxPartialCloseLedgerRecord record;
@@ -870,6 +875,7 @@ bool AxRecordHedgingPartialCloseLedger(const SAxVirtualExitRecord &saved,
    record.grossProfit=grossProfit;
    record.commission=commission;
    record.swap=swap;
+   record.fees=fees;
    if(!g_hedgingPartialCloseLedger.Record(record) ||
       !g_hedgingPartialCloseLedger.IsPersisting())
      {
@@ -2131,14 +2137,14 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
       if(saved.partialLastDealTicket<ledgerHighWater)
         {
          double historyClosePrice=0.0,historyGross=0.0,historyCommission=0.0;
-         double historySwap=0.0,historyClosedVolume=0.0;
+         double historySwap=0.0,historyFees=0.0,historyClosedVolume=0.0;
          datetime historyCloseTime=0;
          ulong historyLastDeal=saved.partialLastDealTicket;
          if(!AxFetchCloseFinancialsByIdentifier(saved.positionIdentifier,saved.symbol,
                                                  InpMagicNumber,saved.dir,
                                                  saved.partialLastDealTicket,
                                                  historyClosePrice,historyGross,
-                                                 historyCommission,historySwap,
+                                                 historyCommission,historySwap,historyFees,
                                                  historyCloseTime,historyLastDeal,
                                                  historyClosedVolume) ||
             historyLastDeal!=ledgerHighWater ||
@@ -2148,7 +2154,8 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
                MathMax(SymbolInfoDouble(saved.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51,0.00000001) ||
             MathAbs(historyGross-accounted.grossProfit)>0.0000001 ||
             MathAbs(historyCommission-accounted.commission)>0.0000001 ||
-            MathAbs(historySwap-accounted.swap)>0.0000001)
+            MathAbs(historySwap-accounted.swap)>0.0000001 ||
+            MathAbs(historyFees-accounted.fees)>0.0000001)
             return(false);
 
          // The ledger write won the crash race. Advance the durable cursor
@@ -2166,13 +2173,13 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
       return(true);
      }
 
-   double closePrice=0.0,grossProfit=0.0,commission=0.0,swap=0.0,closedVolume=0.0;
+   double closePrice=0.0,grossProfit=0.0,commission=0.0,swap=0.0,fees=0.0,closedVolume=0.0;
    datetime closeTime=0;
    ulong lastDeal=saved.partialLastDealTicket;
    if(!AxFetchCloseFinancialsByIdentifier(saved.positionIdentifier,saved.symbol,
                                            InpMagicNumber,saved.dir,
                                            saved.partialLastDealTicket,
-                                           closePrice,grossProfit,commission,swap,
+                                           closePrice,grossProfit,commission,swap,fees,
                                            closeTime,lastDeal,closedVolume) ||
       lastDeal<=saved.partialLastDealTicket || closeTime<=0 ||
       MathAbs(expectedReduction-closedVolume)>tolerance ||
@@ -2183,7 +2190,7 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
    // Only after it is durable may the virtual-exit cursor advance and unlock.
    if(ledgerHighWater>lastDeal)
       return(false);
-   if(!AxRecordHedgingPartialCloseLedger(saved,closePrice,grossProfit,commission,swap,
+   if(!AxRecordHedgingPartialCloseLedger(saved,closePrice,grossProfit,commission,swap,fees,
                                           closeTime,lastDeal,closedVolume))
       return(false);
    if(!g_virtualExitRegistry.RecordPartialClose(saved.positionIdentifier,closedVolume,lastDeal) ||
@@ -6319,14 +6326,14 @@ bool AxManageHedgingPartialCloseTickets(void)
 
       const double remainingVolume=PositionGetDouble(POSITION_VOLUME);
       const double actualClosed=brokerVolume-remainingVolume;
-      double closePrice=0.0,grossProfit=0.0,commission=0.0,swap=0.0,historyClosedVolume=0.0;
+      double closePrice=0.0,grossProfit=0.0,commission=0.0,swap=0.0,fees=0.0,historyClosedVolume=0.0;
       datetime closeTime=0;
       ulong lastDeal=saved.partialLastDealTicket;
       if(remainingVolume<=0.0 || actualClosed<=volumeTolerance ||
          MathAbs(actualClosed-closeVolume)>volumeTolerance ||
          !AxFetchCloseFinancialsByIdentifier(live.positionIdentifier,live.symbol,live.magic,
                                              live.direction,saved.partialLastDealTicket,
-                                             closePrice,grossProfit,commission,swap,
+                                             closePrice,grossProfit,commission,swap,fees,
                                              closeTime,lastDeal,historyClosedVolume) ||
          lastDeal<=saved.partialLastDealTicket || closeTime<actionState.actionStartedAt ||
          MathAbs(historyClosedVolume-actualClosed)>volumeTolerance ||
@@ -6341,7 +6348,7 @@ bool AxManageHedgingPartialCloseTickets(void)
          return(false);
         }
 
-      if(!AxRecordHedgingPartialCloseLedger(saved,closePrice,grossProfit,commission,swap,
+      if(!AxRecordHedgingPartialCloseLedger(saved,closePrice,grossProfit,commission,swap,fees,
                                              closeTime,lastDeal,historyClosedVolume) ||
          !g_virtualExitRegistry.RecordPartialClose(live.positionIdentifier,historyClosedVolume,lastDeal) ||
          !g_virtualExitRegistry.IsPersisting() ||
