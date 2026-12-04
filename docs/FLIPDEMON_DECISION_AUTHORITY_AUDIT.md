@@ -2,7 +2,7 @@
 # Decision Authority and Transitive Dependency Audit
 
 **Branch:** `claude/autopsy-flipdemon-extreme-l4ei3d`  
-**Audit commit:** `1993a4ac20f8162c510281614fefef9e1422651d`  
+**Audit implementation head:** `e1cd294db4be7c3227bddcde59b50e78d49c4f83`  
 **Scope:** source-derived dependency closure and live entry decision authority.  
 **Change class:** audit tooling, source-contract tests, and dashboard status correction. No trading formula, threshold, risk limit, order policy, or indicator calculation was changed.
 
