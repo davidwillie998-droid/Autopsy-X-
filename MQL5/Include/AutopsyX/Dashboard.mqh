@@ -102,7 +102,7 @@ struct SAxDashboardExtras
    double         marginUsagePercent;
 
    //--- The shared structure/composite-direction/eligibility/setup-lifecycle path is wired into
-   //--- AxProcessTick/AxAttemptEntry. This flag reports source integration, not MT5 runtime proof.
+   //--- AxProcessTick/AxAttemptEntry. This flag reports source integration only; it is not MetaEditor or MT5 runtime proof.
    bool           extendedEnginesIntegrated;
   };
 
