@@ -2227,6 +2227,7 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
    const long exitTypeExpected=(saved.dir==AX_DIR_BUY)?DEAL_TYPE_SELL:DEAL_TYPE_BUY;
    double entryVolume=0.0,entryValue=0.0,exitVolume=0.0,exitValue=0.0;
    double gross=0.0,commission=0.0,swap=0.0,fees=0.0;
+   double finalActionExitVolume=0.0;
    datetime lastExitTime=0;
    ulong firstEntryDeal=0,lastExitDeal=0;
    int exitCount=0;
@@ -2283,6 +2284,11 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
            }
          exitVolume+=volume;
          exitValue+=volume*price;
+         // The final liquidation must account for the exact residual broker
+         // volume captured before actionCode=4 was submitted. Earlier partial
+         // exits have deal tickets at or below the durable partial-close cursor.
+         if(deal>saved.partialLastDealTicket)
+            finalActionExitVolume+=volume;
          exitCount++;
          if(deal>lastExitDeal)
            {
@@ -2305,6 +2311,8 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
       MathAbs(entryVolume-saved.entryVolume)>volumeTolerance ||
       MathAbs(entryValue/entryVolume-saved.entryPrice)>priceTolerance ||
       MathAbs(exitVolume-saved.entryVolume)>volumeTolerance ||
+      MathAbs(finalActionExitVolume-saved.actionBaselineVolume)>volumeTolerance ||
+      lastExitDeal<=saved.partialLastDealTicket ||
       lastExitTime<=0 || (saved.actionStartedAt>0 && lastExitTime<saved.actionStartedAt))
       return(false);
 
