@@ -95,11 +95,12 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
 
     def test_graph_discloses_its_static_analysis_limits(self):
         self.assertEqual(
-            "direct EA event-function calls only",
+            "direct EA event-function calls plus recursive local include dependency closure",
             self.graph["scope"],
         )
         self.assertTrue(self.graph["limitations"])
         self.assertIn("OnTradeTransaction", self.graph["events"])
+        self.assertTrue(any("transitive function calls" in item for item in self.graph["limitations"]))
 
 
 if __name__ == "__main__":
