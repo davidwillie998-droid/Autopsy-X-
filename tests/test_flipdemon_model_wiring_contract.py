@@ -114,6 +114,19 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("g_posState.lastAccountedDealTicket>=recoveredPartial.partialLastDealTicket", retry)
         self.assertIn("(ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier", retry)
 
+    def test_hedging_partial_recovery_is_idempotent_after_registry_cursor_commit(self):
+        recovery = extract_function(self.ea, "AxRecoverHedgingPartialCloseAction")
+        cursor_branch = recovery.find("if(saved.partialLastDealTicket<ledgerHighWater)")
+        history_fetch = recovery.find("AxFetchCloseFinancialsByIdentifier(")
+        cursor_advance = recovery.find("g_virtualExitRegistry.RecordPartialClose(")
+        action_release = recovery.find("g_virtualExitRegistry.ResolveAction(saved.positionIdentifier,3)")
+        self.assertGreaterEqual(cursor_branch, 0)
+        self.assertGreater(history_fetch, cursor_branch)
+        self.assertGreater(cursor_advance, history_fetch)
+        self.assertGreater(action_release, cursor_branch)
+        self.assertIn("accounted.closedVolume-expectedReduction", recovery)
+        self.assertIn("ledgerHighWater<saved.partialLastDealTicket", recovery)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
