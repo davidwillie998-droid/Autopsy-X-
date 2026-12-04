@@ -142,6 +142,17 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("AX_PARTIAL_LEDGER_LEGACY_FIELD_COUNT 14", ledger)
         self.assertIn("fieldCount==AX_PARTIAL_LEDGER_FIELD_COUNT", ledger)
 
+    def test_full_close_reconciles_every_partial_close_ledger_row(self):
+        recovery = extract_function(self.ea, "AxBuildHedgingFullCloseRecord")
+        ledger = (ROOT / "MQL5/Include/AutopsyX/HedgingPartialCloseLedger.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("bool GetAt(const int index,SAxPartialCloseLedgerRecord &recordOut) const", ledger)
+        self.assertIn("g_hedgingPartialCloseLedger.Count()", recovery)
+        self.assertIn("g_hedgingPartialCloseLedger.GetAt(ledgerIndex,partial)", recovery)
+        self.assertIn("ledgerPartialCount!=saved.partialCloseCount", recovery)
+        self.assertIn("ledgerLastDeal!=saved.partialLastDealTicket", recovery)
+        self.assertIn("ledgerPartialVolume-saved.partialClosedVolume", recovery)
+        self.assertNotIn("saved.partialCloseCount!=1", recovery)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
