@@ -145,6 +145,7 @@ public:
      {
       // Open-setup recovery must use the same account boundary as the other
       // durable lifecycle registries. The previous v2 filename omitted login.
+      // Keep this namespace aligned with PositionStateRegistry and VirtualExitRegistry.
       ulong accountLogin=(ulong)AccountInfoInteger(ACCOUNT_LOGIN);
       string legacyFileName=StringFormat("%s_%s_%s_OpenSetups_v2.csv",
                                          eaName,symbol,IntegerToString((long)magic));
