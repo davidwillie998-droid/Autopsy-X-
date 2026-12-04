@@ -101,6 +101,19 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("return;", guard)
         self.assertNotIn("g_virtualExitRegistry.Remove", guard)
 
+    def test_recovered_partial_close_clears_stale_pending_latch(self):
+        retry = extract_function(self.ea, "AxRetryPendingPartialClose")
+        recovery_check = retry.find("!recoveredPartial.actionLocked")
+        volume_check = retry.find("MathAbs(recoveredVolume-g_posState.lots)")
+        clear_pending = retry.find("g_partialClosePending=false;")
+        normal_delta = retry.find("double actualClosed=")
+        self.assertGreaterEqual(recovery_check, 0)
+        self.assertGreater(volume_check, recovery_check)
+        self.assertGreater(clear_pending, volume_check)
+        self.assertGreater(normal_delta, clear_pending)
+        self.assertIn("g_posState.lastAccountedDealTicket>=recoveredPartial.partialLastDealTicket", retry)
+        self.assertIn("(ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier", retry)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
