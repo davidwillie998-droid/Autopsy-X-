@@ -127,6 +127,21 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("accounted.closedVolume-expectedReduction", recovery)
         self.assertIn("ledgerHighWater<saved.partialLastDealTicket", recovery)
 
+    def test_hedging_partial_close_persists_and_reconciles_deal_fees(self):
+        recovery = extract_function(self.ea, "AxRecoverHedgingPartialCloseAction")
+        history = extract_function(self.ea, "AxFetchCloseFinancialsByIdentifier")
+        record = extract_function(self.ea, "AxRecordHedgingPartialCloseLedger")
+        ledger = (ROOT / "MQL5/Include/AutopsyX/HedgingPartialCloseLedger.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("HistoryDealGetDouble(dealTicket,DEAL_FEE)", history)
+        self.assertIn("fees+=dealFees;", history)
+        self.assertIn("historyFees-accounted.fees", recovery)
+        self.assertIn("record.fees=fees;", record)
+        self.assertIn("double fees;", ledger)
+        self.assertIn("r.fees", ledger)
+        self.assertIn("old.fees-record.fees", ledger)
+        self.assertIn("AX_PARTIAL_LEDGER_LEGACY_FIELD_COUNT 14", ledger)
+        self.assertIn("fieldCount==AX_PARTIAL_LEDGER_FIELD_COUNT", ledger)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
