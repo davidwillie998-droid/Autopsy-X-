@@ -51,12 +51,24 @@ class HedgingFullCloseLifecycleTests(unittest.TestCase):
         self.assertIn("exitVolume-saved.entryVolume", body)
         self.assertIn("exitVolume-saved.entryVolume", body)
 
-    def test_partial_slice_must_match_its_own_durable_ledger_row(self):
+    def test_every_partial_slice_must_match_its_durable_ledger_row(self):
         body = EA.split("bool AxBuildHedgingFullCloseRecord", 1)[1].split(
             "bool AxFinalizeHedgingFullClose", 1
         )[0]
-        self.assertIn("g_hedgingPartialCloseLedger.Find", body)
-        self.assertIn("partial.closedVolume-saved.partialClosedVolume", body)
+        ledger = (ROOT / "MQL5/Include/AutopsyX/HedgingPartialCloseLedger.mqh").read_text(
+            encoding="utf-8-sig"
+        )
+        self.assertIn("g_hedgingPartialCloseLedger.Count()", body)
+        self.assertIn("g_hedgingPartialCloseLedger.GetAt(ledgerIndex,partial)", body)
+        self.assertIn("partial.positionIdentifier!=saved.positionIdentifier", body)
+        self.assertIn("partial.symbol!=saved.symbol", body)
+        self.assertIn("partial.magic!=InpMagicNumber", body)
+        self.assertIn("partial.direction!=saved.dir", body)
+        self.assertIn("ledgerPartialCount!=saved.partialCloseCount", body)
+        self.assertIn("ledgerLastDeal!=saved.partialLastDealTicket", body)
+        self.assertIn("ledgerPartialVolume-saved.partialClosedVolume", body)
+        self.assertIn("bool GetAt(const int index,SAxPartialCloseLedgerRecord &recordOut) const", ledger)
+        self.assertNotIn("saved.partialCloseCount!=1", body)
 
     def test_full_close_ledger_precedes_virtual_exit_removal(self):
         body = EA.split("bool AxFinalizeHedgingFullClose", 1)[1].split(
