@@ -1088,7 +1088,11 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
       (lastDealTicket>0 && g_autopsy.LastAccountedDealTicket(g_positionIdentifier)<lastDealTicket))
      {
       g_recoveryReady=false;
-      Print("FLIPDEMON JOURNAL ERROR: final exit persistence is unverified; existing positions remain managed, new entries blocked.");
+      g_virtualExitReady=false;
+      g_hedgingLifecycleLock=true;
+      g_engineState=AX_ENGINE_PAUSED;
+      Print("FLIPDEMON JOURNAL ERROR: final exit persistence is unverified; durable recovery records retained and new entries blocked.");
+      return; // Do not remove restart/position records until the final deal is durably journalled.
      }
    else if(lastDealTicket>0 && g_autopsy.LastAccountedDealTicket(g_positionIdentifier)>=lastDealTicket &&
            g_tradeLifecycle.SetupId()==g_posState.setupId)
@@ -1107,8 +1111,12 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
       if(!lifecycleClosed)
         {
          g_recoveryReady=false;
-         PrintFormat("FLIPDEMON LIFECYCLE ERROR: closed campaign %s could not complete journal/autopsy transitions (%s); new entries blocked.",
+         g_virtualExitReady=false;
+         g_hedgingLifecycleLock=true;
+         g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON LIFECYCLE ERROR: closed campaign %s could not complete journal/autopsy transitions (%s); durable recovery records retained and new entries blocked.",
                      g_posState.setupId,g_tradeLifecycle.LastError());
+         return; // Keep durable position state until lifecycle completion is confirmed.
         }
      }
    // A campaign can contain several banked partial exits. Risk streaks must
