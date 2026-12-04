@@ -2320,6 +2320,8 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
       double ledgerPartialVolume=0.0;
       int ledgerPartialCount=0;
       ulong ledgerLastDeal=0;
+      // Do not reduce this to Find(lastDeal): every earlier action row is part
+      // of the durable campaign contract and must agree before finalization.
       for(int ledgerIndex=0;ledgerIndex<g_hedgingPartialCloseLedger.Count();ledgerIndex++)
         {
          SAxPartialCloseLedgerRecord partial;
