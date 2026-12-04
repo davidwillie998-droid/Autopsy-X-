@@ -3,6 +3,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
 VIRTUAL_EXIT = (ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh").read_text()
+POSITION_STATE = (ROOT / "MQL5/Include/AutopsyX/PositionStateRegistry.mqh").read_text()
 FULL_LEDGER = (ROOT / "MQL5/Include/AutopsyX/HedgingFullCloseLedger.mqh").read_text()
 
 
@@ -114,7 +115,7 @@ def test_position_state_cleanup_is_idempotent_and_rolls_back_failed_persistence(
 
 def test_virtual_exit_cleanup_is_idempotent_and_rolls_back_failed_persistence():
     start = VIRTUAL_EXIT.index("bool Remove(const ulong positionIdentifier)")
-    end = VIRTUAL_EXIT.index("bool Clear()", start)
+    end = VIRTUAL_EXIT.index("bool Clear(", start)
     remove = VIRTUAL_EXIT[start:end]
     assert "if(index<0) return(true);" in remove
     assert "if(RewriteFile()) return(true);" in remove
