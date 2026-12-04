@@ -83,3 +83,40 @@ def test_full_close_journal_accepts_only_identical_replay_for_position_identity(
     assert "a.positionIdentifier==b.positionIdentifier" in FULL_LEDGER
     assert "a.finalDealTicket==b.finalDealTicket" in FULL_LEDGER
     assert "a.totalClosedVolume-b.totalClosedVolume" in FULL_LEDGER
+
+
+def test_restart_cleanup_can_resume_after_open_setup_row_was_already_removed():
+    start = EA.index("bool AxFinalizeHedgingFullClose(")
+    end = EA.index("bool AxRecoverLockedHedgingFullCloseActions(", start)
+    finalizer = EA[start:end]
+    assert "g_restartRecovery.FindByPositionIdentifier(saved.positionIdentifier,recoveredSetup)" in finalizer
+    assert "g_restartRecovery.RemoveOpenSetupByPositionIdentifier(saved.positionIdentifier)" in finalizer
+    assert finalizer.index("g_hedgingFullCloseLedger.Record(finalRecord)") < finalizer.index(
+        "g_restartRecovery.RemoveOpenSetupByPositionIdentifier"
+    )
+    assert finalizer.index("g_restartRecovery.RemoveOpenSetupByPositionIdentifier") < finalizer.index(
+        "g_positionStateRegistry.Remove(saved.positionIdentifier)"
+    )
+    assert finalizer.index("g_positionStateRegistry.Remove(saved.positionIdentifier)") < finalizer.index(
+        "g_virtualExitRegistry.Remove(saved.positionIdentifier)"
+    )
+
+
+def test_position_state_cleanup_is_idempotent_and_rolls_back_failed_persistence():
+    start = POSITION_STATE.index("bool Remove(const ulong id)")
+    end = POSITION_STATE.index("bool GetAt(", start)
+    remove = POSITION_STATE[start:end]
+    assert "if(index<0) return(true);" in remove
+    assert "if(RewriteFile()) return(true);" in remove
+    assert "m_records[index]=removed;" in remove
+    assert "m_persisting" in remove
+
+
+def test_virtual_exit_cleanup_is_idempotent_and_rolls_back_failed_persistence():
+    start = VIRTUAL_EXIT.index("bool Remove(const ulong positionIdentifier)")
+    end = VIRTUAL_EXIT.index("bool Clear()", start)
+    remove = VIRTUAL_EXIT[start:end]
+    assert "if(index<0) return(true);" in remove
+    assert "if(RewriteFile()) return(true);" in remove
+    assert "m_records[index]=removed;" in remove
+    assert "return(false);" in remove
