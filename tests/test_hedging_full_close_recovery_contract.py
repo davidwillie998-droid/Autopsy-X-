@@ -121,3 +121,39 @@ def test_virtual_exit_cleanup_is_idempotent_and_rolls_back_failed_persistence():
     assert "if(RewriteFile()) return(true);" in remove
     assert "m_records[index]=removed;" in remove
     assert "return(false);" in remove
+
+
+def test_hedging_partial_recovery_does_not_starve_later_positions():
+    recovery = EA[EA.index("bool AxRecoverLockedPartialCloseActions(void)"):
+                  EA.index("bool AxRecoverLockedPartialCloseActions(void)") + 12000]
+    start = recovery.index("if(hedgingAccount)")
+    end = recovery.index("\n\n   for(int i=", start)
+    hedging = recovery[start:end]
+    assert "bool allHedgingActionsResolved=true;" in hedging
+    assert "allHedgingActionsResolved=false;" in hedging
+    assert "independent positions will still be checked" in hedging
+    assert "continue;" in hedging
+    assert "return(allHedgingActionsResolved);" in hedging
+    assert "return(false);" not in hedging
+
+
+def test_startup_runs_independent_hedging_partial_recovery_behind_full_close_quarantine():
+    start = EA.index("bool startupFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();")
+    end = EA.index("startupPartialCloseResolved=AxRecoverLockedPartialCloseActions();", start) + len(
+        "startupPartialCloseResolved=AxRecoverLockedPartialCloseActions();"
+    )
+    startup = EA[start:end]
+    assert "startupFullCloseResolved ||" in startup
+    assert "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in startup
+    assert "if(startupFullCloseResolved && startupPartialCloseResolved)" in EA
+    assert "AxReconcileVirtualExitTickets(true)" in EA
+
+
+def test_tick_runs_independent_hedging_partial_recovery_but_keeps_execution_blocked():
+    start = EA.index("bool tickFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();")
+    end = EA.index("if(!AxReconcileVirtualExitTickets(false)) return;", start)
+    tick = EA[start:end]
+    assert "tickFullCloseResolved ||" in tick
+    assert "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in tick
+    assert "tickPartialCloseResolved=AxRecoverLockedPartialCloseActions();" in tick
+    assert "if(!tickFullCloseResolved || !tickPartialCloseResolved) return;" in tick
