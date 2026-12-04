@@ -2444,45 +2444,51 @@ bool AxRecoverLockedHedgingFullCloseActions(void)
       return(false);
      }
 
+   bool allActionsResolved=true;
    for(int i=0;i<g_virtualExitRegistry.Count();i++)
      {
       SAxVirtualExitRecord saved;
       if(!g_virtualExitRegistry.GetAt(i,saved)) return(false);
       if(!saved.actionLocked || saved.actionCode!=4) continue;
 
-      // A still-live identifier means the close is not proven complete. This
-      // includes unchanged volume, partial execution, and delayed broker fills.
-      // Keep the original action lock and do not submit another close request.
+      // Quarantine is position-local. An unresolved live leg must not prevent
+      // independent, broker-proven closed identifiers later in this registry
+      // from completing their own durable journal and cleanup sequence.
       SAxManagedPosition stillLive;
       if(saved.positionIdentifier==0 || saved.actionBaselineVolume<=0.0 ||
+         !MathIsValidNumber(saved.actionBaselineVolume) ||
          g_hedgingPositionManager.FindByIdentifier(saved.positionIdentifier,stillLive))
         {
+         allActionsResolved=false;
          g_virtualExitReady=false;
          g_hedgingLifecycleLock=true;
          g_recoveryReady=false;
          g_engineState=AX_ENGINE_PAUSED;
          PrintFormat("FLIPDEMON HEDGING FULL-CLOSE RECOVERY QUARANTINE: identifier=%I64u still has live broker exposure or invalid baseline; action lock retained and no retry issued.",
                      saved.positionIdentifier);
-         return(false);
+         continue;
         }
 
       // Broker absence is necessary but not sufficient. AxBuildHedgingFullCloseRecord
       // independently requires complete, correctly attributed exit-deal volume.
       if(!AxFinalizeHedgingFullClose(saved))
         {
+         allActionsResolved=false;
          g_virtualExitReady=false;
          g_hedgingLifecycleLock=true;
          g_recoveryReady=false;
          g_engineState=AX_ENGINE_PAUSED;
          PrintFormat("FLIPDEMON HEDGING FULL-CLOSE RECOVERY QUARANTINE: identifier=%I64u has no live position but complete deal-history finalization is unavailable; action lock retained.",
                      saved.positionIdentifier);
-         return(false);
+         continue;
         }
       // Finalization removes this registry row. Revisit the same index because
       // the next locked record shifts into its place.
       i--;
      }
-   return(true);
+   // A single unresolved identifier still blocks execution, even though other
+   // independently verified campaigns may now have completed recovery.
+   return(allActionsResolved);
   }
 
 bool AxRecoverLockedPartialCloseActions(void)
