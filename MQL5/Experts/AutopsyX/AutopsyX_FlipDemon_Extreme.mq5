@@ -2505,23 +2505,34 @@ bool AxRecoverLockedPartialCloseActions(void)
    bool hedgingAccount=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
    if(hedgingAccount)
      {
+      bool allHedgingActionsResolved=true;
       for(int i=0;i<g_virtualExitRegistry.Count();i++)
         {
          SAxVirtualExitRecord hedged;
-         if(!g_virtualExitRegistry.GetAt(i,hedged)) return(false);
-         if(!hedged.actionLocked || hedged.actionCode!=3) continue;
-         if(!AxRecoverHedgingPartialCloseAction(hedged))
+         if(!g_virtualExitRegistry.GetAt(i,hedged))
            {
+            allHedgingActionsResolved=false;
             g_virtualExitReady=false;
             g_hedgingLifecycleLock=true;
             g_recoveryReady=false;
             g_engineState=AX_ENGINE_PAUSED;
-            PrintFormat("FLIPDEMON HEDGING PARTIAL RECOVERY QUARANTINE: identifier=%I64u remains locked; no retry or journal mutation.",
+            Print("FLIPDEMON HEDGING PARTIAL RECOVERY: registry read failed; remaining actions stay locked.");
+            break;
+           }
+         if(!hedged.actionLocked || hedged.actionCode!=3) continue;
+         if(!AxRecoverHedgingPartialCloseAction(hedged))
+           {
+            allHedgingActionsResolved=false;
+            g_virtualExitReady=false;
+            g_hedgingLifecycleLock=true;
+            g_recoveryReady=false;
+            g_engineState=AX_ENGINE_PAUSED;
+            PrintFormat("FLIPDEMON HEDGING PARTIAL RECOVERY QUARANTINE: identifier=%I64u remains locked; independent positions will still be checked; no retry or journal mutation.",
                         hedged.positionIdentifier);
-            return(false);
+            continue;
            }
         }
-      return(true);
+      return(allHedgingActionsResolved);
      }
 
    for(int i=0;i<g_virtualExitRegistry.Count();i++)
@@ -5791,11 +5802,19 @@ int OnInit(void)
 
    if(g_virtualExitInitialized && g_virtualExitRegistry.IsPersisting())
      {
-      if(AxRecoverLockedHedgingFullCloseActions() &&
-         AxRecoverLockedPartialCloseActions())
+      bool startupFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();
+      bool startupPartialCloseResolved=false;
+      // On hedging accounts, resolve independent per-position partial actions
+      // even if another identifier remains quarantined by full-close recovery.
+      // This never unlocks the unresolved identifier or permits new execution.
+      if(startupFullCloseResolved ||
+         AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+         startupPartialCloseResolved=AxRecoverLockedPartialCloseActions();
+
+      if(startupFullCloseResolved && startupPartialCloseResolved)
          AxReconcileVirtualExitTickets(true);
       else
-         Print("FLIPDEMON VIRTUAL EXIT: unresolved full/partial close recovery blocked startup reconciliation; broker protection remains active.");
+         Print("FLIPDEMON VIRTUAL EXIT: unresolved full/partial close recovery blocked startup reconciliation; independently verifiable hedging actions were still checked and broker protection remains active.");
      }
 
    // Recover campaign tiers only from broker-confirmed position deals. This
@@ -6955,8 +6974,14 @@ void AxProcessTick(void)
      }
    // Recover full-liquidation actionCode=4 first, then partial actionCode=3.
    // Both paths reconcile broker history and never resend an uncertain request.
-   if(!AxRecoverLockedHedgingFullCloseActions()) return;
-   if(!AxRecoverLockedPartialCloseActions()) return;
+   bool tickFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();
+   bool tickPartialCloseResolved=false;
+   // Do not starve independent hedging partial-close recovery behind an
+   // unresolved full-close identifier. The tick remains blocked below.
+   if(tickFullCloseResolved ||
+      AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+      tickPartialCloseResolved=AxRecoverLockedPartialCloseActions();
+   if(!tickFullCloseResolved || !tickPartialCloseResolved) return;
    if(!AxReconcileVirtualExitTickets(false)) return;
    if(!AxReconcilePyramidCampaignTickets(false)) return;
 
