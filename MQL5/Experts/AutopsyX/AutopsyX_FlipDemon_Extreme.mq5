@@ -3441,6 +3441,8 @@ void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)
      }
   }
 
+// Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
+// Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
                     const bool gapHourRoute=false)
   {
