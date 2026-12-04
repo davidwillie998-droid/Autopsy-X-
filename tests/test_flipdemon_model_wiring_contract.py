@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from generate_flipdemon_wiring_graph import build_graph, extract_function  # noqa: E402
+from analyze_flipdemon_call_graph import build_function_call_graph  # noqa: E402
 
 EA_PATH = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK_PATH = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
@@ -16,6 +17,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.ea = EA_PATH.read_text(encoding="utf-8-sig")
         cls.graph = build_graph(ROOT)
+        cls.call_graph = build_function_call_graph(ROOT)
 
     def test_direct_include_graph_matches_reviewed_baseline(self):
         self.assertEqual(83, self.graph["direct_autopsyx_include_count"])
@@ -92,6 +94,33 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
             self.ea,
             r"input\s+double\s+\w*(?:Account|Portfolio)\w*Risk\w*\s*=",
         )
+
+    def test_helper_call_graph_resolves_entry_funnel_helpers(self):
+        functions = {item["name"] for item in self.call_graph["functions"]}
+        self.assertIn("AxAttemptEntry", functions)
+        self.assertIn("AxHasForeignPositionOnSymbol", functions)
+        self.assertIn("AxCountRealPositions", functions)
+        self.assertIn("AxCountAccountExposure", functions)
+        entry = next(
+            item for item in self.call_graph["functions"]
+            if item["name"] == "AxAttemptEntry"
+            and item["path"].endswith("AutopsyX_FlipDemon_Extreme.mq5")
+        )
+        targets = {
+            edge["call_name"] for edge in self.call_graph["edges"]
+            if edge["source"] == entry["id"]
+        }
+        self.assertTrue({
+            "AxHasForeignPositionOnSymbol",
+            "AxCountRealPositions",
+            "AxCountAccountExposure",
+            "AxHtfConfluenceOk",
+        }.issubset(targets))
+
+    def test_helper_call_graph_discloses_name_resolution_limits(self):
+        self.assertGreater(self.call_graph["definition_count"], 100)
+        self.assertGreater(self.call_graph["edge_count"], 100)
+        self.assertTrue(any("receiver types" in item for item in self.call_graph["limitations"]))
 
     def test_graph_discloses_its_static_analysis_limits(self):
         self.assertEqual(
