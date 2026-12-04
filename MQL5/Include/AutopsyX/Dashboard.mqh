@@ -101,12 +101,9 @@ struct SAxDashboardExtras
    bool           weeklyLockout;
    double         marginUsagePercent;
 
-   //--- structure/composite-direction/eligibility/lifecycle engines built this rewrite but NOT yet  ---
-   //--- integrated into the live tick loop (Phases 2-6) - shown honestly as pending rather than      ---
-   //--- fabricating a placeholder reading for each. See the Phase 10 engineering report for the full ---
-   //--- list of what still needs main-EA wiring. ---
-   bool           extendedEnginesIntegrated; // flips true once composite direction/structure/
-                                               // eligibility/lifecycle are actually wired into OnTick
+   //--- The shared structure/composite-direction/eligibility/setup-lifecycle path is wired into
+   //--- AxProcessTick/AxAttemptEntry. This flag reports source integration, not MT5 runtime proof.
+   bool           extendedEnginesIntegrated;
   };
 
 class CDashboard
