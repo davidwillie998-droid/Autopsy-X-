@@ -116,7 +116,17 @@ Do not conflate these settings. Preserve the analysis-only execution default unl
 
 The main source comment states the account-wide stop-risk ceiling is fixed in `AccountRiskCalculator.mqh` at 2.0%. The existing automated test suite has a test named `test_account_wide_stop_risk_ceiling_is_immutable_at_two_percent`; this is evidence of a test assertion, not proof of a native MT5 runtime invariant. Continue to verify the actual calculator, distributed coordinator, persisted reservations and broker snapshots together.
 
-## 8. Audit limits and next tasks
+## 8. Machine-readable graph and regression contracts
+
+A reproducible source-derived graph generator now lives at `scripts/generate_flipdemon_wiring_graph.py`. Run it from the repository root:
+
+`python scripts/generate_flipdemon_wiring_graph.py --output artifacts/flipdemon_wiring_graph.json`
+
+It records the direct AutopsyX include list, recognized global declarations, and direct global-object method calls from the six named EA event functions. Its output explicitly labels itself as a direct event-function graph, not a transitive semantic call graph.
+
+`tests/test_flipdemon_model_wiring_contract.py` protects the reviewed baseline and critical architecture boundaries: 83 direct includes, the canonical scorer inputs, shadow-only evidence arbitration, the trade-transaction observer, ANALYSIS_ONLY execution default, and the immutable 2.0% account stop-risk ceiling.
+
+## 9. Audit limits and next tasks
 
 This pass establishes current event handlers, direct includes, important component method calls and the difference between the primary score and shadow evidence. It does not yet establish:
 - the full transitive helper call graph for all 83 headers;
