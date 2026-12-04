@@ -30,6 +30,19 @@ def test_still_live_or_partially_closed_position_keeps_action_lock_without_retry
     assert "ResolveAction" not in recovery
 
 
+def test_unresolved_position_does_not_starve_independent_closed_position_recovery():
+    recovery = recovery_block()
+    assert "bool allActionsResolved=true;" in recovery
+    assert recovery.count("allActionsResolved=false;") == 2
+    assert recovery.count("continue;") >= 2
+    assert "i--;" in recovery
+    assert "return(allActionsResolved);" in recovery
+    assert "return(false);" not in recovery[recovery.index("for(int i=0;"):recovery.index("return(allActionsResolved);")].replace(
+        "if(!g_virtualExitRegistry.GetAt(i,saved)) return(false);", ""
+    )
+
+
+
 def test_broker_flat_is_not_enough_without_complete_exit_deal_volume():
     start = EA.index("bool AxBuildHedgingFullCloseRecord(")
     end = EA.index("bool AxFinalizeHedgingFullClose(", start)
