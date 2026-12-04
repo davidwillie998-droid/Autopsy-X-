@@ -21,6 +21,11 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertEqual(83, self.graph["direct_autopsyx_include_count"])
         self.assertIn("SignalScore.mqh", self.graph["direct_autopsyx_includes"])
         self.assertIn("DistributedRiskCoordinator.mqh", self.graph["direct_autopsyx_includes"])
+        dependencies = self.graph["transitive_include_graph"]
+        self.assertEqual(83, dependencies["node_count"])
+        self.assertGreater(dependencies["edge_count"], 0)
+        self.assertIn("Trade/Trade.mqh", dependencies["platform_dependencies"])
+        self.assertEqual([], dependencies["unresolved_dependencies"])
 
     def test_tick_event_delegates_to_single_strategy_pipeline(self):
         on_tick = extract_function(self.ea, "OnTick")
@@ -49,6 +54,20 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("AUTOPSY X EVIDENCE SHADOW", shadow_block)
         self.assertNotIn("g_scorer.", shadow_block)
         self.assertNotIn("score.action=", shadow_block)
+
+    def test_primary_entry_path_passes_composite_eligibility_and_account_risk(self):
+        attempt = extract_function(self.ea, "AxAttemptEntry")
+        self.assertIn("g_compositeDirection.Evaluate(", attempt)
+        self.assertIn("g_executionEligibility.Check(", attempt)
+        self.assertIn("g_accountRisk.Evaluate(", attempt)
+        self.assertIn("g_exec.OpenMarket(", attempt)
+        self.assertIn("g_tradeLifecycle.Begin(", attempt)
+
+    def test_dashboard_extended_engine_status_matches_live_wiring(self):
+        attempt = extract_function(self.ea, "AxAttemptEntry")
+        self.assertIn("g_compositeDirection.Evaluate(", attempt)
+        self.assertIn("g_executionEligibility.Check(", attempt)
+        self.assertRegex(self.ea, r"extras\.extendedEnginesIntegrated\s*=\s*true")
 
     def test_trade_transaction_handler_remains_present_and_marks_risk_dirty(self):
         tx = extract_function(self.ea, "OnTradeTransaction")
