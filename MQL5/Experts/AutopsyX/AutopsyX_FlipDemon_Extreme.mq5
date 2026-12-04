@@ -8191,10 +8191,11 @@ void OnTimer(void)
    extras.weeklyLockout           = g_risk.WeeklyLockout();
    extras.marginUsagePercent      = g_risk.MarginUsagePercent();
 
-   // Closed-bar structure, volume-weighted MACD and economic-calendar news state now feed
-   // the shared composite entry gate. The separate thesis eligibility and full lifecycle
-   // state-machine modules remain dormant; existing live risk/reservation/execution controls remain active.
-   extras.extendedEnginesIntegrated = false;
+   // Closed-bar structure, volume-weighted MACD and news state feed the shared composite
+   // entry gate. Thesis eligibility and setup lifecycle are active in AxAttemptEntry;
+   // position registries, restart recovery and multi-position managers are active in their
+   // management/reconciliation paths. This flag reports source integration, not MT5 runtime proof.
+   extras.extendedEnginesIntegrated = true;
 
    g_dash.Render(InpMode,g_regime.Regime(),g_lastScore,g_mom.VelocityLabel(),
                  (g_mom.PersistentBull()?"BULLISH":g_mom.PersistentBear()?"BEARISH":"NEUTRAL"),
