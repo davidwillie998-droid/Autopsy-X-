@@ -64,21 +64,29 @@ class HedgingStopActionRecoveryTests(unittest.TestCase):
         init = EA.index("int OnInit(void)")
         tick = EA.index("void AxProcessTick(void)")
         startup = EA[init:tick]
-        full_close = startup.index("if(AxRecoverLockedHedgingFullCloseActions() &&")
-        partial_close = startup.index("AxRecoverLockedPartialCloseActions()", full_close)
+        full_close = startup.index("bool startupFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();")
+        partial_gate = startup.index("if(startupFullCloseResolved ||", full_close)
+        partial_close = startup.index("startupPartialCloseResolved=AxRecoverLockedPartialCloseActions();", partial_gate)
         reconcile = startup.index("AxReconcileVirtualExitTickets(true)", partial_close)
-        self.assertLess(full_close, partial_close)
+        self.assertLess(full_close, partial_gate)
+        self.assertLess(partial_gate, partial_close)
         self.assertLess(partial_close, reconcile)
+        self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", startup)
         self.assertIn("unresolved full/partial close recovery blocked startup reconciliation", startup)
 
     def test_tick_retries_full_and_partial_recovery_before_virtual_exit_reconciliation(self):
         tick = EA.index("void AxProcessTick(void)")
         tick_body = EA[tick:]
-        full_close = tick_body.index("if(!AxRecoverLockedHedgingFullCloseActions()) return;")
-        partial_close = tick_body.index("if(!AxRecoverLockedPartialCloseActions()) return;", full_close)
-        reconcile = tick_body.index("if(!AxReconcileVirtualExitTickets(false)) return;", partial_close)
-        self.assertLess(full_close, partial_close)
-        self.assertLess(partial_close, reconcile)
+        full_close = tick_body.index("bool tickFullCloseResolved=AxRecoverLockedHedgingFullCloseActions();")
+        partial_gate = tick_body.index("if(tickFullCloseResolved ||", full_close)
+        partial_close = tick_body.index("tickPartialCloseResolved=AxRecoverLockedPartialCloseActions();", partial_gate)
+        execution_gate = tick_body.index("if(!tickFullCloseResolved || !tickPartialCloseResolved) return;", partial_close)
+        reconcile = tick_body.index("if(!AxReconcileVirtualExitTickets(false)) return;", execution_gate)
+        self.assertLess(full_close, partial_gate)
+        self.assertLess(partial_gate, partial_close)
+        self.assertLess(partial_close, execution_gate)
+        self.assertLess(execution_gate, reconcile)
+        self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", tick_body)
 
 
 if __name__ == "__main__":
