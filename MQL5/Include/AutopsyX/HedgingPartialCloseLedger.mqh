@@ -8,7 +8,8 @@
 
 #include "Defs.mqh"
 
-#define AX_PARTIAL_LEDGER_FIELD_COUNT 14
+#define AX_PARTIAL_LEDGER_LEGACY_FIELD_COUNT 14
+#define AX_PARTIAL_LEDGER_FIELD_COUNT 15
 
 struct SAxPartialCloseLedgerRecord
   {
@@ -26,6 +27,7 @@ struct SAxPartialCloseLedgerRecord
    double grossProfit;
    double commission;
    double swap;
+   double fees;
   };
 
 class CHedgingPartialCloseLedger
@@ -56,25 +58,27 @@ private:
          !MathIsValidNumber(r.entryPrice) || !MathIsValidNumber(r.entryVolume) ||
          !MathIsValidNumber(r.closePrice) || !MathIsValidNumber(r.closedVolume) ||
          !MathIsValidNumber(r.grossProfit) || !MathIsValidNumber(r.commission) ||
-         !MathIsValidNumber(r.swap))
+         !MathIsValidNumber(r.swap) || !MathIsValidNumber(r.fees))
          return(false);
       return(true);
      }
 
    string Serialize(const SAxPartialCloseLedgerRecord &r) const
      {
-      return(StringFormat("%I64u|%I64u|%s|%I64u|%d|%s|%.16f|%.16f|%s|%.16f|%.16f|%.16f|%.16f|%.16f",
+      return(StringFormat("%I64u|%I64u|%s|%I64u|%d|%s|%.16f|%.16f|%s|%.16f|%.16f|%.16f|%.16f|%.16f|%.16f",
                           r.positionIdentifier,r.dealTicket,r.symbol,r.magic,(int)r.direction,
                           TimeToString(r.entryTime,TIME_DATE|TIME_SECONDS),
                           r.entryPrice,r.entryVolume,
                           TimeToString(r.closeTime,TIME_DATE|TIME_SECONDS),
-                          r.closePrice,r.closedVolume,r.grossProfit,r.commission,r.swap));
+                          r.closePrice,r.closedVolume,r.grossProfit,r.commission,r.swap,r.fees));
      }
 
    bool Parse(const string line,SAxPartialCloseLedgerRecord &r) const
      {
       string f[];
-      if(StringSplit(line,'|',f)!=AX_PARTIAL_LEDGER_FIELD_COUNT) return(false);
+      int fieldCount=StringSplit(line,'|',f);
+      if(fieldCount!=AX_PARTIAL_LEDGER_LEGACY_FIELD_COUNT &&
+         fieldCount!=AX_PARTIAL_LEDGER_FIELD_COUNT) return(false);
       long positionId=StringToInteger(f[0]);
       long deal=StringToInteger(f[1]);
       long magic=StringToInteger(f[3]);
@@ -96,6 +100,7 @@ private:
       r.grossProfit=StringToDouble(f[11]);
       r.commission=StringToDouble(f[12]);
       r.swap=StringToDouble(f[13]);
+      r.fees=(fieldCount==AX_PARTIAL_LEDGER_FIELD_COUNT)?StringToDouble(f[14]):0.0;
       return(Validate(r));
      }
 
@@ -209,7 +214,8 @@ public:
                 MathAbs(old.closedVolume-record.closedVolume)<=0.00000001 &&
                 MathAbs(old.grossProfit-record.grossProfit)<=0.00000001 &&
                 MathAbs(old.commission-record.commission)<=0.00000001 &&
-                MathAbs(old.swap-record.swap)<=0.00000001);
+                MathAbs(old.swap-record.swap)<=0.00000001 &&
+                MathAbs(old.fees-record.fees)<=0.00000001);
         }
       int next=m_count+1;
       if(ArrayResize(m_records,next)!=next) return(false);
