@@ -2308,17 +2308,40 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
       lastExitTime<=0 || (saved.actionStartedAt>0 && lastExitTime<saved.actionStartedAt))
       return(false);
 
-   // A final close may only be journalled if the already committed partial
-   // slice agrees with broker history and the durable registry cursor.
+   // Reconcile every committed partial-close action, not just the final row.
+   // partialCloseCount is incremented once per durable action; one action may
+   // itself aggregate several broker deals. The ledger therefore has one row
+   // per action, keyed by (position identifier, final deal ticket).
    if(saved.partialClosedVolume>volumeTolerance)
      {
-      SAxPartialCloseLedgerRecord partial;
-      if(saved.partialCloseCount!=1 || saved.partialLastDealTicket==0 ||
-         !g_hedgingPartialCloseLedger.Find(saved.positionIdentifier,
-                                            saved.partialLastDealTicket,partial) ||
-         MathAbs(partial.closedVolume-saved.partialClosedVolume)>volumeTolerance ||
-         partial.symbol!=saved.symbol || partial.magic!=InpMagicNumber ||
-         partial.direction!=saved.dir)
+      if(saved.partialCloseCount<=0 || saved.partialLastDealTicket==0)
+         return(false);
+
+      double ledgerPartialVolume=0.0;
+      int ledgerPartialCount=0;
+      ulong ledgerLastDeal=0;
+      for(int ledgerIndex=0;ledgerIndex<g_hedgingPartialCloseLedger.Count();ledgerIndex++)
+        {
+         SAxPartialCloseLedgerRecord partial;
+         if(!g_hedgingPartialCloseLedger.GetAt(ledgerIndex,partial))
+            return(false);
+         if(partial.positionIdentifier!=saved.positionIdentifier)
+            continue;
+         if(partial.symbol!=saved.symbol || partial.magic!=InpMagicNumber ||
+            partial.direction!=saved.dir || partial.entryTime!=saved.entryTime ||
+            MathAbs(partial.entryPrice-saved.entryPrice)>priceTolerance ||
+            MathAbs(partial.entryVolume-saved.entryVolume)>volumeTolerance ||
+            partial.closedVolume<=0.0 || !MathIsValidNumber(partial.closedVolume))
+            return(false);
+         ledgerPartialVolume+=partial.closedVolume;
+         ledgerPartialCount++;
+         if(partial.dealTicket>ledgerLastDeal)
+            ledgerLastDeal=partial.dealTicket;
+        }
+
+      if(ledgerPartialCount!=saved.partialCloseCount ||
+         ledgerLastDeal!=saved.partialLastDealTicket ||
+         MathAbs(ledgerPartialVolume-saved.partialClosedVolume)>volumeTolerance)
          return(false);
      }
    else if(saved.partialCloseCount!=0 || saved.partialLastDealTicket!=0)
