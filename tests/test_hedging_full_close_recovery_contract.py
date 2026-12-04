@@ -39,6 +39,17 @@ def test_broker_flat_is_not_enough_without_complete_exit_deal_volume():
     assert "lastExitTime<saved.actionStartedAt" in builder
 
 
+def test_final_close_deals_must_match_the_locked_residual_volume():
+    start = EA.index("bool AxBuildHedgingFullCloseRecord(")
+    end = EA.index("bool AxFinalizeHedgingFullClose(", start)
+    builder = EA[start:end]
+    assert "finalActionExitVolume=0.0" in builder
+    assert "if(deal>saved.partialLastDealTicket)" in builder
+    assert "finalActionExitVolume+=volume" in builder
+    assert "MathAbs(finalActionExitVolume-saved.actionBaselineVolume)>volumeTolerance" in builder
+    assert "lastExitDeal<=saved.partialLastDealTicket" in builder
+
+
 def test_full_close_finalization_remains_idempotent_and_ordered():
     start = EA.index("bool AxFinalizeHedgingFullClose(")
     end = EA.index("bool AxRecoverLockedHedgingFullCloseActions(", start)
