@@ -150,6 +150,8 @@ void OnStart()
    const ulong dealB=idB+200;
    AxMultiDeleteFiles(eaName,_Symbol,(ulong)login,magic);
 
+   // Scope: registry persistence and per-position cleanup only. This does not
+   // simulate broker deal history or invoke the EA's production recovery routine.
    // Boot 1: persist three independent locked campaigns. A and B have
    // verified close journals; C deliberately has no journal and stays unresolved.
    CRestartRecovery setup;
