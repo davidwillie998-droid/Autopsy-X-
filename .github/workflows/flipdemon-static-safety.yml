@@ -40,6 +40,7 @@ on:
       - 'tests/test_hedging_partial_close_ledger_contract.py'
       - 'tests/test_hedging_full_close_ledger_contract.py'
       - 'tests/test_hedging_full_close_lifecycle_contract.py'
+      - 'tests/test_hedging_full_close_recovery_contract.py'
       - 'tests/test_iq200_telemetry_static.py'
       - 'tests/test_advanced_trend_suite_static.py'
       - 'tests/test_advanced_session_orb_contract.py'
