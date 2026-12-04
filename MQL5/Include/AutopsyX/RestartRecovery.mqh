@@ -143,8 +143,39 @@ public:
 
    bool               Init(const string eaName,const string symbol,const ulong magic)
      {
-      m_fileName = StringFormat("%s_%s_%s_OpenSetups_v2.csv",eaName,symbol,IntegerToString((long)magic));
+      // Open-setup recovery must use the same account boundary as the other
+      // durable lifecycle registries. The previous v2 filename omitted login.
+      ulong accountLogin=(ulong)AccountInfoInteger(ACCOUNT_LOGIN);
+      string legacyFileName=StringFormat("%s_%s_%s_OpenSetups_v2.csv",
+                                         eaName,symbol,IntegerToString((long)magic));
+      string legacyQuarantineName=legacyFileName+".legacy_unscoped";
+      m_fileName=StringFormat("%s_%s_%I64u_%s_OpenSetups_v3.csv",
+                              eaName,symbol,accountLogin,IntegerToString((long)magic));
       m_count=0;
+
+      // Never import unscoped rows: the old file may contain records written by
+      // another account using the same symbol and magic. Preserve it for manual
+      // inspection, but recover this account with an empty, isolated registry.
+      if(!FileIsExist(m_fileName) && FileIsExist(legacyFileName))
+        {
+         if(FileIsExist(legacyQuarantineName))
+           {
+            m_persistOk=false;
+            PrintFormat("FLIPDEMON RECOVERY ERROR: both legacy registry and quarantine exist (%s); refusing ambiguous migration.",
+                        legacyFileName);
+            return(false);
+           }
+         ResetLastError();
+         if(!FileMove(legacyFileName,0,legacyQuarantineName,0))
+           {
+            m_persistOk=false;
+            PrintFormat("FLIPDEMON RECOVERY ERROR: could not quarantine unscoped legacy registry %s (error=%d); account recovery blocked.",
+                        legacyFileName,GetLastError());
+            return(false);
+           }
+         PrintFormat("FLIPDEMON RECOVERY WARNING: unscoped legacy registry quarantined as %s; no cross-account records imported.",
+                     legacyQuarantineName);
+        }
 
       // Fail closed on an existing registry that cannot be read. The previous implementation
       // treated every FileOpen failure as "no registry" and immediately rewrote an empty file,
