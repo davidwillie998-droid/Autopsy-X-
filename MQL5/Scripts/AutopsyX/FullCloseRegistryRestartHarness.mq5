@@ -14,20 +14,11 @@
 
 #define AX_HARNESS_MAGIC 987654321
 
-void AxHarnessRequire(const bool condition,const string message)
-  {
-   if(!condition)
-     {
-      Print("AX RECOVERY HARNESS FAIL: ",message);
-      ExpertRemove();
-     }
-  }
+#define AX_HARNESS_REQUIRE(condition,message) if(!(condition)) { Print("AX RECOVERY HARNESS FAIL: ",message); return; }
 
 void AxHarnessDeleteFiles(const string eaName,const string symbol,
                           const ulong accountLogin,const ulong magic)
   {
-   string accountText=StringFormat("%I64u",accountLogin);
-   string magicText=StringFormat("%I64u",magic);
    FileDelete(StringFormat("%s_%s_%I64u_%s_OpenSetups_v3.csv",
                            eaName,symbol,accountLogin,IntegerToString((long)magic)));
    FileDelete(StringFormat("%s_%s_%I64u_%I64u_PositionState_v1.csv",
@@ -117,8 +108,8 @@ void OnStart()
   {
    const long login=AccountInfoInteger(ACCOUNT_LOGIN);
    const double price=SymbolInfoDouble(_Symbol,SYMBOL_BID);
-   AxHarnessRequire(login>0,"A logged-in MT5 account is required.");
-   AxHarnessRequire(price>0.0 && MathIsValidNumber(price),"A valid chart-symbol bid is required.");
+   AX_HARNESS_REQUIRE(login>0,"A logged-in MT5 account is required.");
+   AX_HARNESS_REQUIRE(price>0.0 && MathIsValidNumber(price),"A valid chart-symbol bid is required.");
 
    const string eaName="AX_RECOVERY_NATIVE_TEST";
    const ulong magic=(ulong)AX_HARNESS_MAGIC;
@@ -132,76 +123,76 @@ void OnStart()
    CPositionStateRegistry positionRegistry;
    CVirtualExitRegistry virtualRegistry;
    CHedgingFullCloseLedger closeLedger;
-   AxHarnessRequire(setupRegistry.Init(eaName,_Symbol,magic),"Setup registry init failed.");
-   AxHarnessRequire(positionRegistry.Init(eaName,_Symbol,magic),"Position-state registry init failed.");
-   AxHarnessRequire(virtualRegistry.Init(eaName,_Symbol,magic),"Virtual-exit registry init failed.");
-   AxHarnessRequire(closeLedger.Init(eaName,_Symbol,magic),"Full-close ledger init failed.");
+   AX_HARNESS_REQUIRE(setupRegistry.Init(eaName,_Symbol,magic),"Setup registry init failed.");
+   AX_HARNESS_REQUIRE(positionRegistry.Init(eaName,_Symbol,magic),"Position-state registry init failed.");
+   AX_HARNESS_REQUIRE(virtualRegistry.Init(eaName,_Symbol,magic),"Virtual-exit registry init failed.");
+   AX_HARNESS_REQUIRE(closeLedger.Init(eaName,_Symbol,magic),"Full-close ledger init failed.");
 
-   AxHarnessRequire(setupRegistry.RecordOpenSetup(ticket,positionId,"HARNESS_SETUP",
+   AX_HARNESS_REQUIRE(setupRegistry.RecordOpenSetup(ticket,positionId,"HARNESS_SETUP",
                        _Symbol,AX_DIR_BUY,TimeCurrent(),0.0,0.0,0.0,0.0,0.0,0.0,
                        "HARNESS_MODEL"),"Could not persist open-setup record.");
 
    SAxPositionState positionState;
    AxHarnessBuildPositionState(ticket,price,positionState);
-   AxHarnessRequire(positionRegistry.Upsert(positionId,ticket,_Symbol,magic,positionState),
+   AX_HARNESS_REQUIRE(positionRegistry.Upsert(positionId,ticket,_Symbol,magic,positionState),
                     "Could not persist position-state record.");
 
    SAxVirtualExitRecord virtualRecord;
    AxHarnessBuildVirtualExit(ticket,positionId,price,virtualRecord);
-   AxHarnessRequire(virtualRegistry.Save(virtualRecord),"Could not persist locked virtual-exit record.");
+   AX_HARNESS_REQUIRE(virtualRegistry.Save(virtualRecord),"Could not persist locked virtual-exit record.");
 
    SAxFullCloseLedgerRecord finalRecord;
    AxHarnessBuildFullClose(positionId,dealTicket,price,finalRecord);
-   AxHarnessRequire(closeLedger.Record(finalRecord),"Could not persist immutable close journal.");
+   AX_HARNESS_REQUIRE(closeLedger.Record(finalRecord),"Could not persist immutable close journal.");
 
    // Boot 2: new objects reload persisted files, as a restarted EA would.
    CRestartRecovery setupAfterJournal;
    CPositionStateRegistry positionAfterJournal;
    CVirtualExitRegistry virtualAfterJournal;
    CHedgingFullCloseLedger ledgerAfterJournal;
-   AxHarnessRequire(setupAfterJournal.Init(eaName,_Symbol,magic),"Setup restart load failed.");
-   AxHarnessRequire(positionAfterJournal.Init(eaName,_Symbol,magic),"Position-state restart load failed.");
-   AxHarnessRequire(virtualAfterJournal.Init(eaName,_Symbol,magic),"Virtual-exit restart load failed.");
-   AxHarnessRequire(ledgerAfterJournal.Init(eaName,_Symbol,magic),"Close-journal restart load failed.");
+   AX_HARNESS_REQUIRE(setupAfterJournal.Init(eaName,_Symbol,magic),"Setup restart load failed.");
+   AX_HARNESS_REQUIRE(positionAfterJournal.Init(eaName,_Symbol,magic),"Position-state restart load failed.");
+   AX_HARNESS_REQUIRE(virtualAfterJournal.Init(eaName,_Symbol,magic),"Virtual-exit restart load failed.");
+   AX_HARNESS_REQUIRE(ledgerAfterJournal.Init(eaName,_Symbol,magic),"Close-journal restart load failed.");
    SAxFullCloseLedgerRecord loadedRecord;
    SAxVirtualExitRecord loadedVirtual;
-   AxHarnessRequire(ledgerAfterJournal.Find(positionId,loadedRecord),"Journal row missing after restart.");
-   AxHarnessRequire(virtualAfterJournal.Find(positionId,loadedVirtual) &&
+   AX_HARNESS_REQUIRE(ledgerAfterJournal.Find(positionId,loadedRecord),"Journal row missing after restart.");
+   AX_HARNESS_REQUIRE(virtualAfterJournal.Find(positionId,loadedVirtual) &&
                     loadedVirtual.actionLocked && loadedVirtual.actionCode==4,
                     "Full-close action lock missing after restart.");
 
    // Resume cleanup in the same order used by the EA finalizer.
-   AxHarnessRequire(setupAfterJournal.RemoveOpenSetupByPositionIdentifier(positionId),
+   AX_HARNESS_REQUIRE(setupAfterJournal.RemoveOpenSetupByPositionIdentifier(positionId),
                     "Open-setup cleanup failed.");
    CRestartRecovery setupAfterCleanup;
-   AxHarnessRequire(setupAfterCleanup.Init(eaName,_Symbol,magic),"Setup cleanup restart failed.");
+   AX_HARNESS_REQUIRE(setupAfterCleanup.Init(eaName,_Symbol,magic),"Setup cleanup restart failed.");
    SAxOpenSetupRecord missingSetup;
-   AxHarnessRequire(!setupAfterCleanup.FindByPositionIdentifier(positionId,missingSetup),
+   AX_HARNESS_REQUIRE(!setupAfterCleanup.FindByPositionIdentifier(positionId,missingSetup),
                     "Open-setup row survived its committed removal.");
 
-   AxHarnessRequire(positionAfterJournal.Remove(positionId),"Position-state cleanup failed.");
+   AX_HARNESS_REQUIRE(positionAfterJournal.Remove(positionId),"Position-state cleanup failed.");
    CPositionStateRegistry positionAfterCleanup;
-   AxHarnessRequire(positionAfterCleanup.Init(eaName,_Symbol,magic),"Position cleanup restart failed.");
+   AX_HARNESS_REQUIRE(positionAfterCleanup.Init(eaName,_Symbol,magic),"Position cleanup restart failed.");
    SAxPositionLifecycleRecord missingPosition;
-   AxHarnessRequire(!positionAfterCleanup.FindByIdentifier(positionId,missingPosition),
+   AX_HARNESS_REQUIRE(!positionAfterCleanup.FindByIdentifier(positionId,missingPosition),
                     "Position-state row survived its committed removal.");
 
-   AxHarnessRequire(virtualAfterJournal.Remove(positionId),"Virtual-exit cleanup failed.");
+   AX_HARNESS_REQUIRE(virtualAfterJournal.Remove(positionId),"Virtual-exit cleanup failed.");
    CVirtualExitRegistry virtualAfterCleanup;
    CHedgingFullCloseLedger ledgerAfterCleanup;
-   AxHarnessRequire(virtualAfterCleanup.Init(eaName,_Symbol,magic),"Virtual cleanup restart failed.");
-   AxHarnessRequire(ledgerAfterCleanup.Init(eaName,_Symbol,magic),"Final journal restart failed.");
-   AxHarnessRequire(!virtualAfterCleanup.Find(positionId,loadedVirtual),
+   AX_HARNESS_REQUIRE(virtualAfterCleanup.Init(eaName,_Symbol,magic),"Virtual cleanup restart failed.");
+   AX_HARNESS_REQUIRE(ledgerAfterCleanup.Init(eaName,_Symbol,magic),"Final journal restart failed.");
+   AX_HARNESS_REQUIRE(!virtualAfterCleanup.Find(positionId,loadedVirtual),
                     "Virtual-exit row survived its committed removal.");
-   AxHarnessRequire(ledgerAfterCleanup.Count()==1 &&
+   AX_HARNESS_REQUIRE(ledgerAfterCleanup.Count()==1 &&
                     ledgerAfterCleanup.Find(positionId,loadedRecord),
                     "Final journal was lost during lifecycle cleanup.");
 
    // Exact replay must be accepted without a duplicate row; conflicting replay rejected.
-   AxHarnessRequire(ledgerAfterCleanup.Record(finalRecord),"Identical journal replay was rejected.");
-   AxHarnessRequire(ledgerAfterCleanup.Count()==1,"Identical replay duplicated the journal row.");
+   AX_HARNESS_REQUIRE(ledgerAfterCleanup.Record(finalRecord),"Identical journal replay was rejected.");
+   AX_HARNESS_REQUIRE(ledgerAfterCleanup.Count()==1,"Identical replay duplicated the journal row.");
    finalRecord.netProfit+=0.01;
-   AxHarnessRequire(!ledgerAfterCleanup.Record(finalRecord),
+   AX_HARNESS_REQUIRE(!ledgerAfterCleanup.Record(finalRecord),
                     "Conflicting replay overwrote an immutable journal row.");
 
    Print("AX RECOVERY HARNESS PASS: production registries survived restart, ordered cleanup, and immutable journal replay. No orders were sent.");
