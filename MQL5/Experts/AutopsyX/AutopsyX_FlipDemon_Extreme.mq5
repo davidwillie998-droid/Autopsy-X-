@@ -5036,7 +5036,6 @@ void AxObserveGapHour(void)
    observation.effectiveLeverage=0.0;
    string profitCurrency=SymbolInfoString(_Symbol,SYMBOL_CURRENCY_PROFIT);
    double contractSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_CONTRACT_SIZE);
-   double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    if(quoteOk && equity>0.0 && contractSize>0.0 &&
       observation.referenceVolumeLots>0.0 &&
       profitCurrency!="" && profitCurrency==observation.accountCurrency)
