@@ -21,13 +21,14 @@ REGIME = ROOT / "MQL5/Include/AutopsyX/Regime.mqh"
 README = ROOT / "MQL5/README.md"
 EXEC_ELIGIBILITY = ROOT / "MQL5/Include/AutopsyX/ExecutionEligibility.mqh"
 AUTOPSY = ROOT / "MQL5/Include/AutopsyX/TradeAutopsy.mqh"
+HYBRID = ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh"
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README):
+for path in (EA, RISK, EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
@@ -42,8 +43,32 @@ regime = REGIME.read_text(encoding="utf-8")
 readme = README.read_text(encoding="utf-8")
 execution_eligibility = EXEC_ELIGIBILITY.read_text(encoding="utf-8")
 autopsy = AUTOPSY.read_text(encoding="utf-8")
+hybrid = HYBRID.read_text(encoding="utf-8")
 
 require("#property strict" in ea, "MQL5 strict mode is enabled")
+require("class CHybridLotSizeIntelligence" in hybrid
+        and "struct SAxHybridLotRequest" in hybrid
+        and "struct SAxHybridLotDecision" in hybrid,
+        "hybrid lot allocator exposes a typed request and auditable decision")
+require("request.survivalRiskBudgetMoney" in hybrid
+        and "OrderCalcProfit(orderType,request.symbol" in hybrid
+        and "SYMBOL_VOLUME_MIN" in hybrid and "SYMBOL_VOLUME_MAX" in hybrid
+        and "SYMBOL_VOLUME_STEP" in hybrid,
+        "hybrid sizing uses an externally approved monetary budget and live broker contract economics")
+require("NormalizeDown(" in hybrid and "MathFloor((bounded/step)" in hybrid
+        and "MINIMUM_BROKER_VOLUME_EXCEEDS_APPROVED_RISK" in hybrid,
+        "hybrid sizing rounds down and rejects broker minimum volume when it exceeds approved risk")
+require("(request.opportunityScore/100.0)*(request.confidenceScore/100.0)" in hybrid
+        and "request.minimumOpportunityScore" in hybrid
+        and "request.minimumConfidenceScore" in hybrid,
+        "opportunity quality and confidence independently govern allocation without enlarging survival capacity")
+require("allInCostPerLotMoney" in hybrid
+        and "NET_REWARD_RISK_BELOW_POLICY_THRESHOLD" in hybrid
+        and "ALL_IN_COSTS_ERASE_EXPECTED_REWARD" in hybrid,
+        "hybrid sizing rejects opportunities whose estimated all-in costs or net reward-to-risk fail policy")
+require("OrderSend(" not in hybrid and "CTrade" not in hybrid
+        and "PositionOpen(" not in hybrid,
+        "hybrid lot allocator has no order execution authority")
 require(EXEC_ELIGIBILITY.is_file(), "execution eligibility source exists")
 require("if(!MathIsValidNumber(thesis.expectedValueR))" in execution_eligibility
         and "return(AX_ELIGIBILITY_DATA_UNAVAILABLE);" in execution_eligibility,
