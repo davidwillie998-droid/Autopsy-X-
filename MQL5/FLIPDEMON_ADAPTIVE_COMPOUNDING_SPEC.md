@@ -14,7 +14,7 @@ Scale position size in response to account equity and verified continuation oppo
 - Existing `CRiskEngine::CalculateLotSize` already sizes from equity and a configured risk percentage, so ordinary percentage sizing compounds naturally.
 - The current defaults include `InpMaxOpenPositions=1` and `InpMaxPositionsPerSymbol=1`. There is no EA-imposed gross-lot or directional-lot ceiling. Each order is bounded by the broker's live `SYMBOL_VOLUME_MIN`, `SYMBOL_VOLUME_MAX`, `SYMBOL_VOLUME_STEP` and `SYMBOL_VOLUME_LIMIT`; account-wide stop-risk, campaign risk and margin checks remain authoritative.
 - `CMarketData::NormalizeVolume` rejects a raw size below broker minimum rather than rounding it up. Preserve this behavior.
-- The former fixed 2% per-entry and account-wide ceilings are removed. `InpMaxAccountStopRiskPercent` is the operator-configurable maximum, independent of the 5%, 50% and 100% margin-utilisation profiles. The configured maximum is validated within 0.05%..100%.
+- The current source retains an immutable 2.0% account-wide stop-risk ceiling in `AccountRiskCalculator.mqh`, and `CRiskEngine` clamps per-entry risk to a maximum of 2.0%. `InpExtremeRiskPercent` or other requested values above that ceiling do not raise it. This is independent of the 5%, 50% and 100% margin-utilisation profiles. Do not describe the ceiling as operator-configurable until source code, risk audits and tests are deliberately changed.
 - MQL5 compilation, broker-specific contract validation, and Strategy Tester verification are outstanding. This document and the Python reference tests do not establish EA readiness.
 
 ## Sizing policy
@@ -22,7 +22,7 @@ Scale position size in response to account equity and verified continuation oppo
 ### Inputs (all validated at initialization)
 
 - `InpBaseRiskPercent`: default 0.50% of current equity per initial entry.
-- `InpMaxAccountStopRiskPercent`: configurable maximum stop-risk percentage, default 10.00%, applied independently to per-entry and aggregate account stop-risk. It is not a margin-utilisation setting.
+- The account-wide stop-risk maximum is currently fixed at 2.0% in source. A configurable maximum is not implemented. It is not a margin-utilisation setting.
 - Campaign stop-risk must be bounded by the configured account maximum and recomputed across all campaign legs. A separate campaign percentage may be introduced only when explicitly configured.
 - The account-wide stop-risk budget is current equity multiplied by the immutable 2.0% source ceiling, across broker-visible open positions and pending orders. Execution reservations must reconcile against the same budget. Existing daily/weekly loss, margin and position-count limits remain independently active. No fixed EA gross-lot or directional-lot cap is applied.
 - `InpProgressiveSizingEnabled`: true for analysis calculations; this does not authorize orders while execution mode is ANALYSIS_ONLY.
@@ -53,7 +53,7 @@ Use realized account-equity growth above a persisted starting-equity baseline fo
 
 The multiplier is configurable but bounded at 1.50. Apply drawdown and risk gates after this multiplier. Persist the baseline/high-water mark across restarts; fail closed if persisted state is malformed or inconsistent.
 
-Effective entry risk percent = min(base risk percent × growth multiplier × drawdown multiplier, configured maximum stop-risk percentage). The drawdown multiplier is 1.00 in NORMAL, 0.65 in CAUTION, 0.30 in DEFENSIVE, and 0.00 in LOCKED. Existing AFE gates may impose stricter limits and must never be bypassed.
+Effective entry risk percent must remain at or below the current 2.0% per-entry source ceiling and must also fit within remaining account-wide risk. The drawdown multiplier is 1.00 in NORMAL, 0.65 in CAUTION, 0.30 in DEFENSIVE, and 0.00 in LOCKED. Existing AFE gates may impose stricter limits and must never be bypassed.
 
 ### Step C — small-account / broker minimum handling
 
@@ -137,7 +137,7 @@ Do not treat a broker position as an independent campaign leg on a netting accou
 1. Validate equity, contract metadata, entry, stop, direction and current recovery state.
 2. Compute one-lot monetary loss to the proposed stop using broker-aware profit calculation; fail closed if unavailable.
 3. Derive the base equity risk budget; apply only the approved bounded growth tier when its realized-equity and fresh-signal conditions are met.
-4. Apply drawdown state and the existing AFE multiplier, then enforce the configured maximum stop-risk percentage.
+4. Apply drawdown state and the existing AFE multiplier, then enforce the current immutable 2.0% per-entry source ceiling and remaining account-wide stop-risk.
 5. Normalize volume downward to the broker step; reject below-minimum volumes instead of rounding upward.
 6. Recompute actual risk at the normalized lot size and reject if it exceeds the risk budget.
 7. Calculate remaining risk for every existing campaign leg and account-wide EA position; include proposed risk. Reject if campaign/account cap, gross-lot, directional-lot, margin, loss-lockout or execution gate fails.
