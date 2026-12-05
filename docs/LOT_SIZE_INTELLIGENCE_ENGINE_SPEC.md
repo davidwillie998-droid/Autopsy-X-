@@ -32,10 +32,9 @@ The current branch already contains important pieces:
 
 ### Hard constraints that must not be bypassed
 
-- The current source has an immutable **2.0% account-wide stop-risk ceiling** in `AccountRiskCalculator.mqh`. Do not silently change it as part of lot-size intelligence.
-- `CRiskEngine` also clamps its configured per-entry risk ceiling to 2.0%.
-- The actual mode-selected risk percentage may be lower than the ceiling. The ceiling is not a target.
-- The EA currently defaults to one open position and one position per symbol. Multi-position defaults must not be raised until campaign-level risk, recovery and broker-account-mode tests pass.
+ - The current source still contains a fixed **2.0% account-wide stop-risk ceiling** and `CRiskEngine` clamps per-entry risk to 2.0%. These are implementation facts, not accepted permanent design limits. They must be replaced through a dedicated, tested adaptive survival-policy change, not bypassed inside the lot calculator.
+- The current constructor defaults to one open position and one per symbol. `Configure()` already treats zero as disabling those software count ceilings. The adaptive allocator must own capacity selection; broker directional-volume limits, margin, aggregate loss tolerance, concentration and campaign integrity remain binding.
+- No universal lot-size, position-count or risk-percent target is prescribed. The engine computes a permitted allocation from current account state and approved survival policy. A zero-risk result means no trade.
 - `AX_EXEC_ANALYSIS_ONLY` remains the default. A sizing calculation or dashboard approval does not authorize an order.
 - Unknown account exposure, missing stops, invalid broker metadata, failed profit/margin calculations, stale recovery state or failed risk-audit persistence must block new exposure.
 - Daily/weekly loss locks, drawdown protection, execution-quality gates, spread checks, broker limits and the kill switch remain independent hard gates.
@@ -98,7 +97,7 @@ Suggested allocation states:
 | Strong | Multiple independent confirmations, acceptable costs and clean risk state | Allocate a larger share of the remaining approved risk budget |
 | Exceptional | Full multi-timeframe, structure, liquidity, regime and execution alignment, with strong net expectancy | May use the highest pre-authorized per-entry allocation, still capped by remaining account risk |
 
-The opportunity score is not permission to exceed the configured per-entry cap or the account-wide 2.0% ceiling. A 99/100 signal cannot override an unaffordable minimum lot, unsafe margin, wide spread, invalid stop or unresolved exposure.
+The opportunity score is not permission to invent capacity. It is one input to the adaptive risk budget. The survival policy must calculate the maximum tolerable loss from equity, current drawdown, daily/weekly loss already consumed, open and reserved exposure, gap/slippage stress, correlation and recovery state. A 99/100 signal cannot override an unaffordable minimum lot, unsafe margin, wide spread, invalid stop or unresolved exposure. Any legacy fixed 2.0% check must be migrated into this single policy and removed only after equivalent or stronger tested controls are active.
 
 Avoid counting correlated evidence twice. For example, three indicators derived from the same price series are not three independent confirmations.
 
@@ -139,9 +138,9 @@ The final approved volume is the smallest volume permitted by stop-risk, account
 
 ### Layer F: Campaign and multi-position allocation
 
-The account may support one, two, five or seven positions only when the operator-configured count ceiling and all campaign/account checks permit them.
+The account may support one, two, five, seven or more positions when the allocator proves that each additional leg fits the live account-survival envelope, broker limits, margin and campaign controls. There is no arbitrary internal fixed position-count ceiling in the target design.
 
-The number of positions is a capacity ceiling, not a target. The engine must not open extra positions merely to reach a configured count.
+Position count is an output of the allocation decision, not a target or an operator-imposed arbitrary cap. The engine must not open extra positions merely to reach a count. It must choose the best allocation shape, one larger position or several smaller legs, based on total stop-risk, execution quality, concentration, margin and campaign purpose.
 
 Before every new position or add:
 
@@ -155,7 +154,7 @@ Before every new position or add:
 8. Persist the risk decision and reservation before submission.
 9. Reconcile the actual broker fill and protective stop before counting the new leg as safely established.
 
-A second position may be justified when it is an independently valid setup or a properly controlled continuation add. Five or seven positions require the same proof for every leg. Do not split one oversized order into several tickets to evade a per-entry limit.
+A second position may be justified when it is an independently valid setup or a properly controlled continuation add. Five, seven or more positions require the same proof for every leg. Do not split one oversized order into several tickets to evade risk accounting. The allocator may prefer a single larger ticket or multiple legs, but total exposure and execution costs must be equivalent or better.
 
 On hedging accounts, maintain per-ticket and position-identifier attribution. On netting accounts, preserve entry-deal attribution and reconcile the aggregate broker position; never pretend that several campaign legs are independent broker positions when the account nets them together. If the ledger cannot reconstruct the legs after restart, block additions.
 
@@ -167,15 +166,14 @@ Assume:
 
 - Account equity: $100.
 - Illustrative base risk allocation: 0.50% per initial setup.
-- Existing source-level account-wide stop-risk ceiling: 2.00%.
+- No legacy fixed percentage is assumed to be the correct survival budget.
 - No other open or pending risk.
 - A valid stop and complete broker contract metadata.
 
 Then:
 
 - Base risk budget for the first standard setup = $0.50.
-- Absolute account-wide stop-risk budget = $2.00.
-- The $2.00 is shared by every open position and pending order counted by the account-wide risk scanner. It is not $2.00 per position.
+- The account-survival policy calculates the live maximum loss budget in account currency. That amount is shared by every open position and pending order, including unresolved reservations. It is never a fresh allowance per position.
 - If one lot would lose $50 at the chosen stop, the raw size for a $0.50 risk budget is 0.01 lots.
 - If one lot would lose $25 at the same stop, the raw size is 0.02 lots.
 - If the broker minimum lot would lose $3 at that stop, reject the trade. Do not force the minimum lot because the account only has $100.
@@ -190,7 +188,7 @@ When all independent evidence aligns, the engine should be able to allocate more
 
 The exceptional path may:
 
-- Use the strongest permitted per-entry allocation.
+- Prefer one larger position over several weaker correlated entries when that produces cleaner risk and execution.
 - Prefer one larger position over several weaker correlated entries when that produces cleaner risk and execution.
 - Permit a second or later continuation leg only after a new qualifying signal and favorable campaign state.
 - Increase the volume only when the actual stop distance and contract economics still keep monetary loss within budget.
@@ -234,7 +232,7 @@ Dashboard example:
 | Estimated stop loss | Account currency |
 | Spread cost | Account currency and % of expected reward |
 | Margin after order | Calculated live |
-| Position capacity | Current / configured maximum |
+| Position capacity | Current / dynamically approved capacity |
 | Final decision | APPROVE / REDUCE / REJECT |
 | Reason | Explicit machine-readable reason |
 
@@ -242,12 +240,12 @@ The dashboard must show the proposed lot and why it was selected. It must never 
 
 ## 7. Implementation sequence
 
-1. Audit and reconcile the current source policy. In particular, keep documentation consistent with the immutable 2.0% account-wide ceiling currently implemented in source.
-2. Define a pure hybrid allocation policy that receives the base sizing decision, opportunity evidence, spread-cost state, AFE state and remaining account-risk snapshot. It must not send orders.
+1. Specify and test the adaptive account-survival policy that replaces the legacy fixed 2.0% aggregate and per-entry ceilings. It must define monetary loss budgets, drawdown response, gap/slippage stress, correlation/concentration, daily/weekly loss consumption and fail-closed conditions. Do not remove legacy guards until replacement controls pass.
+2. Define one pure hybrid allocation policy that receives account state, opportunity evidence, spread-cost state, AFE state, open and reserved exposure, and the survival-policy output. It must not send orders.
 3. Add deterministic unit/reference tests for account sizes, stop distances, symbol contract differences, minimum lot rejection, volume-step rounding, spread shocks, cost-to-reward rejection, margin reduction and high-opportunity allocation.
 4. Integrate one final sizing authority into the existing entry funnel. Do not add a competing lot calculator or stack independent lot multipliers.
 5. Add campaign allocation and durable multi-position reservations. Reuse the existing account risk mutex/coordinator and lifecycle registries where appropriate.
-6. Keep default position limits unchanged until netting and hedging recovery, multiple concurrent positions, partial fills, partial closes and stop changes pass tests.
+6. Replace the constructor's one-position defaults with allocator-selected capacity only after netting/hedging recovery, multiple concurrent positions, partial fills, partial closes, stop changes and concurrent reservation tests pass. The target is no arbitrary software count ceiling, not unbounded exposure.
 7. Add dashboard and journal visibility for every sizing decision.
 8. Keep execution in ANALYSIS_ONLY while source tests, MetaEditor compilation, Strategy Tester and controlled broker demo tests are completed.
 
@@ -259,14 +257,14 @@ The dashboard must show the proposed lot and why it was selected. It must never 
 - If the same entry/stop has different contract economics on another symbol, the resulting lot size changes correctly.
 - Wider stop distance reduces volume; tighter valid stop distance may increase volume, subject to stop-level and volatility rules.
 - Higher leverage cannot increase stop-risk-sized volume by itself.
-- A strong/exceptional opportunity can allocate a larger approved fraction but cannot exceed the per-entry or account-wide stop-risk ceiling.
+- Strong/exceptional opportunities can receive more risk only when the adaptive survival policy approves the monetary budget; legacy fixed ceilings must not silently remain as hidden caps after migration.
 - A wide spread or poor all-in cost ratio blocks the trade even if margin is plentiful.
 - Margin pressure reduces volume only if the resulting volume remains within the monetary risk budget; otherwise reject.
 - Two positions share the same account-wide remaining risk budget.
-- Five or seven positions cannot bypass account risk, margin, campaign, symbol or broker limits.
+- Any number of positions selected by the allocator cannot bypass account survival, margin, campaign, symbol or broker limits.
 - Reused signal IDs, duplicate orders, unresolved requests and unprotected positions block additional exposure.
 - Netting and hedging accounts pass separate deterministic campaign/recovery tests.
-- AFE and drawdown multipliers can only reduce final risk.
+- AFE and Account Flip remain independent risk-down-only controls unless explicitly redesigned and separately approved; drawdown/survival policy is the authority that can reduce or block risk.
 - ANALYSIS_ONLY reaches no order submission path.
 - No existing stop, lifecycle, restart-recovery or risk invariant regresses.
 
@@ -277,7 +275,7 @@ The dashboard must show the proposed lot and why it was selected. It must never 
 - Native MetaEditor compile with zero errors and a reviewed warning report.
 - Strategy Tester coverage for small and larger account sizes, different symbol contract specifications and spread regimes.
 - Demo tests on the intended broker, including netting/hedging mode as applicable.
-- Multi-position stress at 1, 2, 5 and 7 positions only where broker limits permit.
+- Multi-position stress at 1, 2, 5, 7 and allocator-selected higher counts where broker limits and controlled test conditions permit.
 - Restart/recovery proof, exact deal/position reconciliation and protective-stop verification.
 - Before/after risk, drawdown, margin, slippage and execution-cost comparison.
 
@@ -290,7 +288,7 @@ The live entry path was inspected in `AutopsyX_FlipDemon_Extreme.mq5` and the cu
 ### What is already live
 
 1. The EA builds the final stop before sizing and calls `g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)`.
-2. `CRiskEngine` defaults to 1.0% base risk and retains the immutable 2.0% maximum. Its current sizing method uses `OrderCalcProfit()` for one-lot and normalized-volume stop loss, then rounds down through broker volume metadata.
+2. `CRiskEngine` currently defaults to 1.0% base risk and clamps its configured maximum to 2.0%. Its sizing method uses `OrderCalcProfit()` for one-lot and normalized-volume stop loss, then rounds down through broker volume metadata. This fixed ceiling is a migration target, not an approved permanent restriction.
 3. The entry path independently recalculates projected stop loss and rejects a volume above `g_risk.RiskPercent()`.
 4. The Adaptive Flip Engine and Account Flip Engine are combined with `MathMin()` and can only reduce the calculated lots.
 5. Order-book impact-cost sizing can reduce volume when valid depth is available.
@@ -302,20 +300,20 @@ The live entry path was inspected in `AutopsyX_FlipDemon_Extreme.mq5` and the cu
 ### What is not yet live
 
 - `DynamicPositionSizing.mqh` is a dormant, size-down-only research module. It is not the live sizing authority and must not be wired as a second competing lot calculator.
-- The live sizing path has no evidence-backed opportunity allocator that can deliberately assign more than the configured base risk to a genuinely exceptional setup while remaining below the 2.0% per-entry ceiling.
+- The live sizing path has no evidence-backed opportunity allocator or adaptive account-survival budget. It cannot yet safely allocate above the configured base risk, and the legacy 2.0% per-entry/account-wide checks must be replaced coherently rather than bypassed.
 - The current pre-AFE stop-risk recheck and final `g_accountRisk.Evaluate()` call use `g_risk.RiskPercent()`. If an opportunity allocation is introduced, the exact approved risk percentage must travel through both checks and the persisted decision. A different value at either gate would create inconsistent authority.
-- The current RiskEngine defaults to one open position and one position per symbol. These limits remain unchanged until the multi-position lifecycle and campaign-level reservations are proven in both hedging and netting modes.
+- The RiskEngine constructor defaults to one open position and one per symbol, although `Configure()` can set these software ceilings to zero. The target design removes arbitrary fixed count ceilings and makes capacity a live allocator output after multi-position lifecycle and campaign reservations are proven in both hedging and netting modes.
 - The existing sizing decision records the base calculation. It does not yet represent the final post-AFE, impact-cost, margin and account-risk disposition as one complete immutable decision record.
 
 ### Required implementation sequence
 
-1. Add an explicit opportunity-evidence input and a single approved-risk output to the existing `CRiskEngine` sizing contract. Do not create a second live lot-size calculator.
-2. Keep base risk configurable and unchanged by default. Opportunity allocation may move from base risk toward, but never beyond, the existing 2.0% per-entry ceiling. Missing or contradictory evidence receives no uplift.
+1. Define the adaptive survival policy as the sole authority for the maximum account and per-entry monetary loss budgets. Its inputs must include equity, balance, current and peak drawdown, realized daily/weekly loss, open-position and pending-order risk, unresolved reservations, correlated exposure, stress loss and broker/account mode. The policy must fail closed on incomplete state.
+2. Add opportunity evidence and the policy-approved monetary risk allocation to the existing `CRiskEngine` sizing contract. Do not create a second live lot calculator. Base risk becomes a starting preference, not a hard ceiling. Missing or contradictory evidence receives no uplift; exceptional evidence may receive more only when the survival policy explicitly authorizes it.
 3. Derive opportunity quality from independent evidence already available at the live call site. Correlated indicators must not be counted as separate confirmations. Spread, cost, stop validity, drawdown state and margin remain independent vetoes.
 4. Store the approved percentage and monetary budget in the sizing decision. Pass that same approved percentage to the subsequent stop-risk recheck and `g_accountRisk.Evaluate()`.
 5. Recalculate actual stop-risk after every size reduction, using the final executable quote and stop. The account-wide calculator remains the final authority for aggregate exposure.
 6. Preserve AFE and Account Flip as size-down-only controls. Their multipliers may never be inverted or used to increase the opportunity allocation.
-7. Add deterministic tests for $100 and larger equity values, different contract economics, minimum-lot rejection, non-decimal volume steps, spread widening, margin reduction, two concurrent proposals, and aggregate risk exhaustion.
+7. Add deterministic tests for $100 and larger equity values, different contract economics, minimum-lot rejection, non-decimal volume steps, spread widening, margin reduction, simultaneous reservations, adaptive survival-budget transitions, drawdown states, stress scenarios and aggregate risk exhaustion.
 8. Only after campaign attribution, reservations, restart recovery and broker account-mode tests pass may the operator-configured position ceiling be raised above one.
 
-**Current implementation status:** the existing broker-aware base sizing and safety gates are live. The opportunity allocator, unified final sizing decision and permission for additional concurrent entries are not implemented by this specification update. No trading behavior is changed here.
+**Current implementation status:** broker-aware base sizing and multiple safety gates are live. The opportunity allocator, adaptive survival-budget authority, unified final sizing decision and allocator-controlled multi-position capacity are not implemented. The source still contains fixed 2.0% risk ceilings and one-position constructor defaults. This document update changes specification only. It does not change production trading behavior.
