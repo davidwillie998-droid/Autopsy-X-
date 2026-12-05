@@ -7072,10 +7072,8 @@ void AxProcessTick(void)
          return;
       if(!AxManageHedgingTrailingTickets())
          return;
-      if(!AxManageHedgingPartialCloseTickets())
-         return;
-      // Stop/partial-close requests invalidate the earlier broker snapshot.
-      // Refresh every leg and reconcile durable cursors before campaign audit.
+      // Full-position policy: no scale-outs or partial reductions are permitted.
+      // Ticket management proceeds directly to broker reconciliation and campaign audit.
       if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
          !AxReconcileVirtualExitTickets(false))
         {
