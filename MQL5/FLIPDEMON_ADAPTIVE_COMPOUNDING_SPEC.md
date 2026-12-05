@@ -23,7 +23,7 @@ Scale position size in response to account equity and verified continuation oppo
 
 - `InpBaseRiskPercent`: default 0.50% of current equity per initial entry.
 - The account-wide stop-risk maximum is currently fixed at 2.0% in source. A configurable maximum is not implemented. It is not a margin-utilisation setting.
-- Campaign stop-risk must be bounded by the configured account maximum and recomputed across all campaign legs. A separate campaign percentage may be introduced only when explicitly configured.
+- Campaign stop-risk must be recomputed across all campaign legs and remain within the same immutable 2.0% account-wide source ceiling. A separate campaign percentage may only reduce that budget, never increase it.
 - The account-wide stop-risk budget is current equity multiplied by the immutable 2.0% source ceiling, across broker-visible open positions and pending orders. Execution reservations must reconcile against the same budget. Existing daily/weekly loss, margin and position-count limits remain independently active. No fixed EA gross-lot or directional-lot cap is applied.
 - `InpProgressiveSizingEnabled`: true for analysis calculations; this does not authorize orders while execution mode is ANALYSIS_ONLY.
 - `InpMaxProgressiveMultiplier`: 1.50 maximum risk multiplier from equity growth; this multiplier is still subject to the configured per-entry and account-wide stop-risk maximum.
