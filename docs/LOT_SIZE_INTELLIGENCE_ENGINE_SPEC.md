@@ -457,6 +457,12 @@ The target is no arbitrary internal fixed risk-percent ceiling and no arbitrary 
 
 **Source added:** `MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh`
 
+**Survival-budget source added:** `MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh`
+
+The new `CAccountSurvivalBudget` intersects five independently measured remaining monetary capacities: daily loss, weekly loss, peak drawdown, stressed execution and concentration. It then deducts open-position stop risk, pending-order stop risk and unresolved reservation risk. It accepts account-currency amounts, not a fixed risk percentage, and has no order execution authority.
+
+The caller must calculate each capacity from fresh, verified account and market state. This component does not yet obtain those values from the live EA engines, so it is not a live account-risk authority.
+
 The new `CHybridLotSizeIntelligence` component accepts a monetary `survivalRiskBudgetMoney` supplied by the future account-survival authority. It does not create that budget from a fixed percentage. It then:
 
 - Validates symbol, direction, entry, protective stop, account equity and approved monetary budget.
