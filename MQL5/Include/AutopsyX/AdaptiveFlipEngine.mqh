@@ -444,6 +444,29 @@ public:
 
    //--- accessors for dashboard/autopsy ---
    ENUM_AX_CAPITAL_STATE State(void)          const { return(m_state); }
+   // Remaining account-currency loss capacity before the configured peak-DD
+   // lockout. The caller must still deduct open, pending and reserved stop risk.
+   // Requires a current, initialized AFE peak; stale or disabled state fails closed.
+   bool                  RemainingDrawdownCapacityMoney(double &capacityMoney) const
+     {
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!m_enabled || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(m_peakEquity) || m_peakEquity<=0.0 ||
+         !MathIsValidNumber(m_lockedDdPct) || m_lockedDdPct<=0.0 ||
+         m_lockedDdPct>100.0 || equity>m_peakEquity+0.01)
+         return(false);
+
+      double maximumDrawdownMoney=m_peakEquity*(m_lockedDdPct/100.0);
+      double drawdownAlreadyUsed=MathMax(0.0,m_peakEquity-equity);
+      if(!MathIsValidNumber(maximumDrawdownMoney) ||
+         !MathIsValidNumber(drawdownAlreadyUsed))
+         return(false);
+
+      capacityMoney=MathMax(0.0,maximumDrawdownMoney-drawdownAlreadyUsed);
+      return(MathIsValidNumber(capacityMoney));
+     }
+
    double                DrawdownFromPeakPct(void) const { return(m_ddFromPeakPct); }
    double                WinProbability(void)  const { return(m_lastWinProbability); }
    double                ExpectedValueR(void)  const { return(m_lastExpectedValueR); }
