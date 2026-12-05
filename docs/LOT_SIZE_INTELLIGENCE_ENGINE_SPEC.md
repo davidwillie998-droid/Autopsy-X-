@@ -314,7 +314,7 @@ The live entry path was inspected in `AutopsyX_FlipDemon_Extreme.mq5` and the cu
 5. Recalculate actual stop-risk after every size reduction, using the final executable quote and stop. The account-wide calculator remains the final authority for aggregate exposure.
 6. Preserve AFE and Account Flip as size-down-only controls. Their multipliers may never be inverted or used to increase the opportunity allocation.
 7. Add deterministic tests for $100 and larger equity values, different contract economics, minimum-lot rejection, non-decimal volume steps, spread widening, margin reduction, simultaneous reservations, adaptive survival-budget transitions, drawdown states, stress scenarios and aggregate risk exhaustion.
-8. Only after campaign attribution, reservations, restart recovery and broker account-mode tests pass may the operator-configured position ceiling be raised above one.
+8. Only after campaign attribution, atomic reservations, restart recovery and broker account-mode tests pass may the allocator-controlled capacity be enabled beyond the current one-position default. Do not replace the old fixed ceiling with a new arbitrary operator count cap.
 
 **Current implementation status:** broker-aware base sizing and multiple safety gates are live. The opportunity allocator, adaptive survival-budget authority, unified final sizing decision and allocator-controlled multi-position capacity are not implemented. The source still contains fixed 2.0% risk ceilings and one-position constructor defaults. This document update changes specification only. It does not change production trading behavior.
 
