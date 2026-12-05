@@ -363,10 +363,11 @@ public:
       m_maxAccountRiskPercent=AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT;
      }
 
-   bool              Scan(SAxAccountRiskSnapshot &snapshot) const
+   bool              ScanWithBudget(const double hardRiskBudgetMoney,
+                                     SAxAccountRiskSnapshot &snapshot) const
      {
       snapshot.equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      snapshot.maxRiskPercent=m_maxAccountRiskPercent;
+      snapshot.maxRiskPercent=0.0;
       snapshot.existingRiskMoney=0.0;
       snapshot.existingRiskPercent=0.0;
       snapshot.hardRiskBudgetMoney=0.0;
@@ -381,12 +382,12 @@ public:
          snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
          return(false);
         }
-      if(!ValidNumber(m_maxAccountRiskPercent) || MathAbs(m_maxAccountRiskPercent-AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT)>0.000001)
+      if(!ValidNumber(hardRiskBudgetMoney) || hardRiskBudgetMoney<=0.0)
         {
-         snapshot.failureReason="INVALID_CONFIGURED_ACCOUNT_STOP_RISK_MAXIMUM";
+         snapshot.failureReason="INVALID_OR_EMPTY_MONETARY_SURVIVAL_BUDGET";
          return(false);
         }
-      snapshot.hardRiskBudgetMoney=snapshot.equity*(m_maxAccountRiskPercent/100.0);
+      snapshot.hardRiskBudgetMoney=hardRiskBudgetMoney;
 
       bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       string seenSymbols[];
@@ -459,6 +460,20 @@ public:
       return(true);
      }
 
+   // Legacy compatibility wrapper. The live migration must move every caller
+   // to ScanWithBudget with the adaptive monetary survival allowance.
+   bool              Scan(SAxAccountRiskSnapshot &snapshot) const
+     {
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!ValidNumber(equity) || equity<=0.0)
+        {
+         snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
+         snapshot.exposureKnown=false;
+         return(false);
+        }
+      return(ScanWithBudget(equity*(AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT/100.0),snapshot));
+     }
+
    // Market execution reserves configured adverse slippage before calculating risk.
    // Pending limits use their exact intended entry. Both routes share all account-risk
    // validation, audit persistence and approval/rejection handling.
@@ -500,6 +515,129 @@ public:
            }
         }
       return(FinalizeDecision(decision,reason,"ACCOUNT"));
+     }
+
+   // Monetary evaluation path for the adaptive survival-budget migration.
+   // It has no per-entry percentage argument and checks only the remaining
+   // approved account-currency allowance after broker-confirmed exposure.
+   bool              EvaluateMonetaryAtEntry(const string symbol,const ENUM_AX_DIR direction,
+                                              const double volume,const double entryPrice,
+                                              const double stopPrice,const bool pending,
+                                              const SAxAccountRiskSnapshot &snapshot,
+                                              SAxAccountRiskDecision &decision,
+                                              string &reason) const
+     {
+      if(direction!=AX_DIR_BUY && direction!=AX_DIR_SELL)
+         reason="INVALID_PROPOSED_DIRECTION";
+      else if(!ValidNumber(volume) || volume<=0.0 ||
+              !ValidNumber(entryPrice) || entryPrice<=0.0 ||
+              !ValidNumber(stopPrice) || stopPrice<=0.0)
+         reason="INVALID_PROPOSED_VOLUME_OR_PRICE";
+      else if(!ValidNumber(snapshot.hardRiskBudgetMoney) ||
+              snapshot.hardRiskBudgetMoney<=0.0 ||
+              !snapshot.exposureKnown)
+         reason="MONETARY_SURVIVAL_BUDGET_OR_EXPOSURE_UNKNOWN";
+      else
+        {
+         bool stopOnLossSide=(direction==AX_DIR_BUY)?(stopPrice<entryPrice):(stopPrice>entryPrice);
+         if(!stopOnLossSide)
+            reason=pending?"PENDING_LIMIT_STOP_NOT_ON_LOSS_SIDE":"PROPOSED_STOP_NOT_ON_LOSS_SIDE";
+         else
+           {
+            ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+            string calcError="";
+            if(!CalculateStopRisk(orderType,symbol,volume,entryPrice,stopPrice,pending,
+                                  decision.proposedRiskMoney,calcError))
+              {
+               reason="PROPOSED_ORDER_RISK_UNKNOWN";
+               decision.calculationError=calcError;
+              }
+            else if(snapshot.existingRiskMoney>snapshot.hardRiskBudgetMoney+0.01)
+               reason="EXISTING_ACCOUNT_RISK_EXCEEDS_SURVIVAL_BUDGET";
+            else if(decision.proposedRiskMoney>
+                    snapshot.remainingRiskBudgetMoney+0.01)
+               reason="PROPOSED_ORDER_EXCEEDS_REMAINING_SURVIVAL_BUDGET";
+           }
+        }
+      return(reason=="");
+     }
+
+   bool              EvaluateMonetary(const string symbol,const ENUM_AX_DIR direction,
+                                      const double volume,const double stopPrice,
+                                      const int maxAdverseSlippagePoints,
+                                      const double survivalRiskBudgetMoney,
+                                      SAxAccountRiskDecision &decision,
+                                      string &reason) const
+     {
+      ResetDecision(decision,maxAdverseSlippagePoints,0.0);
+      reason="";
+      SAxAccountRiskSnapshot snapshot;
+      bool snapshotKnown=ScanWithBudget(survivalRiskBudgetMoney,snapshot);
+      if(!snapshotKnown)
+        {
+         reason="EXISTING_EXPOSURE_OR_SURVIVAL_BUDGET_UNKNOWN";
+         decision.calculationError=snapshot.failureReason;
+        }
+      else
+        {
+         decision.equity=snapshot.equity;
+         decision.existingRiskMoney=snapshot.existingRiskMoney;
+         decision.existingRiskPercent=snapshot.existingRiskPercent;
+         decision.remainingRiskBudgetMoney=snapshot.remainingRiskBudgetMoney;
+         decision.positionCount=snapshot.positionCount;
+         decision.pendingOrderCount=snapshot.pendingOrderCount;
+         MqlTick tick;
+         double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+         if(direction!=AX_DIR_BUY && direction!=AX_DIR_SELL)
+            reason="INVALID_PROPOSED_DIRECTION";
+         else if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
+            reason="PROPOSED_SYMBOL_QUOTE_UNAVAILABLE";
+         else if(maxAdverseSlippagePoints<0 || !ValidNumber(point) || point<=0.0)
+            reason="INVALID_ADVERSE_SLIPPAGE_ALLOWANCE";
+         else
+           {
+            double buffer=maxAdverseSlippagePoints*point;
+            double entry=(direction==AX_DIR_BUY)?tick.ask+buffer:tick.bid-buffer;
+            if(!ValidNumber(entry) || entry<=0.0)
+               reason="INVALID_WORST_CASE_ENTRY_PRICE";
+            else
+              {
+               decision.worstCaseEntryPrice=entry;
+               EvaluateMonetaryAtEntry(symbol,direction,volume,entry,stopPrice,false,
+                                       snapshot,decision,reason);
+              }
+           }
+        }
+      return(FinalizeDecision(decision,reason,"MONETARY ACCOUNT"));
+     }
+
+   bool              EvaluatePendingMonetary(const string symbol,const ENUM_AX_DIR direction,
+                                             const double volume,const double limitPrice,
+                                             const double stopPrice,
+                                             const double survivalRiskBudgetMoney,
+                                             SAxAccountRiskDecision &decision,
+                                             string &reason) const
+     {
+      ResetDecision(decision,0,limitPrice);
+      reason="";
+      SAxAccountRiskSnapshot snapshot;
+      if(!ScanWithBudget(survivalRiskBudgetMoney,snapshot))
+        {
+         reason="EXISTING_EXPOSURE_OR_SURVIVAL_BUDGET_UNKNOWN";
+         decision.calculationError=snapshot.failureReason;
+        }
+      else
+        {
+         decision.equity=snapshot.equity;
+         decision.existingRiskMoney=snapshot.existingRiskMoney;
+         decision.existingRiskPercent=snapshot.existingRiskPercent;
+         decision.remainingRiskBudgetMoney=snapshot.remainingRiskBudgetMoney;
+         decision.positionCount=snapshot.positionCount;
+         decision.pendingOrderCount=snapshot.pendingOrderCount;
+         EvaluateMonetaryAtEntry(symbol,direction,volume,limitPrice,stopPrice,true,
+                                 snapshot,decision,reason);
+        }
+      return(FinalizeDecision(decision,reason,"PENDING MONETARY"));
      }
 
    // Passive limit risk is valued at the exact intended entry, not at the live
