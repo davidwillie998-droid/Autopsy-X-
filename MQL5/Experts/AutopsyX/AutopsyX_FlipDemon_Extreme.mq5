@@ -387,6 +387,8 @@ input double          InpAtrStopMultiplier      = 1.8;     // ATR multiple compa
 
 // Full-volume directional campaigns: partial-profit exits are not user-configurable.
 #define AX_ENABLE_PARTIAL_PROFIT_EXITS false
+const double InpPartialTriggerRR=1.0;
+const double InpPartialClosePercent=50.0;
 
 input group "=== HIGHER-TIMEFRAME CONFLUENCE ===";
 input ENUM_TIMEFRAMES InpHtfTimeframe           = PERIOD_H1; // Higher timeframe used for the confluence filter
