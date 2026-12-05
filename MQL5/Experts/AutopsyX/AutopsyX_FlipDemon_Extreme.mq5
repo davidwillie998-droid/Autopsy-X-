@@ -5960,6 +5960,8 @@ void OnDeinit(const int reason)
 // Evaluate the current tick's blended signal against every independently recovered
 // hedging leg. Durable state supplies each leg's own direction and entry thesis.
 // At most one exact-ticket close is issued per tick.
+// Evaluate every leg against its own persisted entry thesis. One valid exit
+// decision liquidates the complete managed symbol campaign at full volume.
 bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitCheckDue,
                                       bool &closeAttempted)
   {
@@ -5970,6 +5972,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
       return(false);
 
+   bool campaignExitTriggered=false;
    for(int i=0;i<g_hedgingPositionManager.Count();i++)
      {
       SAxManagedPosition live;
@@ -5980,42 +5983,68 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          !saved.state.active || saved.positionIdentifier!=live.positionIdentifier ||
          saved.ticket!=live.ticket || saved.state.ticket!=live.ticket ||
          saved.symbol!=live.symbol || saved.magic!=live.magic ||
-         saved.state.dir!=live.direction ||
-         tickSize<=0.0 ||
+         saved.state.dir!=live.direction || tickSize<=0.0 ||
          MathAbs(saved.state.entryPrice-live.openPrice)>MathMax(tickSize*2.0,0.0000001))
         {
          g_recoveryReady=false;
          g_hedgingLifecycleLock=true;
          g_engineState=AX_ENGINE_PAUSED;
-         PrintFormat("FLIPDEMON HEDGING SIGNAL EXIT: exact durable state mismatch for position id=%I64u ticket=%I64u; no close request sent.",
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT: durable state mismatch for position id=%I64u ticket=%I64u; liquidation blocked.",
                      live.positionIdentifier,live.ticket);
          return(false);
         }
 
-      const double currentPrice=(live.direction==AX_DIR_BUY)
-                                ?g_md.CurrentBid():g_md.CurrentAsk();
+      const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
       const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
          InpUseVWAPExit?g_effectiveVwapExitMode:AX_VWAP_EXIT_OFF;
       SAxExitDecision decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
          InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
          g_lastClosedBarClose,currentPrice,false);
-      if(!decision.shouldExit) continue;
+      if(decision.shouldExit)
+        {
+         campaignExitTriggered=true;
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT TRIGGERED: reason=%d direction=%s trigger_ticket=%I64u; liquidating all %d campaign positions.",
+                     (int)decision.reason,live.direction==AX_DIR_BUY?"BUY":"SELL",
+                     live.ticket,g_hedgingPositionManager.Count());
+         break;
+        }
+     }
+   if(!campaignExitTriggered) return(true);
 
+   // Close from a stable snapshot, refreshing the broker set after each exact-ticket
+   // request. Never report completion while any managed ticket remains open.
+   while(g_hedgingPositionManager.Count()>0)
+     {
+      SAxManagedPosition live;
+      if(!g_hedgingPositionManager.GetAt(0,live))
+         return(false);
       closeAttempted=true;
-      PrintFormat("FLIPDEMON HEDGING SIGNAL EXIT: reason=%d direction=%s ticket=%I64u identifier=%I64u; closing only this leg.",
-                  (int)decision.reason,
-                  live.direction==AX_DIR_BUY?"BUY":"SELL",
-                  live.ticket,live.positionIdentifier);
       if(!AxCloseHedgingPositionByTicket(live))
         {
          g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: ticket=%I64u remains under recovery; opposite entries blocked.",live.ticket);
          return(false);
         }
-      return(true);
+      if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+        {
+         g_hedgingLifecycleLock=true;
+         g_recoveryReady=false;
+         g_engineState=AX_ENGINE_PAUSED;
+         return(false);
+        }
+      SAxManagedPosition stillLive;
+      if(g_hedgingPositionManager.FindByIdentifier(live.positionIdentifier,stillLive))
+        {
+         g_hedgingLifecycleLock=true;
+         g_recoveryReady=false;
+         g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: broker still reports ticket=%I64u; no opposite campaign may start.",live.ticket);
+         return(false);
+        }
      }
+   Print("FLIPDEMON CAMPAIGN EXIT COMPLETE: all managed positions are broker-confirmed closed at full volume.");
    return(true);
   }
-
 // Forward declaration: the exact-ticket close implementation follows the
 // campaign-level signal and risk-shutdown controllers.
 bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live);
