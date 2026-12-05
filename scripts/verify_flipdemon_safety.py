@@ -22,13 +22,14 @@ README = ROOT / "MQL5/README.md"
 EXEC_ELIGIBILITY = ROOT / "MQL5/Include/AutopsyX/ExecutionEligibility.mqh"
 AUTOPSY = ROOT / "MQL5/Include/AutopsyX/TradeAutopsy.mqh"
 HYBRID = ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh"
+SURVIVAL = ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh"
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID):
+for path in (EA, RISK, EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
@@ -44,6 +45,7 @@ readme = README.read_text(encoding="utf-8")
 execution_eligibility = EXEC_ELIGIBILITY.read_text(encoding="utf-8")
 autopsy = AUTOPSY.read_text(encoding="utf-8")
 hybrid = HYBRID.read_text(encoding="utf-8")
+survival = SURVIVAL.read_text(encoding="utf-8")
 
 require("#property strict" in ea, "MQL5 strict mode is enabled")
 require("class CHybridLotSizeIntelligence" in hybrid
@@ -69,6 +71,24 @@ require("allInCostPerLotMoney" in hybrid
 require("OrderSend(" not in hybrid and "CTrade" not in hybrid
         and "PositionOpen(" not in hybrid,
         "hybrid lot allocator has no order execution authority")
+require("class CAccountSurvivalBudget" in survival
+        and "struct SAxSurvivalBudgetInput" in survival
+        and "struct SAxSurvivalBudgetDecision" in survival,
+        "account survival policy exposes typed monetary inputs and decision output")
+require("MathMin" not in survival
+        and "dailyLossCapacityMoney" in survival
+        and "weeklyLossCapacityMoney" in survival
+        and "peakDrawdownCapacityMoney" in survival
+        and "stressedExecutionCapacityMoney" in survival
+        and "concentrationCapacityMoney" in survival,
+        "survival capacity is the live intersection of independent monetary loss envelopes, not a fixed risk percentage")
+require("openStopRiskMoney" in survival and "pendingStopRiskMoney" in survival
+        and "reservedStopRiskMoney" in survival
+        and "decision.remainingNewRiskMoney=MathMax(0.0," in survival,
+        "open, pending and unresolved reserved risk consume the same survival budget")
+require("OrderSend(" not in survival and "CTrade" not in survival
+        and "PositionOpen(" not in survival,
+        "account survival budget has no order execution authority")
 require(EXEC_ELIGIBILITY.is_file(), "execution eligibility source exists")
 require("if(!MathIsValidNumber(thesis.expectedValueR))" in execution_eligibility
         and "return(AX_ELIGIBILITY_DATA_UNAVAILABLE);" in execution_eligibility,
