@@ -282,3 +282,40 @@ The dashboard must show the proposed lot and why it was selected. It must never 
 - Before/after risk, drawdown, margin, slippage and execution-cost comparison.
 
 Until these gates pass, this is a design specification. The EA has not yet earned permission to increase position counts or activate new aggressive sizing behavior.
+
+## 10. Verified live-source call graph and implementation gap
+
+The live entry path was inspected in `AutopsyX_FlipDemon_Extreme.mq5` and the current `RiskEngine.mqh`, `AccountRiskCalculator.mqh`, `MarginGuard.mqh` and `MarketData.mqh` sources.
+
+### What is already live
+
+1. The EA builds the final stop before sizing and calls `g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)`.
+2. `CRiskEngine` defaults to 1.0% base risk and retains the immutable 2.0% maximum. Its current sizing method uses `OrderCalcProfit()` for one-lot and normalized-volume stop loss, then rounds down through broker volume metadata.
+3. The entry path independently recalculates projected stop loss and rejects a volume above `g_risk.RiskPercent()`.
+4. The Adaptive Flip Engine and Account Flip Engine are combined with `MathMin()` and can only reduce the calculated lots.
+5. Order-book impact-cost sizing can reduce volume when valid depth is available.
+6. `CMarginGuard::FitVolumeToFreeMargin()` can reduce volume using broker-specific `OrderCalcMargin()` checks. A minimum lot that exceeds the margin budget is rejected.
+7. A fresh quote, broker symbol preflight, final margin preflight, expected-value check, execution-eligibility check, account-risk mutex and account-wide risk scan precede submission.
+8. `CAccountRiskCalculator` calculates account-currency downside risk for broker-visible positions and remaining pending volume. Unknown or unprotected exposure fails closed.
+9. `CMarketData::NormalizeVolume()` rounds down to the broker volume step and refuses a raw size below the broker minimum.
+
+### What is not yet live
+
+- `DynamicPositionSizing.mqh` is a dormant, size-down-only research module. It is not the live sizing authority and must not be wired as a second competing lot calculator.
+- The live sizing path has no evidence-backed opportunity allocator that can deliberately assign more than the configured base risk to a genuinely exceptional setup while remaining below the 2.0% per-entry ceiling.
+- The current pre-AFE stop-risk recheck and final `g_accountRisk.Evaluate()` call use `g_risk.RiskPercent()`. If an opportunity allocation is introduced, the exact approved risk percentage must travel through both checks and the persisted decision. A different value at either gate would create inconsistent authority.
+- The current RiskEngine defaults to one open position and one position per symbol. These limits remain unchanged until the multi-position lifecycle and campaign-level reservations are proven in both hedging and netting modes.
+- The existing sizing decision records the base calculation. It does not yet represent the final post-AFE, impact-cost, margin and account-risk disposition as one complete immutable decision record.
+
+### Required implementation sequence
+
+1. Add an explicit opportunity-evidence input and a single approved-risk output to the existing `CRiskEngine` sizing contract. Do not create a second live lot-size calculator.
+2. Keep base risk configurable and unchanged by default. Opportunity allocation may move from base risk toward, but never beyond, the existing 2.0% per-entry ceiling. Missing or contradictory evidence receives no uplift.
+3. Derive opportunity quality from independent evidence already available at the live call site. Correlated indicators must not be counted as separate confirmations. Spread, cost, stop validity, drawdown state and margin remain independent vetoes.
+4. Store the approved percentage and monetary budget in the sizing decision. Pass that same approved percentage to the subsequent stop-risk recheck and `g_accountRisk.Evaluate()`.
+5. Recalculate actual stop-risk after every size reduction, using the final executable quote and stop. The account-wide calculator remains the final authority for aggregate exposure.
+6. Preserve AFE and Account Flip as size-down-only controls. Their multipliers may never be inverted or used to increase the opportunity allocation.
+7. Add deterministic tests for $100 and larger equity values, different contract economics, minimum-lot rejection, non-decimal volume steps, spread widening, margin reduction, two concurrent proposals, and aggregate risk exhaustion.
+8. Only after campaign attribution, reservations, restart recovery and broker account-mode tests pass may the operator-configured position ceiling be raised above one.
+
+**Current implementation status:** the existing broker-aware base sizing and safety gates are live. The opportunity allocator, unified final sizing decision and permission for additional concurrent entries are not implemented by this specification update. No trading behavior is changed here.
