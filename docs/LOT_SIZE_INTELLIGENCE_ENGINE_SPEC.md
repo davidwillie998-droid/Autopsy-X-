@@ -387,3 +387,67 @@ The fixed 2.0% aggregate and per-entry guards may be removed only in the same co
 7. Property-based tests cover small and large equity values, varied contract specifications, extreme stop distances, volume steps, margin modes and broker limits.
 
 Until these proofs pass, the legacy guards stay active. This is a migration requirement, not an endorsement of their permanent fixed values.
+
+
+## 12. Hybrid Lot-Size Intelligence Engine: sole allocation authority
+
+The Hybrid Lot-Size Intelligence Engine (HLSIE) is the sole authority that decides whether to trade, how much monetary risk to allocate, the volume of each order and how many campaign legs to open. Fixed risk percentages, fixed lot ceilings and fixed software position-count ceilings are not decision authorities in the target architecture.
+
+### 12.1 Decision outputs
+
+For each opportunity, HLSIE must produce one immutable, auditable decision record containing:
+
+- `decision_id`, account/symbol identity, direction, strategy/campaign identity and timestamp.
+- Opportunity quality, confidence, evidence completeness, regime fit and expected net reward after spread, commission, swap and slippage.
+- Current equity, balance, drawdown, realized daily/weekly loss, open and pending stop risk, stressed exposure, concentration and correlation.
+- Broker volume minimum/maximum/step, tick size/value, contract size, stop/freeze levels, leverage, margin requirement and account mode.
+- Survival-policy version, remaining monetary risk budget, margin headroom and operational/recovery state.
+- Approved aggregate risk money, per-leg risk money, requested lots, normalized lots, number of legs, order type and stop for each leg.
+- Rejection or reduction reason, including the exact gate that changed the proposed allocation.
+
+A missing, stale, invalid or contradictory mandatory input produces a zero-allocation decision.
+
+### 12.2 Hybrid decision stages
+
+1. **Opportunity intelligence:** score setup quality using the live strategy evidence, independent confirmations, market regime, structure, liquidity, momentum and freshness. Avoid counting correlated indicators as independent votes.
+2. **Survival intelligence:** calculate the current monetary loss envelope from the selected account-protection policy, equity and drawdown state, daily/weekly loss remaining, open/pending/reserved risk, correlation and stressed execution loss. Do not hard-code 2% as a universal ceiling.
+3. **Reward/cost intelligence:** estimate attainable reward net of spread, commission, swap and realistic slippage. Reject negative or insufficient net expectancy.
+4. **Volume intelligence:** use broker contract metadata and `OrderCalcProfit()` at the actual proposed stop to convert approved loss money into normalized lots. Round down to broker volume step. Never round up through the risk budget.
+5. **Portfolio allocation intelligence:** compare valid opportunities and decide whether one larger order or several distinct legs offers the better risk-adjusted allocation. Reserve aggregate risk atomically before sending any order.
+6. **Margin and execution intelligence:** apply broker margin calculations, stop/freeze rules, spread/depth/impact estimates, deviation, quote freshness and execution-state checks. These may reduce or reject the decision, never increase risk.
+7. **Final reconciliation:** immediately before submission, revalue all open, pending and reserved exposure. After submission, reconcile request, order, deal, fill volume and protective stop. Ambiguous outcomes remain reserved until resolved.
+
+### 12.3 No preset lot-size or position-count menu
+
+The engine must be able to choose 0.01, 0.02, 0.10, 1.00 lots or any other broker-valid volume when the actual contract economics and survival budget support it. These are examples, not defaults or promises.
+
+It must be able to select one position or multiple campaign legs, including two, five, seven or more where each leg adds valid expected value and the aggregate exposure remains inside the live survival envelope. It must not split orders merely to evade risk accounting or multiply positions to satisfy a target count.
+
+The operator may select an account-protection profile and operational mode. The operator must not have to prescribe the lot size or position count for each signal. The engine owns those decisions.
+
+### 12.4 One budget, one reservation ledger, one final authority
+
+All entry paths, including standard entries, flips, pyramids, recovery re-entries and any batch path, must request allocation from the same HLSIE authority. No path may calculate its own independent risk allowance.
+
+The approved monetary budget must travel unchanged through sizing, AFE/Account Flip reductions, impact-cost reductions, margin fitting, final account-risk validation and order submission. If any stage changes volume, recompute the actual monetary stop loss and remaining budget. AFE and Account Flip may reduce or block an allocation; they may not bypass the survival budget.
+
+Reservations must be atomic across concurrent charts and EA instances within the supported coordination scope. A reservation is not released merely because a request timed out. Release or adjust it only after broker state is reconciled.
+
+### 12.5 Explicit removal criteria for legacy restrictions
+
+The legacy 2.0% clamps and one-position defaults are to be removed from the live path as part of the HLSIE migration, not retained as hidden fallback limits. They may be removed only in a change that also wires and tests the replacement survival policy, unified allocator, reservation ledger, multi-position state and final reconciliation.
+
+The target is no arbitrary internal fixed risk-percent ceiling and no arbitrary internal fixed position-count ceiling. This does not mean unlimited leverage, unlimited exposure or permission to risk the entire account. Broker limits, account-survival policy, margin, stops, drawdown controls, concentration limits and operational integrity remain mandatory.
+
+### 12.6 Implementation sequence
+
+1. Build HLSIE as a pure deterministic decision component with no order-send authority.
+2. Implement its account survival budget and complete decision record.
+3. Integrate it as the only live sizing authority in the existing entry path; remove duplicate risk-percent checks only when equivalent monetary checks are connected.
+4. Convert single-position EA state to multi-position/campaign-keyed state before enabling multiple concurrent positions.
+5. Route standard entries, pyramids and flip entries through the same atomic reservation interface.
+6. Add deterministic unit/property tests, native MQL5 harnesses and source safety contracts.
+7. Run controlled demo broker tests for hedging and netting, partial fills, rejects, ambiguous requests, restarts, concurrent entries and stress execution.
+8. Only after those gates pass, remove the legacy fixed 2.0% and one-position defaults from the live path.
+
+**Status:** This section specifies the required authority and migration. It is not evidence that HLSIE is already implemented or that the legacy live guards have been removed.
