@@ -1,0 +1,145 @@
+//+------------------------------------------------------------------+
+//| AccountSurvivalBudget.mqh                                        |
+//| Monetary survival envelope shared by every FlipDemon entry path. |
+//| Pure calculation. No percentage ceiling and no order authority. |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_ACCOUNTSURVIVALBUDGET_MQH
+#define AX_ACCOUNTSURVIVALBUDGET_MQH
+
+struct SAxSurvivalBudgetInput
+  {
+   string accountCurrency;
+   double equity;
+   // Each capacity is the remaining loss allowance in account currency,
+   // after current realized/floating loss but before committed stop risk.
+   double dailyLossCapacityMoney;
+   double weeklyLossCapacityMoney;
+   double peakDrawdownCapacityMoney;
+   double stressedExecutionCapacityMoney;
+   double concentrationCapacityMoney;
+   // Existing broker exposure and unresolved requests are committed claims
+   // against the same loss envelope and must not be counted as fresh capacity.
+   double openStopRiskMoney;
+   double pendingStopRiskMoney;
+   double reservedStopRiskMoney;
+  };
+
+struct SAxSurvivalBudgetDecision
+  {
+   bool   valid;
+   string accountCurrency;
+   double equity;
+   double grossSurvivalCapacityMoney;
+   double committedRiskMoney;
+   double remainingNewRiskMoney;
+   string bindingConstraint;
+   string rejectionReason;
+  };
+
+class CAccountSurvivalBudget
+  {
+private:
+   bool ValidMoney(const double value) const
+     {
+      return(MathIsValidNumber(value) && value>=0.0);
+     }
+
+   void Reject(SAxSurvivalBudgetDecision &decision,const string reason) const
+     {
+      decision.valid=false;
+      decision.grossSurvivalCapacityMoney=0.0;
+      decision.committedRiskMoney=0.0;
+      decision.remainingNewRiskMoney=0.0;
+      decision.bindingConstraint="";
+      decision.rejectionReason=reason;
+     }
+
+public:
+                     CAccountSurvivalBudget(void) {}
+
+   // The caller supplies independently measured loss capacities. This class
+   // intersects them, then deducts all open, pending and reserved exposure.
+   // No capacity can be inferred from an unknown or stale account snapshot.
+   bool              Calculate(const SAxSurvivalBudgetInput &input,
+                               SAxSurvivalBudgetDecision &decision) const
+     {
+      decision.valid=false;
+      decision.accountCurrency=input.accountCurrency;
+      decision.equity=input.equity;
+      decision.grossSurvivalCapacityMoney=0.0;
+      decision.committedRiskMoney=0.0;
+      decision.remainingNewRiskMoney=0.0;
+      decision.bindingConstraint="";
+      decision.rejectionReason="UNSET";
+
+      if(StringLen(input.accountCurrency)==0 ||
+         !MathIsValidNumber(input.equity) || input.equity<=0.0)
+        {
+         Reject(decision,"INVALID_ACCOUNT_IDENTITY_OR_EQUITY");
+         return(false);
+        }
+      if(!ValidMoney(input.dailyLossCapacityMoney) ||
+         !ValidMoney(input.weeklyLossCapacityMoney) ||
+         !ValidMoney(input.peakDrawdownCapacityMoney) ||
+         !ValidMoney(input.stressedExecutionCapacityMoney) ||
+         !ValidMoney(input.concentrationCapacityMoney) ||
+         !ValidMoney(input.openStopRiskMoney) ||
+         !ValidMoney(input.pendingStopRiskMoney) ||
+         !ValidMoney(input.reservedStopRiskMoney))
+        {
+         Reject(decision,"UNKNOWN_NEGATIVE_OR_NONFINITE_SURVIVAL_INPUT");
+         return(false);
+        }
+
+      double capacity=input.dailyLossCapacityMoney;
+      decision.bindingConstraint="DAILY_LOSS_CAPACITY";
+      if(input.weeklyLossCapacityMoney<capacity)
+        {
+         capacity=input.weeklyLossCapacityMoney;
+         decision.bindingConstraint="WEEKLY_LOSS_CAPACITY";
+        }
+      if(input.peakDrawdownCapacityMoney<capacity)
+        {
+         capacity=input.peakDrawdownCapacityMoney;
+         decision.bindingConstraint="PEAK_DRAWDOWN_CAPACITY";
+        }
+      if(input.stressedExecutionCapacityMoney<capacity)
+        {
+         capacity=input.stressedExecutionCapacityMoney;
+         decision.bindingConstraint="STRESSED_EXECUTION_CAPACITY";
+        }
+      if(input.concentrationCapacityMoney<capacity)
+        {
+         capacity=input.concentrationCapacityMoney;
+         decision.bindingConstraint="CONCENTRATION_CAPACITY";
+        }
+
+      decision.grossSurvivalCapacityMoney=capacity;
+      decision.committedRiskMoney=input.openStopRiskMoney+
+                                  input.pendingStopRiskMoney+
+                                  input.reservedStopRiskMoney;
+      if(!MathIsValidNumber(decision.committedRiskMoney) ||
+         decision.committedRiskMoney<0.0)
+        {
+         Reject(decision,"COMMITTED_RISK_OVERFLOW_OR_INVALID");
+         return(false);
+        }
+
+      decision.remainingNewRiskMoney=MathMax(0.0,
+         decision.grossSurvivalCapacityMoney-decision.committedRiskMoney);
+      if(!MathIsValidNumber(decision.remainingNewRiskMoney))
+        {
+         Reject(decision,"REMAINING_SURVIVAL_BUDGET_INVALID");
+         return(false);
+        }
+
+      decision.valid=true;
+      decision.rejectionReason=(decision.remainingNewRiskMoney>0.0) ?
+                               "SURVIVAL_BUDGET_AVAILABLE" :
+                               "NO_REMAINING_SURVIVAL_CAPACITY";
+      return(decision.remainingNewRiskMoney>0.0);
+     }
+  };
+
+#endif // AX_ACCOUNTSURVIVALBUDGET_MQH
