@@ -24,7 +24,7 @@ Scale position size in response to account equity and verified continuation oppo
 - `InpBaseRiskPercent`: default 0.50% of current equity per initial entry.
 - `InpMaxAccountStopRiskPercent`: configurable maximum stop-risk percentage, default 10.00%, applied independently to per-entry and aggregate account stop-risk. It is not a margin-utilisation setting.
 - Campaign stop-risk must be bounded by the configured account maximum and recomputed across all campaign legs. A separate campaign percentage may be introduced only when explicitly configured.
-- The account-wide stop-risk budget is current equity multiplied by `InpMaxAccountStopRiskPercent`, across broker-visible open positions and pending orders. Execution reservations must reconcile against the same configured budget. Existing daily/weekly loss, margin and position-count limits remain independently active. No fixed EA gross-lot or directional-lot cap is applied.
+- The account-wide stop-risk budget is current equity multiplied by the immutable 2.0% source ceiling, across broker-visible open positions and pending orders. Execution reservations must reconcile against the same budget. Existing daily/weekly loss, margin and position-count limits remain independently active. No fixed EA gross-lot or directional-lot cap is applied.
 - `InpProgressiveSizingEnabled`: true for analysis calculations; this does not authorize orders while execution mode is ANALYSIS_ONLY.
 - `InpMaxProgressiveMultiplier`: 1.50 maximum risk multiplier from equity growth; this multiplier is still subject to the configured per-entry and account-wide stop-risk maximum.
 - `InpMinEquityForSizing`: configurable minimum equity. If equity is lower or unavailable, no trade.
@@ -94,11 +94,11 @@ Effective entry risk percent = min(base risk percent × growth multiplier × dra
 - Invalid/non-positive equity, invalid stop, missing contract values or failed broker profit calculation -> zero lots.
 - Small-account raw size below broker minimum -> zero lots; never round up.
 - Valid raw size -> rounded down to broker volume step and never exceeds broker maximum.
-- Effective risk cannot exceed configured maximum stop-risk percentage.
+- Effective risk cannot exceed the current immutable 2.0% per-entry source ceiling or remaining account-wide stop-risk.
 - Growth multiplier is 1.00 below 10% realized growth, then increases only at defined tiers and never exceeds 1.50.
 - Growth progression never applies after a loss or without a fresh continuation setup.
 - Drawdown multipliers reduce risk; LOCKED returns zero.
-- Proposed add rejected when campaign/account aggregate risk would exceed limits, entry count reaches 10, signal id is reused, or campaign is losing/unprotected.
+- Proposed add rejected when campaign/account aggregate risk would exceed the current source limits, entry count reaches 10, signal id is reused, or campaign is losing/unprotected.
 - Existing position can continue to be managed when recovery is uncertain, but new entries/additions remain blocked.
 - Leverage changes must not increase the risk-sized lots when equity, entry, stop and contract economics are unchanged.
 - ANALYSIS_ONLY remains the default and no order-send function is reached in that mode.
