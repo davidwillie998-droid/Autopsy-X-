@@ -30,12 +30,24 @@ enum ENUM_AX_CAPABILITY_STATE
    AX_CAPABILITY_UNSUPPORTED
   };
 
+enum ENUM_AX_MARKET_CLASS
+  {
+   AX_MARKET_CLASS_UNKNOWN = 0,
+   AX_MARKET_CLASS_FOREX,
+   AX_MARKET_CLASS_METALS,
+   AX_MARKET_CLASS_CRYPTO,
+   AX_MARKET_CLASS_STOCK_INDEX,
+   AX_MARKET_CLASS_SYNTHETIC_INDEX
+  };
+
 struct SAxBrokerCompatibilitySnapshot
   {
    string brokerCompany;
    string tradeServer;
    string accountCurrency;
    string symbol;
+   ENUM_AX_MARKET_CLASS marketClass;
+   string marketClassReason;
    string accountProfile;
    ENUM_AX_ACCOUNT_MODEL accountModel;
    ENUM_AX_ACCOUNT_ENVIRONMENT accountEnvironment;
@@ -92,6 +104,8 @@ private:
       out.tradeServer="";
       out.accountCurrency="";
       out.symbol="";
+      out.marketClass=AX_MARKET_CLASS_UNKNOWN;
+      out.marketClassReason="NOT_CLASSIFIED";
       out.accountProfile="UNKNOWN_BROKER_DEFINED";
       out.accountModel=AX_ACCOUNT_MODEL_UNKNOWN;
       out.accountEnvironment=AX_ACCOUNT_ENV_UNKNOWN;
@@ -180,6 +194,88 @@ private:
          out.accountEnvironment=AX_ACCOUNT_ENV_CONTEST;
      }
 
+   bool HasMarketToken(const string identity,const string token) const
+     {
+      return(StringFind(identity,token)>=0);
+     }
+
+   void ClassifyMarket(const string symbol,SAxBrokerCompatibilitySnapshot &out) const
+     {
+      string identity=out.symbolPath+" "+out.symbolDescription+" "+symbol+" "+
+                      out.baseCurrency+" "+out.profitCurrency;
+      StringToLower(identity);
+
+      // Synthetic products are identified before generic index/CFD rules.
+      if(HasMarketToken(identity,"volatility") ||
+         HasMarketToken(identity,"boom") ||
+         HasMarketToken(identity,"crash") ||
+         HasMarketToken(identity,"step index") ||
+         HasMarketToken(identity,"jump") ||
+         HasMarketToken(identity,"range break") ||
+         HasMarketToken(identity,"drift switch"))
+        {
+         out.marketClass=AX_MARKET_CLASS_SYNTHETIC_INDEX;
+         out.marketClassReason="BROKER_SYMBOL_PATH_OR_DESCRIPTION_SYNTHETIC_KEYWORD";
+         return;
+        }
+
+      // Recognise common crypto tickers across broker suffix/prefix variants.
+      if(HasMarketToken(identity,"bitcoin") || HasMarketToken(identity,"ethereum") ||
+         HasMarketToken(identity,"solana") || HasMarketToken(identity,"ripple") ||
+         HasMarketToken(identity,"btc") || HasMarketToken(identity,"eth") ||
+         HasMarketToken(identity,"xrp") || HasMarketToken(identity,"sol") ||
+         HasMarketToken(identity,"bnb") || HasMarketToken(identity,"ada") ||
+         HasMarketToken(identity,"doge") || HasMarketToken(identity,"ltc") ||
+         HasMarketToken(identity,"dot") || HasMarketToken(identity,"avax") ||
+         HasMarketToken(identity,"link") || HasMarketToken(identity,"bch") ||
+         HasMarketToken(identity,"xlm") || HasMarketToken(identity,"trx") ||
+         HasMarketToken(identity,"ton"))
+        {
+         out.marketClass=AX_MARKET_CLASS_CRYPTO;
+         out.marketClassReason="CRYPTO_ASSET_NAME_OR_CURRENCY_METADATA";
+         return;
+        }
+
+      if(out.baseCurrency=="XAU" || out.baseCurrency=="XAG" ||
+         out.baseCurrency=="XPT" || out.baseCurrency=="XPD" ||
+         HasMarketToken(identity,"gold") || HasMarketToken(identity,"silver") ||
+         HasMarketToken(identity,"platinum") || HasMarketToken(identity,"palladium"))
+        {
+         out.marketClass=AX_MARKET_CLASS_METALS;
+         out.marketClassReason="METAL_BASE_CURRENCY_OR_SYMBOL_DESCRIPTION";
+         return;
+        }
+
+      if(HasMarketToken(identity,"nas100") || HasMarketToken(identity,"ustec") ||
+         HasMarketToken(identity,"us100") || HasMarketToken(identity,"spx500") ||
+         HasMarketToken(identity,"us500") || HasMarketToken(identity,"us30") ||
+         HasMarketToken(identity,"dj30") || HasMarketToken(identity,"dow") ||
+         HasMarketToken(identity,"ger40") || HasMarketToken(identity,"de40") ||
+         HasMarketToken(identity,"dax") || HasMarketToken(identity,"uk100") ||
+         HasMarketToken(identity,"ftse") || HasMarketToken(identity,"jp225") ||
+         HasMarketToken(identity,"nikkei") || HasMarketToken(identity,"aus200") ||
+         HasMarketToken(identity,"hk50") || HasMarketToken(identity,"china50") ||
+         HasMarketToken(identity,"eu50") || HasMarketToken(identity,"stoxx50") ||
+         HasMarketToken(identity,"fra40") || HasMarketToken(identity,"cac40") ||
+         out.symbolCalculationMode==SYMBOL_CALC_MODE_CFDINDEX)
+        {
+         out.marketClass=AX_MARKET_CLASS_STOCK_INDEX;
+         out.marketClassReason="INDEX_SYMBOL_METADATA_OR_CFD_INDEX_CALCULATION_MODE";
+         return;
+        }
+
+      if(out.symbolCalculationMode==SYMBOL_CALC_MODE_FOREX ||
+         out.symbolCalculationMode==SYMBOL_CALC_MODE_FOREX_NO_LEVERAGE)
+        {
+         out.marketClass=AX_MARKET_CLASS_FOREX;
+         out.marketClassReason="BROKER_FOREX_CALCULATION_MODE";
+         return;
+        }
+
+      out.marketClass=AX_MARKET_CLASS_UNKNOWN;
+      out.marketClassReason="INSUFFICIENT_METADATA_FOR_SAFE_ASSET_CLASSIFICATION";
+     }
+
    bool CaptureSymbol(const string symbol,SAxBrokerCompatibilitySnapshot &out) const
      {
       out.symbol=symbol;
@@ -241,6 +337,7 @@ private:
          MathIsValidNumber(out.volumeMaximum) && out.volumeMaximum>=out.volumeMinimum &&
          MathIsValidNumber(out.volumeStep) && out.volumeStep>0.0 &&
          MathIsValidNumber(out.volumeLimit) && out.volumeLimit>=0.0;
+      ClassifyMarket(symbol,out);
       out.symbolMetadataValid=coreValid;
       if(!coreValid)
         {
@@ -295,6 +392,13 @@ public:
                   s.tickValueLoss,s.contractSize,s.volumeMinimum,s.volumeMaximum,
                   s.volumeStep,s.volumeLimit,s.spreadPoints,
                   s.quoteAvailable?"true":"false");
+      string marketClass="UNKNOWN";
+      if(s.marketClass==AX_MARKET_CLASS_FOREX) marketClass="FOREX";
+      else if(s.marketClass==AX_MARKET_CLASS_METALS) marketClass="METALS";
+      else if(s.marketClass==AX_MARKET_CLASS_CRYPTO) marketClass="CRYPTO";
+      else if(s.marketClass==AX_MARKET_CLASS_STOCK_INDEX) marketClass="STOCK_INDEX";
+      else if(s.marketClass==AX_MARKET_CLASS_SYNTHETIC_INDEX) marketClass="SYNTHETIC_INDEX";
+      PrintFormat("FLIPDEMON MARKET CLASS: %s (%s).",marketClass,s.marketClassReason);
       PrintFormat("FLIPDEMON CONTRACT ECONOMICS: path='%s' description='%s' base='%s' profit='%s' margin='%s' initial_margin=%.8g maintenance_margin=%.8g stops_level=%I64d freeze_level=%I64d",
                   s.symbolPath,s.symbolDescription,s.baseCurrency,s.profitCurrency,
                   s.marginCurrency,s.initialMarginPerLot,s.maintenanceMarginPerLot,
