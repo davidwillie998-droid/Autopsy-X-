@@ -56,6 +56,16 @@ struct SAxBrokerCompatibilitySnapshot
    long symbolFillingFlags;
    long symbolOrderFlags;
    long symbolSwapMode;
+   long symbolCalculationMode;
+   long symbolStopsLevelPoints;
+   long symbolFreezeLevelPoints;
+   string symbolPath;
+   string symbolDescription;
+   string baseCurrency;
+   string profitCurrency;
+   string marginCurrency;
+   double initialMarginPerLot;
+   double maintenanceMarginPerLot;
    double point;
    double tickSize;
    double tickValue;
@@ -102,6 +112,16 @@ private:
       out.symbolFillingFlags=0;
       out.symbolOrderFlags=0;
       out.symbolSwapMode=-1;
+      out.symbolCalculationMode=-1;
+      out.symbolStopsLevelPoints=0;
+      out.symbolFreezeLevelPoints=0;
+      out.symbolPath="";
+      out.symbolDescription="";
+      out.baseCurrency="";
+      out.profitCurrency="";
+      out.marginCurrency="";
+      out.initialMarginPerLot=0.0;
+      out.maintenanceMarginPerLot=0.0;
       out.point=0.0;
       out.tickSize=0.0;
       out.tickValue=0.0;
@@ -175,6 +195,16 @@ private:
       out.symbolFillingFlags=SymbolInfoInteger(symbol,SYMBOL_FILLING_MODE);
       out.symbolOrderFlags=SymbolInfoInteger(symbol,SYMBOL_ORDER_MODE);
       out.symbolSwapMode=SymbolInfoInteger(symbol,SYMBOL_SWAP_MODE);
+      out.symbolCalculationMode=SymbolInfoInteger(symbol,SYMBOL_TRADE_CALC_MODE);
+      out.symbolStopsLevelPoints=SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL);
+      out.symbolFreezeLevelPoints=SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+      out.symbolPath=SymbolInfoString(symbol,SYMBOL_PATH);
+      out.symbolDescription=SymbolInfoString(symbol,SYMBOL_DESCRIPTION);
+      out.baseCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_BASE);
+      out.profitCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_PROFIT);
+      out.marginCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_MARGIN);
+      out.initialMarginPerLot=SymbolInfoDouble(symbol,SYMBOL_MARGIN_INITIAL);
+      out.maintenanceMarginPerLot=SymbolInfoDouble(symbol,SYMBOL_MARGIN_MAINTENANCE);
       out.point=SymbolInfoDouble(symbol,SYMBOL_POINT);
       out.tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
       out.tickValue=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_VALUE);
@@ -258,12 +288,16 @@ public:
                   s.brokerCompany,s.tradeServer,environment,model,s.accountCurrency,
                   s.accountLeverage,s.accountTradeAllowed?"true":"false",
                   s.expertTradeAllowed?"true":"false",s.accountProfile);
-      PrintFormat("FLIPDEMON UBCE SYMBOL: symbol='%s' market_orders=%s execution=%I64d filling_flags=%I64d order_flags=%I64d point=%.10g tick_size=%.10g tick_value=%.10g tick_value_profit=%.10g tick_value_loss=%.10g contract_size=%.10g volume_min=%.8g volume_max=%.8g volume_step=%.8g volume_limit=%.8g spread_points=%.2f quote_available=%s",
+      PrintFormat("FLIPDEMON UBCE SYMBOL: symbol='%s' market_orders=%s execution=%I64d calc_mode=%I64d filling_flags=%I64d order_flags=%I64d point=%.10g tick_size=%.10g tick_value=%.10g tick_value_profit=%.10g tick_value_loss=%.10g contract_size=%.10g volume_min=%.8g volume_max=%.8g volume_step=%.8g volume_limit=%.8g spread_points=%.2f quote_available=%s",
                   s.symbol,marketOrders,s.symbolExecutionMode,s.symbolFillingFlags,
                   s.symbolOrderFlags,s.point,s.tickSize,s.tickValue,s.tickValueProfit,
                   s.tickValueLoss,s.contractSize,s.volumeMinimum,s.volumeMaximum,
                   s.volumeStep,s.volumeLimit,s.spreadPoints,
                   s.quoteAvailable?"true":"false");
+      PrintFormat("FLIPDEMON CONTRACT ECONOMICS: path='%s' description='%s' base='%s' profit='%s' margin='%s' initial_margin=%.8g maintenance_margin=%.8g stops_level=%I64d freeze_level=%I64d",
+                  s.symbolPath,s.symbolDescription,s.baseCurrency,s.profitCurrency,
+                  s.marginCurrency,s.initialMarginPerLot,s.maintenanceMarginPerLot,
+                  s.symbolStopsLevelPoints,s.symbolFreezeLevelPoints);
       string positionLifecycle="UNKNOWN";
       if(s.positionManagementCapability==AX_CAPABILITY_SUPPORTED) positionLifecycle="SUPPORTED";
       else if(s.positionManagementCapability==AX_CAPABILITY_UNSUPPORTED) positionLifecycle="UNSUPPORTED";
