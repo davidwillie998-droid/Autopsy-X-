@@ -219,20 +219,46 @@ private:
          return;
         }
 
-      // Recognise common crypto tickers across broker suffix/prefix variants.
-      if(HasMarketToken(identity,"bitcoin") || HasMarketToken(identity,"ethereum") ||
-         HasMarketToken(identity,"solana") || HasMarketToken(identity,"ripple") ||
-         HasMarketToken(identity,"btc") || HasMarketToken(identity,"eth") ||
-         HasMarketToken(identity,"xrp") || HasMarketToken(identity,"sol") ||
-         HasMarketToken(identity,"bnb") || HasMarketToken(identity,"ada") ||
-         HasMarketToken(identity,"doge") || HasMarketToken(identity,"ltc") ||
-         HasMarketToken(identity,"dot") || HasMarketToken(identity,"avax") ||
-         HasMarketToken(identity,"link") || HasMarketToken(identity,"bch") ||
-         HasMarketToken(identity,"xlm") || HasMarketToken(identity,"trx") ||
-         HasMarketToken(identity,"ton"))
+      // Prefer explicit base-currency metadata. Ticker checks are anchored
+      // to the start of the broker symbol to avoid matching ordinary words.
+      string symbolIdentity=symbol;
+      string baseIdentity=out.baseCurrency;
+      StringToUpper(symbolIdentity);
+      StringToUpper(baseIdentity);
+      bool cryptoBase=(baseIdentity=="BTC" || baseIdentity=="ETH" ||
+                       baseIdentity=="XRP" || baseIdentity=="SOL" ||
+                       baseIdentity=="BNB" || baseIdentity=="ADA" ||
+                       baseIdentity=="DOGE" || baseIdentity=="LTC" ||
+                       baseIdentity=="DOT" || baseIdentity=="AVAX" ||
+                       baseIdentity=="LINK" || baseIdentity=="BCH" ||
+                       baseIdentity=="XLM" || baseIdentity=="TRX" ||
+                       baseIdentity=="TON");
+      bool cryptoName=(HasMarketToken(identity,"bitcoin") ||
+                       HasMarketToken(identity,"ethereum") ||
+                       HasMarketToken(identity,"solana") ||
+                       HasMarketToken(identity,"ripple") ||
+                       HasMarketToken(identity,"dogecoin") ||
+                       HasMarketToken(identity,"litecoin") ||
+                       HasMarketToken(identity,"cryptocurrency"));
+      bool cryptoTicker=(StringFind(symbolIdentity,"BTC")==0 ||
+                         StringFind(symbolIdentity,"ETH")==0 ||
+                         StringFind(symbolIdentity,"XRP")==0 ||
+                         StringFind(symbolIdentity,"SOL")==0 ||
+                         StringFind(symbolIdentity,"BNB")==0 ||
+                         StringFind(symbolIdentity,"ADA")==0 ||
+                         StringFind(symbolIdentity,"DOGE")==0 ||
+                         StringFind(symbolIdentity,"LTC")==0 ||
+                         StringFind(symbolIdentity,"DOT")==0 ||
+                         StringFind(symbolIdentity,"AVAX")==0 ||
+                         StringFind(symbolIdentity,"LINK")==0 ||
+                         StringFind(symbolIdentity,"BCH")==0 ||
+                         StringFind(symbolIdentity,"XLM")==0 ||
+                         StringFind(symbolIdentity,"TRX")==0 ||
+                         StringFind(symbolIdentity,"TON")==0);
+      if(cryptoBase || cryptoName || cryptoTicker)
         {
          out.marketClass=AX_MARKET_CLASS_CRYPTO;
-         out.marketClassReason="CRYPTO_ASSET_NAME_OR_CURRENCY_METADATA";
+         out.marketClassReason="CRYPTO_BASE_CURRENCY_SYMBOL_PREFIX_OR_DESCRIPTION";
          return;
         }
 
