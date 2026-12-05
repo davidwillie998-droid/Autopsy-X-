@@ -141,7 +141,9 @@ public:
          request.opportunityScore<request.minimumOpportunityScore ||
          request.confidenceScore<request.minimumConfidenceScore ||
          request.opportunityScore<0.0 || request.opportunityScore>100.0 ||
-         request.confidenceScore<0.0 || request.confidenceScore>100.0)
+         request.confidenceScore<0.0 || request.confidenceScore>100.0 ||
+         request.minimumOpportunityScore<0.0 || request.minimumOpportunityScore>100.0 ||
+         request.minimumConfidenceScore<0.0 || request.minimumConfidenceScore>100.0)
         {
          Reject(decision,"OPPORTUNITY_EVIDENCE_BELOW_POLICY_THRESHOLD");
          return(false);
