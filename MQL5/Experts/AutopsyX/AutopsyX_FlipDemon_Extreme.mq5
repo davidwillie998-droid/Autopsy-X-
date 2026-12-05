@@ -18,6 +18,7 @@
 #include <AutopsyX/MarketData.mqh>
 #include <AutopsyX/MarketSnapshotRecorder.mqh>
 #include <AutopsyX/BrokerCompatibility.mqh>
+#include <AutopsyX/MarketExecutionProfile.mqh>
 #include <AutopsyX/SpreadCostIntelligence.mqh>
 #include <AutopsyX/GapIntelligenceEngine.mqh>
 #include <AutopsyX/GapExecutionEngine.mqh>
@@ -106,6 +107,12 @@ input bool          InpEnableMarketSnapshots = true; // Export timestamped marke
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
 input double         InpExtremeRiskPercent      = 5.0;                // EXTREME mode stop-risk % per trade
+input group "=== MARKET-CLASS EXECUTION POLICY ===";
+input double InpForexMaxSpreadToAtr = 0.10; // Initial configurable threshold, requires broker-specific replay calibration
+input double InpMetalsMaxSpreadToAtr = 0.15;
+input double InpCryptoMaxSpreadToAtr = 0.30;
+input double InpStockIndexMaxSpreadToAtr = 0.15;
+input double InpSyntheticIndexMaxSpreadToAtr = 0.20;
 // Account-wide stop-risk ceiling is fixed in AccountRiskCalculator.mqh at 2.0%.
    // It is not an input and cannot be raised by a terminal user.
 
@@ -454,6 +461,7 @@ input double          InpShadowRiverReversalMultiplier = 2.0;
 //====================================================================
 CBrokerCompatibility  g_brokerCompatibility;
 SAxBrokerCompatibilitySnapshot g_brokerSnapshot;
+CMarketExecutionProfile g_marketExecutionProfile;
 CMarketData          g_md;
 CMarketSnapshotRecorder g_marketSnapshotRecorder;
 CSpreadCostIntelligence g_spreadCost;
@@ -3713,6 +3721,38 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // broker's stops/freeze level, widened for ATR, or tightened to structure) so the dollar
    // risk stays pinned to the configured risk percent regardless of how far away the stop sits
    double actualSlDistPts = (point>0) ? MathAbs(intendedPrice-slPrice)/point : InpEmergencySlPoints;
+
+   // Refresh broker metadata and executable quote at the entry decision, not only at OnInit.
+   // The existing strategy-session gate above must already have approved this attempt.
+   SAxBrokerCompatibilitySnapshot entryBrokerSnapshot;
+   if(!g_brokerCompatibility.Capture(_Symbol,entryBrokerSnapshot))
+     {
+      PrintFormat("FLIPDEMON MARKET PROFILE BLOCK: fresh broker snapshot failed (%s).",
+                  entryBrokerSnapshot.validationReason);
+      return(false);
+     }
+   SAxMarketExecutionPolicy marketExecutionPolicy;
+   marketExecutionPolicy.forexMaxSpreadToAtr=InpForexMaxSpreadToAtr;
+   marketExecutionPolicy.metalsMaxSpreadToAtr=InpMetalsMaxSpreadToAtr;
+   marketExecutionPolicy.cryptoMaxSpreadToAtr=InpCryptoMaxSpreadToAtr;
+   marketExecutionPolicy.stockIndexMaxSpreadToAtr=InpStockIndexMaxSpreadToAtr;
+   marketExecutionPolicy.syntheticIndexMaxSpreadToAtr=InpSyntheticIndexMaxSpreadToAtr;
+   SAxMarketExecutionProfile marketExecutionDecision;
+   if(!g_marketExecutionProfile.Build(entryBrokerSnapshot,dir,g_regime.CurrentAtr(),true,
+                                      marketExecutionPolicy,marketExecutionDecision))
+     {
+      PrintFormat("FLIPDEMON MARKET PROFILE BLOCK: symbol=%s class=%d spread/ATR=%.5f limit=%.5f reason=%s",
+                  _Symbol,(int)marketExecutionDecision.marketClass,
+                  marketExecutionDecision.spreadToAtr,
+                  marketExecutionDecision.maximumSpreadToAtr,
+                  marketExecutionDecision.rejectionReason);
+      return(false);
+     }
+   if(InpVerboseLogging)
+      PrintFormat("FLIPDEMON MARKET PROFILE PASS: symbol=%s class=%d spread/ATR=%.5f limit=%.5f strategy_session=CONFIRMED",
+                  _Symbol,(int)marketExecutionDecision.marketClass,
+                  marketExecutionDecision.spreadToAtr,
+                  marketExecutionDecision.maximumSpreadToAtr);
 
    SAxRiskSizingDecision sizingDecision;
    double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
