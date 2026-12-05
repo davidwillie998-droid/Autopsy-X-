@@ -382,9 +382,12 @@ public:
          snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
          return(false);
         }
-      if(!ValidNumber(hardRiskBudgetMoney) || hardRiskBudgetMoney<=0.0)
+      // Zero is valid for an exposure-only scan. It deliberately approves
+      // no new risk; callers must use EvaluateMonetary with a positive,
+      // independently calculated survival budget before submitting an order.
+      if(!ValidNumber(hardRiskBudgetMoney) || hardRiskBudgetMoney<0.0)
         {
-         snapshot.failureReason="INVALID_OR_EMPTY_MONETARY_SURVIVAL_BUDGET";
+         snapshot.failureReason="INVALID_NEGATIVE_OR_NONFINITE_MONETARY_SURVIVAL_BUDGET";
          return(false);
         }
       snapshot.hardRiskBudgetMoney=hardRiskBudgetMoney;
@@ -458,6 +461,14 @@ public:
       snapshot.exposureKnown=true;
       snapshot.failureReason="";
       return(true);
+     }
+
+   // Measures broker-confirmed open-position and pending-order stop risk
+   // without applying a policy budget. This is an observation API only:
+   // zero remaining budget is intentional and cannot authorize an entry.
+   bool              ScanExposure(SAxAccountRiskSnapshot &snapshot) const
+     {
+      return(ScanWithBudget(0.0,snapshot));
      }
 
    // Legacy compatibility wrapper. The live migration must move every caller
