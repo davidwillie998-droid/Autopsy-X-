@@ -153,6 +153,14 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("ledgerPartialVolume-saved.partialClosedVolume", recovery)
         self.assertNotIn("saved.partialCloseCount!=1", recovery)
 
+    def test_directional_campaigns_never_scale_out_partial_profit(self):
+        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.ea)
+        self.assertNotRegex(self.ea, r"input\\s+bool\\s+InpEnablePartialTP")
+        hedging_manager = extract_function(self.ea, "AxManageHedgingPartialCloseTickets")
+        self.assertIn("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);", hedging_manager)
+        self.assertNotIn("InpPartialTriggerRR", self.ea)
+        self.assertNotIn("InpPartialClosePercent", self.ea)
+
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
             self.ea,
