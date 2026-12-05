@@ -385,10 +385,8 @@ input double         InpOpposingExitConfidence  = 55.0;    // Confidence require
 input bool           InpUseAtrStops             = true;    // Widen the emergency SL by ATR when volatility warrants it
 input double          InpAtrStopMultiplier      = 1.8;     // ATR multiple compared against the fixed SL floor
 
-// Intentional partial-profit exits are disabled. Positions remain full-size until a full exit decision.
-input bool            InpEnablePartialTP        = false;   // Bank part of the position at a defined R-multiple
-input double          InpPartialTriggerRR       = 1.0;     // Favorable move required, as a multiple of the SL distance
-input double          InpPartialClosePercent    = 50.0;    // % of current position volume to close on trigger
+// Full-volume directional campaigns: partial-profit exits are not user-configurable.
+#define AX_ENABLE_PARTIAL_PROFIT_EXITS false
 
 input group "=== HIGHER-TIMEFRAME CONFLUENCE ===";
 input ENUM_TIMEFRAMES InpHtfTimeframe           = PERIOD_H1; // Higher timeframe used for the confluence filter
@@ -6215,7 +6213,7 @@ bool AxManageHedgingPartialCloseTickets(void)
       !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
       !g_hedgingPartialLedgerReady || !g_hedgingPartialCloseLedger.IsPersisting())
       return(false);
-   if(!InpEnablePartialTP) return(true);
+   if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);
    if(InpPartialTriggerRR<=0.0 || InpPartialClosePercent<=0.0 ||
       InpPartialClosePercent>=100.0)
      {
