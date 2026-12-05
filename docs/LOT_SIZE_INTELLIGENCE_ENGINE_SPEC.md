@@ -1,0 +1,284 @@
+# AUTOPSY X Hybrid Lot-Size Intelligence Engine
+
+**Status:** Engineering specification, not yet wired as a new sizing authority  
+**EA:** FlipDemon Extreme MT5  
+**Default execution mode:** `AX_EXEC_ANALYSIS_ONLY`  
+**Design rule:** Opportunity intelligence may allocate risk more intelligently. It may never manufacture risk capacity.
+
+## 1. Objective
+
+Replace simplistic fixed-lot thinking with one broker-aware decision engine that determines:
+
+1. Whether an entry is affordable at all.
+2. The largest volume whose stop-loss exposure fits the approved monetary risk budget.
+3. Whether spread, commission, slippage, volatility and liquidity make that volume economically sensible.
+4. Whether the account should allocate a small, normal or larger share of its remaining risk budget to the opportunity.
+5. Whether the account can safely support one position or several concurrent campaign legs.
+6. Whether a proposed add improves a winning, protected campaign without breaching aggregate account risk.
+
+The engine must be able to calculate 0.01, 0.02, 0.05, 0.10, 1.00, 5.00 or 7.00 lots when the broker's contract economics and all risk checks genuinely permit that volume. Those are possible outputs, never hard-coded targets.
+
+## 2. Existing-source baseline and constraints
+
+The current branch already contains important pieces:
+
+- `CRiskEngine::CalculateLotSize()` calculates initial volume from equity, configured risk percentage, entry price and actual stop distance using `OrderCalcProfit()`.
+- `CMarketData::NormalizeVolume()` rounds down to the broker's volume step and rejects a raw volume below the broker minimum. It must not round up.
+- `CAccountRiskCalculator` scans broker-visible positions and remaining pending-order volume, calculates monetary stop risk in account currency, and rejects unknown or unprotected exposure.
+- `CAccountRiskCoordinator` serializes final risk evaluation and order submission within the terminal.
+- `CMarginGuard` uses `OrderCalcMargin()` and can reduce an already risk-sized volume to fit the available margin budget.
+- The Adaptive Flip Engine (AFE) and Account Flip Engine currently act as risk reducers. Their multipliers are bounded at or below 1.0.
+- Spread-cost intelligence, execution-quality observations and order-book impact-cost sizing already exist in the EA.
+
+### Hard constraints that must not be bypassed
+
+- The current source has an immutable **2.0% account-wide stop-risk ceiling** in `AccountRiskCalculator.mqh`. Do not silently change it as part of lot-size intelligence.
+- `CRiskEngine` also clamps its configured per-entry risk ceiling to 2.0%.
+- The actual mode-selected risk percentage may be lower than the ceiling. The ceiling is not a target.
+- The EA currently defaults to one open position and one position per symbol. Multi-position defaults must not be raised until campaign-level risk, recovery and broker-account-mode tests pass.
+- `AX_EXEC_ANALYSIS_ONLY` remains the default. A sizing calculation or dashboard approval does not authorize an order.
+- Unknown account exposure, missing stops, invalid broker metadata, failed profit/margin calculations, stale recovery state or failed risk-audit persistence must block new exposure.
+- Daily/weekly loss locks, drawdown protection, execution-quality gates, spread checks, broker limits and the kill switch remain independent hard gates.
+
+If a separate approved project decision changes the account-wide stop-risk ceiling in the future, it must be handled as a dedicated risk-policy change with its own audit and tests. It must not be hidden inside this feature.
+
+## 3. The hybrid sizing model
+
+The engine has six sequential layers. Every layer may reduce size or reject the trade. No downstream layer may increase volume beyond the risk budget established upstream.
+
+### Layer A: Account and contract intelligence
+
+Read live values, not assumptions:
+
+- Balance, equity, free margin, used margin and margin level.
+- Account deposit currency and margin mode (netting or hedging).
+- Symbol contract size, calculation mode, tick size, tick value, point, digits.
+- Broker minimum, maximum, step and directional volume limit.
+- Stop and freeze distances, execution mode, trading permissions and current quote.
+- Existing positions, active pending orders, protective stops and reserved/unresolved requests.
+
+If any value needed for a monetary risk or margin calculation is missing, inconsistent or non-finite, reject the proposed exposure.
+
+### Layer B: Monetary stop-risk sizing
+
+For a candidate direction:
+
+1. Build the actual executable entry price from the current ask for BUY or bid for SELL.
+2. Validate that the protective stop is on the loss side of entry and meets broker stop/freeze constraints.
+3. Calculate the one-lot loss from entry to stop in account currency with `OrderCalcProfit()`.
+4. Calculate the risk allocation approved for this setup.
+5. Raw volume = approved monetary risk / one-lot stop loss.
+6. Normalize volume down to the broker's volume step.
+7. Recalculate monetary stop loss at the normalized volume.
+8. Reject if the normalized volume is below broker minimum or if its projected stop loss exceeds the approved budget.
+
+Leverage is not a lot-size multiplier. It changes margin requirements, not the loss generated by a given volume and stop distance.
+
+### Layer C: Opportunity allocation intelligence
+
+A high-quality opportunity may receive a larger share of the risk already available to the account. The quality model must be evidence-based and use independent dimensions, for example:
+
+- Higher-timeframe directional agreement.
+- Confirmed structure and liquidity event.
+- Displacement and follow-through quality.
+- VWAP and premium/discount location.
+- Regime suitability and volatility quality.
+- Spread and execution-cost quality.
+- Signal confidence and directional separation.
+- Freshness of the setup, not repeated ticks from the same signal.
+- Expected reward-to-risk after realistic trading costs.
+- Existing campaign direction and correlated exposure.
+
+Suggested allocation states:
+
+| State | Evidence condition | Allocation behavior |
+|---|---|---|
+| Defensive | Mixed evidence, weak follow-through, elevated uncertainty | Use a reduced fraction of the configured base risk |
+| Standard | Normal valid setup, core conditions aligned | Use the configured base risk |
+| Strong | Multiple independent confirmations, acceptable costs and clean risk state | Allocate a larger share of the remaining approved risk budget |
+| Exceptional | Full multi-timeframe, structure, liquidity, regime and execution alignment, with strong net expectancy | May use the highest pre-authorized per-entry allocation, still capped by remaining account risk |
+
+The opportunity score is not permission to exceed the configured per-entry cap or the account-wide 2.0% ceiling. A 99/100 signal cannot override an unaffordable minimum lot, unsafe margin, wide spread, invalid stop or unresolved exposure.
+
+Avoid counting correlated evidence twice. For example, three indicators derived from the same price series are not three independent confirmations.
+
+### Layer D: Spread, cost and liquidity intelligence
+
+Spread must influence whether a trade is worth taking, not merely whether the requested lot can be opened.
+
+Measure:
+
+- Current spread and rolling median/p90/p95 for that symbol and session.
+- Spread relative to ATR and expected target distance.
+- Spread plus commission and expected slippage as a fraction of expected gross reward.
+- Spread change between signal, sizing and submission.
+- Available depth and estimated impact cost where the broker provides reliable market depth.
+- Recent fill quality and broker latency.
+
+Rules:
+
+- If spread exceeds the absolute or adaptive symbol/session limit, reject.
+- If estimated all-in cost consumes too much of expected reward or expected R, reject.
+- If spread widens between sizing and final submission, refresh the quote and recalculate volume and cost.
+- If liquidity/impact evidence is unavailable, do not invent depth. Keep the existing conservative no-depth behavior.
+- A smaller lot does not automatically make a bad spread acceptable. If the cost-to-reward ratio is poor, reject the trade.
+
+### Layer E: Margin and survival gate
+
+After risk sizing, calculate margin for the exact side, symbol, quote and volume using `OrderCalcMargin()`.
+
+The engine must preserve:
+
+- The selected margin-utilisation profile as a separate policy from stop-risk.
+- The configured minimum margin level and broker stop-out buffer.
+- Sufficient free margin after the proposed order.
+- A reserve for spread widening, slippage, swaps, commission and existing positions.
+- Broker volume limits and directional symbol volume limits.
+
+The final approved volume is the smallest volume permitted by stop-risk, account exposure, campaign allocation, margin, spread/impact and broker constraints. Recalculate stop-risk after every volume reduction.
+
+### Layer F: Campaign and multi-position allocation
+
+The account may support one, two, five or seven positions only when the operator-configured count ceiling and all campaign/account checks permit them.
+
+The number of positions is a capacity ceiling, not a target. The engine must not open extra positions merely to reach a configured count.
+
+Before every new position or add:
+
+1. Reconcile all open positions and pending orders account-wide.
+2. Include unresolved execution reservations until broker reconciliation resolves them.
+3. Recalculate risk for every protected open position using actual volume, entry and current stop.
+4. Recalculate remaining risk after partial closes and stop modifications.
+5. Add the proposed position's stop-risk.
+6. Check aggregate account stop-risk, per-entry risk, campaign risk, directional concentration, margin and broker volume limits.
+7. Confirm that the new entry has a unique signal/intent ID and is not a duplicate of an existing campaign decision.
+8. Persist the risk decision and reservation before submission.
+9. Reconcile the actual broker fill and protective stop before counting the new leg as safely established.
+
+A second position may be justified when it is an independently valid setup or a properly controlled continuation add. Five or seven positions require the same proof for every leg. Do not split one oversized order into several tickets to evade a per-entry limit.
+
+On hedging accounts, maintain per-ticket and position-identifier attribution. On netting accounts, preserve entry-deal attribution and reconcile the aggregate broker position; never pretend that several campaign legs are independent broker positions when the account nets them together. If the ledger cannot reconstruct the legs after restart, block additions.
+
+## 4. $100 account example
+
+The following is an illustration of the risk arithmetic, not a promise that a particular broker will permit the trade.
+
+Assume:
+
+- Account equity: $100.
+- Illustrative base risk allocation: 0.50% per initial setup.
+- Existing source-level account-wide stop-risk ceiling: 2.00%.
+- No other open or pending risk.
+- A valid stop and complete broker contract metadata.
+
+Then:
+
+- Base risk budget for the first standard setup = $0.50.
+- Absolute account-wide stop-risk budget = $2.00.
+- The $2.00 is shared by every open position and pending order counted by the account-wide risk scanner. It is not $2.00 per position.
+- If one lot would lose $50 at the chosen stop, the raw size for a $0.50 risk budget is 0.01 lots.
+- If one lot would lose $25 at the same stop, the raw size is 0.02 lots.
+- If the broker minimum lot would lose $3 at that stop, reject the trade. Do not force the minimum lot because the account only has $100.
+- If a second position is approved, its risk consumes the same remaining $2.00 account budget. The first position's risk is not ignored.
+- Five or seven positions are possible only if each position's risk allocation, combined stop-risk, spread cost and margin fit. They are not automatically suitable for a $100 account.
+
+The examples use hypothetical one-lot stop losses to show the calculation. Actual values must come from the broker's symbol contract and the chosen entry/stop prices.
+
+## 5. High-opportunity behavior
+
+When all independent evidence aligns, the engine should be able to allocate more of the permitted risk budget to the best opportunity rather than mechanically opening every trade at the same fraction.
+
+The exceptional path may:
+
+- Use the strongest permitted per-entry allocation.
+- Prefer one larger position over several weaker correlated entries when that produces cleaner risk and execution.
+- Permit a second or later continuation leg only after a new qualifying signal and favorable campaign state.
+- Increase the volume only when the actual stop distance and contract economics still keep monetary loss within budget.
+- Decline additional positions when the first position has consumed the available risk or margin capacity.
+
+It must never:
+
+- Increase size after a loss to recover money.
+- Average down into a losing campaign.
+- Multiply lots solely because confidence is high.
+- use leverage as a substitute for risk capacity.
+- ignore spread, commission, slippage, gap risk or stop execution uncertainty.
+- bypass AFE, account risk, distributed reservation, margin, recovery or broker checks.
+
+## 6. Decision record and dashboard output
+
+Every sizing attempt should produce one auditable `SAxHybridLotDecision` record containing:
+
+- Account equity, balance, free margin, margin level and deposit currency.
+- Symbol, direction, quote, spread, stop, stop distance and contract metadata.
+- One-lot stop loss in account currency.
+- Base risk percentage and money budget.
+- Opportunity state, evidence components and allocation factor.
+- Existing account risk, remaining risk budget and proposed risk.
+- Requested raw volume, broker-normalized volume and final approved volume.
+- Estimated margin before and after the order.
+- Spread/commission/slippage cost estimate and cost-to-reward ratio.
+- Position count, campaign count, margin profile and account margin mode.
+- Every applied reduction, cap and rejection reason.
+- Unique decision/intent ID and reconciliation status.
+
+Dashboard example:
+
+| Field | Display |
+|---|---|
+| Account equity | $100.00 |
+| Setup quality | STRONG / EXCEPTIONAL / STANDARD |
+| Base risk budget | $0.50 |
+| Account risk remaining | Calculated live |
+| Broker-normalized volume | Calculated live |
+| Estimated stop loss | Account currency |
+| Spread cost | Account currency and % of expected reward |
+| Margin after order | Calculated live |
+| Position capacity | Current / configured maximum |
+| Final decision | APPROVE / REDUCE / REJECT |
+| Reason | Explicit machine-readable reason |
+
+The dashboard must show the proposed lot and why it was selected. It must never display an attractive lot figure as approved before every final risk and margin gate has passed.
+
+## 7. Implementation sequence
+
+1. Audit and reconcile the current source policy. In particular, keep documentation consistent with the immutable 2.0% account-wide ceiling currently implemented in source.
+2. Define a pure hybrid allocation policy that receives the base sizing decision, opportunity evidence, spread-cost state, AFE state and remaining account-risk snapshot. It must not send orders.
+3. Add deterministic unit/reference tests for account sizes, stop distances, symbol contract differences, minimum lot rejection, volume-step rounding, spread shocks, cost-to-reward rejection, margin reduction and high-opportunity allocation.
+4. Integrate one final sizing authority into the existing entry funnel. Do not add a competing lot calculator or stack independent lot multipliers.
+5. Add campaign allocation and durable multi-position reservations. Reuse the existing account risk mutex/coordinator and lifecycle registries where appropriate.
+6. Keep default position limits unchanged until netting and hedging recovery, multiple concurrent positions, partial fills, partial closes and stop changes pass tests.
+7. Add dashboard and journal visibility for every sizing decision.
+8. Keep execution in ANALYSIS_ONLY while source tests, MetaEditor compilation, Strategy Tester and controlled broker demo tests are completed.
+
+## 8. Acceptance tests
+
+- $100 equity and a valid one-lot stop loss of $50 produce 0.01 lots at a $0.50 budget, subject to broker volume grid and all other gates.
+- $100 equity and a valid one-lot stop loss of $25 produce 0.02 lots at a $0.50 budget, subject to broker volume grid and all other gates.
+- If broker minimum volume exceeds the monetary risk budget, return zero lots.
+- If the same entry/stop has different contract economics on another symbol, the resulting lot size changes correctly.
+- Wider stop distance reduces volume; tighter valid stop distance may increase volume, subject to stop-level and volatility rules.
+- Higher leverage cannot increase stop-risk-sized volume by itself.
+- A strong/exceptional opportunity can allocate a larger approved fraction but cannot exceed the per-entry or account-wide stop-risk ceiling.
+- A wide spread or poor all-in cost ratio blocks the trade even if margin is plentiful.
+- Margin pressure reduces volume only if the resulting volume remains within the monetary risk budget; otherwise reject.
+- Two positions share the same account-wide remaining risk budget.
+- Five or seven positions cannot bypass account risk, margin, campaign, symbol or broker limits.
+- Reused signal IDs, duplicate orders, unresolved requests and unprotected positions block additional exposure.
+- Netting and hedging accounts pass separate deterministic campaign/recovery tests.
+- AFE and drawdown multipliers can only reduce final risk.
+- ANALYSIS_ONLY reaches no order submission path.
+- No existing stop, lifecycle, restart-recovery or risk invariant regresses.
+
+## 9. Evidence required before enabling it
+
+- Python/reference sizing and campaign tests.
+- Static safety and MQL5 source-contract tests.
+- Native MetaEditor compile with zero errors and a reviewed warning report.
+- Strategy Tester coverage for small and larger account sizes, different symbol contract specifications and spread regimes.
+- Demo tests on the intended broker, including netting/hedging mode as applicable.
+- Multi-position stress at 1, 2, 5 and 7 positions only where broker limits permit.
+- Restart/recovery proof, exact deal/position reconciliation and protective-stop verification.
+- Before/after risk, drawdown, margin, slippage and execution-cost comparison.
+
+Until these gates pass, this is a design specification. The EA has not yet earned permission to increase position counts or activate new aggressive sizing behavior.
