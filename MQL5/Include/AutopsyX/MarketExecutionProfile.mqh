@@ -26,8 +26,7 @@ struct SAxMarketExecutionProfile
    double            spreadPrice;
    double            spreadToAtr;
    double            maximumSpreadToAtr;
-   bool              brokerSessionConfirmed;
-   bool              brokerSessionConfirmationRequired;
+   bool              strategySessionConfirmed;
    bool              continuousUnderlyingMarket;
    long              executionMode;
    long              fillingFlags;
@@ -78,7 +77,7 @@ public:
    bool Build(const SAxBrokerCompatibilitySnapshot &snapshot,
               const ENUM_AX_DIR direction,
               const double atrPrice,
-              const bool brokerSessionConfirmed,
+              const bool strategySessionConfirmed,
               const SAxMarketExecutionPolicy &policy,
               SAxMarketExecutionProfile &profile) const
      {
@@ -87,8 +86,7 @@ public:
       profile.spreadPrice=0.0;
       profile.spreadToAtr=0.0;
       profile.maximumSpreadToAtr=0.0;
-      profile.brokerSessionConfirmed=brokerSessionConfirmed;
-      profile.brokerSessionConfirmationRequired=true;
+      profile.strategySessionConfirmed=strategySessionConfirmed;
       profile.continuousUnderlyingMarket=
          (snapshot.marketClass==AX_MARKET_CLASS_CRYPTO ||
           snapshot.marketClass==AX_MARKET_CLASS_SYNTHETIC_INDEX);
@@ -133,11 +131,6 @@ public:
       if(!DirectionAllowed(snapshot.symbolTradeMode,direction))
         {
          Reject(profile,"BROKER_SYMBOL_TRADE_MODE_BLOCKS_DIRECTION");
-         return(false);
-        }
-      if(!brokerSessionConfirmed)
-        {
-         Reject(profile,"BROKER_TRADING_SESSION_NOT_CONFIRMED");
          return(false);
         }
       if(!Valid(atrPrice) || atrPrice<=0.0)
