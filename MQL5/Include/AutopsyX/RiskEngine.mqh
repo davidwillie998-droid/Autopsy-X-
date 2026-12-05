@@ -274,6 +274,39 @@ public:
       return(false);
      }
 
+   // Return remaining realized-plus-floating loss capacity in account currency.
+   // These are portfolio survival inputs, not per-trade risk percentages.
+   // The caller must still intersect them with drawdown, stress, concentration,
+   // broker and unresolved-reservation constraints before authorizing an entry.
+   bool              RemainingDailyLossCapacityMoney(double &capacityMoney) const
+     {
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(m_dayStartEquity) || m_dayStartEquity<=0.0 ||
+         !MathIsValidNumber(m_dailyLossLimitPercent) || m_dailyLossLimitPercent<0.0)
+         return(false);
+      double totalAllowance=m_dayStartEquity*(m_dailyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,m_dayStartEquity-equity);
+      capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
+      return(MathIsValidNumber(capacityMoney));
+     }
+
+   bool              RemainingWeeklyLossCapacityMoney(double &capacityMoney) const
+     {
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(m_weekStartEquity) || m_weekStartEquity<=0.0 ||
+         !MathIsValidNumber(m_weeklyLossLimitPercent) || m_weeklyLossLimitPercent<0.0)
+         return(false);
+      double totalAllowance=m_weekStartEquity*(m_weeklyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,m_weekStartEquity-equity);
+      capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
+      return(MathIsValidNumber(capacityMoney));
+     }
+
+
    //--- consecutive execution failures (order send rejected, fill never confirmed) - distinct from  ---
    //--- AFE's poor-FILL-quality tracking (slippage/latency on orders that DID fill). A string of raw ---
    //--- failures to even get an order accepted is a different, more basic signal that something is   ---
