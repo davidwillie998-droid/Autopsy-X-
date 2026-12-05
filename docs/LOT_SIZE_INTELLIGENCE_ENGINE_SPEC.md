@@ -39,7 +39,7 @@ The current branch already contains important pieces:
 - Unknown account exposure, missing stops, invalid broker metadata, failed profit/margin calculations, stale recovery state or failed risk-audit persistence must block new exposure.
 - Daily/weekly loss locks, drawdown protection, execution-quality gates, spread checks, broker limits and the kill switch remain independent hard gates.
 
-If a separate approved project decision changes the account-wide stop-risk ceiling in the future, it must be handled as a dedicated risk-policy change with its own audit and tests. It must not be hidden inside this feature.
+The fixed 2.0% account-wide ceiling is explicitly rejected as a permanent design rule. The production migration must replace it with a monetary survival budget computed from live account condition and total stressed exposure. No fixed percentage ceiling may remain hidden in CRiskEngine, AccountRiskCalculator, entry-path rechecks, pyramid paths, distributed reservations, or tests.
 
 ## 3. The hybrid sizing model
 
@@ -451,3 +451,30 @@ The target is no arbitrary internal fixed risk-percent ceiling and no arbitrary 
 8. Only after those gates pass, remove the legacy fixed 2.0% and one-position defaults from the live path.
 
 **Status:** This section specifies the required authority and migration. It is not evidence that HLSIE is already implemented or that the legacy live guards have been removed.
+
+
+## 13. Implementation record: first hybrid allocator component
+
+**Source added:** `MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh`
+
+The new `CHybridLotSizeIntelligence` component accepts a monetary `survivalRiskBudgetMoney` supplied by the future account-survival authority. It does not create that budget from a fixed percentage. It then:
+
+- Validates symbol, direction, entry, protective stop, account equity and approved monetary budget.
+- Requires opportunity and confidence scores to meet caller-supplied policy thresholds.
+- Reads the requested symbol's broker volume minimum, maximum and step.
+- Calculates one-lot and normalized-volume stop loss with `OrderCalcProfit()`.
+- Allocates a share of the supplied monetary allowance using the independent opportunity and confidence scores.
+- Rounds volume down and rejects a broker minimum that exceeds the approved allocation.
+- Rejects an opportunity whose estimated all-in costs erase its reward or whose net reward-to-risk is below policy.
+- Returns a decision record only. It cannot send orders, reserve portfolio risk, approve margin, or manage multiple positions.
+
+**Integration status:** component source exists but is not yet included in the live EA path. The legacy 2.0% checks and one-position defaults remain active in production source until the survival-budget authority, final monetary risk API, reservation integration and multi-position lifecycle are migrated together. Do not describe the restrictions as removed yet.
+
+### Required next integration gates
+
+1. Implement the adaptive account-survival authority. Its monetary budget must account for current equity, peak-equity drawdown, daily/weekly loss remaining, open and pending stressed risk, unresolved reservations, correlated concentration and margin stress. It must fail closed when any required snapshot is unavailable.
+2. Replace percentage-based account-risk evaluation with a shared monetary-budget contract. All ordinary entries, flips, pyramids and pending orders must consume the same budget.
+3. Replace the singular `g_posState` / `g_haveOpenPosition` management path with ticket/position-identifier keyed state and independently reconciled campaign legs.
+4. Derive position capacity from the number and size of valid opportunities that fit the remaining monetary budget, broker limits and margin. No fixed internal count ceiling.
+5. Remove the legacy 2.0% and one-position defaults only in the integrated change, with tests proving the new monetary controls are active on every entry path.
+6. Add deterministic tests for sizing arithmetic, low-equity/minimum-volume rejection, opportunity quality, costs, simultaneous reservations, hedging/netting, partial fills and restart recovery. Then compile in MetaEditor and run controlled MT5 demo tests.
