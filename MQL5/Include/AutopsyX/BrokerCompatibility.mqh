@@ -289,7 +289,8 @@ public:
                   s.accountLeverage,s.accountTradeAllowed?"true":"false",
                   s.expertTradeAllowed?"true":"false",s.accountProfile);
       PrintFormat("FLIPDEMON UBCE SYMBOL: symbol='%s' market_orders=%s execution=%I64d calc_mode=%I64d filling_flags=%I64d order_flags=%I64d point=%.10g tick_size=%.10g tick_value=%.10g tick_value_profit=%.10g tick_value_loss=%.10g contract_size=%.10g volume_min=%.8g volume_max=%.8g volume_step=%.8g volume_limit=%.8g spread_points=%.2f quote_available=%s",
-                  s.symbol,marketOrders,s.symbolExecutionMode,s.symbolFillingFlags,
+                  s.symbol,marketOrders,s.symbolExecutionMode,s.symbolCalculationMode,
+                  s.symbolFillingFlags,
                   s.symbolOrderFlags,s.point,s.tickSize,s.tickValue,s.tickValueProfit,
                   s.tickValueLoss,s.contractSize,s.volumeMinimum,s.volumeMaximum,
                   s.volumeStep,s.volumeLimit,s.spreadPoints,
