@@ -317,3 +317,73 @@ The live entry path was inspected in `AutopsyX_FlipDemon_Extreme.mq5` and the cu
 8. Only after campaign attribution, reservations, restart recovery and broker account-mode tests pass may the operator-configured position ceiling be raised above one.
 
 **Current implementation status:** broker-aware base sizing and multiple safety gates are live. The opportunity allocator, adaptive survival-budget authority, unified final sizing decision and allocator-controlled multi-position capacity are not implemented. The source still contains fixed 2.0% risk ceilings and one-position constructor defaults. This document update changes specification only. It does not change production trading behavior.
+
+
+## 11. Adaptive survival budget and dynamic capacity contract
+
+This section defines the next implementation boundary. It deliberately does not prescribe a universal risk percentage, fixed lot ceiling or fixed position count. Those values must not be smuggled back into code as hidden constants.
+
+### 11.1 Risk budget authority
+
+The allocator must calculate a monetary loss budget before it calculates lots. Let:
+
+- `E`: current account equity in deposit currency.
+- `P`: the active risk-policy allocation, expressed as a monetary loss budget derived from the selected account risk profile and the approved risk-of-ruin/drawdown policy.
+- `D`: remaining loss allowance before the configured account drawdown stop is reached.
+- `d`: remaining daily loss allowance.
+- `w`: remaining weekly loss allowance.
+- `S`: remaining stressed-loss capacity after gap, slippage, spread expansion and stop-execution uncertainty.
+- `C`: remaining concentration/correlation allowance across the account's open and proposed exposures.
+- `O`: current stressed stop-loss exposure from open positions, pending orders and unresolved execution reservations.
+
+The maximum new aggregate exposure budget is:
+
+`B_new = max(0, min(P, D, d, w, S, C) - O)`
+
+All terms must be measured in the account deposit currency, use the same stress assumptions and be calculated from a reconciled account snapshot. If any required term is unknown, stale or non-finite, the result is zero and new exposure is blocked.
+
+The policy must not treat a high signal score as a substitute for `P`, nor allow a profitable position's unrealized gain to erase known downside exposure unless the approved policy explicitly and conservatively accounts for it.
+
+### 11.2 Per-opportunity allocation
+
+For each distinct opportunity, the allocator computes an evidence-weighted share of `B_new`. Evidence includes setup quality, independent confirmations, expected net reward after costs, regime suitability, freshness, campaign state and execution quality.
+
+The output is a monetary amount, not a lot multiplier. Convert that amount to volume only through the broker-aware `OrderCalcProfit()` path. AFE, Account Flip, impact-cost, margin and final account-risk checks may reduce the approved amount or reject it. No later stage may silently increase it.
+
+If multiple opportunities compete for the same budget, rank them by expected net utility after execution cost and portfolio correlation. Reserve budget atomically for the selected intent. Do not allow two concurrent decisions to spend the same remaining budget.
+
+### 11.3 Dynamic position capacity
+
+Position capacity is the largest number of distinct, valid campaign legs that can be admitted while all of the following remain true:
+
+- Each leg has a unique intent and a valid protective stop.
+- The combined stressed loss remains within `B_new` and the full account survival envelope.
+- Broker symbol and directional volume limits are respected.
+- Margin remains above the broker stop-out buffer and the selected account margin policy.
+- Correlated and same-direction concentration remains within the risk policy.
+- Campaign lifecycle, netting/hedging attribution, partial-fill handling and restart recovery are healthy.
+- Every pending request or ambiguous broker outcome remains reserved until reconciled.
+
+The allocator stops adding legs when the next candidate fails any condition. It does not stop because a hard-coded count such as one, five or seven has been reached. It also does not pursue a count target.
+
+### 11.4 Survival-policy controls and governance
+
+The risk profile must be explicit and auditable. It must define the tolerated drawdown path, loss-of-capital constraints, daily/weekly stops, stress assumptions, concentration treatment and risk-of-ruin objective. These are account-protection policy inputs, not lot-size settings.
+
+A user-selected margin-utilisation profile is separate from the stop-risk budget. Full margin availability does not mean full stop-risk permission. Likewise, a small margin requirement does not make a high-loss trade safe.
+
+Any future change to the risk profile must be versioned, journaled and visible in the decision record. The engine must record the policy version and all inputs used for each allocation so a historical decision can be reproduced.
+
+### 11.5 Required proof before legacy ceilings are removed
+
+The fixed 2.0% aggregate and per-entry guards may be removed only in the same controlled change that introduces the adaptive survival authority, and only after tests prove:
+
+1. The new monetary budget is at least as protective as the legacy checks for all baseline scenarios.
+2. It tightens automatically as drawdown, daily/weekly loss, stressed exposure or concentration deteriorates.
+3. It cannot be increased by repeated signals, duplicated intents, restart, partial fill, partial close or callback reordering.
+4. Concurrent proposals cannot reserve the same risk capacity.
+5. Missing account data, unknown positions, missing stops, failed calculations and stale recovery state produce zero new budget.
+6. The final submitted volume and confirmed broker exposure reconcile to the approved decision.
+7. Property-based tests cover small and large equity values, varied contract specifications, extreme stop distances, volume steps, margin modes and broker limits.
+
+Until these proofs pass, the legacy guards stay active. This is a migration requirement, not an endorsement of their permanent fixed values.
