@@ -46,7 +46,20 @@ execution_eligibility = EXEC_ELIGIBILITY.read_text(encoding="utf-8")
 autopsy = AUTOPSY.read_text(encoding="utf-8")
 hybrid = HYBRID.read_text(encoding="utf-8")
 survival = SURVIVAL.read_text(encoding="utf-8")
+account_risk = (ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text(encoding="utf-8")
 
+require("ScanWithBudget(const double hardRiskBudgetMoney" in account_risk
+        and "snapshot.hardRiskBudgetMoney=hardRiskBudgetMoney" in account_risk,
+        "account risk scanner accepts a caller-approved monetary survival budget")
+require("EvaluateMonetary(" in account_risk
+        and "EvaluatePendingMonetary(" in account_risk
+        and "EvaluateMonetaryAtEntry(" in account_risk,
+        "market, pending and exact-entry risk checks expose monetary-only evaluation paths")
+require("PROPOSED_ORDER_EXCEEDS_REMAINING_SURVIVAL_BUDGET" in account_risk
+        and "snapshot.remainingRiskBudgetMoney+0.01" in account_risk,
+        "monetary account-risk path blocks proposals exceeding remaining account survival capacity")
+require("ScanWithBudget(equity*(AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT/100.0),snapshot)" in account_risk,
+        "legacy percentage scan remains isolated as compatibility path pending full live-call migration")
 require("#property strict" in ea, "MQL5 strict mode is enabled")
 require("class CHybridLotSizeIntelligence" in hybrid
         and "struct SAxHybridLotRequest" in hybrid
