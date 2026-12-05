@@ -153,6 +153,14 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("ledgerPartialVolume-saved.partialClosedVolume", recovery)
         self.assertNotIn("saved.partialCloseCount!=1", recovery)
 
+    def test_one_hedging_leg_exit_liquidates_entire_campaign(self):
+        manager = extract_function(self.ea, "AxManageHedgingSignalExitTickets")
+        self.assertIn("bool campaignExitTriggered=false;", manager)
+        self.assertIn("while(g_hedgingPositionManager.Count()>0)", manager)
+        self.assertIn("AxCloseHedgingPositionByTicket(live)", manager)
+        self.assertIn("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", manager)
+        self.assertIn("all managed positions are broker-confirmed closed at full volume", manager)
+        self.assertIn("opposite entries blocked", manager)
     def test_directional_campaigns_never_scale_out_partial_profit(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.ea)
         self.assertNotIn("InpEnablePartialTP", self.ea)
