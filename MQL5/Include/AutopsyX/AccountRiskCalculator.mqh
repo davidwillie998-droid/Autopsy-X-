@@ -12,6 +12,8 @@ struct SAxAccountRiskSnapshot
    double equity;
    double maxRiskPercent;
    double existingRiskMoney;
+   double openStopRiskMoney;
+   double pendingStopRiskMoney;
    double existingRiskPercent;
    double hardRiskBudgetMoney;
    double remainingRiskBudgetMoney;
@@ -351,6 +353,8 @@ public:
       snapshot.equity=AccountInfoDouble(ACCOUNT_EQUITY);
       snapshot.maxRiskPercent=0.0;
       snapshot.existingRiskMoney=0.0;
+      snapshot.openStopRiskMoney=0.0;
+      snapshot.pendingStopRiskMoney=0.0;
       snapshot.existingRiskPercent=0.0;
       snapshot.hardRiskBudgetMoney=0.0;
       snapshot.remainingRiskBudgetMoney=0.0;
@@ -408,7 +412,7 @@ public:
             snapshot.failureReason=error;
             return(false);
            }
-         snapshot.existingRiskMoney+=risk;
+         snapshot.openStopRiskMoney+=risk;
          snapshot.positionCount++;
         }
 
@@ -428,10 +432,18 @@ public:
             snapshot.failureReason=error;
             return(false);
            }
-         snapshot.existingRiskMoney+=risk;
+         snapshot.pendingStopRiskMoney+=risk;
          snapshot.pendingOrderCount++;
         }
 
+      if(!ValidNumber(snapshot.openStopRiskMoney) || snapshot.openStopRiskMoney<0.0 ||
+         !ValidNumber(snapshot.pendingStopRiskMoney) || snapshot.pendingStopRiskMoney<0.0)
+        {
+         snapshot.failureReason="INVALID_OPEN_OR_PENDING_RISK";
+         return(false);
+        }
+      snapshot.existingRiskMoney=snapshot.openStopRiskMoney+
+                                 snapshot.pendingStopRiskMoney;
       if(!ValidNumber(snapshot.existingRiskMoney) || snapshot.existingRiskMoney<0.0)
         {
          snapshot.failureReason="INVALID_AGGREGATE_RISK";
