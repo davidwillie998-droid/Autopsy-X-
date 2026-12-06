@@ -568,7 +568,7 @@ class FullCloseBrokerReconciliationTests(unittest.TestCase):
 
     def test_full_close_uses_exact_ticket_identity_and_order_exit_deals(self):
         start = self.execution.index("bool              ClosePosition(const string symbol,const ulong positionTicket")
-        end = self.execution.index("//--- close part of an open position", start)
+        end = self.execution.index("// Partial exits are intentionally disabled", start)
         method = self.execution[start:end]
         for token in (
             "PositionSelectByTicket(positionTicket)",
@@ -608,26 +608,16 @@ class FullCloseBrokerReconciliationTests(unittest.TestCase):
         self.assertIn("g_accountRiskReconciliationPending=true;", method)
 
 
-    def test_partial_close_confirms_exact_order_exit_deals_and_position_volume(self):
+    def test_partial_close_api_is_permanently_disabled(self):
         start = self.execution.index("bool              ClosePartial(")
         end = self.execution.index("bool              Flip(", start)
         method = self.execution[start:end]
-        for token in (
-            "m_trade.ResultOrder()",
-            "m_trade.ResultDeal()",
-            "HistoryDealGetInteger(resultDeal,DEAL_ORDER)!=orderTicket",
-            "DEAL_ENTRY_OUT",
-            "DEAL_ENTRY_OUT_BY",
-            "DEAL_POSITION_ID)!=expectedPositionId",
-            "exactOrderClosed",
-            "MathAbs(exactOrderClosed-actualClosed)",
-            "outcomeUncertain=true;",
-        ):
-            self.assertIn(token, method)
-        self.assertEqual(method.count("m_trade.PositionClosePartial(positionTicket,volumeToClose)"), 1)
-        self.assertIn("if(serverAccepted || retcode==TRADE_RETCODE_PLACED)", method)
-        self.assertIn("outcomeUncertain=true;", method)
-        self.assertIn("no retry sent", method)
+        self.assertIn("Partial exits are disabled; use the full-position campaign exit.", method)
+        self.assertIn("return(false);", method)
+        self.assertNotIn("m_trade.PositionClosePartial(", method)
+        self.assertNotIn("m_trade.Buy(", method)
+        self.assertNotIn("m_trade.Sell(", method)
+        self.assertNotIn("AXFDX|PARTIAL", self.execution)
 
 
 class FlipAndTransactionIdentityTests(unittest.TestCase):
