@@ -157,15 +157,14 @@ def reconcile_transaction_snapshot(dirty: bool, snapshot_known: bool,
     return False, actual_risk > hard_budget + 0.01
 
 
-def aggregate_symbol_exposure(items: list[Exposure]) -> dict[str, dict[str, float | int]]:
+def aggregate_symbol_exposure(items: list[Exposure],
+                             rates: dict[str, float]) -> dict[str, dict[str, float | int]]:
     """Group broker-valued stop exposure by symbol and direction."""
     result: dict[str, dict[str, float | int]] = {}
     for item in items:
         if item.symbol == "" or item.side not in ("BUY", "SELL"):
             raise ValueError("INVALID_SYMBOL_EXPOSURE_ROW")
-        risk = exposure_risk(item, {"TEST": 1.0}) if item.symbol == "TEST" else None
-        if risk is None:
-            raise ValueError("MISSING_SYMBOL_RISK_RATE")
+        risk = exposure_risk(item, rates)
         row = result.setdefault(item.symbol, {
             "buy_risk": 0.0, "sell_risk": 0.0,
             "buy_positions": 0, "sell_positions": 0,
@@ -187,7 +186,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             Exposure("TEST", "BUY", 0.3, 100.0, 98.0, True),
             Exposure("TEST", "SELL", 0.1, 100.0, 101.0),
         ]
-        grouped = aggregate_symbol_exposure(items)["TEST"]
+        grouped = aggregate_symbol_exposure(items, {"TEST": 1.0})["TEST"]
         self.assertAlmostEqual(grouped["buy_risk"], 0.8)
         self.assertAlmostEqual(grouped["sell_risk"], 0.1)
         self.assertEqual(grouped["buy_positions"], 1)
@@ -199,16 +198,10 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             Exposure("TEST", "BUY", 0.1, 100.0, 99.0),
             Exposure("OTHER", "SELL", 0.2, 100.0, 101.0),
         ]
-        # Explicitly provide the same broker-derived unit rate for each symbol.
-        grouped = {}
-        for item in items:
-            pnl = ((item.stop - item.entry) if item.side == "BUY"
-                   else (item.entry - item.stop))
-            risk = max(0.0, -pnl * item.volume)
-            grouped.setdefault(item.symbol, {"risk": 0.0})["risk"] += risk
+        grouped = aggregate_symbol_exposure(items, {"TEST": 1.0, "OTHER": 1.0})
         self.assertEqual(set(grouped), {"TEST", "OTHER"})
-        self.assertAlmostEqual(grouped["TEST"]["risk"], 0.1)
-        self.assertAlmostEqual(grouped["OTHER"]["risk"], 0.2)
+        self.assertAlmostEqual(grouped["TEST"]["buy_risk"], 0.1)
+        self.assertAlmostEqual(grouped["OTHER"]["sell_risk"], 0.2)
 
     def test_one_position_uses_stop_downside(self):
         p = Exposure("EURUSD", "BUY", 0.1, 1.10, 1.099)
