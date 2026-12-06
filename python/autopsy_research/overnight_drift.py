@@ -37,12 +37,18 @@ def _validated_quotes(quotes: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(f"missing quote columns: {sorted(missing)}")
     frame = quotes.loc[:, ["timestamp", "bid", "ask"]].copy()
-    stamps = pd.to_datetime(frame["timestamp"], errors="coerce")
-    if stamps.isna().any():
-        raise ValueError("timestamps contain invalid values")
-    if stamps.dt.tz is None:
-        raise ValueError("timestamps must include a timezone or UTC offset")
-    frame["timestamp"] = stamps.dt.tz_convert("UTC")
+    parsed = []
+    for value in frame["timestamp"]:
+        try:
+            stamp = pd.Timestamp(value)
+        except (TypeError, ValueError):
+            raise ValueError("timestamps contain invalid values") from None
+        if pd.isna(stamp):
+            raise ValueError("timestamps contain invalid values")
+        if stamp.tzinfo is None:
+            raise ValueError("timestamps must include a timezone or UTC offset")
+        parsed.append(stamp)
+    frame["timestamp"] = pd.to_datetime(parsed, utc=True)
     frame["bid"] = pd.to_numeric(frame["bid"], errors="coerce")
     frame["ask"] = pd.to_numeric(frame["ask"], errors="coerce")
     if not np.isfinite(frame[["bid", "ask"]].to_numpy(dtype=float)).all():
