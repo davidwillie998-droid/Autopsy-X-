@@ -210,8 +210,9 @@ require(bool(re.search(r"InpEnablePyramidExecution\s*=\s*false", ea))
 
 require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
         "broker minimum volume cannot silently exceed configured trade-risk budget")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,m_maxRiskPercent)" in risk,
-        "risk engine applies the configurable maximum stop-risk percentage")
+require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
+        and "m_maxRiskPercent" not in risk,
+        "risk engine accepts a valid legacy sizing input without a fixed maximum percentage clamp")
 
 market_data_path = ROOT / "MQL5/Include/AutopsyX/MarketData.mqh"
 require(market_data_path.is_file(), "market data volume normalization source exists")
