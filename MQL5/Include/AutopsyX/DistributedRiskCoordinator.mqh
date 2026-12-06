@@ -220,8 +220,8 @@ private:
          !MathIsValidNumber(snapshot.equity) ||
          snapshot.existingRiskMoney<0.0 ||
          !MathIsValidNumber(snapshot.existingRiskMoney) ||
-         !MathIsValidNumber(snapshot.maxRiskPercent) ||
-         MathAbs(snapshot.maxRiskPercent-2.0)>0.000001)
+         !MathIsValidNumber(snapshot.hardRiskBudgetMoney) ||
+         snapshot.hardRiskBudgetMoney<0.0)
         {
          error="DISTRIBUTED_RISK_SNAPSHOT_UNKNOWN_OR_INVALID";
          return(false);
@@ -231,7 +231,7 @@ private:
       body="{"+AccountFields()+","+
            "\"equity\":"+DoubleToString(snapshot.equity,8)+","+
            "\"existingRiskMoney\":"+DoubleToString(snapshot.existingRiskMoney,8)+","+
-           "\"maxStopRiskPercent\":2.0,"+
+           "\"survivalBudgetMoney\":"+DoubleToString(snapshot.hardRiskBudgetMoney,8)+","+
            "\"snapshotAtMs\":"+(string)snapshotAtMs+","+
            "\"snapshotId\":\""+snapshotId+"\"}";
       return(true);
