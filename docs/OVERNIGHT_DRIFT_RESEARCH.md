@@ -1,0 +1,106 @@
+# AUTOPSY X Overnight Drift Research Protocol
+
+## Status and scope
+
+This is an offline research programme, not a live trading feature. The
+research harness is in `python/autopsy_research/overnight_drift.py`; it is
+not imported by MQL5 and cannot submit orders. No profitability claim is made.
+
+The baseline is the social-media rule supplied for investigation:
+enter long at 17:05 Central Time and exit at 03:00 Central Time. The
+baseline is not assumed to be profitable or equivalent to the New York
+Fed's narrower European-open effect.
+
+## Research hypotheses
+
+1. The fixed 17:05–03:00 CT long-only window has positive net expectancy.
+2. The narrower 01:00–02:00 CT interval has a distinct return distribution.
+3. Closing order imbalance, when available from a reliable exchange feed,
+   changes the conditional distribution of subsequent overnight returns.
+4. Overnight liquidity, spread, volatility and scheduled news explain
+   variation in executable returns.
+5. The effect changes after the introduction of US equity overnight
+   trading and must be monitored for structural breaks.
+
+## Data contract
+
+The first research harness accepts quote observations with:
+- `timestamp`: timezone-aware timestamp or explicit UTC offset;
+- `bid`: executable long liquidation side;
+- `ask`: executable long entry side.
+
+Data must be real broker/exchange history with documented provenance.
+Do not use interpolated bars, synthetic weekend fills, or forward-filled
+quotes to create a trade. Entry is the first quote at/after the configured
+local entry time within a bounded delay. Exit is the last quote at/before
+the configured local exit time within a bounded staleness tolerance.
+America/Chicago timezone rules handle daylight-saving changes.
+
+The current harness uses bid entry/ask exit only as a long-side executable
+proxy. Researchers must add actual commission, slippage, financing,
+contract multiplier, currency conversion and rollover costs for the
+instrument and broker before interpreting results. Price-equivalent
+commission and slippage inputs are provided for controlled tests, not as
+broker defaults.
+
+## Required experiments
+
+- Fixed long baseline: 17:05–03:00 CT.
+- Narrow historical window: 01:00–02:00 CT.
+- Alternative 20:00–03:00 CT window associated with US equity overnight
+  trading hours.
+- Long/short/flat comparisons where the data supports directional testing.
+- Conditional cohorts: closing imbalance, volatility, spread, liquidity,
+  news/calendar, weekday, holiday and contract-roll conditions.
+- Compare pre-2021, 2021–2025, 2026 pre-transition, and post-transition
+  observations separately. The post-transition sample must be allowed to
+  accumulate; do not infer a result from a few sessions.
+
+## Statistical protocol
+
+1. Preserve chronological ordering and use walk-forward train/test windows.
+2. Fit thresholds and feature transforms on training data only.
+3. Keep a final untouched holdout period.
+4. Report net expectancy, median return, win rate, compounded return,
+   maximum drawdown, worst session, tail loss, adverse excursion, costs,
+   quote coverage and sample count.
+5. Use block bootstrap confidence intervals to respect serial dependence.
+6. Correct for multiple testing when comparing windows, filters and
+   parameter combinations.
+7. Run parameter perturbation and subperiod stability checks.
+8. Monitor rolling expectancy and structural breaks. A decay alert prompts
+   investigation; it must not silently retrain or reverse the strategy.
+
+## Conditional strategy hypothesis
+
+A candidate long is considered only when:
+- the historical conditional net-return estimate is positive on the
+  training sample and survives the untouched test;
+- the confidence interval and sample count support the estimate;
+- executable spread and expected costs leave positive net expectancy;
+- liquidity and quote freshness meet the data contract;
+- event risk and market regime do not invalidate the fitted cohort;
+- the portfolio-level monetary survival and margin checks approve exposure.
+
+A negative or inconclusive result means no trade. The model must not force a
+long merely because the clock reached 17:05.
+
+## 23/5 market structure
+
+Do not assume the Nasdaq cash-equity overnight session and CME futures
+session are identical. Tag observations by the actual instrument venue,
+session calendar, liquidity source and trading halt. Treat the exchange
+schedule change as a potential structural break and evaluate it separately.
+
+## Deployment gate
+
+No MQL5 integration or live order permission until:
+- data provenance is documented;
+- the fixed baseline is reproduced;
+- costs and contract economics are instrument-specific;
+- walk-forward and untouched holdout results are complete;
+- tail-risk and account-survival tests pass;
+- results are independently reviewed.
+
+Passing source tests validates implementation contracts only. It does not
+establish that overnight drift exists or is profitable in any instrument.
