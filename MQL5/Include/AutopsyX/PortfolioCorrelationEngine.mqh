@@ -156,7 +156,13 @@ private:
          return(false);
         }
 
-      correlation=covariance/MathSqrt(varianceX*varianceY);
+      double denominator=MathSqrt(varianceX*varianceY);
+      if(!ValidNumber(denominator) || denominator<=0.0)
+        {
+         reason="CORRELATION_DENOMINATOR_INVALID";
+         return(false);
+        }
+      correlation=covariance/denominator;
       if(!ValidNumber(correlation))
         {
          reason="CORRELATION_RESULT_NONFINITE";
