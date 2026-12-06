@@ -1607,8 +1607,10 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    // ordinary position fields. Never clear an unresolved action lock on restart.
    if(found)
      {
-      record.trailingActive=existing.trailingActive;
-      record.trailingStopPrice=existing.trailingStopPrice;
+      // Legacy trailing metadata is not carried into the active position model.
+      // Broker-confirmed SL remains the protection source during migration.
+      record.trailingActive=false;
+      record.trailingStopPrice=0.0;
       record.partialCloseCount=existing.partialCloseCount;
       record.partialClosedVolume=existing.partialClosedVolume;
       record.partialLastDealTicket=existing.partialLastDealTicket;
@@ -1697,10 +1699,10 @@ bool AxRecoverLockedStopAction(const SAxManagedPosition &live,
      }
    else
      {
-      // Trailing is only allowed after the durable break-even milestone.
-      if(!saved.breakEvenDone) return(false);
-      stateRecorded=g_virtualExitRegistry.RecordTrailingStop(live.positionIdentifier,
-                                                              live.stopLoss);
+      // Legacy actionCode=2 may exist in an older journal. Adopt only the
+      // broker-confirmed protective stop, without restoring trailing behaviour.
+      stateRecorded=g_virtualExitRegistry.RecordRecoveredProtectionStop(live.positionIdentifier,
+                                                                          live.stopLoss);
      }
 
    if(!stateRecorded || !g_virtualExitRegistry.IsPersisting())
@@ -1717,7 +1719,7 @@ bool AxRecoverLockedStopAction(const SAxManagedPosition &live,
 
 // Reconcile every persisted virtual-exit row against a complete broker snapshot.
 // POSITION_IDENTIFIER is authoritative; tickets are refreshed, never used as primary keys.
-// Missing state for a live leg is not fabricated from a possibly-trailing broker stop.
+// Missing state for a live leg is not fabricated from an unverified broker stop.
 bool AxReconcileVirtualExitTickets(const bool removeStaleRecords)
   {
    if(!g_hedgingPositionManager.IsComplete() ||
@@ -6621,7 +6623,7 @@ bool AxManageHedgingBreakEvenTickets(void)
          return(false);
         }
 
-      // Never replace an already tighter broker stop or active trailing level.
+      // Never replace an already tighter broker-confirmed stop.
       if((live.direction==AX_DIR_BUY && candidate<=live.stopLoss+tickSize*0.5) ||
          (live.direction==AX_DIR_SELL && candidate>=live.stopLoss-tickSize*0.5))
          continue;
