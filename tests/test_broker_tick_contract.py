@@ -50,11 +50,13 @@ class BrokerTickContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_broker_tick_data(self.ticks(), expected_broker="Deriv")
 
-    def test_rejects_cross_dataset_cost_metadata(self):
+    def test_accepts_timestamped_historical_cost_changes(self):
         frame = self.ticks()
         frame.loc[0, "commission_per_lot_round_turn_account_ccy"] = 9.0
-        with self.assertRaises(ValueError):
-            validate_broker_tick_data(frame)
+        result = validate_broker_tick_data(frame)
+        self.assertEqual(
+            result["commission_per_lot_round_turn_account_ccy"].nunique(), 2
+        )
 
     def test_rejects_missing_cost_metadata(self):
         with self.assertRaises(ValueError):
