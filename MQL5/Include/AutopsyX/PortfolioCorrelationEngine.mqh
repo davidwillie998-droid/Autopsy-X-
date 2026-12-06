@@ -229,9 +229,53 @@ public:
          return(false);
         }
 
-      MqlRates symbolRates[][ ];
-      // MQL5 does not support runtime-sized arrays of dynamic arrays. Keep the
-      // anchor timeline and align each additional symbol against it directly.
+      int requestedBars=lookbackBars+1;
+      if(symbolCount>0 && requestedBars>2147483647/symbolCount)
+        {
+         snapshot.reason="JOINT_HISTORY_DIMENSION_OVERFLOW";
+         return(false);
+        }
+      int totalCells=symbolCount*requestedBars;
+      datetime sourceTimes[];
+      double sourceCloses[];
+      int copiedCounts[];
+      if(ArrayResize(sourceTimes,totalCells)!=totalCells ||
+         ArrayResize(sourceCloses,totalCells)!=totalCells ||
+         ArrayResize(copiedCounts,symbolCount)!=symbolCount)
+        {
+         snapshot.reason="JOINT_SOURCE_PANEL_ALLOCATION_FAILED";
+         return(false);
+        }
+      for(int symbolIndex=0;symbolIndex<symbolCount;symbolIndex++)
+        {
+         MqlRates rates[];
+         ArraySetAsSeries(rates,false);
+         ResetLastError();
+         int copied=CopyRates(symbols[symbolIndex],timeframe,1,requestedBars,rates);
+         if(copied<minimumSamples+1)
+           {
+            snapshot.reason=StringFormat("JOINT_SYMBOL_HISTORY_INSUFFICIENT symbol=%s copied=%d error=%d",
+                                         symbols[symbolIndex],copied,GetLastError());
+            return(false);
+           }
+         copiedCounts[symbolIndex]=copied;
+         for(int bar=0;bar<copied;bar++)
+           {
+            if(rates[bar].time<=0 || rates[bar].close<=0.0 ||
+               !ValidNumber(rates[bar].close) ||
+               (bar>0 && rates[bar].time<=rates[bar-1].time))
+              {
+               snapshot.reason=StringFormat("JOINT_SYMBOL_HISTORY_INVALID symbol=%s",
+                                            symbols[symbolIndex]);
+               return(false);
+              }
+            int offset=symbolIndex*requestedBars+bar;
+            sourceTimes[offset]=rates[bar].time;
+            sourceCloses[offset]=rates[bar].close;
+           }
+        }
+
+      // Align each symbol to the anchor timestamps without guessing missing bars.
       datetime alignedTimes[];
       double alignedCloses[];
       for(int i=0;i<anchorCopied;i++)
@@ -253,26 +297,12 @@ public:
          bool complete=true;
          for(int symbolIndex=1;symbolIndex<symbolCount;symbolIndex++)
            {
-            MqlRates rates[];
-            ArraySetAsSeries(rates,false);
-            ResetLastError();
-            int copied=CopyRates(symbols[symbolIndex],timeframe,1,lookbackBars+1,rates);
-            if(copied<minimumSamples+1)
-              {
-               snapshot.reason=StringFormat("JOINT_SYMBOL_HISTORY_INSUFFICIENT symbol=%s copied=%d error=%d",
-                                            symbols[symbolIndex],copied,GetLastError());
-               return(false);
-              }
             bool found=false;
-            for(int rateIndex=0;rateIndex<copied;rateIndex++)
-               if(rates[rateIndex].time==anchorRates[i].time)
+            int offset=symbolIndex*requestedBars;
+            for(int rateIndex=0;rateIndex<copiedCounts[symbolIndex];rateIndex++)
+               if(sourceTimes[offset+rateIndex]==anchorRates[i].time)
                  {
-                  if(rates[rateIndex].close<=0.0 || !ValidNumber(rates[rateIndex].close))
-                    {
-                     snapshot.reason=StringFormat("JOINT_SYMBOL_CLOSE_INVALID symbol=%s",symbols[symbolIndex]);
-                     return(false);
-                    }
-                  rowCloses[symbolIndex]=rates[rateIndex].close;
+                  rowCloses[symbolIndex]=sourceCloses[offset+rateIndex];
                   found=true;
                   break;
                  }
