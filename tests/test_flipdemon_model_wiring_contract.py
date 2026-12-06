@@ -41,6 +41,19 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("Blank currency fields are retained as unknown", scanner)
         self.assertNotIn("StringFind(symbol,\"BTC\")", scanner)
 
+    def test_shared_forex_currency_exposure_is_signed_and_keeps_gross_sides(self):
+        scanner = RISK_PATH.read_text(encoding="utf-8-sig")
+        self.assertIn("SYMBOL_CALC_MODE_FOREX", scanner)
+        self.assertIn("SYMBOL_CALC_MODE_FOREX_NO_LEVERAGE", scanner)
+        self.assertIn("double baseUnits=volume*rows[index].contractSize;", scanner)
+        self.assertIn("double profitUnits=baseUnits*entryPrice;", scanner)
+        self.assertIn("(direction==AX_DIR_BUY)?baseUnits:-baseUnits", scanner)
+        self.assertIn("(direction==AX_DIR_BUY)?-profitUnits:profitUnits", scanner)
+        self.assertIn("grossLongUnits+=signedUnits", scanner)
+        self.assertIn("grossShortUnits+=MathAbs(signedUnits)", scanner)
+        self.assertIn("currencyMappingComplete=false", scanner)
+        self.assertIn("SAxCurrencyExposure &currencyRows[]", scanner)
+
     def test_tick_event_delegates_to_single_strategy_pipeline(self):
         on_tick = extract_function(self.ea, "OnTick")
         self.assertIn("AxProcessTick();", on_tick)
