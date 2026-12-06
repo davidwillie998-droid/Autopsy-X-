@@ -177,12 +177,13 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
             r"InpExecutionMode\s*=\s*AX_EXEC_ANALYSIS_ONLY",
         )
 
-    def test_account_wide_stop_risk_ceiling_remains_fixed_at_two_percent(self):
+    def test_account_risk_scanner_is_observation_only_and_has_monetary_approval_api(self):
         risk = RISK_PATH.read_text(encoding="utf-8-sig")
-        self.assertIn(
-            "#define AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT 2.0",
-            risk,
-        )
+        self.assertNotIn("#define AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT", risk)
+        self.assertIn("return(ScanExposure(snapshot));", risk)
+        self.assertIn("EvaluateMonetary(", risk)
+        self.assertIn("EvaluatePendingMonetary(", risk)
+        self.assertNotIn("snapshot.equity*0.02", risk)
         self.assertNotRegex(
             self.ea,
             r"input\s+double\s+\w*(?:Account|Portfolio)\w*Risk\w*\s*=",
