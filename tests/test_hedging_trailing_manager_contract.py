@@ -1,9 +1,12 @@
-"""Static contracts for per-ticket hedging trailing-stop management."""
+"""Policy contracts proving that active trailing-stop execution is absent."""
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(
+    encoding="utf-8-sig"
+)
+EXIT = (ROOT / "MQL5/Include/AutopsyX/ExitEngine.mqh").read_text(
     encoding="utf-8-sig"
 )
 REGISTRY = (ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh").read_text(
@@ -12,62 +15,29 @@ REGISTRY = (ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh").read_text(
 
 
 class HedgingTrailingManagerContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        start = EA.index("bool AxManageHedgingTrailingTickets(void)")
-        end = EA.index("//====================================================================\n// MAIN TICK LOOP", start)
-        cls.method = EA[start:end]
+    def test_no_active_trailing_manager_or_inputs_exist(self):
+        self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
+        self.assertNotIn("g_exit.CheckTrailing(", EA)
+        self.assertNotIn("InpTrailStartPoints", EA)
+        self.assertNotIn("InpTrailDistancePoints", EA)
+        self.assertNotIn("bool AxManageHedgingTrailingTickets(", EA)
 
-    def test_manager_processes_each_live_leg(self):
-        self.assertIn("i<g_hedgingPositionManager.Count()", self.method)
-        self.assertIn("g_hedgingPositionManager.GetAt(i,live)", self.method)
+    def test_exit_engine_has_no_trailing_decision_method(self):
+        self.assertNotIn("CheckTrailing(", EXIT)
+        self.assertNotIn("m_trailStartPts", EXIT)
+        self.assertNotIn("m_trailDistancePts", EXIT)
 
-    def test_trailing_only_activates_after_configured_favorable_move(self):
-        self.assertIn("InpTrailStartPoints", self.method)
-        self.assertIn("favorablePoints<InpTrailStartPoints", self.method)
-        self.assertIn("InpTrailDistancePoints", self.method)
+    def test_legacy_trailing_state_is_not_written_or_advanced(self):
+        self.assertNotIn("RecordTrailingStop(", REGISTRY)
+        self.assertIn("RecordRecoveredProtectionStop(", REGISTRY)
+        self.assertIn("record.trailingActive=false;", REGISTRY)
+        self.assertIn("record.trailingStopPrice=0.0;", REGISTRY)
 
-    def test_trailing_stop_is_monotonic_for_both_directions(self):
-        self.assertIn("candidate<=live.stopLoss+tickSize*0.5", self.method)
-        self.assertIn("candidate>=live.stopLoss-tickSize*0.5", self.method)
-        self.assertIn("candidate<=saved.trailingStopPrice+tickSize*0.5", self.method)
-        self.assertIn("candidate>=saved.trailingStopPrice-tickSize*0.5", self.method)
-
-    def test_action_lock_precedes_exact_ticket_modification(self):
-        lock = self.method.index("BeginAction(live.positionIdentifier,2)")
-        modify = self.method.index("g_exec.ModifyStopsByTicket(")
-        self.assertLess(lock, modify)
-
-    def test_broker_stop_and_tp_verified_before_trailing_state_persisted(self):
-        identity = self.method.index("PositionSelectByTicket(live.ticket)")
-        persist = self.method.index("RecordTrailingStop(live.positionIdentifier,confirmedSl)")
-        release = self.method.index("ResolveAction(live.positionIdentifier,2)")
-        self.assertLess(identity, persist)
-        self.assertLess(persist, release)
-        self.assertIn("tpPreserved", self.method)
-
-    def test_uncertain_broker_result_keeps_lock_and_quarantines(self):
-        start = self.method.index("if(!g_exec.ModifyStopsByTicket(")
-        block = self.method[start:start + 900]
-        self.assertIn("action lock retained", block)
-        self.assertIn("g_hedgingLifecycleLock=true", block)
-
-    def test_trailing_manager_runs_after_break_even_before_snapshot_refresh(self):
-        be = EA.index("AxManageHedgingBreakEvenTickets()")
-        trail = EA.index("AxManageHedgingTrailingTickets()", be)
-        refresh = EA.index("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", trail)
-        self.assertLess(be, trail)
-        self.assertLess(trail, refresh)
-
-    def test_registry_rejects_invalid_or_weaker_trailing_prices(self):
-        start = REGISTRY.index("bool RecordTrailingStop(")
-        end = REGISTRY.index("bool RecordBreakEven(", start)
-        method = REGISTRY[start:end]
-        self.assertIn("!MathIsValidNumber(confirmedStop)", method)
-        self.assertIn("confirmedStop<record.initialSlPrice", method)
-        self.assertIn("confirmedStop>record.initialSlPrice", method)
-        self.assertIn("confirmedStop<record.trailingStopPrice", method)
-        self.assertIn("confirmedStop>record.trailingStopPrice", method)
+    def test_legacy_broker_stop_recovery_does_not_restore_trailing(self):
+        self.assertIn("RecordRecoveredProtectionStop", EA)
+        self.assertNotIn("g_virtualExitRegistry.RecordTrailingStop(", EA)
+        self.assertIn("record.trailingActive=false;", EA)
+        self.assertIn("record.trailingStopPrice=0.0;", EA)
 
 
 if __name__ == "__main__":
