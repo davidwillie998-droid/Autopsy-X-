@@ -138,7 +138,9 @@ def summarize_returns(trades: pd.DataFrame) -> dict[str, float | int]:
                 "median_net_return": float("nan"), "win_rate": float("nan"),
                 "total_compounded_return": float("nan"), "max_drawdown": float("nan")}
     values = pd.to_numeric(trades["net_return"], errors="coerce").dropna()
-    if values.empty or (values <= -1.0).any():
+    if (values.empty or
+            not np.isfinite(values.to_numpy(dtype=float)).all() or
+            (values <= -1.0).any()):
         raise ValueError("net returns must be finite and greater than -100%")
     equity = (1.0 + values).cumprod()
     drawdown = equity / equity.cummax() - 1.0
