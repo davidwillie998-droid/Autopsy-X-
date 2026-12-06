@@ -3,7 +3,9 @@ import unittest
 
 import pandas as pd
 
-from python.autopsy_research.conditional_cohort import (\n    fit_single_feature_cohort, walk_forward_cohort_evaluation,\n)
+from python.autopsy_research.conditional_cohort import (
+    fit_single_feature_cohort, walk_forward_cohort_evaluation,
+)
 
 
 class ConditionalCohortTests(unittest.TestCase):
