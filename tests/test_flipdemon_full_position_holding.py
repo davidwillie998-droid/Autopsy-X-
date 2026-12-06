@@ -7,16 +7,15 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 
 
 class FullPositionHoldingTests(unittest.TestCase):
-    def test_partial_take_profit_is_opt_in_and_bounded(self):
-        self.assertIn("InpEnablePartialTP        = false", EA)
+    def test_partial_profit_exits_are_disabled_and_legacy_recovery_is_not_an_entry_path(self):
+        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
         start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
         end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
         manager = EA[start:end]
-        self.assertIn("if(!InpEnablePartialTP) return(true);", manager)
-        self.assertIn("achievedRR<InpPartialTriggerRR", manager)
-        self.assertIn("g_virtualExitRegistry.BeginPartialCloseAction", manager)
-        self.assertIn("g_exec.ClosePartial(live.symbol,live.ticket,live.positionIdentifier", manager)
-        self.assertIn("saved.partialCloseCount>0", manager)
+        self.assertIn("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);", manager)
+        self.assertNotIn("AxManageHedgingPartialCloseTickets();", EA)
+        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertIn("AxManageHedgingSignalExitTickets();", EA)
 
     def test_live_position_manager_does_not_trigger_scale_out(self):
         self.assertNotIn("g_exit.CheckPartialTakeProfit(", EA)
