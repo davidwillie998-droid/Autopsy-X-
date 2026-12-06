@@ -1,6 +1,5 @@
 """Synthetic contract tests for offline overnight-drift research."""
 import unittest
-from datetime import datetime, timezone
 
 import pandas as pd
 
