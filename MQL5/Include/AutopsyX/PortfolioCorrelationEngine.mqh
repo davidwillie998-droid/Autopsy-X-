@@ -13,6 +13,7 @@ struct SAxPortfolioCorrelationSnapshot
    int      minimumSamples;
    int      lookbackBars;
    datetime latestCommonBar;
+   int      jointScenarioCount;
    bool     valid;
    string   reason;
   };
@@ -179,6 +180,173 @@ private:
      }
 
 public:
+   // One row per synchronized closed-bar interval across every portfolio
+   // symbol. Pairwise correlations cannot substitute for joint loss scenarios.
+   bool BuildJointReturns(const string &symbols[],const ENUM_TIMEFRAMES timeframe,
+                          const int lookbackBars,const int minimumSamples,
+                          datetime &scenarioTimes[],double &jointReturns[],
+                          SAxPortfolioCorrelationSnapshot &snapshot) const
+     {
+      int symbolCount=ArraySize(symbols);
+      snapshot.symbolCount=symbolCount;
+      snapshot.minimumSamples=minimumSamples;
+      snapshot.lookbackBars=lookbackBars;
+      snapshot.latestCommonBar=0;
+      snapshot.jointScenarioCount=0;
+      snapshot.valid=false;
+      snapshot.reason="UNSET";
+      ArrayResize(scenarioTimes,0);
+      ArrayResize(jointReturns,0);
+      if(symbolCount<1 || lookbackBars<minimumSamples+1 ||
+         minimumSamples<3 || PeriodSeconds(timeframe)<=0)
+        {
+         snapshot.reason="INVALID_JOINT_RETURN_CONFIGURATION";
+         return(false);
+        }
+      for(int i=0;i<symbolCount;i++)
+        {
+         if(StringLen(symbols[i])==0)
+           {
+            snapshot.reason=StringFormat("EMPTY_JOINT_RETURN_SYMBOL index=%d",i);
+            return(false);
+           }
+         for(int j=0;j<i;j++)
+            if(symbols[i]==symbols[j])
+              {
+               snapshot.reason=StringFormat("DUPLICATE_JOINT_RETURN_SYMBOL=%s",symbols[i]);
+               return(false);
+              }
+        }
+
+      MqlRates anchorRates[];
+      ArraySetAsSeries(anchorRates,false);
+      ResetLastError();
+      int anchorCopied=CopyRates(symbols[0],timeframe,1,lookbackBars+1,anchorRates);
+      if(anchorCopied<minimumSamples+1)
+        {
+         snapshot.reason=StringFormat("JOINT_ANCHOR_HISTORY_INSUFFICIENT symbol=%s copied=%d error=%d",
+                                      symbols[0],anchorCopied,GetLastError());
+         return(false);
+        }
+
+      MqlRates symbolRates[][ ];
+      // MQL5 does not support runtime-sized arrays of dynamic arrays. Keep the
+      // anchor timeline and align each additional symbol against it directly.
+      datetime alignedTimes[];
+      double alignedCloses[];
+      for(int i=0;i<anchorCopied;i++)
+        {
+         if(anchorRates[i].time<=0 || anchorRates[i].close<=0.0 ||
+            !ValidNumber(anchorRates[i].close) ||
+            (i>0 && anchorRates[i].time<=anchorRates[i-1].time))
+           {
+            snapshot.reason="JOINT_ANCHOR_HISTORY_INVALID_OR_NONCHRONOLOGICAL";
+            return(false);
+           }
+         double rowCloses[];
+         if(ArrayResize(rowCloses,symbolCount)!=symbolCount)
+           {
+            snapshot.reason="JOINT_ROW_ALLOCATION_FAILED";
+            return(false);
+           }
+         rowCloses[0]=anchorRates[i].close;
+         bool complete=true;
+         for(int symbolIndex=1;symbolIndex<symbolCount;symbolIndex++)
+           {
+            MqlRates rates[];
+            ArraySetAsSeries(rates,false);
+            ResetLastError();
+            int copied=CopyRates(symbols[symbolIndex],timeframe,1,lookbackBars+1,rates);
+            if(copied<minimumSamples+1)
+              {
+               snapshot.reason=StringFormat("JOINT_SYMBOL_HISTORY_INSUFFICIENT symbol=%s copied=%d error=%d",
+                                            symbols[symbolIndex],copied,GetLastError());
+               return(false);
+              }
+            bool found=false;
+            for(int rateIndex=0;rateIndex<copied;rateIndex++)
+               if(rates[rateIndex].time==anchorRates[i].time)
+                 {
+                  if(rates[rateIndex].close<=0.0 || !ValidNumber(rates[rateIndex].close))
+                    {
+                     snapshot.reason=StringFormat("JOINT_SYMBOL_CLOSE_INVALID symbol=%s",symbols[symbolIndex]);
+                     return(false);
+                    }
+                  rowCloses[symbolIndex]=rates[rateIndex].close;
+                  found=true;
+                  break;
+                 }
+            if(!found)
+              {
+               complete=false;
+               break;
+              }
+           }
+         if(!complete) continue;
+         int alignedCount=ArraySize(alignedTimes);
+         if(ArrayResize(alignedTimes,alignedCount+1)!=alignedCount+1 ||
+            ArrayResize(alignedCloses,(alignedCount+1)*symbolCount)!=(alignedCount+1)*symbolCount)
+           {
+            snapshot.reason="JOINT_PANEL_ALLOCATION_FAILED";
+            return(false);
+           }
+         alignedTimes[alignedCount]=anchorRates[i].time;
+         for(int column=0;column<symbolCount;column++)
+            alignedCloses[alignedCount*symbolCount+column]=rowCloses[column];
+        }
+
+      int periodSeconds=PeriodSeconds(timeframe);
+      for(int row=1;row<ArraySize(alignedTimes);row++)
+        {
+         if((long)(alignedTimes[row]-alignedTimes[row-1])!=(long)periodSeconds)
+            continue;
+         int scenario=snapshot.jointScenarioCount;
+         if(ArrayResize(scenarioTimes,scenario+1)!=scenario+1 ||
+            ArrayResize(jointReturns,(scenario+1)*symbolCount)!=(scenario+1)*symbolCount)
+           {
+            snapshot.reason="JOINT_RETURN_PANEL_ALLOCATION_FAILED";
+            ArrayResize(scenarioTimes,0);
+            ArrayResize(jointReturns,0);
+            return(false);
+           }
+         scenarioTimes[scenario]=alignedTimes[row];
+         for(int column=0;column<symbolCount;column++)
+           {
+            double previousClose=alignedCloses[(row-1)*symbolCount+column];
+            double currentClose=alignedCloses[row*symbolCount+column];
+            if(previousClose<=0.0 || currentClose<=0.0)
+              {
+               snapshot.reason="JOINT_RETURN_PRICE_INVALID";
+               ArrayResize(scenarioTimes,0);
+               ArrayResize(jointReturns,0);
+               return(false);
+              }
+            double value=MathLog(currentClose/previousClose);
+            if(!ValidNumber(value))
+              {
+               snapshot.reason="JOINT_RETURN_NONFINITE";
+               ArrayResize(scenarioTimes,0);
+               ArrayResize(jointReturns,0);
+               return(false);
+              }
+            jointReturns[scenario*symbolCount+column]=value;
+           }
+         snapshot.jointScenarioCount++;
+        }
+      if(snapshot.jointScenarioCount<minimumSamples)
+        {
+         snapshot.reason=StringFormat("JOINT_SCENARIO_SAMPLE_SHORTFALL required=%d actual=%d",
+                                      minimumSamples,snapshot.jointScenarioCount);
+         ArrayResize(scenarioTimes,0);
+         ArrayResize(jointReturns,0);
+         return(false);
+        }
+      snapshot.latestCommonBar=scenarioTimes[snapshot.jointScenarioCount-1];
+      snapshot.valid=true;
+      snapshot.reason="";
+      return(true);
+     }
+
    bool Evaluate(const string &symbols[],const ENUM_TIMEFRAMES timeframe,
                  const int lookbackBars,const int minimumSamples,
                  double &correlationMatrix[],
