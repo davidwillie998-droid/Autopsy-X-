@@ -797,11 +797,6 @@ public:
       return(false);
      }
 
-   //--- close part of an open position (scale-out). This EA runs on NETTING accounts, where
-   //--- CTrade::PositionClosePartial() is a hedging-only helper. On netting we reduce the
-   //--- existing position with an opposite market deal for the exact requested volume.
-   //--- close part of one broker-identified position. Ticket selection is mandatory on
-   //--- hedging accounts, where symbol selection can target a different same-symbol position.
    // Partial exits are intentionally disabled by FlipDemon policy.
    // A campaign exit must use ClosePosition() for the entire broker position.
    // This compatibility stub prevents legacy callers from submitting scale-outs.
