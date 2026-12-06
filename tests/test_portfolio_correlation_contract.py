@@ -52,6 +52,16 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn('correlationEngine.Evaluate(symbols,timeframe,lookbackBars,minimumSamples', RISK)
         self.assertIn('ArrayResize(correlationMatrix,0)', RISK)
 
+    def test_joint_return_panel_aligns_every_symbol_on_shared_closed_bars(self):
+        self.assertIn("BuildJointReturns(", ENGINE)
+        self.assertIn("jointScenarioCount", ENGINE)
+        self.assertIn("sourceTimes[offset+rateIndex]==anchorRates[i].time", ENGINE)
+        self.assertIn("jointReturns[scenario*symbolCount+column]=value", ENGINE)
+        self.assertIn("JOINT_SCENARIO_SAMPLE_SHORTFALL", ENGINE)
+        self.assertIn("JOINT_SYMBOL_HISTORY_INSUFFICIENT", ENGINE)
+        self.assertIn("Do not compare returns spanning missing bars", ENGINE)
+        self.assertIn("snapshot.latestCommonBar=scenarioTimes[snapshot.jointScenarioCount-1]", ENGINE)
+
     def test_engine_does_not_fabricate_monetary_capacity(self):
         self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
         self.assertNotIn("survivalBudgetMoney", ENGINE)
