@@ -7,6 +7,8 @@
 #ifndef AX_ACCOUNTRISKCALCULATOR_MQH
 #define AX_ACCOUNTRISKCALCULATOR_MQH
 
+#include <AutopsyX/PortfolioCorrelationEngine.mqh>
+
 struct SAxSymbolExposure
   {
    string symbol;
@@ -683,6 +685,58 @@ public:
            }
 
       reason="";
+      return(true);
+     }
+
+   // Converts the broker-reconciled symbol inventory into a timestamp-aligned
+   // correlation matrix. Unknown broker metadata or incomplete market history
+   // invalidates the result; this remains an observation, not a monetary limit.
+   bool              EvaluatePortfolioCorrelation(const SAxSymbolExposure &rows[],
+                                                    const ENUM_TIMEFRAMES timeframe,
+                                                    const int lookbackBars,
+                                                    const int minimumSamples,
+                                                    string &symbols[],
+                                                    double &correlationMatrix[],
+                                                    SAxPortfolioCorrelationSnapshot &snapshot) const
+     {
+      ArrayResize(symbols,0);
+      ArrayResize(correlationMatrix,0);
+      snapshot.symbolCount=ArraySize(rows);
+      snapshot.minimumSamples=minimumSamples;
+      snapshot.lookbackBars=lookbackBars;
+      snapshot.latestCommonBar=0;
+      snapshot.valid=false;
+      snapshot.reason="UNINITIALIZED_PORTFOLIO_CORRELATION";
+
+      int count=ArraySize(rows);
+      if(count<1)
+        {
+         snapshot.reason="EMPTY_RECONCILED_PORTFOLIO";
+         return(false);
+        }
+      if(ArrayResize(symbols,count)!=count)
+        {
+         snapshot.reason="PORTFOLIO_SYMBOL_ARRAY_ALLOCATION_FAILED";
+         return(false);
+        }
+      for(int i=0;i<count;i++)
+        {
+         if(!rows[i].metadataKnown || StringLen(rows[i].symbol)==0)
+           {
+            snapshot.reason=StringFormat("PORTFOLIO_SYMBOL_METADATA_UNKNOWN index=%d",i);
+            ArrayResize(symbols,0);
+            return(false);
+           }
+         symbols[i]=rows[i].symbol;
+        }
+
+      CPortfolioCorrelationEngine correlationEngine;
+      if(!correlationEngine.Evaluate(symbols,timeframe,lookbackBars,minimumSamples,
+                                     correlationMatrix,snapshot))
+        {
+         ArrayResize(correlationMatrix,0);
+         return(false);
+        }
       return(true);
      }
 
