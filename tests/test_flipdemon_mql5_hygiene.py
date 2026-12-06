@@ -98,55 +98,36 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertGreater(owners, 0, "No indicator handle owners discovered")
         self.assertEqual([], failures, "Indicator lifecycle issue(s):\n" + "\n".join(failures))
 
-    def test_partial_close_fails_closed_on_invalid_broker_volume_metadata(self):
+    def test_partial_take_profit_decision_path_is_removed(self):
         source = self.text[MQL_ROOT / "Include" / "AutopsyX" / "ExitEngine.mqh"]
-        start = source.find("bool              CheckPartialTakeProfit(")
-        end = source.find("SAxExitDecision   Evaluate(", start)
-        self.assertGreaterEqual(start, 0, "CheckPartialTakeProfit implementation not found")
-        self.assertGreater(end, start, "CheckPartialTakeProfit end boundary not found")
-        body = source[start:end]
-        self.assertIn("volumeToCloseOut=0.0;", body)
-        self.assertIn("double step = md.VolumeStep();", body)
-        self.assertIn("double minVol = md.VolumeMin();", body)
-        self.assertIn("step<=0.0 || minVol<=0.0", body)
-        self.assertIn("double vol = md.NormalizeVolume(rawVol);", body)
-        self.assertIn("return(volumeToCloseOut>0.0);", body)
-        self.assertNotIn("if(step<=0) step=0.01;", body)
+        self.assertNotIn("CheckPartialTakeProfit(", source)
+        self.assertNotIn("volumeToCloseOut", source)
 
     def test_partial_close_ambiguous_transport_outcomes_are_not_retried(self):
         execution = self.text[MQL_ROOT / "Include" / "AutopsyX" / "ExecutionEngine.mqh"]
         start = execution.find("ClosePartial(const string symbol")
         end = execution.find("//--- flip = close", start)
-        self.assertGreaterEqual(start, 0, "ClosePartial implementation not found")
-        self.assertGreater(end, start, "ClosePartial end boundary not found")
+        self.assertGreaterEqual(start, 0, "ClosePartial compatibility guard not found")
+        self.assertGreater(end, start, "ClosePartial guard end boundary not found")
         body = execution[start:end]
-        self.assertIn("bool &outcomeUncertain", body)
+        self.assertIn("Partial exits are disabled; use the full-position campaign exit.", body)
         self.assertIn("outcomeUncertain=false;", body)
-        self.assertIn("retcode==TRADE_RETCODE_TIMEOUT", body)
-        self.assertIn("retcode==TRADE_RETCODE_CONNECTION", body)
-        self.assertIn("outcomeUncertain=true;", body)
         self.assertIn("return(false);", body)
-
-        main = self.text[MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"]
-        self.assertIn("ClosePartial(_Symbol,g_posState.ticket,g_positionIdentifier,InpMagicNumber,volumeToClose,partErr,outcomeUncertain)", main)
-        self.assertIn("g_partialClosePending=true;", main)
-        self.assertIn("g_pendingPartialCloseVolume=volumeToClose;", main)
+        self.assertNotIn("m_trade.PositionClosePartial(", execution)
+        self.assertNotIn('"AXFDX|PARTIAL"', execution)
 
 
-    def test_partial_close_targets_exact_position_and_reconciles_all_exit_deal_volume(self):
+    def test_full_close_history_reconciles_all_exit_deal_volume(self):
         execution = self.text[MQL_ROOT / "Include" / "AutopsyX" / "ExecutionEngine.mqh"]
-        start = execution.find("ClosePartial(const string symbol")
-        end = execution.find("//--- flip = close", start)
-        body = execution[start:end]
-        self.assertIn("const ulong positionTicket", body)
-        self.assertIn("PositionSelectByTicket(positionTicket)", body)
-        self.assertIn("PositionClosePartial(positionTicket,volumeToClose)", body)
-        self.assertNotIn("PositionSelect(symbol)", body)
+        self.assertNotIn("PositionClosePartial(", execution)
+        self.assertNotIn('"AXFDX|PARTIAL"', execution)
 
         main = self.text[MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"]
         start = main.find("bool AxFetchCloseFinancials(")
         end = main.find("\nstring AxBuildEntryReason", start)
         body = main[start:end]
+        self.assertGreaterEqual(start, 0, "full-close financial history reconciler not found")
+        self.assertGreater(end, start, "full-close financial history boundary not found")
         self.assertIn("double &closedVolumeOut", body)
         self.assertIn("HistoryDealGetDouble(dealTicket,DEAL_VOLUME)", body)
         self.assertIn("weightedCloseValue+=dealPrice*dealVolume", body)
