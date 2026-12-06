@@ -18,8 +18,6 @@ private:
    double            m_dynamicTpRR;         // reward:risk multiple applied to emergency SL distance
    double            m_breakEvenTriggerPts;
    double            m_breakEvenLockPts;
-   double            m_trailStartPts;
-   double            m_trailDistancePts;
    int               m_maxHoldSeconds;
    double            m_maxHoldExtensionMultiplier; // how far past m_maxHoldSeconds a still-favorable,
                                                     // still-trending position may run before the
@@ -34,7 +32,6 @@ public:
      {
       m_emergencySlPts=300; m_dynamicTpRR=1.6;
       m_breakEvenTriggerPts=150; m_breakEvenLockPts=20;
-      m_trailStartPts=220; m_trailDistancePts=120;
       m_maxHoldSeconds=900; m_maxHoldExtensionMultiplier=1.0; m_spreadAbnormalMult=2.2;
       m_opposingExitConfidence=55.0;
       m_useAtrStops=true; m_atrMultiplier=1.8;
@@ -42,14 +39,12 @@ public:
 
    void              Configure(const double emergencySlPts,const double dynamicTpRR,
                                 const double breakEvenTriggerPts,const double breakEvenLockPts,
-                                const double trailStartPts,const double trailDistancePts,
                                 const int maxHoldSeconds,const double spreadAbnormalMult,
                                 const double opposingExitConfidence,const bool useAtrStops,
                                 const double atrMultiplier,const double maxHoldExtensionMultiplier=1.0)
      {
       m_emergencySlPts=emergencySlPts; m_dynamicTpRR=dynamicTpRR;
       m_breakEvenTriggerPts=breakEvenTriggerPts; m_breakEvenLockPts=breakEvenLockPts;
-      m_trailStartPts=trailStartPts; m_trailDistancePts=trailDistancePts;
       m_maxHoldSeconds=maxHoldSeconds; m_spreadAbnormalMult=spreadAbnormalMult;
       m_opposingExitConfidence=opposingExitConfidence;
       m_useAtrStops=useAtrStops; m_atrMultiplier=atrMultiplier;
@@ -121,30 +116,6 @@ public:
 
       bool improvesOnCurrent = (st.dir==AX_DIR_BUY) ? (candidate>st.initialSlPrice) : (candidate<st.initialSlPrice);
       if(!improvesOnCurrent) return(false);
-
-      newSlOut = md.NormalizePrice(candidate);
-      return(true);
-     }
-
-   //--- profit-management stage 3: momentum-adaptive trailing, only ever tightens ---
-   bool              CheckTrailing(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
-                                    const double currentSl,const CMomentumEngine &mom,double &newSlOut) const
-     {
-      double point = md.Point();
-      double favorablePts = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice)/point : (st.entryPrice-currentPrice)/point;
-      if(favorablePts < m_trailStartPts) return(false);
-
-      double dist = m_trailDistancePts;
-      if(mom.IsExhausted()) dist *= 0.55; // tighten aggressively once momentum is fading
-
-      double candidate = (st.dir==AX_DIR_BUY) ? currentPrice-dist*point : currentPrice+dist*point;
-
-      bool improvesOnCurrent = (st.dir==AX_DIR_BUY) ? (candidate>currentSl) : (candidate<currentSl);
-      if(!improvesOnCurrent) return(false);
-
-      int minStop = md.MinStopDistancePts();
-      double distFromPrice = MathAbs(currentPrice-candidate)/point;
-      if(distFromPrice < minStop) return(false);
 
       newSlOut = md.NormalizePrice(candidate);
       return(true);
