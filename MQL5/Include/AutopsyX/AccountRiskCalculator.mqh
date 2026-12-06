@@ -7,9 +7,6 @@
 #ifndef AX_ACCOUNTRISKCALCULATOR_MQH
 #define AX_ACCOUNTRISKCALCULATOR_MQH
 
-#define AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT 2.0
-
-
 struct SAxAccountRiskSnapshot
   {
    double equity;
@@ -48,7 +45,6 @@ class CAccountRiskCalculator
   {
 private:
    string m_auditFile;
-   double m_maxAccountRiskPercent;
 
    bool ValidNumber(const double value) const
      {
@@ -272,10 +268,6 @@ private:
          reason=pending?"INVALID_PENDING_LIMIT_VOLUME_OR_PRICE":"INVALID_PROPOSED_VOLUME_OR_PRICE";
       else if(!ValidNumber(perEntryRiskPercent) || perEntryRiskPercent<=0.0)
          reason="INVALID_PER_ENTRY_RISK_LIMIT";
-      else if(!ValidNumber(m_maxAccountRiskPercent) || MathAbs(m_maxAccountRiskPercent-AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT)>0.000001)
-         reason="ACCOUNT_STOP_RISK_LIMIT_NOT_CONFIGURED";
-      else if(perEntryRiskPercent>m_maxAccountRiskPercent)
-         reason="PER_ENTRY_RISK_LIMIT_EXCEEDS_CONFIGURED_MAXIMUM";
       else
         {
          bool stopOnLossSide=(direction==AX_DIR_BUY)?(stopPrice<entryPrice):(stopPrice>entryPrice);
@@ -351,16 +343,6 @@ public:
      {
       m_auditFile=StringFormat("FlipDemon_AccountRisk_%I64d.csv",
                                AccountInfoInteger(ACCOUNT_LOGIN));
-      m_maxAccountRiskPercent=AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT;
-     }
-
-   void              ConfigureMaxRiskPercent(const double maximumRiskPercent)
-     {
-      if(!ValidNumber(maximumRiskPercent) ||
-         MathAbs(maximumRiskPercent-AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT)>0.000001)
-         PrintFormat("FLIPDEMON RISK POLICY: requested %.4f%% rejected; immutable account-wide ceiling remains 2.0%%.",
-                     maximumRiskPercent);
-      m_maxAccountRiskPercent=AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT;
      }
 
    bool              ScanWithBudget(const double hardRiskBudgetMoney,
@@ -471,18 +453,12 @@ public:
       return(ScanWithBudget(0.0,snapshot));
      }
 
-   // Legacy compatibility wrapper. The live migration must move every caller
-   // to ScanWithBudget with the adaptive monetary survival allowance.
+   // Observation-only compatibility scan. It never manufactures a
+   // percentage-based account budget. Entry approval must receive an
+   // independently calculated adaptive monetary survival allowance.
    bool              Scan(SAxAccountRiskSnapshot &snapshot) const
      {
-      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      if(!ValidNumber(equity) || equity<=0.0)
-        {
-         snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
-         snapshot.exposureKnown=false;
-         return(false);
-        }
-      return(ScanWithBudget(equity*(AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT/100.0),snapshot));
+      return(ScanExposure(snapshot));
      }
 
    // Market execution reserves configured adverse slippage before calculating risk.
