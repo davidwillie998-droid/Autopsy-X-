@@ -238,10 +238,11 @@ require("m_trade.PositionClose(positionTicket)" in execution
         and "DEAL_ENTRY_OUT_BY" in execution
         and "closedVolume+tolerance<beforeVolume" in execution,
         "full closes require exact broker position, order-deal and closed-volume reconciliation")
-require("bool              ClosePartial(" in execution
-        and "MathAbs(exactOrderClosed-actualClosed)" in execution
-        and "HistoryDealGetInteger(resultDeal,DEAL_ORDER)!=orderTicket" in execution,
-        "partial closes require exact broker exit-order deal volume to match the position reduction")
+require("Partial exits are intentionally disabled by FlipDemon policy." in execution
+        and "Partial exits are disabled; use the full-position campaign exit." in execution
+        and "m_trade.PositionClosePartial(" not in execution
+        and '"AXFDX|PARTIAL"' not in execution,
+        "execution engine rejects every legacy partial-exit request and exposes no scale-out order path")
 require("void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &request" in ea
         and "trans.type==TRADE_TRANSACTION_DEAL_ADD" in ea
         and "trans.type==TRADE_TRANSACTION_HISTORY_ADD" in ea,
