@@ -104,3 +104,17 @@ No MQL5 integration or live order permission until:
 
 Passing source tests validates implementation contracts only. It does not
 establish that overnight drift exists or is profitable in any instrument.
+
+## Reproducibility
+
+Run the deterministic synthetic contract suite from the repository root with:
+
+```bash
+python -m pip install -r python/requirements.txt
+python -m pytest -q tests/test_overnight_drift_research.py
+```
+
+The fixture validates timestamp handling, Central Time daylight-saving
+conversion, quote freshness, executable long-side bid/ask treatment,
+explicit price-equivalent costs and chronological splitting. It does not
+substitute for instrument history or a market-performance backtest.
