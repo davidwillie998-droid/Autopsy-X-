@@ -429,9 +429,10 @@ public:
       return(Save(record) && IsPersisting());
      }
 
-   // Record a trailing stop only after the broker confirms the exact ticket's
-   // new stop. Stop progression is monotonic in the position's favorable side.
-   bool RecordTrailingStop(const ulong positionIdentifier,const double confirmedStop)
+   // Migrate an interrupted legacy stop action using the exact broker-confirmed
+   // protective level. This records existing protection only; it cannot create
+   // or advance a trailing-stop state.
+   bool RecordRecoveredProtectionStop(const ulong positionIdentifier,const double confirmedStop)
      {
       if(positionIdentifier==0 || confirmedStop<=0.0 ||
          !MathIsValidNumber(confirmedStop)) return(false);
@@ -439,20 +440,22 @@ public:
       if(!Find(positionIdentifier,record)) return(false);
       if(record.dir==AX_DIR_BUY)
         {
-         if(confirmedStop<record.initialSlPrice) return(false);
-         if(record.breakEvenDone && confirmedStop<record.initialSlPrice+record.originalRiskDistance) return(false);
-         if(record.trailingActive && confirmedStop<record.trailingStopPrice) return(false);
+         if(confirmedStop<record.initialSlPrice ||
+            confirmedStop<record.emergencySlPrice) return(false);
+         if(record.entryPrice>0.0 && confirmedStop>=record.entryPrice)
+            record.breakEvenDone=true;
         }
       else if(record.dir==AX_DIR_SELL)
         {
-         if(confirmedStop>record.initialSlPrice) return(false);
-         if(record.breakEvenDone && confirmedStop>record.initialSlPrice-record.originalRiskDistance) return(false);
-         if(record.trailingActive && confirmedStop>record.trailingStopPrice) return(false);
+         if(confirmedStop>record.initialSlPrice ||
+            confirmedStop>record.emergencySlPrice) return(false);
+         if(record.entryPrice>0.0 && confirmedStop<=record.entryPrice)
+            record.breakEvenDone=true;
         }
       else
          return(false);
-      record.trailingActive=true;
-      record.trailingStopPrice=confirmedStop;
+      record.trailingActive=false;
+      record.trailingStopPrice=0.0;
       record.emergencySlPrice=confirmedStop;
       record.virtualSlPrice=confirmedStop;
       return(Save(record) && IsPersisting());
