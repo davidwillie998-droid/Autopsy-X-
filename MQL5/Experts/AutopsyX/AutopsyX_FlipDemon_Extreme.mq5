@@ -3937,11 +3937,13 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    ENUM_ORDER_TYPE marginOrderType=(dir==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
    double marginPrice=(dir==AX_DIR_BUY) ? marginTick.ask : marginTick.bid;
    double requiredMargin=0.0;
-   if(!OrderCalcMargin(marginOrderType,_Symbol,lots,marginPrice,requiredMargin) ||
-      !MathIsValidNumber(requiredMargin) || requiredMargin<=0.0)
+   ResetLastError();
+   bool marginCalculated=OrderCalcMargin(marginOrderType,_Symbol,lots,marginPrice,requiredMargin);
+   int marginTerminalError=GetLastError();
+   if(!marginCalculated || !MathIsValidNumber(requiredMargin) || requiredMargin<=0.0)
      {
       PrintFormat("FLIPDEMON MARGIN ERROR: OrderCalcMargin failed or returned invalid margin for %s lots=%.8f price=%.10g; entry blocked. error=%d",
-                  _Symbol,lots,marginPrice,GetLastError());
+                  _Symbol,lots,marginPrice,marginTerminalError);
       return(false);
      }
    double projectedUsage=0.0,projectedLevel=0.0;
