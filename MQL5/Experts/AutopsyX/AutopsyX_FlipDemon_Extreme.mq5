@@ -113,8 +113,6 @@ input double InpMetalsMaxSpreadToAtr = 0.15;
 input double InpCryptoMaxSpreadToAtr = 0.30;
 input double InpStockIndexMaxSpreadToAtr = 0.15;
 input double InpSyntheticIndexMaxSpreadToAtr = 0.20;
-// Account-wide stop-risk ceiling is fixed in AccountRiskCalculator.mqh at 2.0%.
-   // It is not an input and cannot be raised by a terminal user.
 
 input group "=== ACCOUNT FLIP GROWTH ===";
 input bool            InpEnableAccountFlipEngine = true;   // Equity milestones adapt sizing within configured stop-risk and broker limits
@@ -332,7 +330,7 @@ input double InpGapRolloverSpikeMultiple = 3.0; // Current spread / prior rollin
 input group "=== RISK ENGINE ===";
 input double         InpDailyLossLimitPercent   = 8.0;    // Daily loss limit (%) - stops session when hit
 input int            InpMaxConsecutiveLosses    = 5;      // Max consecutive losses before pausing
-input int            InpMaxOpenPositions        = 1;      // Max simultaneously open positions
+input int            InpMaxOpenPositions        = 0;      // Zero disables the EA-imposed open-position count ceiling
 input int            InpMaxFlipsPerDay          = 0;       // 0 = no fixed daily flip-count cap; every opportunity must still pass all risk gates
 input int            InpMaxTradesPerRollingPeriod = 0;       // 0 = no fixed rolling trade-count cap; safety controls remain active
 input int            InpRollingPeriodSeconds    = 300;     // Rolling window length, seconds
@@ -341,7 +339,7 @@ input double         InpMaxSlippagePoints       = 30;      // Max acceptable sli
 input double         InpMinFreeMarginPercent    = 150.0;   // Existing minimum margin-level gate
 input double         InpEmergencyMarginLevel     = 150.0;   // Close this EA's managed position below this broker margin level
 input double         InpWeeklyLossLimitPercent  = 15.0;    // Weekly loss limit (%), Monday-anchored - stops the week when hit
-input int            InpMaxPositionsPerSymbol   = 1;       // Max simultaneously open positions on this symbol specifically
+input int            InpMaxPositionsPerSymbol   = 0;       // Zero disables the EA-imposed per-symbol position count ceiling
 input double         InpBrokerStopOutBufferPercent = 100.0; // Keep projected margin level this many percentage points above broker call/stop-out thresholds
 input int            InpMaxExecutionFailures    = 5;        // Max consecutive order-send failures before blocking new entries
 
