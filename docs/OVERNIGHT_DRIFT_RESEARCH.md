@@ -135,3 +135,20 @@ Those decisions require instrument-specific historical data and a separate
 walk-forward evaluation. Closing imbalance must be sourced from a documented
 venue feed and timestamped when published, not inferred from later price
 movement.
+
+## Training-only conditional cohort evaluator
+
+`python/autopsy_research/conditional_cohort.py` selects one simple
+single-feature threshold from the chronological training segment. Candidate
+quantile cutoffs and above/below directions are compared only inside that
+segment. The selected rule is then frozen and scored against the later
+holdout segment. The result includes training and holdout sample counts,
+mean and median net returns, and holdout win rate.
+
+This first evaluator is intentionally narrow. It is a leakage-control
+baseline, not a production model. It does not perform multi-feature
+optimization, statistical significance testing, bootstrap confidence
+intervals, multiple-testing correction, or regime adaptation. A positive
+synthetic fixture is only a software contract test, not evidence of a market
+edge. Real instrument data, minimum sample requirements, costs, and a final
+untouched evaluation remain mandatory.
