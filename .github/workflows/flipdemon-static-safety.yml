@@ -58,6 +58,8 @@ on:
       - 'tests/test_swing_intelligence.py'
       - 'tests/test_ornstein_uhlenbeck_research.py'
       - 'tests/test_vwap_residual_sampler.py'
+      - 'python/autopsy_research/broker_tick_contract.py'
+      - 'tests/test_broker_tick_contract.py'
       - 'python/autopsy_research/overnight_drift.py'
       - 'tests/test_overnight_drift_research.py'
       - 'python/autopsy_research/conditional_overnight.py'
@@ -153,6 +155,7 @@ jobs:
           python -m pytest -q tests/test_portfolio_correlation_contract.py
           python -m pip install 'pandas>=2.0' 'numpy>=1.24'
           python -m pytest -q tests/test_overnight_drift_research.py
+          python -m pytest -q tests/test_broker_tick_contract.py
           python -m pytest -q tests/test_conditional_overnight_contract.py
           python -m pytest -q tests/test_conditional_cohort.py
           python -m pytest -q tests/test_statistical_validation.py
