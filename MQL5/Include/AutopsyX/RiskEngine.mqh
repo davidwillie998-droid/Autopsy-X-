@@ -113,8 +113,7 @@ public:
                                 const double minFreeMarginPercent,
                                 const double weeklyLossLimitPercent=15.0,
                                 const int maxPositionsPerSymbol=1,
-                                const int maxExecutionFailures=5,
-)
+                                const int maxExecutionFailures=5)
      {
       // Legacy sizing input remains temporarily for compatibility. No fixed
        // upper percentage ceiling is imposed here; monetary survival approval
