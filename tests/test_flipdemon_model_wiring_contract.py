@@ -29,6 +29,18 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("Trade/Trade.mqh", dependencies["platform_dependencies"])
         self.assertEqual([], dependencies["unresolved_dependencies"])
 
+    def test_portfolio_exposure_scanner_carries_broker_symbol_relationship_metadata(self):
+        scanner = self.risk if hasattr(self, "risk") else RISK_PATH.read_text(encoding="utf-8-sig")
+        self.assertIn("SYMBOL_CURRENCY_BASE", scanner)
+        self.assertIn("SYMBOL_CURRENCY_PROFIT", scanner)
+        self.assertIn("SYMBOL_CURRENCY_MARGIN", scanner)
+        self.assertIn("SYMBOL_TRADE_CALC_MODE", scanner)
+        self.assertIn("SYMBOL_TRADE_CONTRACT_SIZE", scanner)
+        self.assertIn("SYMBOL_PATH", scanner)
+        self.assertIn("SYMBOL_RELATIONSHIP_METADATA_UNKNOWN", scanner)
+        self.assertIn("Blank currency fields are retained as unknown", scanner)
+        self.assertNotIn("StringFind(symbol,\"BTC\")", scanner)
+
     def test_tick_event_delegates_to_single_strategy_pipeline(self):
         on_tick = extract_function(self.ea, "OnTick")
         self.assertIn("AxProcessTick();", on_tick)
