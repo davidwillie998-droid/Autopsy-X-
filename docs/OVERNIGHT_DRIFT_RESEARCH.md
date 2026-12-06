@@ -118,3 +118,20 @@ The fixture validates timestamp handling, Central Time daylight-saving
 conversion, quote freshness, executable long-side bid/ask treatment,
 explicit price-equivalent costs and chronological splitting. It does not
 substitute for instrument history or a market-performance backtest.
+
+## Conditional feature contract
+
+The initial conditional-data gate is implemented in
+`python/autopsy_research/conditional_overnight.py`. Each session row must
+carry a unique session identifier, entry timestamp, latest feature
+availability timestamp, realized net outcome, and explicitly named numeric
+features. Every feature must have been observable no later than entry.
+Post-entry availability, naive timestamps, duplicate sessions, and
+non-finite feature values are rejected.
+
+The helper performs a chronological train/test split only after validation.
+It does not fit thresholds, choose feature directions, or claim an edge.
+Those decisions require instrument-specific historical data and a separate
+walk-forward evaluation. Closing imbalance must be sourced from a documented
+venue feed and timestamped when published, not inferred from later price
+movement.
