@@ -106,7 +106,7 @@ input group "=== MODE ===";
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
-input double         InpExtremeRiskPercent      = 5.0;                // EXTREME mode stop-risk % per trade
+input double         InpExtremeRiskPercent      = 5.0;                // Legacy base-size input; monetary survival approval remains independent
 input group "=== MARKET-CLASS EXECUTION POLICY ===";
 input double InpForexMaxSpreadToAtr = 0.10; // Initial configurable threshold, requires broker-specific replay calibration
 input double InpMetalsMaxSpreadToAtr = 0.15;
@@ -659,10 +659,9 @@ datetime              g_lastAccSignalTime = 0;
 //====================================================================
 double AxRiskPercentForMode(void)
   {
-   const double maximumRisk=2.0;
-   if(InpMode==AX_MODE_NORMAL)      return(MathMin(0.5,maximumRisk));
-   if(InpMode==AX_MODE_AGGRESSIVE)  return(MathMin(1.0,maximumRisk));
-   return(AxClampD(InpExtremeRiskPercent,0.05,maximumRisk));
+   if(InpMode==AX_MODE_NORMAL)      return(0.5);
+   if(InpMode==AX_MODE_AGGRESSIVE)  return(1.0);
+   return(InpExtremeRiskPercent);
   }
 
 // Margin utilisation is selected independently from strategy aggression and stop-loss risk.
@@ -5299,9 +5298,9 @@ void AxObserveGapHour(void)
 //====================================================================
 int OnInit(void)
   {
-   if(!MathIsValidNumber(InpExtremeRiskPercent) || InpExtremeRiskPercent<0.05)
+   if(!MathIsValidNumber(InpExtremeRiskPercent) || InpExtremeRiskPercent<=0.0)
      {
-      Print("FLIPDEMON INIT FAILED: Extreme mode risk must be finite and >=0.05%; the account-wide ceiling is fixed at 2.0%.");
+      Print("FLIPDEMON INIT FAILED: legacy base-size input must be finite and positive.");
       return(INIT_PARAMETERS_INCORRECT);
      }
    // Configure the account-wide calculator before startup reconciliation or any Scan call.
@@ -5612,7 +5611,7 @@ int OnInit(void)
                      InpMaxTradesPerRollingPeriod,InpRollingPeriodSeconds,
                      InpMaxSpreadPoints,InpMaxSlippagePoints,InpMinFreeMarginPercent,
                      InpWeeklyLossLimitPercent,InpMaxPositionsPerSymbol,
-                     InpMaxExecutionFailures,2.0);
+                     InpMaxExecutionFailures);
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
    //--- IMMEDIATE and CONFIRMED_CROSS_PLUS_STRUCTURE VWAP exit modes need live-price and structure-
