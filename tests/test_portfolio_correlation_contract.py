@@ -30,7 +30,9 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
 
     def test_pairwise_pearson_correlation_is_symmetric_and_bounded(self):
         self.assertIn("double covariance=n*sumXY-sumX*sumY;", ENGINE)
-        self.assertIn("correlation=covariance/MathSqrt(varianceX*varianceY);", ENGINE)
+        self.assertIn("double denominator=MathSqrt(varianceX*varianceY);", ENGINE)
+        self.assertIn("CORRELATION_DENOMINATOR_INVALID", ENGINE)
+        self.assertIn("correlation=covariance/denominator;", ENGINE)
         self.assertIn("MathMax(-1.0,MathMin(1.0,correlation))", ENGINE)
         self.assertIn("correlationMatrix[i*symbolCount+j]=value;", ENGINE)
         self.assertIn("correlationMatrix[j*symbolCount+i]=value;", ENGINE)
