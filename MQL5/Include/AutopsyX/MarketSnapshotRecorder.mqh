@@ -56,6 +56,9 @@ private:
    double               m_volumeMin;
    double               m_volumeMax;
    double               m_volumeStep;
+   bool                 m_captureIntegrity;
+   ulong                m_rowsWritten;
+   string               m_lastError;
    SAxMarketSnapshotRow m_rows[AX_MARKET_SNAPSHOT_CAPACITY];
 
    bool WriteHeader(void)
@@ -92,6 +95,9 @@ public:
       m_volumeMin=0.0;
       m_volumeMax=0.0;
       m_volumeStep=0.0;
+      m_captureIntegrity=true;
+      m_rowsWritten=0;
+      m_lastError="";
      }
 
    bool Init(const string symbol,const long magic,const bool enabled)
@@ -101,37 +107,88 @@ public:
       m_enabled=enabled;
       if(!m_enabled) return(true);
 
-      m_digits=(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS);
-      m_point=SymbolInfoDouble(symbol,SYMBOL_POINT);
-      m_tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
-      m_tickValue=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_VALUE);
-      m_volumeMin=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
-      m_volumeMax=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX);
-      m_volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+      long digitsValue=0;
+      bool digitsOk=SymbolInfoInteger(symbol,SYMBOL_DIGITS,digitsValue);
+      bool pointOk=SymbolInfoDouble(symbol,SYMBOL_POINT,m_point);
+      bool tickSizeOk=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE,m_tickSize);
+      bool tickValueOk=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_VALUE,m_tickValue);
+      bool volumeMinOk=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN,m_volumeMin);
+      bool volumeMaxOk=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX,m_volumeMax);
+      bool volumeStepOk=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP,m_volumeStep);
+      if(!digitsOk || !pointOk || !tickSizeOk || !tickValueOk ||
+         !volumeMinOk || !volumeMaxOk || !volumeStepOk ||
+         digitsValue<0 || m_point<=0.0 || m_tickSize<=0.0 ||
+         m_volumeMin<=0.0 || m_volumeMax<m_volumeMin || m_volumeStep<=0.0 ||
+         !MathIsValidNumber(m_point) || !MathIsValidNumber(m_tickSize) ||
+         !MathIsValidNumber(m_volumeMin) || !MathIsValidNumber(m_volumeMax) ||
+         !MathIsValidNumber(m_volumeStep))
+        {
+         m_captureIntegrity=false;
+         m_lastError="SYMBOL_METADATA_UNAVAILABLE_OR_INVALID";
+         PrintFormat("AUTOPSY X SNAPSHOT: invalid symbol metadata for %s; capture disabled.",symbol);
+         m_enabled=false;
+         return(false);
+        }
+      m_digits=(int)digitsValue;
       string sessionStamp=TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS);
       StringReplace(sessionStamp,".","_");
       StringReplace(sessionStamp,":","_");
       StringReplace(sessionStamp," ","_");
       m_fileName=StringFormat("AutopsyX_MarketSnapshots_%s_%I64d_%s.csv",symbol,magic,sessionStamp);
 
+      ResetLastError();
       m_file=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_SHARE_READ|FILE_ANSI,',');
       if(m_file==INVALID_HANDLE)
         {
+         int fileOpenError=GetLastError();
+         m_captureIntegrity=false;
+         m_lastError=StringFormat("FILE_OPEN_FAILED_%d",fileOpenError);
          PrintFormat("AUTOPSY X SNAPSHOT: cannot open %s (error %d). Snapshot export disabled; trading logic unchanged.",
-                     m_fileName,GetLastError());
+                     m_fileName,fileOpenError);
          m_enabled=false;
          return(false);
         }
 
-      if(FileSize(m_file)==0 && !WriteHeader())
+      ResetLastError();
+      ulong existingSize=FileSize(m_file);
+      int fileSizeError=GetLastError();
+      if(fileSizeError!=0)
         {
-         PrintFormat("AUTOPSY X SNAPSHOT: header write failed for %s (error %d).",m_fileName,GetLastError());
+         m_captureIntegrity=false;
+         m_lastError=StringFormat("FILE_SIZE_FAILED_%d",fileSizeError);
          FileClose(m_file);
          m_file=INVALID_HANDLE;
          m_enabled=false;
          return(false);
         }
-      FileSeek(m_file,0,SEEK_END);
+      if(existingSize==0)
+        {
+         ResetLastError();
+         bool headerWritten=WriteHeader();
+         int headerError=GetLastError();
+         if(!headerWritten || headerError!=0)
+          {
+         m_captureIntegrity=false;
+         m_lastError=StringFormat("HEADER_WRITE_FAILED_%d",headerError);
+         PrintFormat("AUTOPSY X SNAPSHOT: header write failed for %s (error %d).",m_fileName,headerError);
+         FileClose(m_file);
+         m_file=INVALID_HANDLE;
+         m_enabled=false;
+         return(false);
+          }
+        }
+      ResetLastError();
+      bool seekOk=FileSeek(m_file,0,SEEK_END);
+      int seekError=GetLastError();
+      if(!seekOk || seekError!=0)
+        {
+         m_captureIntegrity=false;
+         m_lastError=StringFormat("FILE_SEEK_FAILED_%d",seekError);
+         FileClose(m_file);
+         m_file=INVALID_HANDLE;
+         m_enabled=false;
+         return(false);
+        }
       m_ready=true;
       PrintFormat("AUTOPSY X SNAPSHOT: recording enabled, file=MQL5/Files/%s, capacity=%d rows.",
                   m_fileName,AX_MARKET_SNAPSHOT_CAPACITY);
@@ -151,6 +208,7 @@ public:
       if(!m_enabled || !m_ready) return(false);
       if(m_count>=AX_MARKET_SNAPSHOT_CAPACITY)
         {
+         m_captureIntegrity=false;
          m_dropped++;
          return(false);
         }
@@ -224,6 +282,7 @@ public:
         {
          SAxMarketSnapshotRow row=m_rows[m_head];
          double spreadPts=(m_point>0.0)?(row.tick.ask-row.tick.bid)/m_point:0.0;
+         ResetLastError();
          uint result=FileWrite(m_file,
             "TICK",2,row.sequence,m_symbol,m_magic,row.tick.time_msc,
             row.tick.bid,row.tick.ask,row.tick.last,row.tick.volume,row.tick.volume_real,row.tick.flags,
@@ -237,17 +296,31 @@ public:
             row.regimeClass,row.regimeConfidence,(int)row.superTrendAvailable,
             row.superTrendDirection,row.superTrendValue,row.superTrendMultiplier,
             (long)row.superTrendBarTime);
-         if(result==0)
+         int writeError=GetLastError();
+         if(result==0 || writeError!=0)
            {
+            m_captureIntegrity=false;
+            m_lastError=StringFormat("ROW_WRITE_FAILED_%d",writeError);
             PrintFormat("AUTOPSY X SNAPSHOT: write failed (error %d); %d buffered rows retained for retry.",
-                        GetLastError(),m_count);
+                        writeError,m_count);
             break;
            }
          m_head=(m_head+1)%AX_MARKET_SNAPSHOT_CAPACITY;
          m_count--;
+         m_rowsWritten++;
          written++;
         }
-      if(written>0) FileFlush(m_file);
+      if(written>0)
+        {
+         ResetLastError();
+         FileFlush(m_file);
+         int flushError=GetLastError();
+         if(flushError!=0)
+           {
+            m_captureIntegrity=false;
+            m_lastError=StringFormat("FILE_FLUSH_FAILED_%d",flushError);
+           }
+        }
       return(written);
      }
 
@@ -256,10 +329,33 @@ public:
       if(m_ready && m_file!=INVALID_HANDLE)
         {
          Flush(0);
-         // Footer records drops that occurred after the final accepted tick.
-         FileWrite(m_file,"SUMMARY",m_dropped);
+         if(m_count>0 || m_dropped>0) m_captureIntegrity=false;
+         // Footer makes incomplete captures distinguishable from valid regression data.
+         ResetLastError();
+         uint summaryWritten=FileWrite(m_file,"SUMMARY",2,m_rowsWritten,m_dropped,m_count,
+                                       (int)m_captureIntegrity,m_lastError);
+         int summaryError=GetLastError();
+         if(summaryWritten==0 || summaryError!=0) m_captureIntegrity=false;
+         ResetLastError();
          FileFlush(m_file);
+         int finalFlushError=GetLastError();
+         if(finalFlushError!=0)
+           {
+            m_captureIntegrity=false;
+            m_lastError=StringFormat("FINAL_FLUSH_FAILED_%d",finalFlushError);
+           }
+         ResetLastError();
          FileClose(m_file);
+         int closeError=GetLastError();
+         if(closeError!=0)
+           {
+            m_captureIntegrity=false;
+            m_lastError=StringFormat("FILE_CLOSE_FAILED_%d",closeError);
+           }
+         if(!m_captureIntegrity)
+            PrintFormat("AUTOPSY X SNAPSHOT: INCOMPLETE capture file=%s rows=%I64u dropped=%I64u buffered=%d reason=%s",
+                        m_fileName,m_rowsWritten,m_dropped,m_count,m_lastError);
+        }
         }
       m_file=INVALID_HANDLE;
       m_ready=false;
@@ -268,6 +364,9 @@ public:
    ulong DroppedRows(void) const { return(m_dropped); }
    int BufferedRows(void) const { return(m_count); }
    string FileName(void) const { return(m_fileName); }
+   bool CaptureIntegrity(void) const { return(m_captureIntegrity && m_dropped==0 && m_count==0); }
+   string LastError(void) const { return(m_lastError); }
+   ulong RowsWritten(void) const { return(m_rowsWritten); }
   };
 
 #endif // AX_MARKETSNAPSHOTRECORDER_MQH
