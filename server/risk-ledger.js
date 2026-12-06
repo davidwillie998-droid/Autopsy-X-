@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { isAbsolute } from 'node:path';
 
-const IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT = 2.0;
 
 export class RiskLedgerError extends Error {
   constructor(status, code, message) {
@@ -36,31 +35,16 @@ function accountIdentity(input) {
 function snapshotFields(input, now, maxAgeMs) {
   const equity = finiteNumber(input?.equity, 'equity', { min: 0, exclusive: true });
   const brokerRiskMoney = finiteNumber(input?.existingRiskMoney, 'existingRiskMoney');
-  const requestedMaxStopRiskPercent = input?.maxStopRiskPercent;
-  if (requestedMaxStopRiskPercent !== undefined &&
-      (typeof requestedMaxStopRiskPercent !== 'number' ||
-       !Number.isFinite(requestedMaxStopRiskPercent) ||
-       Math.abs(requestedMaxStopRiskPercent - IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT) > 0.000001)) {
-    fail(400, 'IMMUTABLE_ACCOUNT_RISK_CEILING',
-      'The account-wide stop-risk ceiling is immutable at 2.0 percent. Client-supplied policy changes are rejected.');
+  if (Object.prototype.hasOwnProperty.call(input || {}, 'maxStopRiskPercent')) {
+    fail(400, 'LEGACY_PERCENT_POLICY_REJECTED',
+      'Percentage-based account caps are retired. Supply adaptive monetary survivalBudgetMoney.');
   }
-  const maxStopRiskPercent = IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT;
+  const survivalBudgetMoney = finiteNumber(input?.survivalBudgetMoney, 'survivalBudgetMoney');
   const snapshotAtMs = finiteNumber(input?.snapshotAtMs, 'snapshotAtMs', { min: 0, exclusive: true });
   const snapshotId = String(input?.snapshotId ?? '').trim();
-  if (!snapshotId || snapshotId.length > 160) {
-    fail(400, 'INVALID_SNAPSHOT_ID', 'A non-empty snapshotId of at most 160 characters is required.');
-  }
-  if (snapshotAtMs > now + 5000 || now - snapshotAtMs > maxAgeMs) {
-    fail(409, 'STALE_BROKER_SNAPSHOT', 'Broker exposure snapshot is stale or has a future timestamp.');
-  }
-  return {
-    equity,
-    brokerRiskMoney,
-    maxStopRiskPercent,
-    hardCapMoney: equity * maxStopRiskPercent / 100.0,
-    snapshotAtMs,
-    snapshotId,
-  };
+  if (!snapshotId || snapshotId.length > 160) fail(400, 'INVALID_SNAPSHOT_ID', 'A non-empty snapshotId of at most 160 characters is required.');
+  if (snapshotAtMs > now + 5000 || now - snapshotAtMs > maxAgeMs) fail(409, 'STALE_BROKER_SNAPSHOT', 'Broker exposure snapshot is stale or has a future timestamp.');
+  return { equity, brokerRiskMoney, survivalBudgetMoney, hardCapMoney: survivalBudgetMoney, snapshotAtMs, snapshotId };
 }
 
 function transaction(db, callback) {
@@ -92,53 +76,67 @@ export function openRiskLedger(path, {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS risk_account_snapshots (
-      account_key TEXT PRIMARY KEY,
-      login TEXT NOT NULL,
-      server TEXT NOT NULL,
-      equity REAL NOT NULL CHECK (equity > 0),
-      broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+      account_key TEXT PRIMARY KEY, login TEXT NOT NULL, server TEXT NOT NULL,
+      equity REAL NOT NULL CHECK (equity > 0), broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
       hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
-      max_stop_risk_percent REAL NOT NULL DEFAULT 2.0 CHECK (max_stop_risk_percent = 2.0),
-      snapshot_at_ms INTEGER NOT NULL,
-      snapshot_id TEXT NOT NULL,
-      updated_at_ms INTEGER NOT NULL
+      snapshot_at_ms INTEGER NOT NULL, snapshot_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS risk_reservations (
-      reservation_id TEXT PRIMARY KEY,
-      account_key TEXT NOT NULL REFERENCES risk_account_snapshots(account_key),
-      instance_id TEXT NOT NULL,
-      idempotency_key TEXT NOT NULL,
-      risk_money REAL NOT NULL CHECK (risk_money > 0),
+      reservation_id TEXT PRIMARY KEY, account_key TEXT NOT NULL REFERENCES risk_account_snapshots(account_key),
+      instance_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, risk_money REAL NOT NULL CHECK (risk_money > 0),
       status TEXT NOT NULL CHECK (status IN ('active','released','settled','expired')),
-      expires_at_ms INTEGER NOT NULL,
-      created_at_ms INTEGER NOT NULL,
-      updated_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL,
       UNIQUE (account_key, idempotency_key)
     );
-    CREATE INDEX IF NOT EXISTS idx_risk_reservations_active
-      ON risk_reservations(account_key, status, expires_at_ms);
   `);
-
   const snapshotColumns = db.prepare('PRAGMA table_info(risk_account_snapshots)').all();
-  if (!snapshotColumns.some(column => column.name === 'max_stop_risk_percent')) {
-    db.exec('ALTER TABLE risk_account_snapshots ADD COLUMN max_stop_risk_percent REAL NOT NULL DEFAULT 2.0 CHECK (max_stop_risk_percent = 2.0)');
+  if (snapshotColumns.some(column => column.name === 'max_stop_risk_percent')) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`
+        CREATE TABLE risk_account_snapshots_v2 (
+          account_key TEXT PRIMARY KEY, login TEXT NOT NULL, server TEXT NOT NULL,
+          equity REAL NOT NULL CHECK (equity > 0), broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+          hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
+          snapshot_at_ms INTEGER NOT NULL, snapshot_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL
+        );
+        INSERT INTO risk_account_snapshots_v2
+          SELECT account_key,login,server,equity,broker_risk_money,0,snapshot_at_ms,snapshot_id,updated_at_ms
+          FROM risk_account_snapshots;
+        CREATE TABLE risk_reservations_v2 (
+          reservation_id TEXT PRIMARY KEY, account_key TEXT NOT NULL REFERENCES risk_account_snapshots_v2(account_key),
+          instance_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, risk_money REAL NOT NULL CHECK (risk_money > 0),
+          status TEXT NOT NULL CHECK (status IN ('active','released','settled','expired')),
+          expires_at_ms INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL,
+          UNIQUE (account_key, idempotency_key)
+        );
+        INSERT INTO risk_reservations_v2
+          SELECT reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms
+          FROM risk_reservations;
+        DROP TABLE risk_reservations;
+        DROP TABLE risk_account_snapshots;
+        ALTER TABLE risk_account_snapshots_v2 RENAME TO risk_account_snapshots;
+        ALTER TABLE risk_reservations_v2 RENAME TO risk_reservations;
+      `);
+      db.exec('CREATE INDEX IF NOT EXISTS idx_risk_reservations_active ON risk_reservations(account_key,status,expires_at_ms)');
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw error;
+    } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  } else {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_risk_reservations_active ON risk_reservations(account_key,status,expires_at_ms)');
   }
-
-  // Migrate existing installations from the former configurable policy. This
-  // is deliberately performed at startup so a stale 10%-100% row can never
-  // authorize a reservation after the fixed policy is deployed.
-  db.prepare('UPDATE risk_account_snapshots SET max_stop_risk_percent = ?, hard_cap_money = equity * ?')
-    .run(IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT, IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT / 100.0);
 
   const getSnapshot = db.prepare('SELECT * FROM risk_account_snapshots WHERE account_key = ?');
   const insertSnapshot = db.prepare(`
     INSERT INTO risk_account_snapshots
-      (account_key, login, server, equity, broker_risk_money, hard_cap_money, max_stop_risk_percent, snapshot_at_ms, snapshot_id, updated_at_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (account_key, login, server, equity, broker_risk_money, hard_cap_money, snapshot_at_ms, snapshot_id, updated_at_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(account_key) DO UPDATE SET
       login=excluded.login, server=excluded.server, equity=excluded.equity,
       broker_risk_money=excluded.broker_risk_money, hard_cap_money=excluded.hard_cap_money,
-      max_stop_risk_percent=excluded.max_stop_risk_percent, snapshot_at_ms=excluded.snapshot_at_ms, snapshot_id=excluded.snapshot_id,
       updated_at_ms=excluded.updated_at_ms
   `);
 
@@ -149,13 +147,13 @@ export function openRiskLedger(path, {
       if (fields.snapshotId === previous.snapshot_id &&
           fields.equity === previous.equity &&
           fields.brokerRiskMoney === previous.broker_risk_money &&
-          fields.maxStopRiskPercent === previous.max_stop_risk_percent) {
+          fields.survivalBudgetMoney === previous.hard_cap_money) {
         return { ...fields, duplicate: true };
       }
       fail(409, 'OUT_OF_ORDER_SNAPSHOT', 'Snapshot is not newer than the last accepted broker snapshot.');
     }
     insertSnapshot.run(identity.accountKey, identity.login, identity.server,
-      fields.equity, fields.brokerRiskMoney, fields.hardCapMoney, fields.maxStopRiskPercent,
+      fields.equity, fields.brokerRiskMoney, fields.hardCapMoney,
       fields.snapshotAtMs, fields.snapshotId, now);
     return { ...fields, duplicate: false };
   }
@@ -172,7 +170,7 @@ export function openRiskLedger(path, {
       return {
         ok: true, accountKey: identity.accountKey, snapshotId: snapshot.snapshotId,
         equity: snapshot.equity, brokerRiskMoney: snapshot.brokerRiskMoney,
-        maxStopRiskPercent: snapshot.maxStopRiskPercent, hardCapMoney: snapshot.hardCapMoney,
+        survivalBudgetMoney: snapshot.survivalBudgetMoney, hardCapMoney: snapshot.hardCapMoney,
         withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
         duplicate: snapshot.duplicate,
       };
@@ -228,7 +226,7 @@ export function openRiskLedger(path, {
       const totalAfterReservation = snapshot.broker_risk_money + pending + riskMoney;
       if (snapshot.broker_risk_money > snapshot.hard_cap_money + 0.01 ||
           totalAfterReservation > snapshot.hard_cap_money + 0.01) {
-        fail(409, 'ACCOUNT_RISK_BUDGET_EXCEEDED', 'Broker exposure plus active reservations would exceed the immutable 2.0 percent account-wide stop-risk ceiling.');
+        fail(409, 'ACCOUNT_RISK_BUDGET_EXCEEDED', 'Broker exposure plus active reservations would exceed the adaptive monetary survival budget.');
       }
 
       const reservationId = randomUUID();
@@ -239,7 +237,7 @@ export function openRiskLedger(path, {
           instanceId, idempotencyKey, riskMoney, expiresAtMs, now, now);
       return { ok: true, duplicate: false, reservationId, expiresAtMs,
         reservedRiskMoney: riskMoney, totalReservedRiskMoney: pending + riskMoney,
-        brokerRiskMoney: snapshot.broker_risk_money, maxStopRiskPercent: snapshot.max_stop_risk_percent,
+        brokerRiskMoney: snapshot.broker_risk_money, survivalBudgetMoney: snapshot.hard_cap_money,
         hardCapMoney: snapshot.hard_cap_money };
     });
   }
@@ -289,7 +287,7 @@ export function openRiskLedger(path, {
       db.prepare(`UPDATE risk_reservations SET status='settled',updated_at_ms=?
         WHERE reservation_id=? AND status='active'`).run(now, reservationId);
       return { ok: true, settled: true, withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
-        brokerRiskMoney: snapshot.brokerRiskMoney, maxStopRiskPercent: snapshot.maxStopRiskPercent,
+        brokerRiskMoney: snapshot.brokerRiskMoney, survivalBudgetMoney: snapshot.survivalBudgetMoney,
         hardCapMoney: snapshot.hardCapMoney,
         remainingRiskMoney: Math.max(0, snapshot.hardCapMoney - snapshot.brokerRiskMoney) };
     });
