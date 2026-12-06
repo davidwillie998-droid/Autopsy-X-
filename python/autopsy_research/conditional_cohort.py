@@ -129,3 +129,48 @@ def fit_single_feature_cohort(
     selected["holdout_sessions"] = int(len(holdout))
     selected["selection_scope"] = "training_only_single_feature"
     return selected
+
+
+def walk_forward_cohort_evaluation(
+    sessions: pd.DataFrame,
+    feature_columns: list[str],
+    initial_train_sessions: int,
+    test_sessions: int,
+    min_train_observations: int = 30,
+    bootstrap_repetitions: int = 500,
+) -> list[dict]:
+    """Run expanding-window fits followed by strictly later, non-overlapping tests.
+
+    Each completed test segment becomes historical training data for the next
+    fold. No fold uses observations from its own future test segment.
+    """
+    frame = validate_conditional_sessions(sessions, feature_columns)
+    if initial_train_sessions < min_train_observations:
+        raise ValueError("initial_train_sessions is below min_train_observations")
+    if test_sessions < 1:
+        raise ValueError("test_sessions must be positive")
+    if initial_train_sessions >= len(frame):
+        raise ValueError("no sessions remain for walk-forward testing")
+
+    results = []
+    train_end = initial_train_sessions
+    fold = 0
+    while train_end < len(frame):
+        test_end = min(train_end + test_sessions, len(frame))
+        window = frame.iloc[:test_end].copy()
+        train_fraction = train_end / test_end
+        result = fit_single_feature_cohort(
+            window,
+            feature_columns,
+            train_fraction=train_fraction,
+            min_train_observations=min_train_observations,
+            bootstrap_repetitions=bootstrap_repetitions,
+        )
+        result["fold"] = fold
+        result["train_end_utc"] = frame.iloc[train_end - 1]["entry_timestamp_utc"].isoformat()
+        result["test_start_utc"] = frame.iloc[train_end]["entry_timestamp_utc"].isoformat()
+        result["test_end_utc"] = frame.iloc[test_end - 1]["entry_timestamp_utc"].isoformat()
+        results.append(result)
+        fold += 1
+        train_end = test_end
+    return results
