@@ -28,10 +28,12 @@ private:
    bool PairCorrelation(const string leftSymbol,const string rightSymbol,
                         const ENUM_TIMEFRAMES timeframe,const int lookbackBars,
                         const int minimumSamples,double &correlation,
-                        int &sampleCount,string &reason) const
+                        int &sampleCount,datetime &latestCommonBar,
+                        string &reason) const
      {
       correlation=0.0;
       sampleCount=0;
+      latestCommonBar=0;
       reason="UNSET";
 
       if(StringLen(leftSymbol)==0 || StringLen(rightSymbol)==0 ||
@@ -105,6 +107,9 @@ private:
             break;
            }
         }
+
+      if(commonCount>0)
+         latestCommonBar=commonTimes[commonCount-1];
 
       int periodSeconds=PeriodSeconds(timeframe);
       if(periodSeconds<=0)
@@ -226,16 +231,25 @@ public:
            {
             double value=0.0;
             int samples=0;
+            datetime pairLatestCommonBar=0;
             string pairReason="";
             if(!PairCorrelation(symbols[i],symbols[j],timeframe,
                                 lookbackBars,minimumSamples,
-                                value,samples,pairReason))
+                                value,samples,pairLatestCommonBar,pairReason))
               {
                snapshot.reason=StringFormat("PAIR_REJECTED %s/%s: %s",
                                             symbols[i],symbols[j],pairReason);
                ArrayResize(correlationMatrix,0);
                return(false);
               }
+            if(pairLatestCommonBar<=0)
+              {
+               snapshot.reason="PAIR_COMMON_BAR_TIMESTAMP_UNKNOWN";
+               ArrayResize(correlationMatrix,0);
+               return(false);
+              }
+            if(snapshot.latestCommonBar==0 || pairLatestCommonBar<snapshot.latestCommonBar)
+               snapshot.latestCommonBar=pairLatestCommonBar;
             correlationMatrix[i*symbolCount+j]=value;
             correlationMatrix[j*symbolCount+i]=value;
            }
