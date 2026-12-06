@@ -26,6 +26,14 @@ struct SAxSymbolExposure
    int    sellPendingCount;
   };
 
+struct SAxCurrencyExposure
+  {
+   string currency;
+   double netUnits;
+   double grossLongUnits;
+   double grossShortUnits;
+  };
+
 struct SAxAccountRiskSnapshot
   {
    double equity;
@@ -238,13 +246,61 @@ private:
       return(true);
      }
 
+   bool AccumulateCurrencyExposure(SAxCurrencyExposure &rows[],
+                                     const string currency,const double signedUnits,
+                                     string &error) const
+     {
+      if(StringLen(currency)==0 || !ValidNumber(signedUnits))
+        {
+         error="INVALID_CURRENCY_EXPOSURE_INPUT";
+         return(false);
+        }
+      int count=ArraySize(rows);
+      int index=-1;
+      for(int i=0;i<count;i++)
+         if(rows[i].currency==currency)
+           {
+            index=i;
+            break;
+           }
+      if(index<0)
+        {
+         if(ArrayResize(rows,count+1)!=count+1)
+           {
+            error="CURRENCY_EXPOSURE_ARRAY_RESIZE_FAILED";
+            return(false);
+           }
+         index=count;
+         rows[index].currency=currency;
+         rows[index].netUnits=0.0;
+         rows[index].grossLongUnits=0.0;
+         rows[index].grossShortUnits=0.0;
+        }
+      rows[index].netUnits+=signedUnits;
+      if(signedUnits>0.0) rows[index].grossLongUnits+=signedUnits;
+      if(signedUnits<0.0) rows[index].grossShortUnits+=MathAbs(signedUnits);
+      if(!ValidNumber(rows[index].netUnits) ||
+         !ValidNumber(rows[index].grossLongUnits) ||
+         !ValidNumber(rows[index].grossShortUnits))
+        {
+         error="CURRENCY_EXPOSURE_AGGREGATE_OVERFLOW";
+         return(false);
+        }
+      return(true);
+     }
+
    bool AccumulateSymbolExposure(SAxSymbolExposure &rows[],
+                                  SAxCurrencyExposure &currencyRows[],
+                                  bool &currencyMappingComplete,
                                   const string symbol,const ENUM_AX_DIR direction,
+                                  const double volume,const double entryPrice,
                                   const double riskMoney,const bool pending,
                                   string &error) const
      {
       if(StringLen(symbol)==0 ||
          (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
+         !ValidNumber(volume) || volume<=0.0 ||
+         !ValidNumber(entryPrice) || entryPrice<=0.0 ||
          !ValidNumber(riskMoney) || riskMoney<0.0)
         {
          error="INVALID_SYMBOL_EXPOSURE_ROW";
@@ -301,6 +357,38 @@ private:
          error="SYMBOL_EXPOSURE_AGGREGATE_OVERFLOW";
          return(false);
         }
+      if(rows[index].tradeCalcMode==SYMBOL_CALC_MODE_FOREX ||
+         rows[index].tradeCalcMode==SYMBOL_CALC_MODE_FOREX_NO_LEVERAGE)
+        {
+         if(rows[index].baseCurrency=="" || rows[index].profitCurrency=="")
+           {
+            error=StringFormat("FOREX_CURRENCY_METADATA_MISSING symbol=%s",symbol);
+            return(false);
+           }
+         double baseUnits=volume*rows[index].contractSize;
+         double profitUnits=baseUnits*entryPrice;
+         if(!ValidNumber(baseUnits) || baseUnits<=0.0 ||
+            !ValidNumber(profitUnits) || profitUnits<=0.0)
+           {
+            error=StringFormat("FOREX_NOTIONAL_EXPOSURE_INVALID symbol=%s",symbol);
+            return(false);
+           }
+         double baseSigned=(direction==AX_DIR_BUY)?baseUnits:-baseUnits;
+         double profitSigned=(direction==AX_DIR_BUY)?-profitUnits:profitUnits;
+         if(!AccumulateCurrencyExposure(currencyRows,rows[index].baseCurrency,
+                                        baseSigned,error) ||
+            !AccumulateCurrencyExposure(currencyRows,rows[index].profitCurrency,
+                                        profitSigned,error))
+            return(false);
+        }
+      else
+        {
+         // CFDs, metals, crypto, indices and synthetic products need their
+         // own verified exposure conversion/correlation model. Do not label
+         // them uncorrelated merely because their calculation mode differs.
+         currencyMappingComplete=false;
+        }
+
       return(true);
      }
 
@@ -473,9 +561,13 @@ public:
    // Every live position and unfilled pending remainder is valued in account
    // currency through OrderCalcProfit; unknown rows reject the whole scan.
    bool              ScanPortfolioExposure(SAxSymbolExposure &rows[],
+                                             SAxCurrencyExposure &currencyRows[],
+                                             bool &currencyMappingComplete,
                                              string &reason) const
      {
       ArrayResize(rows,0);
+      ArrayResize(currencyRows,0);
+      currencyMappingComplete=true;
       reason="UNSET";
       bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       string seenSymbols[];
@@ -522,7 +614,11 @@ public:
             return(false);
            }
          ENUM_AX_DIR direction=(type==POSITION_TYPE_BUY)?AX_DIR_BUY:AX_DIR_SELL;
-         if(!AccumulateSymbolExposure(rows,symbol,direction,risk,false,error))
+         double volume=PositionGetDouble(POSITION_VOLUME);
+         double entryPrice=PositionGetDouble(POSITION_PRICE_OPEN);
+         if(!AccumulateSymbolExposure(rows,currencyRows,currencyMappingComplete,
+                                       symbol,direction,volume,entryPrice,
+                                       risk,false,error))
            {
             reason=error;
             return(false);
@@ -561,7 +657,16 @@ public:
             reason=error;
             return(false);
            }
-         if(!AccumulateSymbolExposure(rows,symbol,direction,risk,true,error))
+         double volume=OrderGetDouble(ORDER_VOLUME_CURRENT);
+         double entryPrice=OrderGetDouble(ORDER_PRICE_OPEN);
+         if(type==ORDER_TYPE_BUY_STOP_LIMIT || type==ORDER_TYPE_SELL_STOP_LIMIT)
+           {
+            double limitPrice=OrderGetDouble(ORDER_PRICE_STOPLIMIT);
+            if(limitPrice>0.0) entryPrice=limitPrice;
+           }
+         if(!AccumulateSymbolExposure(rows,currencyRows,currencyMappingComplete,
+                                       symbol,direction,volume,entryPrice,
+                                       risk,true,error))
            {
             reason=error;
             return(false);
