@@ -224,8 +224,8 @@ export function openRiskLedger(path, {
         FROM risk_reservations WHERE account_key=? AND status='active'`)
         .get(identity.accountKey).total;
       const totalAfterReservation = snapshot.broker_risk_money + pending + riskMoney;
-      if (snapshot.broker_risk_money > snapshot.hard_cap_money + 0.01 ||
-          totalAfterReservation > snapshot.hard_cap_money + 0.01) {
+      if (snapshot.broker_risk_money > snapshot.hard_cap_money + 0.000001 ||
+          totalAfterReservation > snapshot.hard_cap_money + 0.000001) {
         fail(409, 'ACCOUNT_RISK_BUDGET_EXCEEDED', 'Broker exposure plus active reservations would exceed the adaptive monetary survival budget.');
       }
 
