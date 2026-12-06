@@ -107,7 +107,7 @@ Before a feature is admitted to a conditional cohort, its dataset must identify:
 2. Source clock, original timestamp, UTC-normalized timestamp and timezone conversion rule.
 3. Bid, ask, spread, quote age, missing intervals and duplicate policy.
 4. Tick or bar sampling method, timeframe, completed-bar rule and session definition.
-5. Commission, swap/funding, slippage and any other charge applied to the simulated round trip.
+5. Per-observation commission per lot per round trip (account-currency units), signed long/short swap per lot per rollover (account-currency units), point size and round-trip slippage in points. Historical cost values may change over time and must remain timestamp-aligned.
 6. Feature name, units, calculation version, source observations and the latest time the feature became available.
 7. Label definition, entry/exit quote convention and the exact cost deductions used in net return.
 
