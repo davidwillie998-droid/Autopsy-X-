@@ -60,7 +60,7 @@ test('invalidates legacy percentage caps until a fresh monetary survival budget 
       existingRiskMoney: 0, survivalBudgetMoney: 200,
       snapshotAtMs: now + 1, snapshotId: 'migrated-fixed-cap',
     });
-    assert.equal(result.survivalBudgetMoney, 2.0);
+    assert.equal(result.survivalBudgetMoney, 200);
     assert.equal(result.hardCapMoney, 200);
   } finally {
     ledger.close();
@@ -80,7 +80,7 @@ test('reconciles broker risk against the adaptive monetary survival budget', () 
   const f = fixture();
   try {
     const result = f.ledger.reconcile({ ...f.base, existingRiskMoney: 30 });
-    assert.equal(result.survivalBudgetMoney, 2.0);
+    assert.equal(result.survivalBudgetMoney, 200);
     assert.equal(result.hardCapMoney, 200);
     assert.equal(result.withinCap, true);
   } finally { f.close(); }
@@ -92,7 +92,7 @@ test('rejects attempts to raise the immutable two-percent account-wide ceiling',
     expectCode(() => f.ledger.reconcile({ ...f.base, maxStopRiskPercent: 10.0 }),
       'LEGACY_PERCENT_POLICY_REJECTED');
     const result = f.ledger.reconcile(f.base);
-    assert.equal(result.survivalBudgetMoney, 2.0);
+    assert.equal(result.survivalBudgetMoney, 200);
     assert.equal(result.hardCapMoney, 200);
     const first = f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
       idempotencyKey: 'fixed-cap-entry-0001', riskMoney: 150 });
