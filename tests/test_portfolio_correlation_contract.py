@@ -1,0 +1,52 @@
+"""Source-contract tests for timestamp-aligned portfolio correlations."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE_PATH = ROOT / "MQL5/Include/AutopsyX/PortfolioCorrelationEngine.mqh"
+ENGINE = ENGINE_PATH.read_text(encoding="utf-8-sig")
+
+
+class PortfolioCorrelationContractTests(unittest.TestCase):
+    def test_engine_uses_closed_bar_history_for_each_symbol(self):
+        self.assertIn("CopyRates(leftSymbol,timeframe,1,lookbackBars+1,leftRates)", ENGINE)
+        self.assertIn("CopyRates(rightSymbol,timeframe,1,lookbackBars+1,rightRates)", ENGINE)
+        self.assertIn("ArraySetAsSeries(leftRates,false)", ENGINE)
+        self.assertIn("ArraySetAsSeries(rightRates,false)", ENGINE)
+
+    def test_returns_are_joined_by_exact_bar_timestamp(self):
+        self.assertIn("leftRates[i].time!=rightRates[j].time", ENGINE)
+        self.assertIn("commonTimes[commonCount]=leftRates[i].time", ENGINE)
+        self.assertIn("commonTimes[k]-commonTimes[k-1]", ENGINE)
+        self.assertIn("!= (long)periodSeconds", ENGINE.replace("!=(long)", "!= (long)"))
+        self.assertIn("Do not compare returns spanning missing bars", ENGINE)
+
+    def test_insufficient_or_invalid_history_fails_closed(self):
+        self.assertIn("leftCopied<minimumSamples+1", ENGINE)
+        self.assertIn("rightCopied<minimumSamples+1", ENGINE)
+        self.assertIn("sampleCount<minimumSamples", ENGINE)
+        self.assertIn("ZERO_OR_INVALID_RETURN_VARIANCE", ENGINE)
+        self.assertIn("DUPLICATE_OR_NONCHRONOLOGICAL_COMMON_TIMESTAMP", ENGINE)
+
+    def test_pairwise_pearson_correlation_is_symmetric_and_bounded(self):
+        self.assertIn("double covariance=n*sumXY-sumX*sumY;", ENGINE)
+        self.assertIn("correlation=covariance/MathSqrt(varianceX*varianceY);", ENGINE)
+        self.assertIn("MathMax(-1.0,MathMin(1.0,correlation))", ENGINE)
+        self.assertIn("correlationMatrix[i*symbolCount+j]=value;", ENGINE)
+        self.assertIn("correlationMatrix[j*symbolCount+i]=value;", ENGINE)
+        self.assertIn("correlationMatrix[i*symbolCount+i]=1.0;", ENGINE)
+
+    def test_invalid_portfolio_inputs_and_duplicate_symbols_are_rejected(self):
+        self.assertIn("INVALID_PORTFOLIO_CORRELATION_CONFIGURATION", ENGINE)
+        self.assertIn("DUPLICATE_SYMBOL=", ENGINE)
+        self.assertIn("EMPTY_SYMBOL_AT_INDEX_", ENGINE)
+
+    def test_engine_does_not_fabricate_monetary_capacity(self):
+        self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
+        self.assertNotIn("survivalBudgetMoney", ENGINE)
+        self.assertNotIn("hardRiskBudgetMoney", ENGINE)
+        self.assertNotIn("riskPercent", ENGINE)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
