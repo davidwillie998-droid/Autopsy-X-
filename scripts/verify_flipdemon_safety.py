@@ -610,8 +610,12 @@ require("existing.initialSlPrice" in ea
 require("AxSaveVirtualExitState(newTicket,true)" in ea
         and "PositionSelectByTicket(expectedTicket)" in ea
         and "g_virtualExitRegistry.RecordBreakEven(live.positionIdentifier" in ea
-        and "g_virtualExitRegistry.RecordTrailingStop(live.positionIdentifier" in ea,
-        "confirmed fills persist initial state and broker-confirmed break-even/trailing stops update the registry")
+        and "RecordRecoveredProtectionStop" in ea
+        and "AxManageHedgingTrailingTickets(" not in ea
+        and "g_exit.CheckTrailing(" not in ea
+        and "InpTrailStartPoints" not in ea
+        and "InpTrailDistancePoints" not in ea,
+        "confirmed fills retain durable break-even protection while all active trailing-stop paths remain disabled")
 require("g_virtualExitRegistry.Remove(g_positionIdentifier)" in ea
         and "position closed but state removal failed" in ea,
         "virtual-exit state is removed only after the broker position has been finalized")
