@@ -150,51 +150,6 @@ public:
       return(true);
      }
 
-   //--- optional scale-out: bank part of the position once it reaches triggerRR times the      ---
-   //--- ORIGINAL stop distance, letting the remainder ride under normal exit/trailing logic.    ---
-   //--- Fires once per position (caller tracks that via st.partialTaken / lastAccountedDealTicket). ---
-   bool              CheckPartialTakeProfit(const SAxPositionState &st,const CMarketData &md,
-                                             const double currentPrice,const double triggerRR,
-                                             const double closePercent,double &volumeToCloseOut) const
-     {
-      volumeToCloseOut=0.0;
-      if(st.partialTaken) return(false);
-      if(st.dir!=AX_DIR_BUY && st.dir!=AX_DIR_SELL) return(false);
-      if(!MathIsValidNumber(st.lots) || st.lots<=0.0 ||
-         !MathIsValidNumber(closePercent) || closePercent<=0.0 || closePercent>100.0 ||
-         !MathIsValidNumber(triggerRR) || triggerRR<=0.0 ||
-         !MathIsValidNumber(currentPrice) || currentPrice<=0.0)
-         return(false);
-
-      double slDist = MathAbs(st.entryPrice-st.originalSlPrice);
-      if(!MathIsValidNumber(slDist) || slDist<=0.0) return(false);
-
-      double favorable = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice) : (st.entryPrice-currentPrice);
-      if(favorable < slDist*triggerRR) return(false);
-
-      // Broker volume metadata must be known. Never invent a 0.01 step when the
-      // symbol's actual volume constraints are unavailable or inconsistent.
-      double step = md.VolumeStep();
-      double minVol = md.VolumeMin();
-      if(!MathIsValidNumber(step) || !MathIsValidNumber(minVol) ||
-         step<=0.0 || minVol<=0.0)
-         return(false);
-
-      double rawVol = st.lots*(closePercent/100.0);
-      if(!MathIsValidNumber(rawVol) || rawVol<=0.0) return(false);
-
-      // NormalizeVolume rounds down to the broker's actual step and rejects requests
-      // below the broker minimum. A failed normalization is a rejected partial, not success.
-      double vol = md.NormalizeVolume(rawVol);
-      if(!MathIsValidNumber(vol) || vol<minVol || vol<=0.0) return(false);
-
-      // Never close so much that the remainder drops below the broker's minimum lot.
-      if((st.lots-vol)<minVol) return(false);
-
-      volumeToCloseOut=vol;
-      return(volumeToCloseOut>0.0);
-     }
-
    //--- fast defensive exits: profit-management stage 4 + spec section 9 ---
    //--- vwapExitCheckDue/vwapValueAtCheck/lastClosedBarClose: passed by the caller only once per new ---
    //--- bar close (see main.mq5) - this is the ONE input to this whole function that, when it fires, ---
