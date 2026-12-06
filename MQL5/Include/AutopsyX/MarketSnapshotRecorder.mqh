@@ -356,7 +356,6 @@ public:
             PrintFormat("AUTOPSY X SNAPSHOT: INCOMPLETE capture file=%s rows=%I64u dropped=%I64u buffered=%d reason=%s",
                         m_fileName,m_rowsWritten,m_dropped,m_count,m_lastError);
         }
-        }
       m_file=INVALID_HANDLE;
       m_ready=false;
      }
