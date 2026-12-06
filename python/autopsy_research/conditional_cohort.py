@@ -11,6 +11,10 @@ import numpy as np
 import pandas as pd
 
 from .conditional_overnight import validate_conditional_sessions
+from .statistical_validation import (
+    block_bootstrap_mean_ci, block_bootstrap_one_sided_pvalue,
+    effective_sample_size, holm_adjust,
+)
 
 
 def fit_single_feature_cohort(
@@ -19,6 +23,8 @@ def fit_single_feature_cohort(
     train_fraction: float = 0.7,
     min_train_observations: int = 30,
     quantiles: tuple[float, ...] = (0.2, 0.3, 0.4, 0.6, 0.7, 0.8),
+    bootstrap_repetitions: int = 500,
+    minimum_effective_holdout: float = 20.0,
 ) -> dict:
     """Choose one feature/direction/cutoff using training data only.
 
@@ -32,6 +38,10 @@ def fit_single_feature_cohort(
         raise ValueError("min_train_observations must be at least 2")
     if not quantiles or any(not 0.0 < q < 1.0 for q in quantiles):
         raise ValueError("quantiles must be strictly between zero and one")
+    if bootstrap_repetitions < 200:
+        raise ValueError("bootstrap_repetitions must be at least 200")
+    if minimum_effective_holdout < 1:
+        raise ValueError("minimum_effective_holdout must be positive")
 
     frame = validate_conditional_sessions(sessions, feature_columns)
     split = int(len(frame) * train_fraction)
@@ -57,11 +67,27 @@ def fit_single_feature_cohort(
                     "train_count": int(len(cohort)),
                     "train_mean_net_return": float(cohort.mean()),
                     "train_median_net_return": float(cohort.median()),
+                    "train_returns": cohort.to_numpy(dtype=float),
                 })
     if not candidates:
         raise ValueError("no candidate cohort meets the training sample requirement")
 
-    # Deterministic tie-break: higher mean, then larger sample, then feature name.
+    # Correct the full candidate family, not just the winning rule.
+    p_values = []
+    for index, candidate in enumerate(candidates):
+        returns = candidate.pop("train_returns")
+        block_length = max(1, min(5, len(returns) // 5))
+        p_values.append(block_bootstrap_one_sided_pvalue(
+            returns, block_length, repetitions=bootstrap_repetitions,
+            seed=1729 + index,
+        ))
+    adjusted = holm_adjust(p_values)
+    for candidate, raw_p, adjusted_p in zip(candidates, p_values, adjusted):
+        candidate["train_bootstrap_p_value"] = raw_p
+        candidate["train_holm_adjusted_p_value"] = adjusted_p
+        candidate["train_familywise_significant"] = adjusted_p <= 0.05
+
+    # Selection remains based on training mean, never on holdout outcomes.
     selected = sorted(
         candidates,
         key=lambda item: (-item["train_mean_net_return"],
@@ -84,6 +110,21 @@ def fit_single_feature_cohort(
     selected["holdout_win_rate"] = (
         float((scored > 0).mean()) if len(scored) else float("nan")
     )
+    selected["holdout_effective_sample_size"] = (
+        effective_sample_size(scored.to_numpy(dtype=float)) if len(scored) else 0.0
+    )
+    selected["holdout_minimum_effective_sample_met"] = (
+        selected["holdout_effective_sample_size"] >= minimum_effective_holdout
+    )
+    if len(scored) >= 2:
+        block_length = max(1, min(5, len(scored) // 5))
+        selected["holdout_mean_bootstrap_ci"] = block_bootstrap_mean_ci(
+            scored.to_numpy(dtype=float), block_length,
+            repetitions=bootstrap_repetitions, seed=2718,
+        )
+    else:
+        selected["holdout_mean_bootstrap_ci"] = None
+    selected["candidate_count"] = int(len(candidates))
     selected["train_sessions"] = int(len(train))
     selected["holdout_sessions"] = int(len(holdout))
     selected["selection_scope"] = "training_only_single_feature"
