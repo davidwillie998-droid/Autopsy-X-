@@ -86,7 +86,7 @@ test('reconciles broker risk against the adaptive monetary survival budget', () 
   } finally { f.close(); }
 });
 
-test('rejects attempts to raise the immutable two-percent account-wide ceiling', () => {
+test('rejects legacy percentage fields instead of accepting policy changes', () => {
   const f = fixture();
   try {
     expectCode(() => f.ledger.reconcile({ ...f.base, maxStopRiskPercent: 10.0 }),
@@ -102,7 +102,7 @@ test('rejects attempts to raise the immutable two-percent account-wide ceiling',
   } finally { f.close(); }
 });
 
-test('rejects all client attempts to change the immutable ceiling while a reservation is unresolved', () => {
+test('rejects legacy percentage policy while a reservation is unresolved', () => {
   const f = fixture();
   try {
     f.ledger.reconcile(f.base);
@@ -115,7 +115,7 @@ test('rejects all client attempts to change the immutable ceiling while a reserv
   } finally { f.close(); }
 });
 
-test('rejects invalid configured stop-risk percentages', () => {
+test('rejects all legacy percentage budget fields', () => {
   const f = fixture();
   try {
     for (const value of [0, -1, 1.99, 2.01, 10.0, 100.01, Number.NaN]) {
