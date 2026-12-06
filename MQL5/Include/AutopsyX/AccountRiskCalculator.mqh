@@ -7,6 +7,17 @@
 #ifndef AX_ACCOUNTRISKCALCULATOR_MQH
 #define AX_ACCOUNTRISKCALCULATOR_MQH
 
+struct SAxSymbolExposure
+  {
+   string symbol;
+   double buyStopRiskMoney;
+   double sellStopRiskMoney;
+   int    buyPositionCount;
+   int    sellPositionCount;
+   int    buyPendingCount;
+   int    sellPendingCount;
+  };
+
 struct SAxAccountRiskSnapshot
   {
    double equity;
@@ -183,6 +194,66 @@ private:
       return(CalculateStopRisk(calcType,symbol,volume,entry,stop,true,riskMoney,error));
      }
 
+   bool AccumulateSymbolExposure(SAxSymbolExposure &rows[],
+                                  const string symbol,const ENUM_AX_DIR direction,
+                                  const double riskMoney,const bool pending,
+                                  string &error) const
+     {
+      if(StringLen(symbol)==0 ||
+         (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
+         !ValidNumber(riskMoney) || riskMoney<0.0)
+        {
+         error="INVALID_SYMBOL_EXPOSURE_ROW";
+         return(false);
+        }
+
+      int count=ArraySize(rows);
+      int index=-1;
+      for(int i=0;i<count;i++)
+         if(rows[i].symbol==symbol)
+           {
+            index=i;
+            break;
+           }
+      if(index<0)
+        {
+         if(ArrayResize(rows,count+1)!=count+1)
+           {
+            error="SYMBOL_EXPOSURE_ARRAY_RESIZE_FAILED";
+            return(false);
+           }
+         index=count;
+         rows[index].symbol=symbol;
+         rows[index].buyStopRiskMoney=0.0;
+         rows[index].sellStopRiskMoney=0.0;
+         rows[index].buyPositionCount=0;
+         rows[index].sellPositionCount=0;
+         rows[index].buyPendingCount=0;
+         rows[index].sellPendingCount=0;
+        }
+
+      if(direction==AX_DIR_BUY)
+        {
+         rows[index].buyStopRiskMoney+=riskMoney;
+         if(pending) rows[index].buyPendingCount++;
+         else        rows[index].buyPositionCount++;
+        }
+      else
+        {
+         rows[index].sellStopRiskMoney+=riskMoney;
+         if(pending) rows[index].sellPendingCount++;
+         else        rows[index].sellPositionCount++;
+        }
+
+      if(!ValidNumber(rows[index].buyStopRiskMoney) ||
+         !ValidNumber(rows[index].sellStopRiskMoney))
+        {
+         error="SYMBOL_EXPOSURE_AGGREGATE_OVERFLOW";
+         return(false);
+        }
+      return(true);
+     }
+
    bool WriteAudit(const SAxAccountRiskDecision &decision) const
      {
       int handle=FileOpen(m_auditFile,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|
@@ -345,6 +416,110 @@ public:
      {
       m_auditFile=StringFormat("FlipDemon_AccountRisk_%I64d.csv",
                                AccountInfoInteger(ACCOUNT_LOGIN));
+     }
+
+   // Broker-confirmed stop-risk grouped by symbol and direction. This is
+   // raw exposure evidence, not a correlation model or a survival allowance.
+   // Every live position and unfilled pending remainder is valued in account
+   // currency through OrderCalcProfit; unknown rows reject the whole scan.
+   bool              ScanPortfolioExposure(SAxSymbolExposure &rows[],
+                                             string &reason) const
+     {
+      ArrayResize(rows,0);
+      reason="UNSET";
+      bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
+      string seenSymbols[];
+      int seenCount=0;
+
+      int positions=PositionsTotal();
+      for(int i=0;i<positions;i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0)
+           {
+            reason=StringFormat("POSITION_ENUMERATION_FAILED index=%d",i);
+            return(false);
+           }
+         string symbol=PositionGetString(POSITION_SYMBOL);
+         long type=PositionGetInteger(POSITION_TYPE);
+         if(type!=POSITION_TYPE_BUY && type!=POSITION_TYPE_SELL)
+           {
+            reason=StringFormat("UNKNOWN_POSITION_TYPE ticket=%I64u",ticket);
+            return(false);
+           }
+         if(!hedging)
+           {
+            for(int j=0;j<seenCount;j++)
+               if(seenSymbols[j]==symbol)
+                 {
+                  reason=StringFormat("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL symbol=%s",symbol);
+                  return(false);
+                 }
+            if(ArrayResize(seenSymbols,seenCount+1)!=seenCount+1)
+              {
+               reason="NETTING_SYMBOL_TRACKER_RESIZE_FAILED";
+               return(false);
+              }
+            seenSymbols[seenCount]=symbol;
+            seenCount++;
+           }
+
+         double risk=0.0;
+         string error="";
+         if(!PositionRisk(ticket,risk,error))
+           {
+            reason=error;
+            return(false);
+           }
+         ENUM_AX_DIR direction=(type==POSITION_TYPE_BUY)?AX_DIR_BUY:AX_DIR_SELL;
+         if(!AccumulateSymbolExposure(rows,symbol,direction,risk,false,error))
+           {
+            reason=error;
+            return(false);
+           }
+        }
+
+      int orders=OrdersTotal();
+      for(int i=0;i<orders;i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason=StringFormat("PENDING_ORDER_ENUMERATION_FAILED index=%d",i);
+            return(false);
+           }
+         ENUM_ORDER_TYPE type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+         ENUM_AX_DIR direction;
+         if(type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_BUY_STOP ||
+            type==ORDER_TYPE_BUY_STOP_LIMIT)
+            direction=AX_DIR_BUY;
+         else if(type==ORDER_TYPE_SELL_LIMIT || type==ORDER_TYPE_SELL_STOP ||
+                 type==ORDER_TYPE_SELL_STOP_LIMIT)
+            direction=AX_DIR_SELL;
+         else
+           {
+            reason=StringFormat("UNSUPPORTED_ACTIVE_ORDER_TYPE ticket=%I64u type=%s",
+                                ticket,EnumToString(type));
+            return(false);
+           }
+
+         string symbol=OrderGetString(ORDER_SYMBOL);
+         double risk=0.0;
+         string error="";
+         if(!PendingOrderRisk(ticket,risk,error))
+           {
+            reason=error;
+            return(false);
+           }
+         if(!AccumulateSymbolExposure(rows,symbol,direction,risk,true,error))
+           {
+            reason=error;
+            return(false);
+           }
+        }
+
+      reason="";
+      return(true);
      }
 
    bool              ScanWithBudget(const double hardRiskBudgetMoney,
