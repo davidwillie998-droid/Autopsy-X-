@@ -68,6 +68,36 @@ class OvernightDriftResearchTests(unittest.TestCase):
         trades = build_overnight_trades(quotes)
         self.assertEqual(len(trades), 1)
 
+    def test_mixed_explicit_offsets_are_normalized(self):
+        quotes = pd.DataFrame({
+            "timestamp": [
+                "2026-01-01T23:05:00-06:00",
+                "2026-01-02T09:00:00-06:00",
+                "2026-07-02T22:05:00-05:00",
+                "2026-07-03T08:00:00-05:00",
+            ],
+            "bid": [10.0, 11.0, 20.0, 21.0],
+            "ask": [10.1, 11.1, 20.1, 21.1],
+        })
+        trades = build_overnight_trades(quotes)
+        self.assertEqual(len(trades), 2)
+
+    def test_rejects_infinite_summary_returns(self):
+        trades = pd.DataFrame({"net_return": [0.01, float("inf")]})
+        with self.assertRaises(ValueError):
+            summarize_returns(trades)
+
+    def test_exit_quote_outside_staleness_tolerance_is_rejected(self):
+        quotes = pd.DataFrame({
+            "timestamp": [
+                "2026-12-07T23:05:00Z",
+                "2026-12-08T08:50:00Z",  # 10 minutes before 03:00 CT
+            ],
+            "bid": [100.0, 101.0],
+            "ask": [100.2, 101.2],
+        })
+        self.assertTrue(build_overnight_trades(quotes).empty)
+
     def test_summary_and_chronological_split(self):
         trades = pd.DataFrame({
             "entry_timestamp_utc": pd.date_range("2026-01-01", periods=10, tz="UTC"),
