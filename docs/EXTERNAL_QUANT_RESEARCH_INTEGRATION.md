@@ -73,3 +73,52 @@ The repository's current README identifies a second-edition branch as a stable c
 - ML4T NASDAQ-100 microstructure case study: https://github.com/stefan-jansen/machine-learning-for-trading/tree/main/case_studies/nasdaq100_microstructure
 - ML4T FX case study: https://github.com/stefan-jansen/machine-learning-for-trading/tree/main/case_studies/fx_pairs
 - ML4T crypto perpetuals case study: https://github.com/stefan-jansen/machine-learning-for-trading/tree/main/case_studies/crypto_perps_funding
+
+
+## 4. AUTOPSY X source-level overlap audit
+
+This section maps the upstream research methods to the existing AUTOPSY X code. It is a source-level mapping, not a native MT5 execution trace.
+
+### Existing capabilities to reuse
+
+| ML4T research concept | Existing AUTOPSY X capability | Adoption decision |
+|---|---|---|
+| Tick and quote behaviour | `CMarketData`, `CMomentumEngine`, `CMicrostructureEngine` | Reuse existing tick buffer, tick-arrival velocity/acceleration, spread state and quote behaviour. Do not add a second tick-velocity engine. |
+| Inferred order flow | `COrderFlowEngine`, `CFootprintEngine`, `CVolumeProfileEngine`, `CPulseEngine` | Reuse existing tick-classified flow and volume-profile outputs. These are not equivalent to exchange-native aggressor-side order flow or a full order book. |
+| Liquidity and sweep context | `CLiquidityEngine`, structure and session-level engines | Reuse existing swing/equal-level, PDH/PDL/PWH/PWL, session levels and sweep/rejection state. Do not create a duplicate liquidity detector. |
+| Trend, volatility and regime | `CMomentumEngine`, `CRegimeEngine`, volatility and higher-timeframe components | Reuse current features. Research new statistical properties offline first; do not relabel existing indicators as new independent evidence. |
+| VWAP and intraday context | `CVWAPEngine`, advanced VWAP and session components | Reuse existing VWAP readings. Test incremental information after costs before assigning another score contribution. |
+| Spread and execution costs | spread-cost, execution-quality and broker-compatibility components | Extend the research data contract with measured commission, swap, slippage and quote-age data. Do not substitute a generic fixed spread for instrument-specific execution records. |
+| Portfolio dependence | portfolio-correlation and account-risk components | Reuse the existing correlation observations. Research outputs must not override the account-survival coordinator or broker constraints. |
+
+### What the upstream case studies do not give us
+
+- The NASDAQ-100 case study's 15-minute AlgoSeek TAQ-derived data and measured relative spreads are not a substitute for our broker's bid/ask tick history.
+- The EA's inferred tick direction is not exchange-native order-book imbalance. A heatmap or depth approximation must not be represented as verified market depth unless the broker supplies and the EA successfully subscribes to real depth updates.
+- No source-level evidence reviewed here establishes consistent depth availability across Exness, Weltrade, Deriv and Tickmill, especially for synthetic indices.
+- FX daily features, NASDAQ equity intraday features and crypto funding features have different clocks, labels, costs and market mechanics. They must remain separate research cohorts.
+- The existing overnight evaluator is quote-based. It cannot validate order-book hypotheses without a separate, timestamped depth dataset.
+
+### Required per-instrument research record
+
+Before a feature is admitted to a conditional cohort, its dataset must identify:
+
+1. Broker, account/server environment, exact symbol and asset class.
+2. Source clock, original timestamp, UTC-normalized timestamp and timezone conversion rule.
+3. Bid, ask, spread, quote age, missing intervals and duplicate policy.
+4. Tick or bar sampling method, timeframe, completed-bar rule and session definition.
+5. Commission, swap/funding, slippage and any other charge applied to the simulated round trip.
+6. Feature name, units, calculation version, source observations and the latest time the feature became available.
+7. Label definition, entry/exit quote convention and the exact cost deductions used in net return.
+
+A dataset missing a material field must be marked unavailable for that experiment, not filled with an assumed value.
+
+### Engineering decision
+
+The next implementation target is a broker-tick data provenance and quality contract for the Python research harness. It should validate instrument identity, timezone normalization, bid/ask integrity, quote freshness, sampling gaps and explicit cost fields before any feature calculation. Keep this work in Python research only. Do not wire a new MQL5 signal, add another indicator, or change execution authority based on this research mapping.
+
+The existing conditional cohort evaluator remains exploratory. Its training-set winner and adjusted p-value are not evidence of a deployable edge. Every candidate must survive later chronological folds, cost stress, an untouched final holdout and instrument-specific replication before any EA interface is considered.
+
+## 5. Upstream license verification
+
+The ML4T repository's current `LICENSE` file states MIT. Any copied or adapted code must retain its copyright and license notice. The Fincept Terminal repository is AGPL-3.0 and remains an optional standalone application, not an AUTOPSY X code dependency. Awesome Quant remains a catalogue; each individual library requires its own license and maintenance review.
