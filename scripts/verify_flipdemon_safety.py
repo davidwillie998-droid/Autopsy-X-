@@ -58,8 +58,9 @@ require("EvaluateMonetary(" in account_risk
 require("PROPOSED_ORDER_EXCEEDS_REMAINING_SURVIVAL_BUDGET" in account_risk
         and "snapshot.remainingRiskBudgetMoney+0.01" in account_risk,
         "monetary account-risk path blocks proposals exceeding remaining account survival capacity")
-require("ScanWithBudget(equity*(AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT/100.0),snapshot)" in account_risk,
-        "legacy percentage scan remains isolated as compatibility path pending full live-call migration")
+require("return(ScanExposure(snapshot));" in account_risk
+        and "ScanWithBudget(0.0,snapshot)" in account_risk,
+        "compatibility scans observe broker exposure without manufacturing an account-risk budget")
 require("#property strict" in ea, "MQL5 strict mode is enabled")
 require("class CHybridLotSizeIntelligence" in hybrid
         and "struct SAxHybridLotRequest" in hybrid
@@ -178,8 +179,9 @@ require("InpMaxExposureLots" not in ea and "InpMaxDirectionalExposureLots" not i
         and "m_maxExposureLots" not in risk and "m_maxDirectionalExposureLots" not in risk,
         "no fixed EA gross-lot or directional-lot ceiling remains")
 require("double lots=md.NormalizeVolume(rawLots);" in risk
-        and "projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
-        "initial volume is broker-normalized and remains bounded by monetary stop-risk")
+        and "m_maxRiskPercent" not in risk
+        and "maximumRisk=2.0" not in ea,
+        "initial volume is broker-normalized and no fixed 2 percent sizing ceiling remains")
 require("SYMBOL_VOLUME_MIN" in ea and "SYMBOL_VOLUME_MAX" in ea
         and "SYMBOL_VOLUME_STEP" in ea and "SYMBOL_VOLUME_LIMIT" in ea
         and "BROKER_SYMBOL_DIRECTIONAL_VOLUME_LIMIT" in ea,
@@ -419,8 +421,9 @@ require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit
 require("CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)" in ea
         and "sizingDecision.rejectionReason" in ea,
         "EA logs the risk engine sizing decision at the entry evaluation point")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,m_maxRiskPercent)" in risk,
-        "decision-record integration retains the configured per-entry risk maximum")
+require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
+        and "m_maxRiskPercent" not in risk,
+        "legacy base-size compatibility input has no fixed maximum percentage clamp")
 
 
 # Account-wide monetary risk calculator: this is a source guard, not an MQL5 compile.
@@ -430,27 +433,27 @@ account_risk = ACCOUNT_RISK.read_text(encoding="utf-8")
 RISK_ENGINE = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 require(RISK_ENGINE.is_file(), "strategy risk engine exists")
 risk_engine = RISK_ENGINE.read_text(encoding="utf-8")
-require("m_riskPercent=1.0; m_maxRiskPercent=2.0;" in risk_engine
-        and "m_maxRiskPercent            = 2.0;" in risk_engine
-        and "AxClampD(maxRiskPercent,0.05,100.0)" not in risk_engine,
-        "strategy sizing engine cannot raise the fixed 2.0 percent risk maximum")
-require("m_maxAccountRiskPercent" in account_risk and "ConfigureMaxRiskPercent" in account_risk
-        and "AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT 2.0" in account_risk
-        and "m_maxAccountRiskPercent=AX_IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT" in account_risk,
-        "account-wide monetary stop-risk is locked to the immutable 2.0 percent ceiling")
-require("InpMaxAccountStopRiskPercent" not in ea and "ConfigureMaxRiskPercent(2.0)" in ea,
-        "EA exposes no user override and configures the immutable 2.0 percent account-wide ceiling")
+require("m_maxRiskPercent" not in risk_engine
+        and "maximumRisk=2.0" not in ea
+        and "InpExtremeRiskPercent<0.05" not in ea,
+        "strategy sizing wrappers contain no fixed 2 percent ceiling")
+require("return(ScanExposure(snapshot));" in account_risk
+        and "EvaluateMonetary(" in account_risk
+        and "EvaluatePendingMonetary(" in account_risk,
+        "account risk calculator exposes observation-only scans and monetary entry approval")
 RISK_LEDGER = ROOT / "server/risk-ledger.js"
 require(RISK_LEDGER.is_file(), "persistent server-side account risk ledger exists")
 risk_ledger = RISK_LEDGER.read_text(encoding="utf-8")
-require("IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT = 2.0" in risk_ledger
-        and "IMMUTABLE_ACCOUNT_RISK_CEILING" in risk_ledger
-        and "UPDATE risk_account_snapshots SET max_stop_risk_percent = ?, hard_cap_money = equity * ?" in risk_ledger,
-        "server rejects client policy overrides and migrates legacy account rows to the fixed 2.0 percent ceiling")
-require("MathAbs(snapshot.maxRiskPercent-2.0)" in distributed
-        and 'maxStopRiskPercent\\":2.0,' in distributed
-        and "DoubleToString(snapshot.maxRiskPercent,4)" not in distributed,
-        "distributed reservations transmit only the immutable 2.0 percent policy")
+require("survivalBudgetMoney" in risk_ledger
+        and "LEGACY_PERCENT_POLICY_REJECTED" in risk_ledger
+        and "broker_risk_money,0,snapshot_at_ms" in risk_ledger
+        and "IMMUTABLE_ACCOUNT_STOP_RISK_PERCENT" not in risk_ledger,
+        "server accepts adaptive cash budgets, rejects legacy percentage fields and invalidates old caps on migration")
+require("snapshot.hardRiskBudgetMoney" in distributed
+        and "survivalBudgetMoney" in distributed
+        and "maxStopRiskPercent" not in distributed
+        and "2.0" not in distributed,
+        "distributed reservations transmit the current monetary survival budget")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
