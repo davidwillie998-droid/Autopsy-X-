@@ -10,6 +10,14 @@
 struct SAxSymbolExposure
   {
    string symbol;
+   string symbolPath;
+   string baseCurrency;
+   string profitCurrency;
+   string marginCurrency;
+   long   tradeCalcMode;
+   double contractSize;
+   double tickSize;
+   bool   metadataKnown;
    double buyStopRiskMoney;
    double sellStopRiskMoney;
    int    buyPositionCount;
@@ -194,6 +202,42 @@ private:
       return(CalculateStopRisk(calcType,symbol,volume,entry,stop,true,riskMoney,error));
      }
 
+   bool LoadSymbolProfile(const string symbol,SAxSymbolExposure &row,
+                          string &error) const
+     {
+      if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
+        {
+         error=StringFormat("SYMBOL_PROFILE_UNAVAILABLE symbol=%s",symbol);
+         return(false);
+        }
+
+      row.symbol=symbol;
+      row.symbolPath=SymbolInfoString(symbol,SYMBOL_PATH);
+      row.baseCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_BASE);
+      row.profitCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_PROFIT);
+      row.marginCurrency=SymbolInfoString(symbol,SYMBOL_CURRENCY_MARGIN);
+      row.tradeCalcMode=SymbolInfoInteger(symbol,SYMBOL_TRADE_CALC_MODE);
+      row.contractSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_CONTRACT_SIZE);
+      row.tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+      row.metadataKnown=false;
+
+      if(!ValidNumber(row.contractSize) || row.contractSize<=0.0 ||
+         !ValidNumber(row.tickSize) || row.tickSize<=0.0 ||
+         row.tradeCalcMode<0)
+        {
+         error=StringFormat("SYMBOL_PROFILE_INCOMPLETE symbol=%s path=%s calc_mode=%I64d contract=%.8f tick=%.8f",
+                            symbol,row.symbolPath,row.tradeCalcMode,
+                            row.contractSize,row.tickSize);
+         return(false);
+        }
+
+      // Blank currency fields are retained as unknown. They are not guessed
+      // from the ticker name, and downstream relationship logic must not treat
+      // an unknown currency or product path as an uncorrelated asset.
+      row.metadataKnown=true;
+      return(true);
+     }
+
    bool AccumulateSymbolExposure(SAxSymbolExposure &rows[],
                                   const string symbol,const ENUM_AX_DIR direction,
                                   const double riskMoney,const bool pending,
@@ -223,7 +267,13 @@ private:
             return(false);
            }
          index=count;
-         rows[index].symbol=symbol;
+         string profileError="";
+         if(!LoadSymbolProfile(symbol,rows[index],profileError))
+           {
+            ArrayResize(rows,count);
+            error=profileError;
+            return(false);
+           }
          rows[index].buyStopRiskMoney=0.0;
          rows[index].sellStopRiskMoney=0.0;
          rows[index].buyPositionCount=0;
@@ -517,6 +567,15 @@ public:
             return(false);
            }
         }
+
+      // A completed scan is only trustworthy when every row carries broker
+      // metadata. No ticker-name heuristics are used to invent relationships.
+      for(int i=0;i<ArraySize(rows);i++)
+         if(!rows[i].metadataKnown)
+           {
+            reason=StringFormat("SYMBOL_RELATIONSHIP_METADATA_UNKNOWN symbol=%s",rows[i].symbol);
+            return(false);
+           }
 
       reason="";
       return(true);
