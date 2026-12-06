@@ -31,7 +31,6 @@ class CRiskEngine
 private:
    //--- configuration ---
    double            m_riskPercent;
-   double            m_maxRiskPercent;
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
    int               m_maxOpenPositions;
@@ -95,7 +94,7 @@ private:
 public:
                      CRiskEngine(void)
      {
-      m_riskPercent=1.0; m_maxRiskPercent=2.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
+      m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
       m_maxOpenPositions=0; m_maxFlipsPerDay=20;
       m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
@@ -115,14 +114,13 @@ public:
                                 const double weeklyLossLimitPercent=15.0,
                                 const int maxPositionsPerSymbol=1,
                                 const int maxExecutionFailures=5,
-                                const double maxRiskPercent=2.0)
+)
      {
-      if(!MathIsValidNumber(maxRiskPercent) || MathAbs(maxRiskPercent-2.0)>0.000001)
-         PrintFormat("FLIPDEMON RISK ENGINE: requested maximum %.4f%% rejected; immutable account-wide ceiling remains 2.0%%.",
-                     maxRiskPercent);
-      m_maxRiskPercent            = 2.0;
-      m_riskPercent               = AxClampD(riskPercent,0.05,m_maxRiskPercent);
-      m_dailyLossLimitPercent     = dailyLossLimitPercent;
+      // Legacy sizing input remains temporarily for compatibility. No fixed
+       // upper percentage ceiling is imposed here; monetary survival approval
+       // is a separate account-wide authority.
+       m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;
+       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
       // Zero disables the software position-count ceiling. Negative values are
       // normalized to zero as well. Aggregate stop-risk, margin, broker volume,
@@ -168,7 +166,7 @@ public:
      }
 
    //--- position sizing: risk-percent based, never martingale, never scaled by loss streak. ---
-   //--- uses the mode-clamped percent fixed once in Configure() - a single source of truth. ---
+   //--- legacy percentage sizing; final approval remains with the monetary account-risk gate. ---
    double            CalculateLotSize(const CMarketData &md,const double entryPrice,
                                       const double stopPrice,const ENUM_AX_DIR direction,
                                       SAxRiskSizingDecision &decision) const
