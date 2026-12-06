@@ -149,22 +149,21 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertIn("g_engineState=AX_ENGINE_PAUSED", manager[uncertain:])
         self.assertIn("no second close request", manager[uncertain:])
 
-    def test_multi_position_tick_runs_partial_manager_before_quarantine(self):
+    def test_multi_position_tick_never_invokes_partial_close_manager(self):
         start = EA.index("void AxProcessTick(void)")
         end = EA.index("SAxHedgingCampaignSnapshot hedgingSnapshot", start)
         tick = EA[start:end]
-        self.assertIn("AxManageHedgingPartialCloseTickets()", tick)
-        self.assertLess(tick.index("AxManageHedgingPartialCloseTickets()"),
-                        tick.index("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", tick.index("AxManageHedgingPartialCloseTickets()")))
+        self.assertNotIn("AxManageHedgingPartialCloseTickets()", tick)
         self.assertIn("AxReconcileVirtualExitTickets(false)", tick)
+        self.assertIn("AxManageHedgingVirtualExitTickets()", tick)
 
-    def test_runtime_tick_recovers_locked_partial_before_virtual_exit_reconcile(self):
+    def test_runtime_tick_recovers_legacy_partial_actions_before_virtual_exit_reconcile(self):
         start = EA.index("void AxProcessTick(void)")
         end = EA.index("SAxHedgingCampaignSnapshot hedgingSnapshot", start)
         tick = EA[start:end]
         self.assertLess(tick.index("AxRecoverLockedPartialCloseActions()"),
                         tick.index("AxReconcileVirtualExitTickets(false)"))
-        self.assertIn("AxManageHedgingPartialCloseTickets()", tick)
+        self.assertNotIn("AxManageHedgingPartialCloseTickets()", tick)
 
     def test_recovery_handles_ledger_commit_before_virtual_exit_cursor(self):
         start = EA.index("bool AxRecoverHedgingPartialCloseAction(")
