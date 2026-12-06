@@ -96,10 +96,10 @@ public:
                      CRiskEngine(void)
      {
       m_riskPercent=1.0; m_maxRiskPercent=2.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
-      m_maxOpenPositions=1; m_maxFlipsPerDay=20;
+      m_maxOpenPositions=0; m_maxFlipsPerDay=20;
       m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
-      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1;
+      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=0;
       m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
