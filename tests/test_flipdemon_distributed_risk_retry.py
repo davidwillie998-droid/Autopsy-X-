@@ -587,7 +587,7 @@ class FullCloseBrokerReconciliationTests(unittest.TestCase):
 
     def test_full_close_submits_once_and_never_retries_partial_or_ambiguous_result(self):
         start = self.execution.index("bool              ClosePosition(const string symbol,const ulong positionTicket")
-        end = self.execution.index("//--- close part of an open position", start)
+        end = self.execution.index("// Partial exits are intentionally disabled", start)
         method = self.execution[start:end]
         self.assertEqual(method.count("m_trade.PositionClose(positionTicket)"), 1)
         self.assertIn("TRADE_RETCODE_DONE_PARTIAL", method)
