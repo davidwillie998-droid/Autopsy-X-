@@ -61,9 +61,6 @@ on:
       - 'python/autopsy_research/overnight_drift.py'
       - 'tests/test_overnight_drift_research.py'
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
-      - 'python/autopsy_research/overnight_drift.py'
-      - 'tests/test_overnight_drift_research.py'
-      - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
       - '.github/workflows/flipdemon-static-safety.yml'
   pull_request:
     paths:
