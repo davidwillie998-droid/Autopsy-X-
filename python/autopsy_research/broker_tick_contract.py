@@ -33,8 +33,8 @@ def validate_broker_tick_data(
     """Validate one broker/symbol tick series and add normalized UTC timestamps.
 
     The input timestamp must preserve its original timezone or UTC offset.
-    Cost metadata is required, finite and constant within the supplied
-    instrument dataset. Swap values may be negative; commission and slippage
+    Cost metadata is required and finite on every row so historical changes can
+    be represented. Swap values may be negative; commission and slippage
     must be non-negative. Values are not converted between account currencies.
     """
     missing = REQUIRED_COLUMNS.difference(ticks.columns)
@@ -84,10 +84,6 @@ def validate_broker_tick_data(
     ):
         if (frame[column] < 0).any():
             raise ValueError(f"{column} must be non-negative")
-    for column in COST_COLUMNS:
-        if frame[column].nunique(dropna=False) != 1:
-            raise ValueError(f"{column} must be constant within one dataset")
-
     frame = frame.sort_values("timestamp_utc", kind="stable").reset_index(drop=True)
     if frame["timestamp_utc"].duplicated().any():
         raise ValueError("duplicate normalized UTC timestamps are ambiguous")
