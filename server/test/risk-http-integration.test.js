@@ -129,7 +129,7 @@ test('HTTP lost response after committed reservation returns the same reservatio
     server: 'Integration-Test-Broker',
     equity: 10000,
     existingRiskMoney: 0,
-    maxStopRiskPercent: 2.0,
+    survivalBudgetMoney: 200,
     snapshotAtMs: Date.now(),
     snapshotId: 'http-snapshot-0001',
   };
@@ -201,7 +201,7 @@ test('HTTP lost response after committed reservation returns the same reservatio
     verificationDb.close();
   }
 
-  // The same key must never be rebound to a different risk amount.
+  // The same key must never be rebound to a different risk amount or survival allowance.
   const conflictingRetryResponse = await fetch(`${proxyUrl}/risk/reserve`, {
     method: 'POST',
     headers,
