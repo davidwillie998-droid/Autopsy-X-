@@ -5307,7 +5307,6 @@ int OnInit(void)
       return(INIT_PARAMETERS_INCORRECT);
      }
    // Configure the account-wide calculator before startup reconciliation or any Scan call.
-   g_accountRisk.ConfigureMaxRiskPercent(2.0);
 
    // Account-wide order approval is serialized across every FLIPDEMON instance
    // attached to this MT5 terminal. Separate terminals require an external coordinator.
