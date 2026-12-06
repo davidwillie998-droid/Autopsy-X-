@@ -193,6 +193,7 @@ public:
       snapshot.lookbackBars=lookbackBars;
       snapshot.latestCommonBar=0;
       snapshot.jointScenarioCount=0;
+      snapshot.jointScenarioCount=0;
       snapshot.valid=false;
       snapshot.reason="UNSET";
       ArrayResize(scenarioTimes,0);
@@ -386,6 +387,7 @@ public:
       snapshot.minimumSamples=minimumSamples;
       snapshot.lookbackBars=lookbackBars;
       snapshot.latestCommonBar=0;
+      snapshot.jointScenarioCount=0;
       snapshot.valid=false;
       snapshot.reason="UNSET";
       ArrayResize(correlationMatrix,0);
