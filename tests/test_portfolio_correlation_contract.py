@@ -5,6 +5,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_PATH = ROOT / "MQL5/Include/AutopsyX/PortfolioCorrelationEngine.mqh"
 ENGINE = ENGINE_PATH.read_text(encoding="utf-8-sig")
+RISK_PATH = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
+RISK = RISK_PATH.read_text(encoding="utf-8-sig")
 
 
 class PortfolioCorrelationContractTests(unittest.TestCase):
@@ -42,6 +44,13 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn("INVALID_PORTFOLIO_CORRELATION_CONFIGURATION", ENGINE)
         self.assertIn("DUPLICATE_SYMBOL=", ENGINE)
         self.assertIn("EMPTY_SYMBOL_AT_INDEX_", ENGINE)
+
+    def test_account_risk_scanner_bridges_reconciled_symbols_to_correlation(self):
+        self.assertIn('#include <AutopsyX/PortfolioCorrelationEngine.mqh>', RISK)
+        self.assertIn('EvaluatePortfolioCorrelation(const SAxSymbolExposure &rows[]', RISK)
+        self.assertIn('PORTFOLIO_SYMBOL_METADATA_UNKNOWN', RISK)
+        self.assertIn('correlationEngine.Evaluate(symbols,timeframe,lookbackBars,minimumSamples', RISK)
+        self.assertIn('ArrayResize(correlationMatrix,0)', RISK)
 
     def test_engine_does_not_fabricate_monetary_capacity(self):
         self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
