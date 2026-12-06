@@ -21,11 +21,16 @@ class FullPositionHoldingTests(unittest.TestCase):
         self.assertNotIn("g_exit.CheckPartialTakeProfit(", EA)
         self.assertNotIn("AxExecutePartialClose(volToClose)", EA)
 
-    def test_full_exit_and_protective_stop_management_remain(self):
+    def test_full_exit_and_break_even_management_remain_without_trailing(self):
         self.assertIn("if(dec.shouldExit)", EA)
         self.assertIn("AxCloseAndRecord(dec.reason)", EA)
         self.assertIn("g_exit.CheckBreakEven(", EA)
-        self.assertIn("g_exit.CheckTrailing(", EA)
+        self.assertNotIn("g_exit.CheckTrailing(", EA)
+        self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
+        self.assertNotIn("InpTrailStartPoints", EA)
+        self.assertNotIn("InpTrailDistancePoints", EA)
+        self.assertNotIn("RecordTrailingStop(", EA)
+        self.assertIn("RecordRecoveredProtectionStop", EA)
 
     def test_legacy_partial_reconciliation_is_retained_for_restart_safety(self):
         self.assertIn("AxRetryPendingPartialClose();", EA)
