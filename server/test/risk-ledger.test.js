@@ -15,7 +15,7 @@ function fixture(options = {}) {
   let ledgerClosed = false;
   const base = {
     login: '12345678', server: 'Broker-Live',
-    equity: 10000, existingRiskMoney: 0, maxStopRiskPercent: 2.0,
+    equity: 10000, existingRiskMoney: 0, survivalBudgetMoney: 200,
     snapshotAtMs: now, snapshotId: 'snapshot-0001',
   };
   return {
@@ -29,7 +29,7 @@ function expectCode(fn, code) {
   assert.throws(fn, error => error instanceof RiskLedgerError && error.code === code);
 }
 
-test('migrates previously persisted configurable account caps down to the immutable two-percent ceiling', () => {
+test('invalidates legacy percentage caps until a fresh monetary survival budget arrives', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ax-risk-ledger-migration-'));
   const path = join(dir, 'risk.sqlite');
   const now = 1_800_000_000_000;
@@ -57,10 +57,10 @@ test('migrates previously persisted configurable account caps down to the immuta
   try {
     const result = ledger.reconcile({
       login: '12345678', server: 'Broker-Live', equity: 10000,
-      existingRiskMoney: 0, maxStopRiskPercent: 2.0,
+      existingRiskMoney: 0, survivalBudgetMoney: 200,
       snapshotAtMs: now + 1, snapshotId: 'migrated-fixed-cap',
     });
-    assert.equal(result.maxStopRiskPercent, 2.0);
+    assert.equal(result.survivalBudgetMoney, 2.0);
     assert.equal(result.hardCapMoney, 200);
   } finally {
     ledger.close();
@@ -76,11 +76,11 @@ test('requires a fresh broker snapshot before any reservation', () => {
   } finally { f.close(); }
 });
 
-test('reconciles broker risk and derives the immutable two-percent budget from equity server-side', () => {
+test('reconciles broker risk against the adaptive monetary survival budget', () => {
   const f = fixture();
   try {
     const result = f.ledger.reconcile({ ...f.base, existingRiskMoney: 30 });
-    assert.equal(result.maxStopRiskPercent, 2.0);
+    assert.equal(result.survivalBudgetMoney, 2.0);
     assert.equal(result.hardCapMoney, 200);
     assert.equal(result.withinCap, true);
   } finally { f.close(); }
@@ -90,9 +90,9 @@ test('rejects attempts to raise the immutable two-percent account-wide ceiling',
   const f = fixture();
   try {
     expectCode(() => f.ledger.reconcile({ ...f.base, maxStopRiskPercent: 10.0 }),
-      'IMMUTABLE_ACCOUNT_RISK_CEILING');
+      'LEGACY_PERCENT_POLICY_REJECTED');
     const result = f.ledger.reconcile(f.base);
-    assert.equal(result.maxStopRiskPercent, 2.0);
+    assert.equal(result.survivalBudgetMoney, 2.0);
     assert.equal(result.hardCapMoney, 200);
     const first = f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
       idempotencyKey: 'fixed-cap-entry-0001', riskMoney: 150 });
@@ -111,7 +111,7 @@ test('rejects all client attempts to change the immutable ceiling while a reserv
     f.setNow(f.base.snapshotAtMs + 1);
     expectCode(() => f.ledger.reconcile({ ...f.base, maxStopRiskPercent: 10.0,
       snapshotAtMs: f.base.snapshotAtMs + 1, snapshotId: 'policy-change-0002' }),
-    'IMMUTABLE_ACCOUNT_RISK_CEILING');
+    'LEGACY_PERCENT_POLICY_REJECTED');
   } finally { f.close(); }
 });
 
@@ -120,7 +120,7 @@ test('rejects invalid configured stop-risk percentages', () => {
   try {
     for (const value of [0, -1, 1.99, 2.01, 10.0, 100.01, Number.NaN]) {
       expectCode(() => f.ledger.reconcile({ ...f.base, maxStopRiskPercent: value }),
-        'IMMUTABLE_ACCOUNT_RISK_CEILING');
+        'LEGACY_PERCENT_POLICY_REJECTED');
     }
   } finally { f.close(); }
 });
@@ -136,7 +136,7 @@ test('rejects stale and out-of-order broker snapshots', () => {
   } finally { f.close(); }
 });
 
-test('atomically counts broker exposure and every active reservation against the configured account stop-risk maximum', () => {
+test('atomically counts broker exposure and every active reservation against the adaptive monetary survival budget', () => {
   const f = fixture();
   try {
     f.ledger.reconcile({ ...f.base, existingRiskMoney: 50 });
@@ -349,7 +349,7 @@ test('a client cannot raise the server-calculated cap by supplying extra fields'
   } finally { f.close(); }
 });
 
-test('simultaneous reservations from separate Node processes cannot oversubscribe the configured account stop-risk budget', async () => {
+test('simultaneous reservations from separate Node processes cannot oversubscribe the adaptive monetary survival budget', async () => {
   const f = fixture();
   try {
     f.ledger.reconcile(f.base);
