@@ -86,6 +86,40 @@ test('reconciles broker risk against the adaptive monetary survival budget', () 
   } finally { f.close(); }
 });
 
+test('accepts a recalculated cash survival budget without tying it to an equity percentage', () => {
+  const f = fixture();
+  try {
+    const first = f.ledger.reconcile({ ...f.base, survivalBudgetMoney: 73.25 });
+    assert.equal(first.survivalBudgetMoney, 73.25);
+    assert.equal(first.hardCapMoney, 73.25);
+    f.setNow(f.base.snapshotAtMs + 1);
+    const reduced = f.ledger.reconcile({ ...f.base,
+      survivalBudgetMoney: 12.5,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-reduced-budget-0002',
+    });
+    assert.equal(reduced.survivalBudgetMoney, 12.5);
+    assert.equal(reduced.withinCap, true);
+    const reservation = f.ledger.reserve({
+      ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-reduced-budget-0002',
+      instanceId: 'terminal-adaptive-budget',
+      idempotencyKey: 'adaptive-budget-0001',
+      riskMoney: 12.5,
+    });
+    assert.equal(reservation.ok, true);
+    expectCode(() => f.ledger.reserve({
+      ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-reduced-budget-0002',
+      instanceId: 'terminal-adaptive-budget-2',
+      idempotencyKey: 'adaptive-budget-0002',
+      riskMoney: 0.01,
+    }), 'ACCOUNT_RISK_BUDGET_EXCEEDED');
+  } finally { f.close(); }
+});
+
 test('rejects legacy percentage fields instead of accepting policy changes', () => {
   const f = fixture();
   try {
