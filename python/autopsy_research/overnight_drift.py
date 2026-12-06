@@ -113,8 +113,6 @@ def build_overnight_trades(
         if exit_age < 0 or exit_age > window.max_exit_staleness_minutes:
             continue
 
-        entry_px = float(entry["ask"]) + slippage_price_per_side
-        exit_px = float(exit_quote["bid"]) - slippage_price_per_side
         gross_points = float(exit_quote["bid"]) - float(entry["ask"])
         net_points = gross_points - 2.0 * slippage_price_per_side - commission_price_equivalent
         rows.append({
@@ -124,9 +122,7 @@ def build_overnight_trades(
             "entry_ask": float(entry["ask"]),
             "exit_bid": float(exit_quote["bid"]),
             "gross_points": gross_points,
-            "net_points": net_points - (entry_px - float(entry["ask"])) -
-                          (float(exit_quote["bid"]) - exit_px) +
-                          2.0 * slippage_price_per_side,
+            "net_points": net_points,
             "gross_return": gross_points / float(entry["ask"]),
             "net_return": net_points / float(entry["ask"]),
             "entry_quote_delay_minutes": entry_age,
