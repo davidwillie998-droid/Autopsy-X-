@@ -36,7 +36,7 @@ local entry time within a bounded delay. Exit is the last quote at/before
 the configured local exit time within a bounded staleness tolerance.
 America/Chicago timezone rules handle daylight-saving changes.
 
-The current harness uses bid entry/ask exit only as a long-side executable
+The current harness uses ask entry/bid exit for its long-side executable
 proxy. Researchers must add actual commission, slippage, financing,
 contract multiplier, currency conversion and rollover costs for the
 instrument and broker before interpreting results. Price-equivalent
