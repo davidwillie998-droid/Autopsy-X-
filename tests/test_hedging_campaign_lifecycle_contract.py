@@ -94,8 +94,8 @@ def test_virtual_sl_tp_runs_before_managers_that_require_broker_stop():
     virtual_exit = tick.index("AxManageHedgingVirtualExitTickets()")
     break_even = tick.index("AxManageHedgingBreakEvenTickets()")
     trailing = tick.index("AxManageHedgingTrailingTickets()")
-    partial = tick.index("AxManageHedgingPartialCloseTickets()")
-    assert virtual_exit < break_even < trailing < partial
+    assert virtual_exit < break_even < trailing
+    assert "AxManageHedgingPartialCloseTickets()" not in tick
 
 
 def test_unprotected_legs_skip_stop_modification_and_scaleout_without_claiming_protection():
