@@ -41,7 +41,15 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertIn('risk.RemainingDailyLossCapacityMoney(finalDaily)', CAPACITY)
         self.assertIn('risk.RemainingWeeklyLossCapacityMoney(finalWeekly)', CAPACITY)
         self.assertIn('afe.RemainingDrawdownCapacityMoney(finalDrawdown)', CAPACITY)
-        self.assertIn('ACCOUNT_OR_POLICY_STATE_CHANGED_DURING_SURVIVAL_CAPTURE', CAPACITY)
+        self.assertIn('ACCOUNT_POLICY_EXPOSURE_OR_RESERVATION_CHANGED_DURING_SURVIVAL_CAPTURE', CAPACITY)
+        self.assertIn('accountRisk.ScanExposure(finalExposure)', CAPACITY)
+        self.assertIn('finalExposure.positionCount!=exposure.positionCount', CAPACITY)
+        self.assertIn('finalExposure.pendingOrderCount!=exposure.pendingOrderCount', CAPACITY)
+        self.assertIn('finalExposure.openStopRiskMoney-exposure.openStopRiskMoney', CAPACITY)
+        self.assertIn('coordinator.ReservationSnapshot(', CAPACITY)
+        self.assertIn('finalReservationCount!=reservationCount', CAPACITY)
+        self.assertIn('finalReserved-reserved', CAPACITY)
+        self.assertIn('finalRemaining-remaining', CAPACITY)
         self.assertIn('Reset(input);', CAPACITY)
 
     def test_collector_does_not_authorize_orders_or_invent_risk_percentages(self):
