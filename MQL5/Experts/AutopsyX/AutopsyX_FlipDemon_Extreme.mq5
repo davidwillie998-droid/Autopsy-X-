@@ -5658,7 +5658,7 @@ int OnInit(void)
       Print("FLIPDEMON INIT FAILED: broker execution filling policy is unsupported.");
       return(INIT_FAILED);
      }
-   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,0.0,0.0,
+   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
                      InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
                      InpOpposingExitConfidence,InpUseAtrStops,
                      InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
@@ -6870,7 +6870,8 @@ void AxProcessTick(void)
          Print("FLIPDEMON HEDGING VIRTUAL EXIT: ticket-specific full-close orchestration failed; campaign quarantined.");
          return;
         }
-       // Break-even and trailing stop modifications are disabled; initial protective stops remain fixed.
+       if(!AxManageHedgingBreakEvenTickets())
+         return;
       // Full-position policy: no scale-outs or partial reductions are permitted.
       // Ticket management proceeds directly to broker reconciliation and campaign audit.
       if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
@@ -7684,8 +7685,135 @@ void AxProcessTick(void)
            }
          else
            {
-            // Profit is closed as a whole by the trend/thesis exit engine.
+            double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
 
+            double newSl;
+            bool wantModify=false;
+            bool isBreakEvenMove=false;
+            if(g_exit.CheckBreakEven(g_posState,g_md,curPrice,newSl))
+              {
+               wantModify=true;
+               isBreakEvenMove=true;
+              }
+            if(wantModify)
+              {
+               // Persist the lifecycle lock before touching the broker. The stable position
+               // identifier is the primary key; the current broker ticket is only a handle.
+               const int actionCode=1; // break-even only, trailing-stop actions are disabled
+               SAxManagedPosition managed;
+               SAxVirtualExitRecord savedExit;
+               if(!g_hedgingPositionManager.FindByIdentifier(g_positionIdentifier,managed) ||
+                  managed.ticket==0 || managed.positionIdentifier!=g_positionIdentifier ||
+                  managed.symbol!=_Symbol || managed.magic!=InpMagicNumber ||
+                  managed.direction!=g_posState.dir || !managed.hasValidBrokerStop ||
+                  !g_virtualExitRegistry.Find(g_positionIdentifier,savedExit) ||
+                  savedExit.actionLocked)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: exact broker position or unlocked durable exit state unavailable; stop action blocked.");
+                  return;
+                 }
+
+               if(!g_virtualExitRegistry.BeginAction(g_positionIdentifier,actionCode) ||
+                  !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: action lock could not be persisted; broker stop was not modified.");
+                  return;
+                 }
+
+               string modErr;
+               if(!g_exec.ModifyStopsByTicket(_Symbol,managed.ticket,managed.positionIdentifier,
+                                               managed.magic,newSl,managed.takeProfit,modErr))
+                 {
+                  // The broker may have accepted a request whose confirmation was lost.
+                  // Keep the durable action lock and quarantine. Never resend on the next tick.
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT UNCERTAIN: stop action=%d ticket=%I64u identifier=%I64u; action lock retained, no retry (%s).",
+                              actionCode,managed.ticket,managed.positionIdentifier,modErr);
+                  return;
+                 }
+
+               // A successful trade-method return is not proof that the broker
+               // installed the requested stop. Re-select the exact stable position
+               // and compare its live SL/TP before changing durable virtual state.
+               double stopTickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+               if(stopTickSize<=0.0 || !MathIsValidNumber(stopTickSize) ||
+                  !PositionSelectByTicket(managed.ticket) ||
+                  PositionGetString(POSITION_SYMBOL)!=managed.symbol ||
+                  (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=managed.positionIdentifier ||
+                  (ulong)PositionGetInteger(POSITION_MAGIC)!=managed.magic)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: accepted stop request could not be verified against the exact broker position, ticket=%I64u; action lock retained.",
+                              managed.ticket);
+                  return;
+                 }
+
+               double confirmedStop=PositionGetDouble(POSITION_SL);
+               double confirmedTakeProfit=PositionGetDouble(POSITION_TP);
+               bool stopConfirmed=(managed.direction==AX_DIR_BUY)
+                                  ?(confirmedStop+stopTickSize*0.5>=newSl &&
+                                    confirmedStop>managed.stopLoss)
+                                  :(managed.direction==AX_DIR_SELL)
+                                    ?(confirmedStop-stopTickSize*0.5<=newSl &&
+                                      confirmedStop<managed.stopLoss):false;
+               bool takeProfitPreserved=
+                  MathAbs(confirmedTakeProfit-managed.takeProfit)<=stopTickSize*0.5;
+               if(!stopConfirmed || !takeProfitPreserved)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: broker stop/TP does not confirm requested modification, ticket=%I64u requestedSL=%.10f liveSL=%.10f liveTP=%.10f; action lock retained.",
+                              managed.ticket,newSl,confirmedStop,confirmedTakeProfit);
+                  return;
+                 }
+
+               bool recorded=g_virtualExitRegistry.RecordBreakEven(g_positionIdentifier,confirmedStop);
+               if(!recorded || !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: broker-confirmed stop %.10f could not be persisted; action lock retained.",
+                              confirmedStop);
+                  return;
+                 }
+
+               if(!g_virtualExitRegistry.ResolveAction(g_positionIdentifier,actionCode) ||
+                  !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: stop %.10f was recorded but action lock could not be resolved; management quarantined.",
+                              newSl);
+                  return;
+                 }
+
+               g_posState.initialSlPrice=newSl;
+               if(isBreakEvenMove) g_posState.breakEvenDone=true;
+               g_posState.modifyFailCount=0;
+               // Refresh the broker snapshot before another lifecycle action can be considered.
+               if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
+                  !AxReconcileVirtualExitTickets(false))
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: post-modification broker snapshot could not be reconciled; management paused.");
+                  return;
+                 }
+              }
            }
         }
      }
