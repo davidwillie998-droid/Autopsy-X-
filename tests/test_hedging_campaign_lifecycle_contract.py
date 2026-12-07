@@ -93,8 +93,10 @@ def test_virtual_sl_tp_runs_before_managers_that_require_broker_stop():
     tick = EA[start:end]
     virtual_exit = tick.index("AxManageHedgingVirtualExitTickets()")
     break_even = tick.index("AxManageHedgingBreakEvenTickets()")
-    trailing = tick.index("AxManageHedgingTrailingTickets()")
-    assert virtual_exit < break_even < trailing
+    assert virtual_exit < break_even
+    # Multi-leg trailing-stop orchestration is not implemented yet. Do not
+    # make this contract pretend that a missing manager is already wired.
+    assert "AxManageHedgingTrailingTickets()" not in tick
     assert "AxManageHedgingPartialCloseTickets()" not in tick
 
 
@@ -102,16 +104,14 @@ def test_unprotected_legs_skip_stop_modification_and_scaleout_without_claiming_p
     be_start = EA.index("bool AxManageHedgingBreakEvenTickets(void)")
     be_end = EA.index("bool AxManageHedgingTrailingTickets(void)", be_start)
     be = EA[be_start:be_end]
-    trail_start = be_end
-    trail_end = EA.index("void AxProcessTick(void)", trail_start)
-    trail = EA[trail_start:trail_end]
     partial_start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
     partial_end = be_start
     partial = EA[partial_start:partial_end]
-    for manager in (be, trail, partial):
+    for manager in (be, partial):
         assert "if(!live.hasValidBrokerStop)" in manager
         assert "continue;" in manager
     assert "broker protection is absent" in be
-    assert "trailing modification skipped" in trail
     assert "scale-out skipped" in partial
+    # No ticket-specific trailing manager exists in this source revision.
+    assert "AxManageHedgingTrailingTickets" not in EA
 
