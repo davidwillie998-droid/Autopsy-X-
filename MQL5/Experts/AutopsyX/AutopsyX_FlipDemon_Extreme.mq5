@@ -1283,6 +1283,33 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
    return(true);
   }
 
+ENUM_AX_EXIT_REASON AxClassifyExternalCloseReason(const ulong lastDealTicket,
+                                                const double closePrice,
+                                                const double initialSlPrice,
+                                                const double initialTpPrice)
+  {
+   if(lastDealTicket>0 && HistoryDealSelect(lastDealTicket))
+     {
+      long dealReason=HistoryDealGetInteger(lastDealTicket,DEAL_REASON);
+      if(dealReason==DEAL_REASON_CLIENT ||
+         dealReason==DEAL_REASON_MOBILE ||
+         dealReason==DEAL_REASON_WEB)
+         return(AX_EXIT_MANUAL_CLOSE);
+      if(dealReason==DEAL_REASON_TP)
+         return(AX_EXIT_TP);
+      if(dealReason==DEAL_REASON_SL)
+         return(AX_EXIT_SL);
+     }
+
+   // With fixed take-profit disabled, an external full close that is not
+   // broker-confirmed SL/TP is recorded as an operator close.
+   if(initialTpPrice<=0.0)
+      return(AX_EXIT_MANUAL_CLOSE);
+   double distToSl=MathAbs(closePrice-initialSlPrice);
+   double distToTp=MathAbs(closePrice-initialTpPrice);
+   return((distToTp<distToSl)?AX_EXIT_TP:AX_EXIT_SL);
+  }
+
 void AxRecordExternalClose(void)
   {
    double closePrice=0,grossProfit=0,commission=0,swap=0; datetime closeTime=0; ulong lastTicket=0; double closedVolume=0.0;
@@ -1294,9 +1321,8 @@ void AxRecordExternalClose(void)
       if(InpVerboseLogging) Print("FLIPDEMON: external close detected but deal history is not ready; finalization deferred.");
       return;
      }
-   double distToSl = MathAbs(closePrice-g_posState.initialSlPrice);
-   double distToTp = MathAbs(closePrice-g_posState.initialTpPrice);
-   reason = (distToTp<distToSl) ? AX_EXIT_TP : AX_EXIT_SL;
+   reason=AxClassifyExternalCloseReason(lastTicket,closePrice,
+                                        g_posState.initialSlPrice,g_posState.initialTpPrice);
    AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,reason,lastTicket);
   }
 
@@ -8286,9 +8312,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
             if(AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket,
                                       closePrice,grossProfit,commission,swap,closeTime,lastDealTicket,closedVolume))
               {
-               double distToSl=MathAbs(closePrice-g_posState.initialSlPrice);
-               double distToTp=MathAbs(closePrice-g_posState.initialTpPrice);
-               ENUM_AX_EXIT_REASON exitReason=(distToTp<distToSl)?AX_EXIT_TP:AX_EXIT_SL;
+               ENUM_AX_EXIT_REASON exitReason=AxClassifyExternalCloseReason(
+                  lastDealTicket,closePrice,g_posState.initialSlPrice,g_posState.initialTpPrice);
                PrintFormat("FLIPDEMON TRANSACTION: final exit deal=%I64u; financial history confirmed.",
                            trans.deal);
                AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,exitReason,lastDealTicket);
