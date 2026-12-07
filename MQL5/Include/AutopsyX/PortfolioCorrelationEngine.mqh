@@ -193,7 +193,6 @@ public:
       snapshot.lookbackBars=lookbackBars;
       snapshot.latestCommonBar=0;
       snapshot.jointScenarioCount=0;
-      snapshot.jointScenarioCount=0;
       snapshot.valid=false;
       snapshot.reason="UNSET";
       ArrayResize(scenarioTimes,0);
