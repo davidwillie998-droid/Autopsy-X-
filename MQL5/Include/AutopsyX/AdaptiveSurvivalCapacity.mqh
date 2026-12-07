@@ -132,7 +132,36 @@ public:
          input.reservedStopRiskKnown=true;
         }
 
-      input.capturedAt=captured;
+      // Revalidate the account identity, equity and policy baselines after
+      // broker exposure and distributed-reservation reads. If the account moved
+      // materially while the inputs were being assembled, publish no snapshot.
+      string finalCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      double finalEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+      datetime finalCaptured=TimeCurrent();
+      double consistencyTolerance=MathMax(0.01,equity*0.000001);
+      double finalDaily=0.0,finalWeekly=0.0,finalDrawdown=0.0;
+      bool finalPolicyRead=
+         risk.RemainingDailyLossCapacityMoney(finalDaily) &&
+         risk.RemainingWeeklyLossCapacityMoney(finalWeekly) &&
+         afe.RemainingDrawdownCapacityMoney(finalDrawdown);
+      if(finalCurrency!=currency || !MathIsValidNumber(finalEquity) ||
+         finalEquity<=0.0 || finalCaptured<=0 ||
+         finalCaptured<captured || finalCaptured-captured>maximumAgeSeconds ||
+         MathAbs(finalEquity-equity)>consistencyTolerance ||
+         !finalPolicyRead ||
+         !MathIsValidNumber(finalDaily) || !MathIsValidNumber(finalWeekly) ||
+         !MathIsValidNumber(finalDrawdown) ||
+         MathAbs(finalDaily-daily)>consistencyTolerance ||
+         MathAbs(finalWeekly-weekly)>consistencyTolerance ||
+         MathAbs(finalDrawdown-drawdown)>consistencyTolerance)
+        {
+         Reset(input);
+         reason="ACCOUNT_OR_POLICY_STATE_CHANGED_DURING_SURVIVAL_CAPTURE";
+         return(false);
+        }
+
+      input.equity=finalEquity;
+      input.capturedAt=finalCaptured;
       // No source currently produces a calibrated monetary stress reserve or
       // a policy-backed monetary concentration allowance. Keep both unknown.
       input.stressedExecutionCapacityKnown=false;
