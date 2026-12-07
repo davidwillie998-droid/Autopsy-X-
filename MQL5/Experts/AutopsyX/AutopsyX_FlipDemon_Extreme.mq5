@@ -20,6 +20,7 @@
 #include <AutopsyX/BrokerCompatibility.mqh>
 #include <AutopsyX/MarketExecutionProfile.mqh>
 #include <AutopsyX/SpreadCostIntelligence.mqh>
+#include <AutopsyX/ExecutionStressEstimator.mqh>
 #include <AutopsyX/GapIntelligenceEngine.mqh>
 #include <AutopsyX/GapExecutionEngine.mqh>
 #include <AutopsyX/GapObservationJournal.mqh>
@@ -298,6 +299,7 @@ input double          InpORBScoreBonus = 8.0;               // Bounded direction
 input group "=== SPREAD COST INTELLIGENCE ===";
 input bool   InpUseSpreadCostIntelligence = true;
 input int    InpSpreadCostMinSamples       = 20;
+input int    InpExecutionStressMaxSampleAgeSeconds = 86400; // Maximum age for empirical entry/exit slippage samples
 input double InpSpreadCostMaxCostToGross  = 0.25;
 input double InpSpreadCostMaxSpreadToAtr  = 0.15;
 
@@ -461,6 +463,7 @@ CMarketExecutionProfile g_marketExecutionProfile;
 CMarketData          g_md;
 CMarketSnapshotRecorder g_marketSnapshotRecorder;
 CSpreadCostIntelligence g_spreadCost;
+CExecutionStressEstimator g_executionStressEstimator;
 CGapIntelligenceEngine g_gapIntelligence;
 CGapExecutionEngine g_gapExecution;
 SAxGapExecutionSignal g_gapExecutionSignal;
