@@ -77,8 +77,24 @@ def audit_snapshot(path: str | Path) -> SnapshotAudit:
         for raw in reader:
             if raw.get("record_type") == "SUMMARY":
                 try:
-                    reported_dropped_rows = max(reported_dropped_rows, int(raw["sequence"]))
-                except (TypeError, ValueError):
+                    schema_version = raw.get("schema_version", "").strip()
+                    if schema_version == "2":
+                        # Schema 2 footer fields follow the recorder's CSV header:
+                        # sequence=rows written, symbol=dropped, magic=buffered,
+                        # time_msc=capture-integrity flag.
+                        footer_rows = int(raw["sequence"])
+                        footer_dropped = int(raw["symbol"])
+                        footer_buffered = int(raw["magic"])
+                        footer_integrity = int(raw["time_msc"])
+                        reported_dropped_rows = max(reported_dropped_rows, footer_dropped)
+                        if footer_rows != rows or footer_buffered != 0 or footer_integrity != 1:
+                            invalid_rows += 1
+                    elif not schema_version:
+                        # Legacy footer: SUMMARY,<dropped-count>.
+                        reported_dropped_rows = max(reported_dropped_rows, int(raw["sequence"]))
+                    else:
+                        invalid_rows += 1
+                except (TypeError, ValueError, KeyError):
                     invalid_rows += 1
                 continue
             if raw.get("record_type") != "TICK":
