@@ -17,9 +17,12 @@ SOURCE = (ROOT / "MQL5/Include/AutopsyX/MonteCarlo.mqh").read_text(
 class MonteCarloBlockBootstrapContractTests(unittest.TestCase):
     def test_existing_run_call_signature_remains_source_compatible(self):
         self.assertIn(
-            "Run(const double &rMultiples[],const int simulations=1000,const int blockSize=5) const",
+            "Run(const double &rMultiples[],const int simulations=1000,const int blockSize=5,const uint seed=0) const",
             SOURCE,
         )
+        # The original three arguments remain in their original order and
+        # retain defaults, so existing call sites remain source-compatible.
+        self.assertIn("const int simulations=1000,const int blockSize=5,const uint seed=0", SOURCE)
         self.assertIn("rep.blockSize=blockSize;", SOURCE)
 
     def test_samples_contiguous_circular_blocks_not_individual_trades(self):
