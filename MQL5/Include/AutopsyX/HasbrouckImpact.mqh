@@ -24,7 +24,7 @@ struct SAxHasbrouckSnapshot
    int    lagOrder;
    double immediateImpactPoints;
    double cumulativeImpactPoints12;
-   double meanAbsoluteFlow;
+   double meanSampleVolume;
    string volumeEvidence;
    string reason;
   };
@@ -44,7 +44,7 @@ private:
       m_snapshot.lagOrder=AX_HF_VAR_LAGS;
       m_snapshot.immediateImpactPoints=0.0;
       m_snapshot.cumulativeImpactPoints12=0.0;
-      m_snapshot.meanAbsoluteFlow=0.0;
+      m_snapshot.meanSampleVolume=0.0;
       m_snapshot.volumeEvidence="UNAVAILABLE";
       m_snapshot.reason=reason;
      }
@@ -297,7 +297,7 @@ private:
       m_snapshot.lagOrder=AX_HF_VAR_LAGS;
       m_snapshot.immediateImpactPoints=responseReturn[1];
       m_snapshot.cumulativeImpactPoints12=cumulativeImpact;
-      m_snapshot.meanAbsoluteFlow=meanVolume;
+      m_snapshot.meanSampleVolume=meanVolume;
       if(realVolumeSamples==sampleCount) m_snapshot.volumeEvidence="REAL_VOLUME_WITH_QUOTE_DIRECTION";
       else if(brokerVolumeSamples==sampleCount) m_snapshot.volumeEvidence="BROKER_TICK_VOLUME_WITH_QUOTE_DIRECTION";
       else if(tickCountSamples==sampleCount) m_snapshot.volumeEvidence="TICK_COUNT_PROXY_WITH_QUOTE_DIRECTION";
