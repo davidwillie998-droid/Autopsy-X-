@@ -28,6 +28,9 @@ struct SAxOUResult
    double halfLifeSeconds;
    double currentZScore;
    double rSquared;
+   double firstHalfBeta;
+   double secondHalfBeta;
+   double betaDrift;
    string reason;
   };
 
@@ -36,6 +39,36 @@ class COrnsteinUhlenbeckResearch
 private:
    int m_minSamples;
    double m_minRSquared;
+   double m_maxBetaDrift;
+
+   bool EstimateBeta(const double &observations[],const int startIndex,
+                     const int pairCount,double &beta) const
+     {
+      beta=0.0;
+      if(startIndex<0 || pairCount<3 ||
+         startIndex+pairCount>=ArraySize(observations))
+         return(false);
+      double meanX=0.0,meanY=0.0;
+      for(int i=0;i<pairCount;i++)
+        {
+         meanX+=observations[startIndex+i];
+         meanY+=observations[startIndex+i+1];
+        }
+      meanX/=(double)pairCount;
+      meanY/=(double)pairCount;
+      double varianceX=0.0,covariance=0.0;
+      for(int i=0;i<pairCount;i++)
+        {
+         const double dx=observations[startIndex+i]-meanX;
+         const double dy=observations[startIndex+i+1]-meanY;
+         varianceX+=dx*dx;
+         covariance+=dx*dy;
+        }
+      if(!MathIsValidNumber(varianceX) || varianceX<=1.0e-12)
+         return(false);
+      beta=covariance/varianceX;
+      return(MathIsValidNumber(beta));
+     }
 
    void Reset(SAxOUResult &out) const
      {
@@ -50,6 +83,9 @@ private:
       out.halfLifeSeconds=0.0;
       out.currentZScore=0.0;
       out.rSquared=0.0;
+      out.firstHalfBeta=0.0;
+      out.secondHalfBeta=0.0;
+      out.betaDrift=0.0;
       out.reason="OU_DATA_INSUFFICIENT";
      }
 
@@ -58,16 +94,21 @@ public:
      {
       m_minSamples=30;
       m_minRSquared=0.20;
+      m_maxBetaDrift=0.20;
      }
 
-   bool Configure(const int minSamples,const double minRSquared)
+   bool Configure(const int minSamples,const double minRSquared,
+                  const double maxBetaDrift=0.20)
      {
       if(minSamples<30 || minSamples>2048 ||
          !MathIsValidNumber(minRSquared) ||
-         minRSquared<0.0 || minRSquared>1.0)
+         minRSquared<0.0 || minRSquared>1.0 ||
+         !MathIsValidNumber(maxBetaDrift) ||
+         maxBetaDrift<=0.0 || maxBetaDrift>1.0)
          return(false);
       m_minSamples=minSamples;
       m_minRSquared=minRSquared;
+      m_maxBetaDrift=maxBetaDrift;
       return(true);
      }
 
@@ -139,6 +180,15 @@ public:
         }
 
       const double rSquared=1.0-sse/sst;
+      const int firstHalfPairs=pairs/2;
+      const int secondHalfPairs=pairs-firstHalfPairs;
+      if(!EstimateBeta(observations,0,firstHalfPairs,out.firstHalfBeta) ||
+         !EstimateBeta(observations,firstHalfPairs,secondHalfPairs,out.secondHalfBeta))
+        {
+         out.reason="OU_SPLIT_WINDOW_ESTIMATE_FAILED";
+         return(false);
+        }
+      out.betaDrift=MathAbs(out.secondHalfBeta-out.firstHalfBeta);
       out.sampleCount=count;
       out.autoregressiveCoefficient=beta;
       out.intercept=alpha;
@@ -183,8 +233,20 @@ public:
          return(true);
         }
 
+      // A pooled AR(1) coefficient can conceal a regime change. Keep the
+      // result observational and downgrade fits whose two chronological
+      // half-window estimates disagree beyond the configured tolerance.
+      if(out.firstHalfBeta<=0.0 || out.firstHalfBeta>=1.0 ||
+         out.secondHalfBeta<=0.0 || out.secondHalfBeta>=1.0 ||
+         out.betaDrift>m_maxBetaDrift)
+        {
+         out.state=AX_OU_WEAK_FIT;
+         out.reason="OU_PARAMETER_INSTABILITY_ACROSS_SAMPLE_HALVES";
+         return(true);
+        }
+
       out.state=AX_OU_MEAN_REVERTING;
-      out.reason="OU_STATIONARY_AR1_FIT_ACCEPTED";
+      out.reason="OU_STATIONARY_AR1_FIT_AND_SPLIT_STABILITY_ACCEPTED";
       return(true);
      }
   };
