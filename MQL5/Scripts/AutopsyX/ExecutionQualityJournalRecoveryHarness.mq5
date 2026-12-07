@@ -49,7 +49,7 @@ void OnStart()
                                (long)(now-25),testSymbol,testMagic)+
                   StringFormat("%I64d,%s,%I64u,EXIT,-1,2000.0000000000,2000.2000000000,20.000,100.000,1,1,3.000,30\r\n",
                                (long)(now-20),testSymbol,testMagic)+
-                  StringFormat("%I64d,%s,%I64u,ENTRY,1,2000.0000000000",
+                  StringFormat("%I64d,%s,%I64u,ENTRY,1,2000.0000000000,2000.2000000000,20.000,100.000,1,1,2.000,25",
                                (long)(now-10),testSymbol,testMagic);
    if(!WriteFixture(fileName,fixture))
      {
@@ -69,8 +69,8 @@ void OnStart()
    CSpreadCostIntelligence restored;
    int entryCount=0,exitCount=0;
    if(!journal.RestoreRecentSamples(restored,now,3600,entryCount,exitCount) ||
-      entryCount!=1 || exitCount!=1 ||
-      restored.FillSlippageSampleCount()!=1 ||
+      entryCount!=2 || exitCount!=1 ||
+      restored.FillSlippageSampleCount()!=2 ||
       restored.ExitSlippageSampleCount()!=1)
      {
       journal.Deinit();
@@ -102,8 +102,8 @@ void OnStart()
    exitCount=0;
    bool replayOk=restarted.RestoreRecentSamples(replayed,now,3600,
                                                   entryCount,exitCount);
-   bool countsOk=(entryCount==2 && exitCount==1 &&
-                  replayed.FillSlippageSampleCount()==2 &&
+   bool countsOk=(entryCount==3 && exitCount==1 &&
+                  replayed.FillSlippageSampleCount()==3 &&
                   replayed.ExitSlippageSampleCount()==1);
    restarted.Deinit();
    bool deleted=FileDelete(fileName);
@@ -115,6 +115,6 @@ void OnStart()
       return;
      }
 
-   Print("AX JOURNAL HARNESS PASS: malformed middle row skipped; incomplete tail preserved; next append separated; restart restored 2 ENTRY and 1 EXIT samples. No broker orders submitted.");
+   Print("AX JOURNAL HARNESS PASS: malformed middle row skipped; valid final row without line terminator preserved; next append separated; restart restored 3 ENTRY and 1 EXIT samples. No broker orders submitted.");
   }
 //+------------------------------------------------------------------+
