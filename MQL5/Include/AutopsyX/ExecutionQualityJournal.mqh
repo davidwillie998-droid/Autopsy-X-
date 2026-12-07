@@ -141,7 +141,21 @@ private:
         }
       FileClose(reader);
       if(firstLine) return(false);
-      m_needsLineBreak=!lastNonEmptyValid;
+
+      // FileReadString does not expose whether the final record ended with
+      // a line terminator. Inspect the final byte to prevent concatenation.
+      int binaryReader=FileOpen(m_fileName,FILE_READ|FILE_BIN|FILE_SHARE_READ|FILE_SHARE_WRITE);
+      if(binaryReader==INVALID_HANDLE) return(false);
+      ulong fileBytes=FileSize(binaryReader);
+      if(fileBytes==0 || !FileSeek(binaryReader,(long)(fileBytes-1),SEEK_SET))
+        {
+         FileClose(binaryReader);
+         return(false);
+        }
+      int lastByte=FileReadInteger(binaryReader,CHAR_VALUE);
+      FileClose(binaryReader);
+      bool hasTrailingLineBreak=(lastByte==10);
+      m_needsLineBreak=(!lastNonEmptyValid || !hasTrailingLineBreak);
       return(true);
      }
 
