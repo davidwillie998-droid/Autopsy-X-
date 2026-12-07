@@ -1,0 +1,153 @@
+//+------------------------------------------------------------------+
+//| AdaptiveSurvivalCapacity.mqh                                     |
+//| Captures independently measured account-currency survival inputs. |
+//| Partial capture is diagnostic only until every policy source exists.|
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_ADAPTIVESURVIVALCAPACITY_MQH
+#define AX_ADAPTIVESURVIVALCAPACITY_MQH
+
+#include "RiskEngine.mqh"
+#include "AdaptiveFlipEngine.mqh"
+#include "AccountRiskCalculator.mqh"
+#include "DistributedRiskCoordinator.mqh"
+#include "AccountSurvivalBudget.mqh"
+
+class CAdaptiveSurvivalCapacity
+  {
+private:
+   void Reset(SAxSurvivalBudgetInput &input) const
+     {
+      input.accountCurrency="";
+      input.equity=0.0;
+      input.capturedAt=0;
+      input.maximumAgeSeconds=0;
+      input.dailyCapacityKnown=false;
+      input.weeklyCapacityKnown=false;
+      input.peakDrawdownCapacityKnown=false;
+      input.stressedExecutionCapacityKnown=false;
+      input.concentrationCapacityKnown=false;
+      input.openStopRiskKnown=false;
+      input.pendingStopRiskKnown=false;
+      input.reservedStopRiskKnown=false;
+      input.dailyLossCapacityMoney=0.0;
+      input.weeklyLossCapacityMoney=0.0;
+      input.peakDrawdownCapacityMoney=0.0;
+      input.stressedExecutionCapacityMoney=0.0;
+      input.concentrationCapacityMoney=0.0;
+      input.openStopRiskMoney=0.0;
+      input.pendingStopRiskMoney=0.0;
+      input.reservedStopRiskMoney=0.0;
+     }
+
+public:
+                     CAdaptiveSurvivalCapacity(void) {}
+
+   // Captures only values with existing, auditable account-currency producers.
+   // A true return means the observed subset was collected, NOT that a complete
+   // survival budget is approved. Stress and concentration deliberately remain
+   // unknown until dedicated monetary producers and policies are validated.
+   bool CaptureKnownSources(CRiskEngine &risk,CAdaptiveFlipEngine &afe,
+                            CAccountRiskCalculator &accountRisk,
+                            CDistributedRiskCoordinator &coordinator,
+                            const int maximumAgeSeconds,
+                            SAxSurvivalBudgetInput &input,string &reason) const
+     {
+      Reset(input);
+      reason="";
+
+      if(maximumAgeSeconds<=0)
+        {
+         reason="INVALID_SURVIVAL_SNAPSHOT_MAXIMUM_AGE";
+         return(false);
+        }
+
+      string currency=AccountInfoString(ACCOUNT_CURRENCY);
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      datetime captured=TimeCurrent();
+      if(currency=="" || !MathIsValidNumber(equity) || equity<=0.0 || captured<=0)
+        {
+         reason="ACCOUNT_CURRENCY_EQUITY_OR_CLOCK_UNAVAILABLE";
+         return(false);
+        }
+
+      input.accountCurrency=currency;
+      input.equity=equity;
+      input.maximumAgeSeconds=maximumAgeSeconds;
+
+      double daily=0.0;
+      if(risk.RemainingDailyLossCapacityMoney(daily) &&
+         MathIsValidNumber(daily) && daily>=0.0)
+        {
+         input.dailyLossCapacityMoney=daily;
+         input.dailyCapacityKnown=true;
+        }
+
+      double weekly=0.0;
+      if(risk.RemainingWeeklyLossCapacityMoney(weekly) &&
+         MathIsValidNumber(weekly) && weekly>=0.0)
+        {
+         input.weeklyLossCapacityMoney=weekly;
+         input.weeklyCapacityKnown=true;
+        }
+
+      double drawdown=0.0;
+      if(afe.RemainingDrawdownCapacityMoney(drawdown) &&
+         MathIsValidNumber(drawdown) && drawdown>=0.0)
+        {
+         input.peakDrawdownCapacityMoney=drawdown;
+         input.peakDrawdownCapacityKnown=true;
+        }
+
+      SAxAccountRiskSnapshot exposure;
+      if(accountRisk.ScanExposure(exposure) && exposure.exposureKnown &&
+         MathIsValidNumber(exposure.equity) && exposure.equity>0.0 &&
+         MathIsValidNumber(exposure.openStopRiskMoney) && exposure.openStopRiskMoney>=0.0 &&
+         MathIsValidNumber(exposure.pendingStopRiskMoney) && exposure.pendingStopRiskMoney>=0.0)
+        {
+         double liveEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+         double tolerance=MathMax(0.01,exposure.equity*0.00000001);
+         if(MathIsValidNumber(liveEquity) && liveEquity>0.0 &&
+            MathAbs(liveEquity-exposure.equity)<=tolerance)
+           {
+            input.equity=exposure.equity;
+            input.openStopRiskMoney=exposure.openStopRiskMoney;
+            input.pendingStopRiskMoney=exposure.pendingStopRiskMoney;
+            input.openStopRiskKnown=true;
+            input.pendingStopRiskKnown=true;
+           }
+        }
+
+      double reserved=0.0,remaining=0.0;
+      int reservationCount=0;
+      string reservationError="";
+      if(coordinator.ReservationSnapshot(reserved,remaining,reservationCount,reservationError) &&
+         MathIsValidNumber(reserved) && reserved>=0.0 &&
+         MathIsValidNumber(remaining) && remaining>=0.0 && reservationCount>=0)
+        {
+         // Use the gross active reservation total. Do not subtract the server's
+         // remainingRiskMoney as well, or reservations would be deducted twice.
+         input.reservedStopRiskMoney=reserved;
+         input.reservedStopRiskKnown=true;
+        }
+
+      input.capturedAt=captured;
+      // No source currently produces a calibrated monetary stress reserve or
+      // a policy-backed monetary concentration allowance. Keep both unknown.
+      input.stressedExecutionCapacityKnown=false;
+      input.concentrationCapacityKnown=false;
+
+      if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
+         !input.peakDrawdownCapacityKnown || !input.openStopRiskKnown ||
+         !input.pendingStopRiskKnown || !input.reservedStopRiskKnown)
+        {
+         reason="ONE_OR_MORE_EXISTING_SURVIVAL_SOURCES_UNAVAILABLE";
+         return(false);
+        }
+
+      reason="PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE";
+      return(true);
+     }
+  };
+
+#endif // AX_ADAPTIVESURVIVALCAPACITY_MQH
