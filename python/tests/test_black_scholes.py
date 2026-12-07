@@ -97,6 +97,11 @@ def test_rejects_invalid_inputs(kwargs):
         price_european_option(**args)
 
 
+def test_implied_volatility_is_undefined_at_expiry():
+    with pytest.raises(ValueError, match="undefined at or after expiry"):
+        implied_volatility("call", 0.0, 100.0, 100.0, 0.0, 0.03)
+
+
 def test_implied_volatility_rejects_unbracketed_price_and_invalid_type():
     with pytest.raises(ValueError, match="outside"):
         implied_volatility("call", 1000.0, 100.0, 100.0, 1.0, 0.03)
