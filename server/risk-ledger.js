@@ -160,6 +160,7 @@ export function openRiskLedger(path, {
     ON CONFLICT(account_key) DO UPDATE SET
       login=excluded.login, server=excluded.server, equity=excluded.equity,
       broker_risk_money=excluded.broker_risk_money, hard_cap_money=excluded.hard_cap_money,
+      snapshot_at_ms=excluded.snapshot_at_ms, snapshot_id=excluded.snapshot_id,
       updated_at_ms=excluded.updated_at_ms
   `);
 
