@@ -7,14 +7,7 @@
 #ifndef AX_PORTFOLIOSCENARIOVALUATION_MQH
 #define AX_PORTFOLIOSCENARIOVALUATION_MQH
 
-struct SAxPortfolioScenarioLeg
-  {
-   ulong           ticket;
-   string          symbol;
-   ENUM_ORDER_TYPE orderType;
-   double          volume;
-   double          liquidationPrice;
-  };
+#include <AutopsyX/AccountRiskCalculator.mqh>
 
 struct SAxPortfolioScenarioRisk
   {
