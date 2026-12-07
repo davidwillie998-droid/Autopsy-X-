@@ -1,0 +1,45 @@
+"""Regression contracts for percentage-free monetary lot sizing."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
+
+
+def monetary_method():
+    start = RISK.index("CalculateLotSizeFromMoney(")
+    end = RISK.index("//--- daily loss limit", start)
+    return RISK[start:end]
+
+
+class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
+    def test_method_accepts_account_currency_allowance_not_percentage(self):
+        method = monetary_method()
+        self.assertIn("const double availableRiskMoney", method)
+        self.assertNotIn("m_riskPercent", method)
+        self.assertNotIn("riskPercent", method)
+        self.assertIn('decision.baseRiskPercent=0.0;', method)
+
+    def test_volume_is_derived_from_real_stop_loss_money(self):
+        method = monetary_method()
+        self.assertIn("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)", method)
+        self.assertIn("availableRiskMoney/decision.oneLotStopLossMoney", method)
+        self.assertIn("md.NormalizeVolume(decision.rawLots)", method)
+        self.assertIn("OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)", method)
+
+    def test_invalid_allowance_and_oversized_broker_minimum_are_rejected(self):
+        method = monetary_method()
+        self.assertIn('INVALID_MONETARY_SURVIVAL_ALLOWANCE', method)
+        self.assertIn('MIN_LOT_EXCEEDS_MONETARY_ALLOWANCE_OR_INVALID_VOLUME', method)
+        self.assertIn('NORMALIZED_VOLUME_EXCEEDS_MONETARY_ALLOWANCE', method)
+
+    def test_method_does_not_add_position_or_gross_lot_limits(self):
+        method = monetary_method()
+        self.assertNotIn("positionCount", method)
+        self.assertNotIn("maxPositions", method)
+        self.assertNotIn("grossLot", method)
+        self.assertIn("ADAPTIVE_MONETARY_SIZE_APPROVED", method)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
