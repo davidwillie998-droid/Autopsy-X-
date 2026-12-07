@@ -48,7 +48,6 @@ public:
    ENUM_AX_ELIGIBILITY Check(const SAxTradeThesis &thesis,
                               const ENUM_AX_COMPOSITE_DIRECTION compositeDirection,
                               CRiskEngine &risk,
-                              const int openPositions,const double currentExposureLots,
                               const double spreadPts,string &reasonOut) const
      {
       //--- 1. composite direction's own verdict is authoritative for BLOCKED/DATA_UNAVAILABLE/ ---
@@ -77,7 +76,7 @@ public:
 
       //--- 2. hard risk/session/exposure gates - real engine, not reimplemented here ---
       string riskReason;
-      if(!risk.PreTradeAllowed(openPositions,currentExposureLots,spreadPts,riskReason))
+      if(!risk.PreTradeAllowed(spreadPts,riskReason))
         { reasonOut=riskReason; return(AX_ELIGIBILITY_BLOCKED); }
 
       //--- Broker margin policy is owned by the final OrderCalcMargin preflight.
