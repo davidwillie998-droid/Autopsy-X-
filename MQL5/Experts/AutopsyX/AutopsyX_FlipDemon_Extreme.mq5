@@ -130,8 +130,9 @@ input double          InpPyramidMinProfitMoney    = 0.01;   // Require positive 
 input bool            InpEnablePyramidExecution    = false;  // Explicit opt-in; ANALYSIS_ONLY remains the default
 
 input group "=== SWING OU RESEARCH (OBSERVATIONAL ONLY) ===";
-input bool InpEnableSwingOUResearch = true; // Closed-bar close-minus-existing-VWAP residual diagnostics only
-input int  InpSwingOUResearchSamples = 128; // Bounded chronological sample window
+input bool   InpEnableSwingOUResearch = true; // Closed-bar close-minus-existing-VWAP residual diagnostics only
+input int    InpSwingOUResearchSamples = 128; // Bounded chronological sample window
+input double InpSwingOUMaxBetaDrift = 0.20; // Maximum absolute AR(1) coefficient drift between chronological sample halves
 
 input group "=== REFLEXIVE METRICS (OBSERVATIONAL ONLY) ===";
 input int    InpReflexiveVelocityWindowMs = 5000;
@@ -5683,7 +5684,8 @@ int OnInit(void)
    if(InpEnableSwingOUResearch)
      {
       int ouIntervalSeconds=PeriodSeconds(InpRegimeTimeframe);
-      g_ouResearchReady=(ouIntervalSeconds>0 &&
+      const bool ouModelConfigured=g_ouResearch.Configure(30,0.20,InpSwingOUMaxBetaDrift);
+      g_ouResearchReady=(ouModelConfigured && ouIntervalSeconds>0 &&
                          g_vwapResidualSampler.Configure(InpSwingOUResearchSamples,ouIntervalSeconds));
       if(!g_ouResearchReady)
          Print("AUTOPSY X OU RESEARCH: disabled, invalid timeframe interval or sample configuration.");
