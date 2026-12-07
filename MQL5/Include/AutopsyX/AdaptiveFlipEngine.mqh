@@ -196,7 +196,8 @@ public:
    double            CalculateExpectedCost(const string symbol,const ENUM_AX_DIR dir,const double lots,
                                             const double point,const double tickSize,const double tickValue,
                                             const double volatilityPts,const int projectedHoldSeconds,
-                                            const double sessionVolumeLots) const
+                                            const double sessionVolumeLots,
+                                             const double executionStressCostMoney=EMPTY_VALUE) const
      {
       if(symbol=="" || lots<=0.0 || point<=0.0 || tickSize<=0.0 || tickValue<=0.0)
          return(EMPTY_VALUE);
@@ -236,8 +237,15 @@ public:
            }
         }
 
-      //--- slippage: a configurable worst-case buffer, not a fabricated percentage of price ---
+      //--- Use measured p95 execution stress when fresh and sample-sufficient. Otherwise
+      //--- retain the configured fallback. Never charge both estimates.
       double slippageCost = m_slippageToleranceBufferPts*ptsToCurrency;
+      if(executionStressCostMoney!=EMPTY_VALUE)
+        {
+         if(!MathIsValidNumber(executionStressCostMoney) || executionStressCostMoney<0.0)
+            return(EMPTY_VALUE);
+         slippageCost=executionStressCostMoney;
+        }
 
       //--- price impact: see the method-level comment above - gated off by default, see there for   ---
       //--- the model and its honest limitations. ---
@@ -268,7 +276,8 @@ public:
                                const double volatilityPts,const int projectedHoldSeconds,
                                const double sessionVolumeLots,
                                const bool vwapExitActive,const bool vwapAligned,
-                               double &riskMultiplierOut,string &reasonOut)
+                               double &riskMultiplierOut,string &reasonOut,
+                               const double executionStressCostMoney=EMPTY_VALUE)
      {
       riskMultiplierOut = 0.0;
       if(!m_enabled) { riskMultiplierOut=1.0; reasonOut=""; return(true); }
@@ -296,7 +305,8 @@ public:
       //--- at all - so a trade with a real, positive probability edge could still pass the EV floor  ---
       //--- while being a net loser after spread/commission/swap/slippage eat it alive. ---
       double costCurrency = CalculateExpectedCost(symbol,dir,lots,point,tickSize,tickValue,
-                                                    volatilityPts,projectedHoldSeconds,sessionVolumeLots);
+                                                    volatilityPts,projectedHoldSeconds,sessionVolumeLots,
+                                                    executionStressCostMoney);
       double costR = CostInR(costCurrency,stats);
       m_lastCostR = costR;
 
@@ -424,7 +434,8 @@ public:
                                                const double riskCurrency,
                                                const double rewardRisk,
                                                const double winProbability,
-                                               double &expectedValueR,double &costR) const
+                                               double &expectedValueR,double &costR,
+                                               const double executionStressCostMoney=EMPTY_VALUE) const
      {
       expectedValueR=EMPTY_VALUE;
       costR=EMPTY_VALUE;
@@ -434,7 +445,7 @@ public:
          return(false);
       double costCurrency=CalculateExpectedCost(symbol,dir,lots,point,tickSize,tickValue,
                                                  volatilityPts,projectedHoldSeconds,
-                                                 sessionVolumeLots);
+                                                 sessionVolumeLots,executionStressCostMoney);
       if(costCurrency==EMPTY_VALUE || !MathIsValidNumber(costCurrency) || costCurrency<0.0) return(false);
       costR=costCurrency/riskCurrency;
       if(!MathIsValidNumber(costR) || costR<0.0) return(false);
