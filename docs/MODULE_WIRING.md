@@ -210,6 +210,12 @@ The calculator's monetary APIs (`EvaluateMonetary`, `EvaluateMonetaryAtEntry`, a
 
 The EA already defaults `InpMaxOpenPositions`, `InpMaxPositionsPerSymbol`, `InpMaxFlipsPerDay`, and `InpMaxTradesPerRollingPeriod` to zero, and `InpPyramidMaxTiers` to zero. Zero disables those EA-imposed count ceilings. Broker volume, margin, stop-risk, execution integrity, per-position protection, and lifecycle controls remain separate and mandatory. Do not add arbitrary count caps during this migration.
 
+### Survival-budget input integrity contract (2026-12-07)
+
+`SAxSurvivalBudgetInput` now requires a single capture timestamp, a positive maximum age, a live account-currency match, and an explicit known/valid flag for every capacity and committed-exposure input. The calculator rejects future-dated or stale snapshots, currency mismatches, and any unverified source before intersecting capacities. A legitimate zero capacity remains distinguishable from an unavailable value.
+
+This is an integrity improvement to the calculation boundary, not a completed producer integration. Stressed-execution and concentration capacities still have no audited monetary producers. No caller currently supplies the complete timestamped input contract, and the EA entry paths have not yet been migrated to this calculator. Do not populate the missing fields with percentage guesses or proxy correlation values.
+
 ### Required producer/consumer contract
 
 The next implementation unit is a single account-currency survival-budget producer. It must capture one timestamped equity/account snapshot, calculate each capacity in deposit currency from the actual source baselines and policies, include broker-confirmed open and pending risk plus unresolved distributed reservations exactly once, and publish a validity/freshness state with every value. Unknown, stale, cross-currency, duplicated, or unreconciled inputs must reject new exposure. Do not infer a missing stress or concentration allowance from a convenient percentage.
