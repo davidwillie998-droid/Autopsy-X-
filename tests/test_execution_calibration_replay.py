@@ -180,5 +180,20 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertNotIn("PositionOpen(", journal)
 
 
+    def test_native_mql5_recovery_harness_exercises_production_journal(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        harness = (root / "MQL5/Scripts/AutopsyX/ExecutionQualityJournalRecoveryHarness.mq5").read_text(encoding="utf-8-sig")
+        self.assertIn('#include <AutopsyX/ExecutionQualityJournal.mqh>', harness)
+        self.assertIn('journal.Init(testSymbol,testMagic)', harness)
+        self.assertIn('journal.RestoreRecentSamples', harness)
+        self.assertIn('journal.Record(now,"ENTRY"', harness)
+        self.assertIn('restarted.Init(testSymbol,testMagic)', harness)
+        self.assertIn('entryCount==2 && exitCount==1', harness)
+        self.assertIn('FileDelete(fileName)', harness)
+        self.assertNotIn('OrderSend(', harness)
+        self.assertNotIn('PositionOpen(', harness)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
