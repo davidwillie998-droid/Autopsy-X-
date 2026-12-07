@@ -139,6 +139,16 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertEqual(entry, [])
         self.assertEqual(exit_, [])
 
+    def test_mql5_source_enforces_non_destructive_journal_size_ceiling(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        journal = (root / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("#define AX_EXEC_QUALITY_MAX_BYTES (8*1024*1024)", journal)
+        self.assertIn("existingBytes>AX_EXEC_QUALITY_MAX_BYTES", journal)
+        self.assertIn("sizeBefore+(ulong)expected>AX_EXEC_QUALITY_MAX_BYTES", journal)
+        self.assertIn("m_persistenceHealthy=false", journal)
+        self.assertIn("existing data preserved", journal)
+
     def test_mql5_source_keeps_replay_observational_and_bounded(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
