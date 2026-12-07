@@ -64,6 +64,7 @@
 #include <AutopsyX/ExecutionEngine.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
 #include <AutopsyX/ExecutionQualityJournal.mqh>
+#include <AutopsyX/ExecutionMarkout.mqh> // Broker-confirmed fill markouts; observational only
 #include <AutopsyX/ExecutionAnomalyMonitor.mqh>
 #include <AutopsyX/IQ200Telemetry.mqh>
 #include <AutopsyX/ExitEngine.mqh>
@@ -538,6 +539,7 @@ CTradeLifecycle        g_tradeLifecycle;
 CExecutionEngine      g_exec;
 CExecutionLatencyProfiler g_executionLatency;
 CExecutionQualityJournal g_executionQualityJournal;
+CExecutionMarkout       g_executionMarkout;
 CExecutionAnomalyMonitor g_executionAnomalyMonitor;
 bool g_executionQualityJournalReady=false;
 CAxIQ200Telemetry g_iq200Telemetry;
@@ -5449,6 +5451,11 @@ int OnInit(void)
    else
       PrintFormat("AUTOPSY X GAP JOURNAL: daily CSV ready file=%s",g_gapJournal.FileName());
    g_executionQualityJournalReady=g_executionQualityJournal.Init(_Symbol,InpMagicNumber);
+   bool executionMarkoutReady=g_executionMarkout.Init(_Symbol,InpMagicNumber);
+   if(!executionMarkoutReady)
+      Print("AUTOPSY X MARKOUT WARNING: fill markout journal unavailable; execution and risk decisions are unchanged.");
+   else
+      PrintFormat("AUTOPSY X MARKOUT: ready file=%s",g_executionMarkout.FileName());
    if(!g_executionQualityJournalReady)
       Print("FLIPDEMON EXECUTION JOURNAL WARNING: durable execution telemetry unavailable; trading decisions are unchanged.");
    else
@@ -5922,6 +5929,7 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_executionLatency.Report();
    g_executionAnomalyMonitor.Report();
+   g_executionMarkout.Deinit();
    g_executionQualityJournal.Deinit();
    if(g_iq200TelemetryReady)
      {
@@ -6758,6 +6766,16 @@ void AxProcessTick(void)
    bool snapshotCaptured=false;
    bool multiPositionLifecycleActive=false;
    if(!g_md.OnTickUpdate()) return;
+
+   // Resolve broker-confirmed fill markouts from the accepted quote stream.
+   // This telemetry never changes execution, exits, or risk sizing.
+   if(g_executionMarkout.IsReady())
+     {
+      MqlTick markoutTick;
+      if(SymbolInfoTick(_Symbol,markoutTick))
+         g_executionMarkout.Update(markoutTick.time_msc,markoutTick.bid,
+                                   markoutTick.ask,g_md.Point());
+     }
 
    // Observational Hawkes update. This consumes the accepted tick only and has no execution authority.
    g_hawkesEventIntensity.Update(g_md);
@@ -8202,6 +8220,22 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       // defer until OnTick can read the actual broker position and validate its protective SL.
       if(relevant && HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN)
         {
+         // Capture the actual broker deal, not request/result estimates. Direction
+         // follows deal type; quote values are the latest callback-time context.
+         long markoutDealType=HistoryDealGetInteger(trans.deal,DEAL_TYPE);
+         int markoutDirection=(markoutDealType==DEAL_TYPE_BUY)?1:
+                              (markoutDealType==DEAL_TYPE_SELL)?-1:0;
+         long markoutFillTimeMsc=HistoryDealGetInteger(trans.deal,DEAL_TIME_MSC);
+         double markoutFillPrice=HistoryDealGetDouble(trans.deal,DEAL_PRICE);
+         double markoutFillVolume=HistoryDealGetDouble(trans.deal,DEAL_VOLUME);
+         double markoutBid=SymbolInfoDouble(_Symbol,SYMBOL_BID);
+         double markoutAsk=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
+         double markoutPoint=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+         if(markoutDirection!=0)
+            g_executionMarkout.ObserveConfirmedFill(trans.deal,
+               (ulong)HistoryDealGetInteger(trans.deal,DEAL_POSITION_ID),
+               markoutFillTimeMsc,markoutDirection,markoutFillPrice,
+               markoutFillVolume,markoutBid,markoutAsk,markoutPoint);
          g_pyramidReady=false;
          g_pyramidReconcilePending=true;
         }
