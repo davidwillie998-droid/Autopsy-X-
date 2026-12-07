@@ -150,7 +150,7 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertIn("existing data preserved", journal)
 
     def test_recovery_skips_corrupt_middle_and_incomplete_tail_rows(self):
-        journal = HEADER + "\\n" + "\\n".join((
+        journal = HEADER + "\n" + "\n".join((
             row(990, adverse="1.0"),
             "990,XAUUSD,1500015,ENTRY,broken,nan",
             row(991, event="EXIT", adverse="3.0"),
