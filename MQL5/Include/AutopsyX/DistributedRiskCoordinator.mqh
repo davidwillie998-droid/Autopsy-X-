@@ -186,6 +186,30 @@ private:
              StringFind(json,"\""+field+"\": true")>=0);
      }
 
+   bool JsonNumber(const string json,const string field,double &value) const
+     {
+      value=0.0;
+      string token="\\\""+field+"\\\":";
+      int start=StringFind(json,token);
+      if(start<0) return(false);
+      start+=StringLen(token);
+      while(start<StringLen(json) &&
+            (StringGetCharacter(json,start)==32 ||
+             StringGetCharacter(json,start)==9)) start++;
+      int finish=start;
+      while(finish<StringLen(json))
+        {
+         ushort ch=StringGetCharacter(json,finish);
+         if((ch>=48 && ch<=57) || ch==45 || ch==43 || ch==46 ||
+            ch==69 || ch==101) finish++;
+         else break;
+        }
+      if(finish<=start) return(false);
+      string raw=StringSubstr(json,start,finish-start);
+      value=StringToDouble(raw);
+      return(MathIsValidNumber(value));
+     }
+
    bool JsonString(const string json,const string field,string &value) const
      {
       value="";
@@ -451,6 +475,36 @@ public:
      }
 
    string InstanceId(void) const { return(m_instanceId); }
+
+   // Read the server's account-wide reservation aggregate after a fresh
+   // broker reconciliation. Expired unresolved claims remain included.
+   bool ReservationSnapshot(double &reservedRiskMoney,
+                            double &remainingRiskMoney,
+                            int &activeReservationCount,
+                            string &error)
+     {
+      reservedRiskMoney=0.0;
+      remainingRiskMoney=0.0;
+      activeReservationCount=0;
+      string body="{"+AccountFields()+"}",response;
+      if(!Post("/risk/snapshot",body,response,error)) return(false);
+      double reserved=0.0,remaining=0.0,count=0.0;
+      if(!JsonTrue(response,"ok") || !JsonTrue(response,"fresh") ||
+         !JsonNumber(response,"totalReservedRiskMoney",reserved) ||
+         !JsonNumber(response,"remainingRiskMoney",remaining) ||
+         !JsonNumber(response,"activeReservationCount",count) ||
+         reserved<0.0 || remaining<0.0 || count<0.0 ||
+         count>2147483647.0 || MathFloor(count)!=count)
+        {
+         error="DISTRIBUTED_RISK_RESERVATION_SNAPSHOT_INVALID "+response;
+         return(false);
+        }
+      reservedRiskMoney=reserved;
+      remainingRiskMoney=remaining;
+      activeReservationCount=(int)count;
+      error="";
+      return(true);
+     }
 
    bool Reconcile(const SAxAccountRiskSnapshot &snapshot,bool &withinCap,string &error)
      {
