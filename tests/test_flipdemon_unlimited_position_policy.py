@@ -21,6 +21,7 @@ class UnlimitedPositionPolicyTests(unittest.TestCase):
     def test_ea_has_no_position_count_limit_inputs(self):
         self.assertNotIn("InpMaxOpenPositions", EA)
         self.assertNotIn("InpMaxPositionsPerSymbol", EA)
+        self.assertNotIn("InpPyramidMaxTiers", EA)
 
     def test_risk_engine_has_no_position_count_ceiling_state_or_gate(self):
         for token in (
