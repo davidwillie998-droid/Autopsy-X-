@@ -30,7 +30,8 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
 
     def test_intraday_exit_triggers_and_automatic_flip_are_not_live_authority(self):
         self.assertNotIn("g_flip.Evaluate(", EA)
-        self.assertIn("g_exit.CheckBreakEven(", EA)\n        self.assertNotIn("mom.PersistentBear()", EXIT)
+        self.assertIn("g_exit.CheckBreakEven(", EA)
+        self.assertNotIn("mom.PersistentBear()", EXIT)
         self.assertNotIn("micro.TickImbalance()", EXIT)
         self.assertNotIn("AX_VWAP_EXIT_CONFIRMED_CROSS", EXIT)
         self.assertIn("if(structureConfirmsReversal)", EXIT)
