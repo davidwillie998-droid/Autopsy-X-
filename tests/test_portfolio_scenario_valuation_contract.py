@@ -19,6 +19,10 @@ class PortfolioScenarioValuationContractTests(unittest.TestCase):
         self.assertIn("MathAbs(equityAfter-equity)>equityTolerance", RISK)
         self.assertIn("PORTFOLIO_SCENARIO_POSITION_MUTATED_DURING_CAPTURE", RISK)
         self.assertIn("MathAbs(verifyVolume-legs[verify].volume)>volumeTolerance", RISK)
+        self.assertIn("quoteTimeMsc", RISK)
+        self.assertIn("PORTFOLIO_SCENARIO_QUOTE_CHANGED_DURING_CAPTURE", RISK)
+        self.assertIn("PORTFOLIO_SCENARIO_LIQUIDATION_MARK_CHANGED", RISK)
+        self.assertIn("verifyTick.time_msc!=legs[verify].quoteTimeMsc", RISK)
 
     def test_joint_returns_are_applied_to_matching_symbol_positions(self):
         self.assertIn("BuildJointReturns", CORR)
