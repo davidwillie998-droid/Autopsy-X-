@@ -35,7 +35,7 @@ private:
    int             m_count;
    ulong           m_dropped;
    ulong           m_rowsWritten;
-   const int       m_horizons[AX_MARKOUT_HORIZONS];
+   int             m_horizons[AX_MARKOUT_HORIZONS];
 
    bool WriteHeader(void)
      {
@@ -76,8 +76,11 @@ private:
      }
 
 public:
-                     CExecutionMarkout(void):m_horizons{1,5,15}
+                     CExecutionMarkout(void)
      {
+      m_horizons[0]=1;
+      m_horizons[1]=5;
+      m_horizons[2]=15;
       m_file=INVALID_HANDLE;
       m_fileName="";
       m_symbol="";
