@@ -172,9 +172,16 @@ require("g_brokerSnapshot.positionManagementCapability!=AX_CAPABILITY_SUPPORTED"
 require("bool AxHasForeignPositionOnSymbol(string &reasonOut)" in ea
         and "if(AxHasForeignPositionOnSymbol(gateReason))" in ea,
         "entries refuse to trade against a foreign position on the same netting symbol")
-require("void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)" in ea
-        and "PreTradeAllowed(accountOpenPositions,accountExposureLots" in ea,
-        "account-wide position snapshot reaches the pre-trade gate")
+require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk
+        and "Max open positions reached" not in risk
+        and "Max positions for this symbol reached" not in risk
+        and "PreTradeAllowed(g_md.CurrentSpreadPts(),gateReason)" in ea
+        and "PreTradeAllowed(const double spreadPts,string &reason)" in risk,
+        "no EA position-count ceiling exists; entries remain governed by exposure, stop-risk and margin controls")
+require("snapshot.positionCount++" in account_risk
+        and "decision.positionCount=snapshot.positionCount" in account_risk,
+        "position counts remain observable in broker-confirmed account-risk snapshots")
 require("InpMaxExposureLots" not in ea and "InpMaxDirectionalExposureLots" not in ea
         and "m_maxExposureLots" not in risk and "m_maxDirectionalExposureLots" not in risk,
         "no fixed EA gross-lot or directional-lot ceiling remains")
