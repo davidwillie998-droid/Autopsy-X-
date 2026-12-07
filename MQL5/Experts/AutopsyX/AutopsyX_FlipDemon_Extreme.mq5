@@ -70,6 +70,7 @@
 #include <AutopsyX/SniperEngine.mqh>
 #include <AutopsyX/PrecisionEntryEngine.mqh>
 #include <AutopsyX/OrderFlow.mqh>
+#include <AutopsyX/HasbrouckImpact.mqh> // Hasbrouck-style VAR; observational until replay validation
 #include <AutopsyX/ReflexiveMetrics.mqh>
 #include <AutopsyX/BrokenPegDetector.mqh>
 #include <AutopsyX/VolumeProfile.mqh>
@@ -546,6 +547,7 @@ CSniperEngine         g_sniper;
 CPrecisionEntryEngine g_precisionEntry;
 bool g_precisionEntryReady=false;
 COrderFlowEngine      g_orderFlow;
+CHasbrouckImpact     g_hasbrouckImpact; // Bounded quote-return/signed-flow VAR; no trade authority
 CReflexiveMetrics     g_reflexiveMetrics;
 SAxReflexiveSnapshot  g_reflexiveSnapshot;
 bool                  g_reflexiveMetricsReady=false;
@@ -7133,6 +7135,7 @@ void AxProcessTick(void)
    //--- order flow: session CVD + rolling imbalance/absorption, every tick (O(window) scan, same ---
    //--- performance category as Microstructure's own per-tick loop above) ---
    g_orderFlow.Update(g_md);
+   g_hasbrouckImpact.Update(g_md); // Refit every four accepted ticks; diagnostic only
    if(InpUseOrderFlow)
      {
       // guard barTime>0 the same way the regime/HTF bar-tracking blocks below do - a transient 0
