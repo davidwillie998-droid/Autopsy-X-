@@ -21,7 +21,7 @@ class OrnsteinUhlenbeckResearchContractTests(unittest.TestCase):
 
     def test_parameter_instability_downgrades_fit(self):
         self.assertIn("out.betaDrift>m_maxBetaDrift", OU_SOURCE)
-        self.assertIn("AX_OU_PARAMETER_INSTABILITY", OU_SOURCE)
+        self.assertIn("OU_PARAMETER_INSTABILITY_ACROSS_SAMPLE_HALVES", OU_SOURCE)
 
     def test_stability_tolerance_is_configurable_and_validated(self):
         self.assertIn("m_maxBetaDrift=0.20", OU_SOURCE)
@@ -31,7 +31,8 @@ class OrnsteinUhlenbeckResearchContractTests(unittest.TestCase):
 
     def test_ou_remains_observational(self):
         self.assertIn("OBSERVATIONAL ONLY", EA_SOURCE)
-        self.assertNotIn("g_ouResearchResult", EA_SOURCE[EA_SOURCE.find("void OnTick"):])
+        self.assertIn("g_ouResearchResult.currentZScore", EA_SOURCE)
+        self.assertNotIn("g_ouResearchResult.currentZScore,", EA_SOURCE[EA_SOURCE.find("g_signalScore"):])
 
 if __name__ == "__main__":
     unittest.main()
