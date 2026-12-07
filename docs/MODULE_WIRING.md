@@ -191,8 +191,29 @@ The branch now includes `MQL5/Include/AutopsyX/ExecutionMarkout.mqh`, wired into
 
 ## 10. Adaptive monetary risk migration status (2026-12-07)
 
-The source tree contains `AccountSurvivalBudget.mqh` and `HybridLotSizeIntelligence.mqh`. The former intersects independent cash loss-capacity inputs and deducts open, pending, and reserved stop-risk. The latter converts an externally approved monetary allocation into broker-normalized volume, checks stop loss through `OrderCalcProfit`, and applies opportunity, confidence, and all-in-cost gates. Neither module has been shown to be wired into the main EA entry path in this audit.
+The source tree contains `AccountSurvivalBudget.mqh` and `HybridLotSizeIntelligence.mqh`. The former intersects independently measured cash loss-capacity inputs and deducts open, pending, and reserved stop-risk. The latter converts an externally approved monetary allocation into broker-normalized volume, checks stop loss through `OrderCalcProfit`, and applies opportunity, confidence, and all-in-cost gates. Neither module has been shown to be wired into the main EA entry path in this audit.
 
-The calculator's monetary methods are available, but the EA's initial-entry and pyramid paths still invoke the legacy percentage API. Since compatibility `Scan()` deliberately uses a zero budget, positive proposed risk is rejected. This must be corrected by completing the adaptive budget producer and wiring one consistent monetary snapshot through pre-trade, post-fill, reconciliation, and distributed reservation paths. Do not bypass these gates or substitute a hard-coded percentage.
+The calculator's monetary APIs (`EvaluateMonetary`, `EvaluateMonetaryAtEntry`, and `EvaluatePendingMonetary`) are present. The EA's initial-entry and pyramid paths still invoke the legacy percentage-based `Evaluate(...,g_risk.RiskPercent(),...)` API. The base lot calculation also remains `CRiskEngine::CalculateLotSize`, which sizes from `AxRiskPercentForMode()`. Thus the current code still has a percentage-derived sizing path even though there is no fixed 2% ceiling. This is not the requested final adaptive sizing architecture.
+
+### Capacity-source audit
+
+| Survival input | Existing source evidence | Migration status |
+|---|---|---|
+| Daily loss capacity | `InpDailyLossLimitPercent` and `CRiskEngine::DailyLossLimitBreached()` track day-start equity and a daily percentage lockout | A cash capacity can be calculated from the current day-start baseline and remaining allowance, but no producer currently supplies it to `CAccountSurvivalBudget` |
+| Weekly loss capacity | `InpWeeklyLossLimitPercent` and Monday-anchored weekly equity/lockout | Same gap, no monetary producer wired |
+| Peak drawdown capacity | AFE caution/defensive/locked drawdown thresholds and account-health/risk-of-ruin checks | The current AFE exposes state/scaling gates; no audited cash-capacity output is connected to the survival-budget input |
+| Stressed execution capacity | Spread, slippage, execution latency, markout, and price-impact diagnostics exist in separate components | No validated monetary stress-loss estimator is wired as a survival-capacity producer |
+| Concentration capacity | Account exposure scan, symbol/correlation diagnostics, and concentration-related gates exist | No single account-currency concentration capacity producer is wired |
+| Open stop risk | `CAccountRiskCalculator::ScanWithBudget` enumerates broker positions and values their stop exposure | Available through the exposure scan |
+| Pending stop risk | The same account scan enumerates pending orders and estimates stop exposure | Available through the exposure scan, subject to broker metadata/history completeness |
+| Reserved stop risk | `CDistributedRiskCoordinator` maintains persistent reservation claims and recovery journals | Server-side reservation state exists, but a verified account-wide reserved-risk amount is not yet shown as an input to the local survival-budget calculation |
+
+The EA already defaults `InpMaxOpenPositions`, `InpMaxPositionsPerSymbol`, `InpMaxFlipsPerDay`, and `InpMaxTradesPerRollingPeriod` to zero, and `InpPyramidMaxTiers` to zero. Zero disables those EA-imposed count ceilings. Broker volume, margin, stop-risk, execution integrity, per-position protection, and lifecycle controls remain separate and mandatory. Do not add arbitrary count caps during this migration.
+
+### Required producer/consumer contract
+
+The next implementation unit is a single account-currency survival-budget producer. It must capture one timestamped equity/account snapshot, calculate each capacity in deposit currency from the actual source baselines and policies, include broker-confirmed open and pending risk plus unresolved distributed reservations exactly once, and publish a validity/freshness state with every value. Unknown, stale, cross-currency, duplicated, or unreconciled inputs must reject new exposure. Do not infer a missing stress or concentration allowance from a convenient percentage.
+
+Only after that contract exists should the EA route the initial entry, pending-order, pyramid, post-fill, restart-recovery, and distributed reservation paths through the same monetary allowance and the existing hybrid lot allocator. The legacy percentage lot calculation and percentage evaluator must then be removed from live-capable sizing/approval paths, not retained as a hidden fallback.
 
 **Validation status:** source inspection only. No code was changed in the risk calculator or EA during this audit. No native MetaEditor compile, Strategy Tester run, or live execution claim is made.
