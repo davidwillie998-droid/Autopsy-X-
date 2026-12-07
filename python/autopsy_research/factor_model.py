@@ -4,8 +4,8 @@ Offline research only. Factors and asset returns must be supplied by the
 researcher at a common frequency. This is a linear factor-risk diagnostic,
 not a return forecast, trade signal, or live sizing authority.
 
-Specific-risk aggregation assumes residuals are mutually uncorrelated across
-assets. The report exposes this assumption explicitly rather than hiding it.
+Specific-risk aggregation uses the estimated full cross-asset residual
+covariance matrix, preserving correlated idiosyncratic shocks.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ class FactorRiskReport:
     portfolio_factor_exposure: pd.Series
     factor_variance_contribution: pd.Series
     factor_variance_share: pd.Series
+    residual_covariance: pd.DataFrame
     specific_variance: float
     systematic_variance: float
     total_variance: float
@@ -92,10 +93,19 @@ def estimate_factor_risk(
     if eigenvalues.min() < -1e-10:
         raise ValueError("factor covariance is not positive semidefinite")
 
-    residual_variances = np.var(residuals, axis=0, ddof=design.shape[1])
+    residual_cov = np.atleast_2d(
+        np.cov(residuals, rowvar=False, ddof=design.shape[1])
+    )
+    if residual_cov.shape != (y.shape[1], y.shape[1]) or not np.isfinite(residual_cov).all():
+        raise ValueError("residual covariance is invalid")
+    residual_cov = (residual_cov + residual_cov.T) * 0.5
+    residual_eigenvalues = np.linalg.eigvalsh(residual_cov)
+    if residual_eigenvalues.min() < -1e-10:
+        raise ValueError("residual covariance is not positive semidefinite")
+
     portfolio_beta = w @ betas
     factor_variance = float(portfolio_beta @ factor_cov @ portfolio_beta)
-    specific_variance = float(np.sum((w ** 2) * residual_variances))
+    specific_variance = float(w @ residual_cov @ w)
     if factor_variance < -1e-10 or specific_variance < -1e-10:
         raise ValueError("estimated variance is materially negative")
     factor_variance = max(0.0, factor_variance)
@@ -111,6 +121,7 @@ def estimate_factor_risk(
     scale = float(annualization_periods)
     factor_cov *= scale
     factor_component *= scale
+    residual_cov *= scale
     specific_variance *= scale
     factor_variance *= scale
     total_variance *= scale
@@ -125,13 +136,16 @@ def estimate_factor_risk(
         portfolio_factor_exposure=pd.Series(portfolio_beta, index=factor_names),
         factor_variance_contribution=pd.Series(factor_component, index=factor_names),
         factor_variance_share=pd.Series(factor_share, index=factor_names),
+        residual_covariance=pd.DataFrame(
+            residual_cov, index=asset_names, columns=asset_names
+        ),
         specific_variance=specific_variance,
         systematic_variance=factor_variance,
         total_variance=total_variance,
         portfolio_volatility=float(np.sqrt(total_variance)),
         note=(
-            "OLS factor attribution, not a forecast. Specific variance assumes "
-            "cross-asset residuals are uncorrelated. Factor contributions may be "
+            "OLS factor attribution, not a forecast. Specific variance uses the "
+            "full estimated cross-asset residual covariance. Factor contributions may be "
             "negative when exposures hedge one another. Annualization scales "
             "variance linearly and assumes stable per-period covariance."
         ),
