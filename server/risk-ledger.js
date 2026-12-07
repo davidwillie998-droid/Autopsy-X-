@@ -177,6 +177,46 @@ export function openRiskLedger(path, {
     });
   }
 
+  function reservationSnapshot(input) {
+    const now = clock();
+    const identity = accountIdentity(input);
+    return transaction(db, () => {
+      const snapshot = getSnapshot.get(identity.accountKey);
+      if (!snapshot) fail(409, 'NO_BROKER_SNAPSHOT', 'No broker exposure snapshot exists for this account.');
+      const ageMs = now - snapshot.snapshot_at_ms;
+      if (ageMs < -5000 || ageMs > maxSnapshotAgeMs) {
+        fail(409, 'STALE_BROKER_SNAPSHOT', 'A fresh broker exposure snapshot is required before reading available risk capacity.');
+      }
+      // Expired-but-unresolved reservations remain active by design. Expiry
+      // blocks new requests; it never silently releases committed risk.
+      const totals = db.prepare(`
+        SELECT COALESCE(SUM(risk_money),0) AS total, COUNT(*) AS count
+        FROM risk_reservations WHERE account_key=? AND status='active'
+      `).get(identity.accountKey);
+      const totalReservedRiskMoney = Number(totals.total);
+      const brokerRiskMoney = Number(snapshot.broker_risk_money);
+      const survivalBudgetMoney = Number(snapshot.hard_cap_money);
+      const remainingRiskMoney = Math.max(0, survivalBudgetMoney -
+        brokerRiskMoney - totalReservedRiskMoney);
+      return {
+        ok: true,
+        accountKey: identity.accountKey,
+        login: snapshot.login,
+        server: snapshot.server,
+        snapshotId: snapshot.snapshot_id,
+        snapshotAtMs: snapshot.snapshot_at_ms,
+        snapshotAgeMs: Math.max(0, ageMs),
+        equity: Number(snapshot.equity),
+        brokerRiskMoney,
+        survivalBudgetMoney,
+        totalReservedRiskMoney,
+        activeReservationCount: Number(totals.count),
+        remainingRiskMoney,
+        fresh: true,
+      };
+    });
+  }
+
   function reserve(input) {
     const now = clock();
     const identity = accountIdentity(input);
@@ -294,7 +334,7 @@ export function openRiskLedger(path, {
   }
 
   return {
-    reconcile, reserve, release, settle,
+    reconcile, reservationSnapshot, reserve, release, settle,
     close() { db.close(); },
   };
 }
