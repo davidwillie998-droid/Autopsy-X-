@@ -100,10 +100,11 @@ public:
         }
 
       SAxAccountRiskSnapshot exposure;
-      if(accountRisk.ScanExposure(exposure) && exposure.exposureKnown &&
+      bool initialExposureRead=accountRisk.ScanExposure(exposure) && exposure.exposureKnown &&
          MathIsValidNumber(exposure.equity) && exposure.equity>0.0 &&
          MathIsValidNumber(exposure.openStopRiskMoney) && exposure.openStopRiskMoney>=0.0 &&
-         MathIsValidNumber(exposure.pendingStopRiskMoney) && exposure.pendingStopRiskMoney>=0.0)
+         MathIsValidNumber(exposure.pendingStopRiskMoney) && exposure.pendingStopRiskMoney>=0.0;
+      if(initialExposureRead)
         {
          double liveEquity=AccountInfoDouble(ACCOUNT_EQUITY);
          double tolerance=MathMax(0.01,exposure.equity*0.00000001);
@@ -173,7 +174,7 @@ public:
          MathAbs(finalDaily-daily)>consistencyTolerance ||
          MathAbs(finalWeekly-weekly)>consistencyTolerance ||
          MathAbs(finalDrawdown-drawdown)>consistencyTolerance ||
-         !finalExposureRead ||
+         !initialExposureRead || !finalExposureRead ||
          MathAbs(finalExposure.equity-exposure.equity)>consistencyTolerance ||
          MathAbs(finalExposure.openStopRiskMoney-exposure.openStopRiskMoney)>consistencyTolerance ||
          MathAbs(finalExposure.pendingStopRiskMoney-exposure.pendingStopRiskMoney)>consistencyTolerance ||
