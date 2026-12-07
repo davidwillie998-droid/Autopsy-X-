@@ -15,6 +15,8 @@ class PortfolioScenarioValuationContractTests(unittest.TestCase):
         self.assertIn("POSITION_VOLUME", RISK)
         self.assertIn("tick.bid:tick.ask", RISK)
         self.assertIn("PENDING_ORDERS_NOT_YET_MODELLED_IN_PORTFOLIO_SCENARIOS", RISK)
+        self.assertIn("PORTFOLIO_SCENARIO_SNAPSHOT_CHANGED_DURING_CAPTURE", RISK)
+        self.assertIn("MathAbs(equityAfter-equity)>equityTolerance", RISK)
 
     def test_joint_returns_are_applied_to_matching_symbol_positions(self):
         self.assertIn("BuildJointReturns", CORR)
