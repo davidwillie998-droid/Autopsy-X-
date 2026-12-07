@@ -200,6 +200,8 @@ def implied_volatility(
     """Solve implied volatility by bounded bisection; raises if unbracketed."""
     if option_type not in ("call", "put"):
         raise ValueError("option_type must be 'call' or 'put'")
+    if time_to_expiry_years <= 0.0:
+        raise ValueError("implied volatility is undefined at or after expiry")
     if not isfinite(market_price) or market_price < 0.0:
         raise ValueError("market_price must be finite and non-negative")
     if not isfinite(lower_volatility) or not isfinite(upper_volatility):
