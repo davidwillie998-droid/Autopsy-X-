@@ -51,6 +51,8 @@ def estimate_factor_risk(
         raise ValueError("factor_returns must be a non-empty DataFrame")
     if not asset_returns.columns.is_unique or not factor_returns.columns.is_unique:
         raise ValueError("asset and factor column names must be unique")
+    if not asset_returns.index.is_unique or not factor_returns.index.is_unique:
+        raise ValueError("asset and factor return indexes must be unique; duplicate timestamps are ambiguous")
     if len(factor_returns.columns) == 0:
         raise ValueError("at least one factor is required")
     if set(weights) != set(asset_returns.columns):
@@ -77,6 +79,11 @@ def estimate_factor_risk(
     design = np.column_stack((np.ones(len(x_factors)), x_factors))
     if np.linalg.matrix_rank(design) != design.shape[1]:
         raise ValueError("factor design is rank deficient; remove duplicate or collinear factors")
+    condition_number = float(np.linalg.cond(design))
+    if not np.isfinite(condition_number) or condition_number > 1e10:
+        raise ValueError(
+            "factor design is ill-conditioned; rescale inputs or remove near-collinear factors"
+        )
 
     coefficients, _, _, _ = np.linalg.lstsq(design, y, rcond=None)
     betas = coefficients[1:, :].T
