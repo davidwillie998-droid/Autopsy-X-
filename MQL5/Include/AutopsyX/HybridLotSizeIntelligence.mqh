@@ -23,7 +23,8 @@ struct SAxHybridLotRequest
    double      minimumOpportunityScore;   // policy input, not hard-coded here
    double      minimumConfidenceScore;    // policy input, not hard-coded here
    double      grossRewardPerLotMoney;    // supplied by the strategy expectancy model
-   double      allInCostPerLotMoney;      // spread + commission + slippage + swap estimate
+   double      allInCostPerLotMoney;      // spread + commission + swap; exclude execution-stress slippage
+   double      executionStressCostPerLotMoney; // p95 adverse entry + exit cost from ExecutionStressEstimator
    double      minimumNetRewardRisk;      // policy input, after all-in costs
   };
 
@@ -38,6 +39,7 @@ struct SAxHybridLotDecision
    double      normalizedLots;
    double      projectedStopRiskMoney;
    double      projectedNetRewardMoney;
+   double      projectedExecutionStressMoney;
    double      projectedNetRewardRisk;
    double      brokerVolumeMinimum;
    double      brokerVolumeMaximum;
@@ -87,6 +89,7 @@ private:
       decision.normalizedLots=0.0;
       decision.projectedStopRiskMoney=0.0;
       decision.projectedNetRewardMoney=0.0;
+      decision.projectedExecutionStressMoney=0.0;
       decision.projectedNetRewardRisk=0.0;
       decision.rejectionReason=reason;
      }
@@ -150,9 +153,11 @@ public:
         }
       if(!Valid(request.grossRewardPerLotMoney) ||
          !Valid(request.allInCostPerLotMoney) ||
+         !Valid(request.executionStressCostPerLotMoney) ||
          !Valid(request.minimumNetRewardRisk) ||
          request.grossRewardPerLotMoney<=0.0 ||
          request.allInCostPerLotMoney<0.0 ||
+         request.executionStressCostPerLotMoney<0.0 ||
          request.minimumNetRewardRisk<=0.0)
         {
          Reject(decision,"INVALID_EXPECTANCY_OR_COST_INPUT");
@@ -247,12 +252,15 @@ public:
         }
 
       double netRewardPerLot=request.grossRewardPerLotMoney-
-                             request.allInCostPerLotMoney;
+                             request.allInCostPerLotMoney-
+                             request.executionStressCostPerLotMoney;
       if(!Valid(netRewardPerLot) || netRewardPerLot<=0.0)
         {
          Reject(decision,"ALL_IN_COSTS_ERASE_EXPECTED_REWARD");
          return(false);
         }
+      decision.projectedExecutionStressMoney=request.executionStressCostPerLotMoney*
+                                              decision.normalizedLots;
       decision.projectedNetRewardMoney=netRewardPerLot*decision.normalizedLots;
       decision.projectedNetRewardRisk=decision.projectedNetRewardMoney/
                                       decision.projectedStopRiskMoney;
