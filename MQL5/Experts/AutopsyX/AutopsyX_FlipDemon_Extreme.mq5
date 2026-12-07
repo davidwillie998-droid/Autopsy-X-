@@ -3717,6 +3717,16 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 
    SAxRiskSizingDecision sizingDecision;
    double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
+   double entryExecutionStressCostMoney=EMPTY_VALUE;
+   SAxExecutionStressEstimate entryExecutionStress;
+   ENUM_ORDER_TYPE entryStressOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+   if(lots>0.0 && g_executionStressEstimator.EstimateCandidate(
+         _Symbol,entryStressOrderType,lots,InpSpreadCostMinSamples,
+         InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,entryExecutionStress))
+      entryExecutionStressCostMoney=entryExecutionStress.totalStressMoney;
+   else if(InpVerboseLogging)
+      PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
+                  entryExecutionStress.rejectionReason);
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
    if(InpVerboseLogging) PrintFormat("ACCOUNT FLIP | baseline=%.2f target=%.2f peak=%.2f progress=%.2fx milestone=%d targetReached=%s scaler=%.2f",g_accountFlip.StartingEquity(),g_accountFlip.TargetEquity(),g_accountFlip.PeakEquity(),g_accountFlip.ProgressMultiple(),g_accountFlip.Milestone(),g_accountFlip.TargetReached()?"YES":"NO",g_accountFlip.RiskMultiplier());
 
@@ -3797,7 +3807,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                           _Symbol,dir,lots,point,g_md.TickSize(),g_md.TickValue(),
                           afeVolatilityPts,InpMaxHoldSeconds,afeSessionVolumeLots,
                           InpUseVWAPExit,vwapAlignedForThisEntry,
-                          afeRiskMultiplier,afeReason))
+                          afeRiskMultiplier,afeReason,entryExecutionStressCostMoney))
         {
          if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked by Adaptive Flip Engine (%s)",afeReason);
          return(false);
@@ -3984,6 +3994,17 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   _Symbol,lots,marginPrice,slPrice);
       return(false);
      }
+   double finalExecutionStressCostMoney=EMPTY_VALUE;
+   SAxExecutionStressEstimate finalExecutionStress;
+   ENUM_ORDER_TYPE finalStressOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+   if(g_executionStressEstimator.EstimateCandidate(
+         _Symbol,finalStressOrderType,lots,InpSpreadCostMinSamples,
+         InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,finalExecutionStress))
+      finalExecutionStressCostMoney=finalExecutionStress.totalStressMoney;
+   else if(InpVerboseLogging)
+      PrintFormat("FLIPDEMON FINAL EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
+                  finalExecutionStress.rejectionReason);
+
    double candidateWinProbability=InpUseAdaptiveFlipEngine
                                   ? g_afe.WinProbability()
                                   : AxClampD(score.confidence/100.0,0.05,0.95);
@@ -3994,7 +4015,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                                      afeVolatilityPts,InpMaxHoldSeconds,
                                      afeSessionVolumeLots,MathAbs(candidateStopPnl),
                                      executionThesis.initialRR,candidateWinProbability,
-                                     executionThesis.expectedValueR,candidateCostR))
+                                     executionThesis.expectedValueR,candidateCostR,
+                                     finalExecutionStressCostMoney))
      {
       PrintFormat("FLIPDEMON EV BLOCK: candidate cost or risk inputs unavailable for %s; entry blocked.",
                   _Symbol);
