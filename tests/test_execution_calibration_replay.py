@@ -168,6 +168,12 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertIn("lastNonEmptyValid=IsValidJournalRow(fields)", journal)
         self.assertIn("m_needsLineBreak=!lastNonEmptyValid", journal)
 
+    def test_journal_record_rejects_direction_zero_before_persisting(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        journal = (root / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("(direction!=-1 && direction!=1)", journal)
+        self.assertNotIn("direction< -1 || direction>1", journal)
     def test_mql5_source_keeps_replay_observational_and_bounded(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
