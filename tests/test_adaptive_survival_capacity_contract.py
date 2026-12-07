@@ -52,6 +52,12 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertIn('finalRemaining-remaining', CAPACITY)
         self.assertIn('Reset(input);', CAPACITY)
 
+    def test_failed_initial_exposure_scan_invalidates_snapshot_before_comparison(self):
+        self.assertIn("bool initialExposureRead=accountRisk.ScanExposure(exposure)", CAPACITY)
+        self.assertIn("!initialExposureRead || !finalExposureRead", CAPACITY)
+        guard = CAPACITY.index("!initialExposureRead || !finalExposureRead")
+        comparison = CAPACITY.index("finalExposure.openStopRiskMoney-exposure.openStopRiskMoney")
+        self.assertLess(guard, comparison)
     def test_collector_does_not_authorize_orders_or_invent_risk_percentages(self):
         self.assertNotIn("OrderSend(", CAPACITY)
         self.assertNotIn("EvaluateMonetary(", CAPACITY)
