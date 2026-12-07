@@ -50,13 +50,15 @@ def _validate_inputs(
 ) -> tuple[np.ndarray, np.ndarray]:
     if not isinstance(returns, pd.DataFrame) or returns.empty:
         raise ValueError("returns must be a non-empty DataFrame")
+    if not isinstance(weights, dict):
+        raise ValueError("weights must be a dictionary keyed by return column")
     if not returns.columns.is_unique:
         raise ValueError("returns columns must be unique")
     if set(weights) != set(returns.columns):
         raise ValueError("weights must contain exactly one value for every return column")
     if not 0.5 < confidence < 1.0:
         raise ValueError("confidence must be in (0.5, 1.0)")
-    if not isinstance(horizon_periods, int) or horizon_periods <= 0:
+    if isinstance(horizon_periods, bool) or not isinstance(horizon_periods, (int, np.integer)) or horizon_periods <= 0:
         raise ValueError("horizon_periods must be a positive integer")
 
     values = returns.to_numpy(dtype=float)
@@ -164,6 +166,10 @@ def calculate_portfolio_var(
     simulated_paths = 0
 
     if method == "historical":
+        if np.any(portfolio_returns <= -1.0):
+            raise ValueError(
+                "portfolio period loss reaches or exceeds 100%; compounded return is insolvent"
+            )
         horizon_returns = _compound_horizon(portfolio_returns, horizon_periods)
         if horizon_returns.size < 20:
             raise ValueError("insufficient non-overlapping horizon observations for VaR")
@@ -203,13 +209,27 @@ def calculate_portfolio_var(
         )
 
     else:
-        if n_sims < 100:
-            raise ValueError("at least 100 simulations are required")
+        if isinstance(n_sims, bool) or not isinstance(n_sims, (int, np.integer)) or n_sims < 100:
+            raise ValueError("n_sims must be an integer of at least 100")
+        if isinstance(block_size, bool) or not isinstance(block_size, (int, np.integer)) or block_size <= 0:
+            raise ValueError("block_size must be a positive integer")
+        if block_size > len(values):
+            raise ValueError("block_size cannot exceed the number of observations")
+        if random_seed is not None and (
+            isinstance(random_seed, bool)
+            or not isinstance(random_seed, (int, np.integer))
+            or random_seed < 0
+        ):
+            raise ValueError("random_seed must be a non-negative integer or None")
         rng = np.random.default_rng(random_seed)
         paths = _block_bootstrap_paths(
-            values, n_sims, horizon_periods, block_size, rng
+            values, int(n_sims), horizon_periods, int(block_size), rng
         )
         portfolio_paths = paths @ weight_values
+        if np.any(portfolio_paths <= -1.0):
+            raise ValueError(
+                "a simulated portfolio period loss reaches or exceeds 100%; path is insolvent"
+            )
         horizon_returns = np.prod(1.0 + portfolio_paths, axis=1) - 1.0
         simulated_paths = n_sims
         note = (
