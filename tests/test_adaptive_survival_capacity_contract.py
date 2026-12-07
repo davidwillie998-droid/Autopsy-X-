@@ -38,7 +38,7 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertNotIn("OrderSend(", CAPACITY)
         self.assertNotIn("EvaluateMonetary(", CAPACITY)
         self.assertNotIn("0.02", CAPACITY)
-        self.assertRegex(EA, r"InpExecutionMode\\s*=\\s*AX_EXEC_ANALYSIS_ONLY")
+        self.assertRegex(EA, r"InpExecutionMode\s*=\s*AX_EXEC_ANALYSIS_ONLY")
 
 
 if __name__ == "__main__":
