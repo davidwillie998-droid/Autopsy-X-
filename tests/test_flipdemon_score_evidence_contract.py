@@ -31,7 +31,7 @@ class FlipDemonScoreEvidenceContractTests(unittest.TestCase):
         self.assertIn("executionThesis.expectedValueR=EMPTY_VALUE;", EA)
         self.assertIn("g_afe.CandidateExpectedValueR(_Symbol,dir,lots,point,", EA)
         self.assertIn("MathAbs(candidateStopPnl)", EA)
-        self.assertIn("executionThesis.expectedValueR,candidateCostR)", EA)
+        self.assertIn("finalExecutionStressCostMoney))", EA)
         self.assertNotIn("executionThesis.expectedValueR=0.0;", EA)
 
     def test_score_record_contains_component_level_evidence(self):
