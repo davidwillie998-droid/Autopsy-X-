@@ -101,7 +101,7 @@ public:
       if(st.bestFavorablePrice==0 || improved) st.bestFavorablePrice = price;
      }
 
-   //--- Legacy break-even evaluator retained for state compatibility; no active EA path calls it. ---
+   //--- profit-management stage 2: move to break-even once triggered, only ever tightens ---
    //--- does NOT mutate st.breakEvenDone - caller sets it only after the broker confirms the modify ---
    bool              CheckBreakEven(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
                                      double &newSlOut) const
