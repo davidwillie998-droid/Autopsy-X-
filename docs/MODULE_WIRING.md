@@ -273,3 +273,32 @@ The maximum empirical sample age is configurable through `InpExecutionStressMaxS
 The hybrid allocator's separate execution-stress cost field remains available, but the allocator is deliberately not wired into order sizing until a complete, validated monetary survival budget exists. No change was made to the legacy base lot-sizing or account-risk approval path in this step.
 
 **Validation status:** candidate-entry source wiring and static contracts added. CI must complete. Native MetaEditor compilation, numerical MQL5 tests, chronological replay, Strategy Tester and broker execution validation remain outstanding.
+
+## 14. Portfolio concentration producer audit (2026-12-07)
+
+The next concentration-capacity pass traced the existing account exposure scanner and joint-return engine. It did not add a monetary concentration limit because the current evidence does not support one.
+
+### What the current scanner measures
+
+- CAccountRiskCalculator::ScanPortfolioExposure enumerates broker-confirmed positions and unfilled pending-order remainder, values stop risk through OrderCalcProfit, and groups stop risk by symbol and direction.
+- For verified Forex calculation modes, it records signed base-currency and quote-currency notional units using broker contract size and entry price.
+- For CFDs, metals, crypto, indices, and synthetic products, it sets currencyMappingComplete=false. It does not infer exposure relationships from ticker names.
+- The scan can complete while currencyMappingComplete is false. Any concentration consumer must explicitly reject that incomplete mapping rather than treating it as diversified or zero exposure.
+
+### What the correlation engine measures
+
+CPortfolioCorrelationEngine::BuildJointReturns aligns closed-bar timestamps and emits a separate log return for each symbol in each common scenario. It does not apply current position weights, convert price shocks into account-currency P/L, model pending orders, or estimate liquidation slippage. Its output is not a portfolio cash-loss distribution. Pairwise correlation values are likewise not monetary concentration limits.
+
+### Required implementation contract
+
+A valid monetary concentration producer still needs:
+
+1. A complete position and pending-order inventory with broker-verified symbol metadata. Unknown product mapping must invalidate the result.
+2. Position-level scenario valuation using actual direction, volume, contract specifications, synchronized price shocks, and broker-compatible account-currency P/L conversion.
+3. Explicit treatment of pending-order activation, stop gaps, execution stress, and correlated liquidation. Historical close-to-close returns alone do not cover these effects.
+4. A documented concentration-loss policy or independently approved cash allowance. The model may estimate exposure and tail loss, but it must not invent the policy threshold from a convenient percentage or raw correlation coefficient.
+5. A timestamped result in the live account deposit currency, with sample count, latest common scenario time, source coverage, and a fail-closed validity reason.
+
+Until these conditions are met, concentrationCapacityKnown must remain false and CAccountSurvivalBudget::Calculate must reject the snapshot. This is intentional. Do not wire the current currency-unit observations or unweighted joint returns directly into concentrationCapacityMoney.
+
+**Validation status:** source audit and regression contracts only. No concentration allowance was calculated, no risk policy was fabricated, and no EA entry or pyramid path was changed. Native MetaEditor compilation, Strategy Tester validation, and broker execution evidence remain outstanding.
