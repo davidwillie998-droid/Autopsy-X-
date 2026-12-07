@@ -132,9 +132,9 @@ public:
          input.reservedStopRiskKnown=true;
         }
 
-      // Revalidate the account identity, equity and policy baselines after
-      // broker exposure and distributed-reservation reads. If the account moved
-      // materially while the inputs were being assembled, publish no snapshot.
+      // Revalidate account, policy, broker exposure and distributed reservations.
+      // A coherent timestamp alone is insufficient if positions or reservations
+      // changed while the snapshot was assembled.
       string finalCurrency=AccountInfoString(ACCOUNT_CURRENCY);
       double finalEquity=AccountInfoDouble(ACCOUNT_EQUITY);
       datetime finalCaptured=TimeCurrent();
@@ -144,6 +144,25 @@ public:
          risk.RemainingDailyLossCapacityMoney(finalDaily) &&
          risk.RemainingWeeklyLossCapacityMoney(finalWeekly) &&
          afe.RemainingDrawdownCapacityMoney(finalDrawdown);
+
+      SAxAccountRiskSnapshot finalExposure;
+      bool finalExposureRead=accountRisk.ScanExposure(finalExposure) &&
+         finalExposure.exposureKnown &&
+         MathIsValidNumber(finalExposure.equity) && finalExposure.equity>0.0 &&
+         MathIsValidNumber(finalExposure.openStopRiskMoney) &&
+         finalExposure.openStopRiskMoney>=0.0 &&
+         MathIsValidNumber(finalExposure.pendingStopRiskMoney) &&
+         finalExposure.pendingStopRiskMoney>=0.0;
+
+      double finalReserved=0.0,finalRemaining=0.0;
+      int finalReservationCount=0;
+      string finalReservationError="";
+      bool finalReservationRead=coordinator.ReservationSnapshot(
+         finalReserved,finalRemaining,finalReservationCount,finalReservationError) &&
+         MathIsValidNumber(finalReserved) && finalReserved>=0.0 &&
+         MathIsValidNumber(finalRemaining) && finalRemaining>=0.0 &&
+         finalReservationCount>=0;
+
       if(finalCurrency!=currency || !MathIsValidNumber(finalEquity) ||
          finalEquity<=0.0 || finalCaptured<=0 ||
          finalCaptured<captured || finalCaptured-captured>maximumAgeSeconds ||
@@ -153,10 +172,20 @@ public:
          !MathIsValidNumber(finalDrawdown) ||
          MathAbs(finalDaily-daily)>consistencyTolerance ||
          MathAbs(finalWeekly-weekly)>consistencyTolerance ||
-         MathAbs(finalDrawdown-drawdown)>consistencyTolerance)
+         MathAbs(finalDrawdown-drawdown)>consistencyTolerance ||
+         !finalExposureRead ||
+         MathAbs(finalExposure.equity-exposure.equity)>consistencyTolerance ||
+         MathAbs(finalExposure.openStopRiskMoney-exposure.openStopRiskMoney)>consistencyTolerance ||
+         MathAbs(finalExposure.pendingStopRiskMoney-exposure.pendingStopRiskMoney)>consistencyTolerance ||
+         finalExposure.positionCount!=exposure.positionCount ||
+         finalExposure.pendingOrderCount!=exposure.pendingOrderCount ||
+         !finalReservationRead ||
+         MathAbs(finalReserved-reserved)>consistencyTolerance ||
+         MathAbs(finalRemaining-remaining)>consistencyTolerance ||
+         finalReservationCount!=reservationCount)
         {
          Reset(input);
-         reason="ACCOUNT_OR_POLICY_STATE_CHANGED_DURING_SURVIVAL_CAPTURE";
+         reason="ACCOUNT_POLICY_EXPOSURE_OR_RESERVATION_CHANGED_DURING_SURVIVAL_CAPTURE";
          return(false);
         }
 
