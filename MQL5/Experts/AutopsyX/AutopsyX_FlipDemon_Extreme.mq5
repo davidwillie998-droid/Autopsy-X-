@@ -7725,28 +7725,10 @@ void AxProcessTick(void)
            }
         }
 
-      bool spreadOk = g_micro.SpreadAcceptable(InpMaxSpreadPoints);
-
-      bool flipTriggered = false; // Swing campaigns exit only on confirmed W1+D1+H4 structural invalidation.
-      if(flipTriggered)
-        {
-         ENUM_AX_DIR newDir  = (g_posState.dir==AX_DIR_BUY) ? AX_DIR_SELL : AX_DIR_BUY;
-         int newFlipSeq = g_flip.FlipGeneration();
-         if(AxCloseAndRecord(AX_EXIT_FLIP))
-           {
-            g_risk.RegisterFlip();
-            // attempt the reversal BEFORE arming this flip's own anti-chop cooldown - RegisterFlip()
-            // always pushes m_cooldownUntil forward, so registering first would make AxAttemptEntry's
-            // IsInCooldown() check block the very re-entry this flip is trying to make, 100% of the
-            // time under default settings. The reentry is still gated by whatever cooldown PRIOR
-            // events already armed; only after attempting it do we arm/extend the cooldown for the
-            // NEXT flip, which is what actually throttles rapid repeated flipping.
-            AxAttemptEntry(newDir,score,newFlipSeq,"FLIP");
-            g_chop.RegisterFlip();
-           }
-        }
-      else
-        {
+      // No automatic reversal liquidation. The active campaign is managed by
+      // higher-timeframe structural invalidation; a new direction is assessed
+      // only after the existing campaign has been fully reconciled as closed.
+      {
          g_exit.UpdateExcursion(g_posState,g_md.CurrentBid(),g_md.CurrentAsk(),g_md.TickValue(),g_md.TickSize());
          //--- InpUseVWAPExit is the master on/off switch (unchanged); InpVWAPExitMode governs exactly
          //--- when it fires once armed. IMMEDIATE-mode live-price and PLUS_STRUCTURE-mode structure
@@ -7763,12 +7745,6 @@ void AxProcessTick(void)
          if(dec.shouldExit)
            {
             AxCloseAndRecord(dec.reason);
-           }
-         else
-           {
-            double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
-
-            // No break-even move and no trailing stop. The initial broker protective stop remains active.
            }
         }
      }
