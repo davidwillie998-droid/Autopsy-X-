@@ -149,6 +149,25 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertIn("m_persistenceHealthy=false", journal)
         self.assertIn("existing data preserved", journal)
 
+    def test_recovery_skips_corrupt_middle_and_incomplete_tail_rows(self):
+        journal = HEADER + "\\n" + "\\n".join((
+            row(990, adverse="1.0"),
+            "990,XAUUSD,1500015,ENTRY,broken,nan",
+            row(991, event="EXIT", adverse="3.0"),
+            "992,XAUUSD,1500015,ENTRY,1,2000.0",
+        ))
+        entry, exit_ = recover(journal, "XAUUSD", 1500015, 1000, 50)
+        self.assertEqual(entry, [Sample(990, 1.0)])
+        self.assertEqual(exit_, [Sample(991, 3.0)])
+
+    def test_tail_recovery_validates_complete_record_before_append(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        journal = (root / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("bool IsValidJournalRow(const string &fields[]) const", journal)
+        self.assertIn("lastNonEmptyValid=IsValidJournalRow(fields)", journal)
+        self.assertIn("m_needsLineBreak=!lastNonEmptyValid", journal)
+
     def test_mql5_source_keeps_replay_observational_and_bounded(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
