@@ -24,7 +24,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("SignalScore.mqh", self.graph["direct_autopsyx_includes"])
         self.assertIn("DistributedRiskCoordinator.mqh", self.graph["direct_autopsyx_includes"])
         dependencies = self.graph["transitive_include_graph"]
-        self.assertEqual(86, dependencies["node_count"])
+        self.assertEqual(87, dependencies["node_count"])
         self.assertGreater(dependencies["edge_count"], 0)
         self.assertIn("Trade/Trade.mqh", dependencies["platform_dependencies"])
         self.assertEqual([], dependencies["unresolved_dependencies"])
