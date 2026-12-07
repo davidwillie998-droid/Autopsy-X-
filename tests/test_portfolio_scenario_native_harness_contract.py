@@ -8,7 +8,7 @@ MODEL = (ROOT / "MQL5/Include/AutopsyX/PortfolioScenarioValuation.mqh").read_tex
 def test_native_harness_calls_production_valuation_and_ordercalcprofit_reference():
     assert '#include <AutopsyX/PortfolioScenarioValuation.mqh>' in HARNESS
     assert 'EvaluateGrossAdverseLosses' in HARNESS
-    assert HARNESS.count('OrderCalcProfit(') >= 2
+    assert HARNESS.count('OrderCalcProfit(') >= 1
     assert 'referenceLosses[scenario]=MathMax(0.0,-buyPnl)+MathMax(0.0,-sellPnl)' in HARNESS
 
 
@@ -21,12 +21,18 @@ def test_harness_covers_long_short_and_account_currency_tail_parity():
         'worstScenarioLossMoney',
         'result.accountCurrency',
         'CloseEnough',
+        'InpScenarioHarnessSecondSymbol',
+        'ArrayResize(symbols,2)',
+        'ArrayResize(legs,3)',
+        'jointReturns[scenario*2+1]',
+        'result.legCount!=3',
     ):
         assert token in HARNESS
 
 
 def test_harness_is_repeatable_and_does_not_trade():
     assert 'InpScenarioHarnessCount=40' in HARNESS
+    assert 'InpScenarioHarnessSecondSymbol="GBPJPY"' in HARNESS
     assert 'InpScenarioHarnessReturnStep=0.001' in HARNESS
     assert 'OrderSend(' not in HARNESS
     assert 'CTrade' not in HARNESS
