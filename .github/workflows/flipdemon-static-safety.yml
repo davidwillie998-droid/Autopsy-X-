@@ -16,6 +16,7 @@ on:
       - 'tests/test_flipdemon_account_risk.py'
       - 'tests/test_flipdemon_model_wiring_contract.py'
       - 'tests/test_adaptive_survival_capacity_contract.py'
+      - 'tests/test_adaptive_monetary_lot_sizing_contract.py'
       - 'tests/test_execution_stress_estimator_contract.py'
       - 'tests/test_execution_calibration_replay.py'
       - 'MQL5/Include/AutopsyX/ExecutionStressEstimator.mqh'
@@ -181,6 +182,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_flipdemon_*.py' -v
       - name: Run adaptive survival-capacity source contracts
         run: python -m unittest discover -s tests -p 'test_adaptive_survival_capacity_contract.py' -v
+      - name: Run adaptive monetary lot-sizing contracts
+        run: python -m unittest discover -s tests -p 'test_adaptive_monetary_lot_sizing_contract.py' -v
       - name: Run execution stress estimator source contracts
         run: python -m unittest discover -s tests -p 'test_execution_stress_estimator_contract.py' -v
       - name: Run execution calibration chronological replay tests
