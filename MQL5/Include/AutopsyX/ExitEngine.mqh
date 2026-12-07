@@ -71,17 +71,17 @@ public:
       // TP must be derived from the FINAL protective-stop distance. If the broker's
       // minimum stop/freeze distance forces SL wider, recomputing TP here preserves
       // the configured reward:risk ratio instead of silently degrading it.
-      double tpDist = slDist*m_dynamicTpRR;
+      double tpDist = (m_dynamicTpRR>0.0) ? slDist*m_dynamicTpRR : 0.0;
 
       if(dir==AX_DIR_BUY)
         {
          slPriceOut = md.NormalizePrice(entryPrice-slDist);
-         tpPriceOut = md.NormalizePrice(entryPrice+tpDist);
+         tpPriceOut = (tpDist>0.0) ? md.NormalizePrice(entryPrice+tpDist) : 0.0;
         }
       else
         {
          slPriceOut = md.NormalizePrice(entryPrice+slDist);
-         tpPriceOut = md.NormalizePrice(entryPrice-tpDist);
+         tpPriceOut = (tpDist>0.0) ? md.NormalizePrice(entryPrice-tpDist) : 0.0;
         }
      }
 
@@ -101,7 +101,7 @@ public:
       if(st.bestFavorablePrice==0 || improved) st.bestFavorablePrice = price;
      }
 
-   //--- profit-management stage 2: move to break-even once triggered, only ever tightens ---
+   //--- Legacy break-even evaluator retained for state compatibility; no active EA path calls it. ---
    //--- does NOT mutate st.breakEvenDone - caller sets it only after the broker confirms the modify ---
    bool              CheckBreakEven(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
                                      double &newSlOut) const
