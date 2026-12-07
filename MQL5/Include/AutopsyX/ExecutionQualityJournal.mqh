@@ -261,7 +261,6 @@ public:
             continue;
 
          long rawTime=StringToInteger(fields[0]);
-         long rawMagic=StringToInteger(fields[2]);
          int direction=(int)StringToInteger(fields[4]);
          double bid=StringToDouble(fields[5]);
          double ask=StringToDouble(fields[6]);
@@ -271,7 +270,7 @@ public:
          long latency=StringToInteger(fields[12]);
          datetime stamp=(datetime)rawTime;
 
-         if(rawTime<=0 || rawMagic<=0 || (ulong)rawMagic!=m_magic ||
+         if(rawTime<=0 || fields[2]!=StringFormat("%I64u",m_magic) ||
             fields[1]!=SafeSymbol(m_symbol) ||
             (fields[3]!="ENTRY" && fields[3]!="EXIT") ||
             (direction!=-1 && direction!=1) ||
