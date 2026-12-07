@@ -242,3 +242,21 @@ This module is not yet called by the EA entry or pyramid paths. It does not size
 A new source-contract test file, `tests/test_adaptive_survival_capacity_contract.py`, protects the known-source mapping, single-count reservation handling, and fail-closed missing-source behaviour.
 
 **Validation status:** source-level implementation and static test contracts added. No native MetaEditor compile, Python test execution, Strategy Tester run, or broker execution validation is claimed.
+
+
+## 12. Candidate execution-stress cost estimator (2026-12-07)
+
+`MQL5/Include/AutopsyX/ExecutionStressEstimator.mqh` adds `CExecutionStressEstimator` as a candidate-level account-currency cost estimator. It consumes the existing independent confirmed entry-fill and exit-fill adverse-slippage distributions from `CSpreadCostIntelligence`.
+
+- The entry and exit samples are timestamped when admitted. The estimator rejects missing, future-dated, or stale sample streams and requires the caller's minimum sample count independently for both sides.
+- It uses the existing empirical 95th percentile for entry and exit adverse slippage. The percentile is not recalculated from markout data; fill-to-mid markout remains a separate observational measure.
+- It applies the two slippage distances adversely to the current executable bid/ask, then uses `OrderCalcProfit` to convert each price displacement for the proposed direction and volume into the account's deposit currency.
+- Entry and exit stress costs are returned separately, alongside sample counts, sample timestamps, and total candidate stress cost.
+- Missing quotes, invalid prices, failed broker profit conversion, missing account currency, insufficient samples, and stale observations all reject the estimate. There is no zero-cost fallback.
+- This is an estimated incremental execution cost for one candidate volume. It is not a monetary survival-capacity limit, does not represent tail loss beyond the observed p95, and does not account for stop gaps, market closure, liquidity exhaustion, or correlated portfolio liquidation.
+
+The estimator has no order authority and is not yet integrated into `CAccountSurvivalBudget`, `HybridLotSizeIntelligence`, or the EA entry/pyramid approval paths. The observed distributions are currently in-memory rolling buffers and reset with the EA; timestamp checks establish age within the current process, not historical persistence or regime representativeness. A separate policy must determine how candidate execution cost is reserved against account capacity before this can contribute to a complete survival budget.
+
+A new source-contract suite, `tests/test_execution_stress_estimator_contract.py`, checks timestamped sample freshness, independent sample sufficiency, adverse conversion through `OrderCalcProfit`, and the absence of order authority.
+
+**Validation status:** source changes and CI contracts added. Native MetaEditor compilation, numerical MQL5 tests, chronological replay, and Strategy Tester validation remain outstanding.
