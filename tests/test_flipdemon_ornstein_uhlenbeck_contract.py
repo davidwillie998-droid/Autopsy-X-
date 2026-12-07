@@ -32,7 +32,7 @@ class OrnsteinUhlenbeckResearchContractTests(unittest.TestCase):
     def test_ou_output_remains_diagnostic_only(self):
         self.assertIn("OBSERVATIONAL ONLY", EA)
         self.assertIn("g_ouResearchResult.currentZScore", EA)
-        self.assertNotIn("g_ouResearchResult.currentZScore", EA[EA.find("g_signalScore"):])
+        self.assertEqual(1, EA.count("g_ouResearchResult.currentZScore"))
 
 if __name__ == "__main__":
     unittest.main()
