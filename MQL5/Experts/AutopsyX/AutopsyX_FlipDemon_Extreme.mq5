@@ -7136,6 +7136,16 @@ void AxProcessTick(void)
    //--- performance category as Microstructure's own per-tick loop above) ---
    g_orderFlow.Update(g_md);
    g_hasbrouckImpact.Update(g_md); // Refit every four accepted ticks; diagnostic only
+   if(InpEnableMarketSnapshots)
+     {
+      SAxHasbrouckSnapshot hasbrouckSnapshot;
+      g_hasbrouckImpact.Snapshot(hasbrouckSnapshot);
+      if(hasbrouckSnapshot.available)
+         g_marketSnapshotRecorder.UpdateLatestHasbrouck(
+            true,hasbrouckSnapshot.sourceSequence,hasbrouckSnapshot.observationCount,
+            hasbrouckSnapshot.immediateImpactPoints,
+            hasbrouckSnapshot.cumulativeImpactPoints12);
+     }
    if(InpUseOrderFlow)
      {
       // guard barTime>0 the same way the regime/HTF bar-tracking blocks below do - a transient 0
