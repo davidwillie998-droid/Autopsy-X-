@@ -156,6 +156,7 @@ The branch now includes `MQL5/Include/AutopsyX/HasbrouckImpact.mqh`, wired after
 - Uses five lags, an intercept, a bounded 128-tick sample window, and a minimum of 40 usable VAR observations.
 - Reports the next-period flow-to-return response and a recursively calculated 12-step cumulative response.
 - Re-estimates every four accepted ticks to limit per-tick computation.
+- When market snapshots are enabled, attaches the latest fitted response, observation count, and source tick sequence to the accepted-tick replay row. The source sequence exposes fit age during replay.
 - Retains volume provenance. Direction is inferred from mid-price changes, so this is a quote-direction proxy, not verified exchange aggressor flow or a full TAQ replication.
 - Uses a small ridge term and rejects invalid, under-sampled, or singular fits.
 - Has no order, position, risk-sizing, or trade-permission authority. It is observational until out-of-sample replay demonstrates stable incremental information beyond the existing order-flow and microstructure features.
