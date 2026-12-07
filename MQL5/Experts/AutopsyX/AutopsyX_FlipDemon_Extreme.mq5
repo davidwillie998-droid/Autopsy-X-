@@ -374,8 +374,8 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
 input double         InpDynamicTpRR             = 0.0;     // Disabled: profit exits are trend/thesis driven, never a fixed RR target
-input double         InpBreakEvenTriggerPoints  = 0;       // Disabled: no break-even stop modification
-input double         InpBreakEvenLockPoints     = 0;       // Disabled: initial protective stop remains unchanged
+input double         InpBreakEvenTriggerPoints  = 150;     // Favorable move required to arm break-even
+input double         InpBreakEvenLockPoints     = 20;      // Points locked in beyond entry at break-even
 input int            InpMaxHoldSeconds          = 0;       // 0 = no time-based exit; trend, structure and protective exits govern holding duration
 input double         InpMaxHoldExtensionMultiplier = 2.0;  // Optional extension multiplier when a positive maximum holding time is configured
 input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
@@ -668,25 +668,21 @@ datetime              g_lastAccSignalTime = 0;
 //====================================================================
 // SWING HOLDING AUTHORITY
 //====================================================================
-// Each structure reader consumes CLOSED bars on its own timeframe.
-// W1, D1 and H4 must all confirm reversal against the held direction.
-// H1 is retained as supporting telemetry, never as an independent exit.
-// M15/tick momentum, microstructure, VWAP and signal-score changes cannot
-// terminate a swing campaign.
+// Independent readers consume completed bars. W1, D1 and H4 jointly
+// govern campaign invalidation. H1 is supporting evidence only.
+// M15/tick momentum, microstructure, VWAP and score changes cannot
+// independently terminate a swing campaign.
 void AxUpdateHoldingStructures(void)
   {
    datetime bar=iTime(_Symbol,PERIOD_W1,0);
    if(bar>0 && bar!=g_holdingW1Bar)
      { g_holdingW1Bar=bar; g_holdingStructureW1.Update(); }
-
    bar=iTime(_Symbol,PERIOD_D1,0);
    if(bar>0 && bar!=g_holdingD1Bar)
      { g_holdingD1Bar=bar; g_holdingStructureD1.Update(); }
-
    bar=iTime(_Symbol,PERIOD_H4,0);
    if(bar>0 && bar!=g_holdingH4Bar)
      { g_holdingH4Bar=bar; g_holdingStructureH4.Update(); }
-
    bar=iTime(_Symbol,PERIOD_H1,0);
    if(bar>0 && bar!=g_holdingH1Bar)
      { g_holdingH1Bar=bar; g_holdingStructureH1.Update(); }
@@ -697,23 +693,18 @@ bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
-
-   // Missing or mixed higher-timeframe evidence is not an exit signal.
    if(w1==AX_STRUCT_TREND_UNDEFINED ||
       d1==AX_STRUCT_TREND_UNDEFINED ||
       h4==AX_STRUCT_TREND_UNDEFINED)
       return(false);
-
    if(heldDirection==AX_DIR_BUY)
       return(w1==AX_STRUCT_TREND_BEARISH &&
              d1==AX_STRUCT_TREND_BEARISH &&
              h4==AX_STRUCT_TREND_BEARISH);
-
    if(heldDirection==AX_DIR_SELL)
       return(w1==AX_STRUCT_TREND_BULLISH &&
              d1==AX_STRUCT_TREND_BULLISH &&
              h4==AX_STRUCT_TREND_BULLISH);
-
    return(false);
   }
 
@@ -7339,7 +7330,7 @@ void AxProcessTick(void)
         }
       g_structure.Update();
       AxUpdateHoldingStructures();
-      if(g_purePriceActionReady)
+      if(g_purePriceActionReady
         {
          g_purePriceAction.Update();
          if(InpVerboseLogging) Print("AUTOPSY X SHADOW: ",g_purePriceAction.Summary());
@@ -7725,10 +7716,28 @@ void AxProcessTick(void)
            }
         }
 
-      // No automatic reversal liquidation. The active campaign is managed by
-      // higher-timeframe structural invalidation; a new direction is assessed
-      // only after the existing campaign has been fully reconciled as closed.
-      {
+      bool spreadOk = g_micro.SpreadAcceptable(InpMaxSpreadPoints);
+
+      bool flipTriggered = false; // No intraday flip can liquidate an active swing campaign.
+      if(flipTriggered)
+        {
+         ENUM_AX_DIR newDir  = (g_posState.dir==AX_DIR_BUY) ? AX_DIR_SELL : AX_DIR_BUY;
+         int newFlipSeq = g_flip.FlipGeneration();
+         if(AxCloseAndRecord(AX_EXIT_FLIP))
+           {
+            g_risk.RegisterFlip();
+            // attempt the reversal BEFORE arming this flip's own anti-chop cooldown - RegisterFlip()
+            // always pushes m_cooldownUntil forward, so registering first would make AxAttemptEntry's
+            // IsInCooldown() check block the very re-entry this flip is trying to make, 100% of the
+            // time under default settings. The reentry is still gated by whatever cooldown PRIOR
+            // events already armed; only after attempting it do we arm/extend the cooldown for the
+            // NEXT flip, which is what actually throttles rapid repeated flipping.
+            AxAttemptEntry(newDir,score,newFlipSeq,"FLIP");
+            g_chop.RegisterFlip();
+           }
+        }
+      else
+        {
          g_exit.UpdateExcursion(g_posState,g_md.CurrentBid(),g_md.CurrentAsk(),g_md.TickValue(),g_md.TickSize());
          //--- InpUseVWAPExit is the master on/off switch (unchanged); InpVWAPExitMode governs exactly
          //--- when it fires once armed. IMMEDIATE-mode live-price and PLUS_STRUCTURE-mode structure
@@ -7745,6 +7754,138 @@ void AxProcessTick(void)
          if(dec.shouldExit)
            {
             AxCloseAndRecord(dec.reason);
+           }
+         else
+           {
+            double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
+
+            double newSl;
+            bool wantModify=false;
+            bool isBreakEvenMove=false;
+            if(g_exit.CheckBreakEven(g_posState,g_md,curPrice,newSl))
+              {
+               wantModify=true;
+               isBreakEvenMove=true;
+              }
+            if(wantModify)
+              {
+               // Persist the lifecycle lock before touching the broker. The stable position
+               // identifier is the primary key; the current broker ticket is only a handle.
+               const int actionCode=1; // break-even only, trailing-stop actions are disabled
+               SAxManagedPosition managed;
+               SAxVirtualExitRecord savedExit;
+               if(!g_hedgingPositionManager.FindByIdentifier(g_positionIdentifier,managed) ||
+                  managed.ticket==0 || managed.positionIdentifier!=g_positionIdentifier ||
+                  managed.symbol!=_Symbol || managed.magic!=InpMagicNumber ||
+                  managed.direction!=g_posState.dir || !managed.hasValidBrokerStop ||
+                  !g_virtualExitRegistry.Find(g_positionIdentifier,savedExit) ||
+                  savedExit.actionLocked)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: exact broker position or unlocked durable exit state unavailable; stop action blocked.");
+                  return;
+                 }
+
+               if(!g_virtualExitRegistry.BeginAction(g_positionIdentifier,actionCode) ||
+                  !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: action lock could not be persisted; broker stop was not modified.");
+                  return;
+                 }
+
+               string modErr;
+               if(!g_exec.ModifyStopsByTicket(_Symbol,managed.ticket,managed.positionIdentifier,
+                                               managed.magic,newSl,managed.takeProfit,modErr))
+                 {
+                  // The broker may have accepted a request whose confirmation was lost.
+                  // Keep the durable action lock and quarantine. Never resend on the next tick.
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT UNCERTAIN: stop action=%d ticket=%I64u identifier=%I64u; action lock retained, no retry (%s).",
+                              actionCode,managed.ticket,managed.positionIdentifier,modErr);
+                  return;
+                 }
+
+               // A successful trade-method return is not proof that the broker
+               // installed the requested stop. Re-select the exact stable position
+               // and compare its live SL/TP before changing durable virtual state.
+               double stopTickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+               if(stopTickSize<=0.0 || !MathIsValidNumber(stopTickSize) ||
+                  !PositionSelectByTicket(managed.ticket) ||
+                  PositionGetString(POSITION_SYMBOL)!=managed.symbol ||
+                  (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=managed.positionIdentifier ||
+                  (ulong)PositionGetInteger(POSITION_MAGIC)!=managed.magic)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: accepted stop request could not be verified against the exact broker position, ticket=%I64u; action lock retained.",
+                              managed.ticket);
+                  return;
+                 }
+
+               double confirmedStop=PositionGetDouble(POSITION_SL);
+               double confirmedTakeProfit=PositionGetDouble(POSITION_TP);
+               bool stopConfirmed=(managed.direction==AX_DIR_BUY)
+                                  ?(confirmedStop+stopTickSize*0.5>=newSl &&
+                                    confirmedStop>managed.stopLoss)
+                                  :(managed.direction==AX_DIR_SELL)
+                                    ?(confirmedStop-stopTickSize*0.5<=newSl &&
+                                      confirmedStop<managed.stopLoss):false;
+               bool takeProfitPreserved=
+                  MathAbs(confirmedTakeProfit-managed.takeProfit)<=stopTickSize*0.5;
+               if(!stopConfirmed || !takeProfitPreserved)
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: broker stop/TP does not confirm requested modification, ticket=%I64u requestedSL=%.10f liveSL=%.10f liveTP=%.10f; action lock retained.",
+                              managed.ticket,newSl,confirmedStop,confirmedTakeProfit);
+                  return;
+                 }
+
+               bool recorded=g_virtualExitRegistry.RecordBreakEven(g_positionIdentifier,confirmedStop);
+               if(!recorded || !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: broker-confirmed stop %.10f could not be persisted; action lock retained.",
+                              confirmedStop);
+                  return;
+                 }
+
+               if(!g_virtualExitRegistry.ResolveAction(g_positionIdentifier,actionCode) ||
+                  !g_virtualExitRegistry.IsPersisting())
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: stop %.10f was recorded but action lock could not be resolved; management quarantined.",
+                              newSl);
+                  return;
+                 }
+
+               g_posState.initialSlPrice=newSl;
+               if(isBreakEvenMove) g_posState.breakEvenDone=true;
+               g_posState.modifyFailCount=0;
+               // Refresh the broker snapshot before another lifecycle action can be considered.
+               if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
+                  !AxReconcileVirtualExitTickets(false))
+                 {
+                  g_virtualExitReady=false;
+                  g_hedgingLifecycleLock=true;
+                  g_engineState=AX_ENGINE_PAUSED;
+                  Print("FLIPDEMON VIRTUAL EXIT ERROR: post-modification broker snapshot could not be reconciled; management paused.");
+                  return;
+                 }
+              }
            }
         }
      }
