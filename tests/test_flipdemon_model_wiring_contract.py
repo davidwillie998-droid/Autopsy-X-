@@ -218,8 +218,8 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         functions = {item["name"] for item in self.call_graph["functions"]}
         self.assertIn("AxAttemptEntry", functions)
         self.assertIn("AxHasForeignPositionOnSymbol", functions)
-        self.assertIn("AxCountRealPositions", functions)
-        self.assertIn("AxCountAccountExposure", functions)
+        self.assertNotIn("AxCountRealPositions", functions)
+        self.assertNotIn("AxCountAccountExposure", functions)
         entry = next(
             item for item in self.call_graph["functions"]
             if item["name"] == "AxAttemptEntry"
@@ -231,10 +231,12 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         }
         self.assertTrue({
             "AxHasForeignPositionOnSymbol",
-            "AxCountRealPositions",
-            "AxCountAccountExposure",
             "AxHtfConfluenceOk",
         }.issubset(targets))
+        self.assertFalse({
+            "AxCountRealPositions",
+            "AxCountAccountExposure",
+        }.intersection(targets))
 
     def test_helper_call_graph_discloses_name_resolution_limits(self):
         self.assertGreater(self.call_graph["definition_count"], 100)
