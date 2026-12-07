@@ -7306,11 +7306,13 @@ void AxProcessTick(void)
                      g_ouResearchResult=ouCandidate;
                      if(g_ouResearchResult.state!=g_lastOuResearchState)
                        {
-                        PrintFormat("AUTOPSY X OU RESEARCH: state=%d samples=%d beta=%.5f halfLife=%.1fs z=%.3f R2=%.3f reason=%s. OBSERVATIONAL ONLY.",
+                        PrintFormat("AUTOPSY X OU RESEARCH: state=%d samples=%d beta=%.5f halves=%.5f/%.5f drift=%.5f halfLife=%.1fs z=%.3f R2=%.3f reason=%s. OBSERVATIONAL ONLY.",
                                     g_ouResearchResult.state,g_ouResearchResult.sampleCount,
                                     g_ouResearchResult.autoregressiveCoefficient,
-                                    g_ouResearchResult.halfLifeSeconds,g_ouResearchResult.currentZScore,
-                                    g_ouResearchResult.rSquared,g_ouResearchResult.reason);
+                                    g_ouResearchResult.firstHalfBeta,g_ouResearchResult.secondHalfBeta,
+                                    g_ouResearchResult.betaDrift,g_ouResearchResult.halfLifeSeconds,
+                                    g_ouResearchResult.currentZScore,g_ouResearchResult.rSquared,
+                                    g_ouResearchResult.reason);
                         g_lastOuResearchState=g_ouResearchResult.state;
                        }
                     }
