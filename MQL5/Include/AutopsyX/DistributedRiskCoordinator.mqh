@@ -189,7 +189,7 @@ private:
    bool JsonNumber(const string json,const string field,double &value) const
      {
       value=0.0;
-      string token="\\\""+field+"\\\":";
+      string token="\\""+field+"\\":";
       int start=StringFind(json,token);
       if(start<0) return(false);
       start+=StringLen(token);
