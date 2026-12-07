@@ -168,9 +168,10 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_MANUAL_KILL,
    AX_EXIT_BREAKEVEN_STOP,
    AX_EXIT_TRAIL_STOP,
-   AX_EXIT_VWAP_TREND_FLIP    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
+   AX_EXIT_VWAP_TREND_FLIP,   // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
+   AX_EXIT_MANUAL_CLOSE       // operator-initiated full position close
   };
 
 //--- VWAP Trend Engine anchoring mode - see VWAPEngine.mqh ---------------------
@@ -700,6 +701,7 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_BREAKEVEN_STOP:          return("BREAKEVEN_STOP");
       case AX_EXIT_TRAIL_STOP:              return("TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
+      case AX_EXIT_MANUAL_CLOSE:             return("MANUAL_CLOSE");
      }
    return("NONE");
   }
