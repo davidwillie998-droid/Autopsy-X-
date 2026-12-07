@@ -173,6 +173,7 @@ require("bool AxHasForeignPositionOnSymbol(string &reasonOut)" in ea
         and "if(AxHasForeignPositionOnSymbol(gateReason))" in ea,
         "entries refuse to trade against a foreign position on the same netting symbol")
 require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "InpPyramidMaxTiers" not in ea
         and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk
         and "Max open positions reached" not in risk
         and "Max positions for this symbol reached" not in risk
