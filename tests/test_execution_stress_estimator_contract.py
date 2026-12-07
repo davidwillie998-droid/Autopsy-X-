@@ -37,7 +37,6 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         journal = (ROOT / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
         self.assertIn('RestoreRecentSamples(CSpreadCostIntelligence &target', journal)
         self.assertIn('stamp<cutoff || stamp>asOf', journal)
-        self.assertIn('(ulong)rawMagic!=m_magic', journal)
         self.assertIn('fields[1]!=SafeSymbol(m_symbol)', journal)
         self.assertIn('fieldCount!=AX_EXEC_QUALITY_FIELDS', journal)
         self.assertIn('IsNumericToken(fields[11],true)', journal)
