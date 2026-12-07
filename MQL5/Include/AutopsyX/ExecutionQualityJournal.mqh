@@ -6,6 +6,8 @@
 #ifndef AX_EXECUTION_QUALITY_JOURNAL_MQH
 #define AX_EXECUTION_QUALITY_JOURNAL_MQH
 
+#include "SpreadCostIntelligence.mqh"
+
 #define AX_EXEC_QUALITY_FIELDS 13
 
 class CExecutionQualityJournal
@@ -168,6 +170,106 @@ public:
         }
       m_needsLineBreak=false;
       m_rowsWritten++;
+      return(true);
+     }
+
+   // Restore only recent, well-formed observations for this exact symbol+magic.
+   // The journal is the source of truth; malformed, future-dated, stale, or
+   // foreign-account rows are ignored. Restored samples remain observational.
+   bool RestoreRecentSamples(CSpreadCostIntelligence &target,
+                             const datetime asOf,
+                             const int maximumAgeSeconds,
+                             int &entryRestored,
+                             int &exitRestored)
+     {
+      entryRestored=0;
+      exitRestored=0;
+      if(!m_persistenceHealthy || m_handle==INVALID_HANDLE ||
+         asOf<=0 || maximumAgeSeconds<=0)
+         return(false);
+
+      double entryValues[AX_SCI_BUFFER_SIZE];
+      datetime entryTimes[AX_SCI_BUFFER_SIZE];
+      double exitValues[AX_SCI_BUFFER_SIZE];
+      datetime exitTimes[AX_SCI_BUFFER_SIZE];
+      int entryCount=0,exitCount=0,entryHead=-1,exitHead=-1;
+      datetime cutoff=asOf-maximumAgeSeconds;
+
+      if(!FileSeek(m_handle,0,SEEK_SET)) return(false);
+      bool firstLine=true;
+      bool headerValid=false;
+      while(!FileIsEnding(m_handle))
+        {
+         string line=FileReadString(m_handle);
+         if(firstLine)
+           {
+            firstLine=false;
+            headerValid=(line==Header());
+            if(!headerValid) break;
+            continue;
+           }
+         if(StringLen(line)==0) continue;
+         string fields[];
+         int fieldCount=StringSplit(line,StringGetCharacter(",",0),fields);
+         if(fieldCount!=AX_EXEC_QUALITY_FIELDS) continue;
+
+         long rawTime=StringToInteger(fields[0]);
+         long rawMagic=StringToInteger(fields[2]);
+         int direction=(int)StringToInteger(fields[4]);
+         double bid=StringToDouble(fields[5]);
+         double ask=StringToDouble(fields[6]);
+         double spreadPoints=StringToDouble(fields[7]);
+         double atrPoints=StringToDouble(fields[8]);
+         double adversePoints=StringToDouble(fields[11]);
+         long latency=StringToInteger(fields[12]);
+         datetime stamp=(datetime)rawTime;
+
+         if(rawTime<=0 || rawMagic<=0 || (ulong)rawMagic!=m_magic ||
+            fields[1]!=SafeSymbol(m_symbol) ||
+            (fields[3]!="ENTRY" && fields[3]!="EXIT") ||
+            (direction!=-1 && direction!=1) ||
+            stamp<cutoff || stamp>asOf ||
+            !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+            !MathIsValidNumber(spreadPoints) || !MathIsValidNumber(atrPoints) ||
+            !MathIsValidNumber(adversePoints) ||
+            bid<=0.0 || ask<bid || spreadPoints<0.0 || atrPoints<0.0 ||
+            adversePoints<0.0 || latency<0)
+            continue;
+
+         if(fields[3]=="ENTRY")
+           {
+            entryHead=(entryHead+1)%AX_SCI_BUFFER_SIZE;
+            entryValues[entryHead]=adversePoints;
+            entryTimes[entryHead]=stamp;
+            if(entryCount<AX_SCI_BUFFER_SIZE) entryCount++;
+           }
+         else
+           {
+            exitHead=(exitHead+1)%AX_SCI_BUFFER_SIZE;
+            exitValues[exitHead]=adversePoints;
+            exitTimes[exitHead]=stamp;
+            if(exitCount<AX_SCI_BUFFER_SIZE) exitCount++;
+           }
+        }
+
+      bool seekEnd=FileSeek(m_handle,0,SEEK_END);
+      if(!headerValid || !seekEnd) return(false);
+
+      // Ring buffers are replayed oldest-to-newest to preserve chronology.
+      for(int i=0;i<entryCount;i++)
+        {
+         int index=entryHead-entryCount+1+i;
+         while(index<0) index+=AX_SCI_BUFFER_SIZE;
+         if(target.ObserveFillSlippage(entryValues[index],entryTimes[index]))
+            entryRestored++;
+        }
+      for(int i=0;i<exitCount;i++)
+        {
+         int index=exitHead-exitCount+1+i;
+         while(index<0) index+=AX_SCI_BUFFER_SIZE;
+         if(target.ObserveExitSlippage(exitValues[index],exitTimes[index]))
+            exitRestored++;
+        }
       return(true);
      }
 
