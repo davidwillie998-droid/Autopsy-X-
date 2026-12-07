@@ -5450,6 +5450,18 @@ int OnInit(void)
    else
       PrintFormat("AUTOPSY X GAP JOURNAL: daily CSV ready file=%s",g_gapJournal.FileName());
    g_executionQualityJournalReady=g_executionQualityJournal.Init(_Symbol,InpMagicNumber);
+   if(g_executionQualityJournalReady)
+     {
+      int restoredEntrySamples=0,restoredExitSamples=0;
+      if(g_executionQualityJournal.RestoreRecentSamples(
+            g_spreadCost,TimeCurrent(),InpExecutionStressMaxSampleAgeSeconds,
+            restoredEntrySamples,restoredExitSamples))
+         PrintFormat("FLIPDEMON EXECUTION CALIBRATION: restored recent samples entry=%d exit=%d from %s; stale, future, malformed and foreign rows excluded.",
+                     restoredEntrySamples,restoredExitSamples,
+                     g_executionQualityJournal.FileName());
+      else
+         Print("FLIPDEMON EXECUTION CALIBRATION: journal recovery unavailable; in-memory calibration starts empty.");
+     }
    bool executionMarkoutReady=g_executionMarkout.Init(_Symbol,InpMagicNumber);
    if(!executionMarkoutReady)
       Print("AUTOPSY X MARKOUT WARNING: fill markout journal unavailable; execution and risk decisions are unchanged.");
