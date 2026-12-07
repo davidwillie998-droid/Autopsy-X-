@@ -96,7 +96,7 @@ def test_rejects_near_collinear_factor_design():
     base = rng.normal(scale=0.01, size=500)
     factors = pd.DataFrame({
         "factor_a": base,
-        "factor_b": base + rng.normal(scale=1e-14, size=500),
+        "factor_b": base + rng.normal(scale=1e-11, size=500),
     })
     assets = pd.DataFrame({
         "asset": 0.4 * base + rng.normal(scale=0.0001, size=500)
