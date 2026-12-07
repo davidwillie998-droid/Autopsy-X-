@@ -333,7 +333,6 @@ input double InpGapRolloverSpikeMultiple = 3.0; // Current spread / prior rollin
 input group "=== RISK ENGINE ===";
 input double         InpDailyLossLimitPercent   = 8.0;    // Daily loss limit (%) - stops session when hit
 input int            InpMaxConsecutiveLosses    = 5;      // Max consecutive losses before pausing
-input int            InpMaxOpenPositions        = 0;      // Zero disables the EA-imposed open-position count ceiling
 input int            InpMaxFlipsPerDay          = 0;       // 0 = no fixed daily flip-count cap; every opportunity must still pass all risk gates
 input int            InpMaxTradesPerRollingPeriod = 0;       // 0 = no fixed rolling trade-count cap; safety controls remain active
 input int            InpRollingPeriodSeconds    = 300;     // Rolling window length, seconds
@@ -342,7 +341,6 @@ input double         InpMaxSlippagePoints       = 30;      // Max acceptable sli
 input double         InpMinFreeMarginPercent    = 150.0;   // Existing minimum margin-level gate
 input double         InpEmergencyMarginLevel     = 150.0;   // Close this EA's managed position below this broker margin level
 input double         InpWeeklyLossLimitPercent  = 15.0;    // Weekly loss limit (%), Monday-anchored - stops the week when hit
-input int            InpMaxPositionsPerSymbol   = 0;       // Zero disables the EA-imposed per-symbol position count ceiling
 input double         InpBrokerStopOutBufferPercent = 100.0; // Keep projected margin level this many percentage points above broker call/stop-out thresholds
 input int            InpMaxExecutionFailures    = 5;        // Max consecutive order-send failures before blocking new entries
 
@@ -3486,23 +3484,6 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs)
 //--- directional-exposure circuit breakers with real numbers instead of the hardcoded 0/0.0 that     ---
 //--- call site used before Phase 8 (code-review finding: those two new breakers were otherwise       ---
 //--- silently unreachable, always seeing 0 regardless of real exposure). ---
-void AxCountRealPositions(int &positionsForSymbolOut,double &directionalExposureLotsOut,const ENUM_AX_DIR dir)
-  {
-   positionsForSymbolOut=0; directionalExposureLotsOut=0.0;
-   int total = PositionsTotal();
-   for(int i=0;i<total;i++)
-     {
-      ulong ticket = PositionGetTicket(i);
-      if(ticket==0) continue;
-      if(PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
-      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber) continue;
-      positionsForSymbolOut++;
-      long type = PositionGetInteger(POSITION_TYPE);
-      ENUM_AX_DIR posDir = (type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL;
-      if(posDir==dir) directionalExposureLotsOut += PositionGetDouble(POSITION_VOLUME);
-     }
-  }
-
 //--- every entry (fresh or flip re-entry) funnels through here, so risk/chop/HTF gates apply ---
 //--- unconditionally - a confirmed flip is always allowed to CLOSE the losing side, but the   ---
 //--- re-open into the new direction is still just another entry subject to every hard limit.  ---
@@ -3527,25 +3508,6 @@ bool AxHasForeignPositionOnSymbol(string &reasonOut)
      }
    reasonOut="";
    return(false);
-  }
-
-//--- account-wide position count and gross lots. These feed the account-level hard caps in
-//--- CRiskEngine; passing literal zeroes here would silently disable both max-open-position and
-//--- total-exposure checks whenever other charts/EAs already had risk on the account.
-void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)
-  {
-   positionsOut=0;
-   grossLotsOut=0.0;
-   int total=PositionsTotal();
-   for(int i=0;i<total;i++)
-     {
-      ulong ticket=PositionGetTicket(i);
-      if(ticket==0) continue;
-      double volume=PositionGetDouble(POSITION_VOLUME);
-      if(volume<=0.0) continue;
-      positionsOut++;
-      grossLotsOut+=volume;
-     }
   }
 
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
@@ -3610,12 +3572,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
       return(false);
      }
-   int realPositionsForSymbol; double realDirectionalExposure;
-   AxCountRealPositions(realPositionsForSymbol,realDirectionalExposure,dir);
-   int accountOpenPositions; double accountExposureLots;
-   AxCountAccountExposure(accountOpenPositions,accountExposureLots);
-   if(!g_risk.PreTradeAllowed(accountOpenPositions,accountExposureLots,g_md.CurrentSpreadPts(),gateReason,
-                               realPositionsForSymbol,realDirectionalExposure))
+   if(!g_risk.PreTradeAllowed(g_md.CurrentSpreadPts(),gateReason))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
       return(false);
@@ -4056,8 +4013,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    executionThesis.invalidationReason="";
    string eligibilityReason="";
    ENUM_AX_ELIGIBILITY eligibility=g_executionEligibility.Check(
-      executionThesis,compositeDirection,g_risk,accountOpenPositions,accountExposureLots,
-      g_md.CurrentSpreadPts(),eligibilityReason);
+      executionThesis,compositeDirection,g_risk,g_md.CurrentSpreadPts(),eligibilityReason);
    if(eligibility!=AX_ELIGIBLE_LONG && eligibility!=AX_ELIGIBLE_SHORT)
      {
       g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_CANCELLED);
@@ -5619,10 +5575,9 @@ int OnInit(void)
    g_flip.Configure(InpFlipRequiredConfirmations,InpFlipMinConfidence);
    g_chop.Configure(InpAntiChopBaseCooldownSec,InpAntiChopMaxCooldownSec);
    g_risk.Configure(AxRiskPercentForMode(),InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
-                     InpMaxOpenPositions,InpMaxFlipsPerDay,
-                     InpMaxTradesPerRollingPeriod,InpRollingPeriodSeconds,
-                     InpMaxSpreadPoints,InpMaxSlippagePoints,InpMinFreeMarginPercent,
-                     InpWeeklyLossLimitPercent,InpMaxPositionsPerSymbol,
+                     InpMaxFlipsPerDay,InpMaxTradesPerRollingPeriod,
+                     InpRollingPeriodSeconds,InpMaxSpreadPoints,InpMaxSlippagePoints,
+                     InpMinFreeMarginPercent,InpWeeklyLossLimitPercent,
                      InpMaxExecutionFailures);
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
