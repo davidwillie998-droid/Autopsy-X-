@@ -50,7 +50,7 @@ formula, or a crowding formula:
 | `backtest.py` | In-sample/out-of-sample split, walk-forward windows, block-bootstrap Monte Carlo resampling (preserves autocorrelation, unlike an iid bootstrap), parameter-perturbation grids, max drawdown / Sharpe helpers |
 | `stress_test.py` | Single-shock injection, cost-multiplier stress, win-rate-degradation stress, and a fixed adversarial suite that reports baseline vs. stressed stats |
 | `alpha_decay.py` | Rolling Sharpe, and a two-window (earliest vs. most recent) decay detector — see its own docstring for an important, empirically-confirmed caveat about Sharpe-ratio sampling noise at small window sizes before picking `decline_threshold` |
-| `correlation.py` | Correlation matrix / rolling correlation / high-correlation-pair extraction across return streams the caller supplies — explicitly a **local proxy**, not real cross-fund positioning data (this package has no access to that, same honesty caveat as `CapacityCrowdingEngine.mqh` on the MQL5 side) |
+| `correlation.py` | Correlation matrix / rolling correlation / high-correlation-pair extraction across return streams the caller supplies — explicitly a **local proxy**, not real cross-fund positioning data (this package has no access to that, same honesty caveat as `CapacityCrowdingEngine.mqh` on the MQL5 side) |\n| `portfolio_risk.py` | Historical, Gaussian parametric and synchronized block-bootstrap portfolio VaR / Expected Shortfall. The bootstrap resamples whole cross-asset rows, preserving contemporaneous dependence and short-range serial dependence. Offline research only, not an order or lot-sizing authority. |
 
 `test_backtest_research.py` caught a real statistical misconception during
 development the same way `test_var_model_recovers_known_coefficient` caught
@@ -80,7 +80,7 @@ that any particular market exhibits this relationship.
 ```bash
 python3 tests/test_smoke.py
 # or, with pytest installed:
-python3 -m pytest tests/ -v
+python3 -m pytest tests/ -v\npython3 -m pytest python/tests/test_portfolio_risk.py -v
 ```
 
 One test (`test_var_model_recovers_known_coefficient`) is the strict
