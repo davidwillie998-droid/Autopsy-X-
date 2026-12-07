@@ -40,6 +40,19 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertNotIn("EvaluateMonetary(", ESTIMATOR)
         self.assertNotIn("0.02", ESTIMATOR)
 
+    def test_entry_pipeline_passes_measured_stress_into_both_ev_checks(self):
+        self.assertIn('#include <AutopsyX/ExecutionStressEstimator.mqh>', EA)
+        self.assertIn("g_executionStressEstimator.EstimateCandidate(", EA)
+        self.assertIn("InpExecutionStressMaxSampleAgeSeconds", EA)
+        self.assertIn("afeRiskMultiplier,afeReason,entryExecutionStressCostMoney", EA)
+        self.assertIn("executionThesis.expectedValueR,candidateCostR,\\n                                     finalExecutionStressCostMoney", EA)
+
+    def test_measured_stress_replaces_fallback_slippage_without_double_counting(self):
+        self.assertIn("double slippageCost = m_slippageToleranceBufferPts*ptsToCurrency;", AFE)
+        self.assertIn("if(executionStressCostMoney!=EMPTY_VALUE)", AFE)
+        self.assertIn("slippageCost=executionStressCostMoney;", AFE)
+        self.assertIn("executionStressCostMoney=EMPTY_VALUE", AFE)
+
     def test_hybrid_allocator_deducts_execution_stress_from_net_reward(self):
         self.assertIn("executionStressCostPerLotMoney", HYBRID)
         self.assertIn("request.executionStressCostPerLotMoney<0.0", HYBRID)
