@@ -1259,7 +1259,7 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
                                     :MathMax(0.0,(closePrice-exitBenchmarkPrice)/g_md.Point());
       if(MathIsValidNumber(adverseExitSlippagePts))
         {
-         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts);
+         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,TimeCurrent());
          if(g_executionQualityJournalReady)
            {
             double exitAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
@@ -3442,7 +3442,7 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs)
    g_sumLatencyMs   += latencyMs;
    g_fillCount++;
    // This function is called only after exact broker fill confirmation.
-   g_spreadCost.ObserveFillSlippage(slippagePts);
+   g_spreadCost.ObserveFillSlippage(slippagePts,TimeCurrent());
    if(g_executionQualityJournalReady)
      {
       MqlTick fillObservationTick;
