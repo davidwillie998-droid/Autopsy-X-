@@ -174,6 +174,13 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         journal = (root / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("(direction!=-1 && direction!=1)", journal)
         self.assertNotIn("direction< -1 || direction>1", journal)
+    def test_tail_recovery_detects_missing_newline_after_valid_final_row(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        journal = (root / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("FILE_READ|FILE_BIN|FILE_SHARE_READ|FILE_SHARE_WRITE", journal)
+        self.assertIn("FileReadInteger(binaryReader,CHAR_VALUE)", journal)
+        self.assertIn("m_needsLineBreak=(!lastNonEmptyValid || !hasTrailingLineBreak)", journal)
     def test_mql5_source_keeps_replay_observational_and_bounded(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
@@ -195,7 +202,7 @@ class ExecutionCalibrationReplayTests(unittest.TestCase):
         self.assertIn('journal.RestoreRecentSamples', harness)
         self.assertIn('journal.Record(now,"ENTRY"', harness)
         self.assertIn('restarted.Init(testSymbol,testMagic)', harness)
-        self.assertIn('entryCount==2 && exitCount==1', harness)
+        self.assertIn('entryCount==3 && exitCount==1', harness)
         self.assertIn('FileDelete(fileName)', harness)
         self.assertNotIn('OrderSend(', harness)
         self.assertNotIn('PositionOpen(', harness)
