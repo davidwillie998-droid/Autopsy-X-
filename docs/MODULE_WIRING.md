@@ -146,3 +146,20 @@ Generate a machine-readable include/call graph and add source-contract tests tha
 5. account-wide stop-risk no longer fails closed at the fixed 2.0% ceiling.
 
 Do not add indicators or wire new models until those contracts and the transitive graph are complete.
+
+
+## 8. Paper-driven Hasbrouck-style price-impact observation (2026-12-07)
+
+The branch now includes `MQL5/Include/AutopsyX/HasbrouckImpact.mqh`, wired after the accepted-tick order-flow update in `AxProcessTick`.
+
+- Fits a bounded two-variable VAR of quote-mid returns and inferred signed tick-volume flow.
+- Uses five lags, an intercept, a bounded 128-tick sample window, and a minimum of 40 usable VAR observations.
+- Reports the next-period flow-to-return response and a recursively calculated 12-step cumulative response.
+- Re-estimates every four accepted ticks to limit per-tick computation.
+- Retains volume provenance. Direction is inferred from mid-price changes, so this is a quote-direction proxy, not verified exchange aggressor flow or a full TAQ replication.
+- Uses a small ridge term and rejects invalid, under-sampled, or singular fits.
+- Has no order, position, risk-sizing, or trade-permission authority. It is observational until out-of-sample replay demonstrates stable incremental information beyond the existing order-flow and microstructure features.
+
+This is an engineering adaptation of the Hasbrouck VAR discussion in Malhotra (2018), pages 5–6. It is not a reproduction of the paper's TAQ experiment. The paper's five-lag OLS example is a research reference, not a universally optimal parameter choice.
+
+**Validation status:** source-level wiring and static invariant checks only. No native MetaEditor compile, numerical parity test, Strategy Tester run, or broker execution validation is claimed. These remain release gates.
