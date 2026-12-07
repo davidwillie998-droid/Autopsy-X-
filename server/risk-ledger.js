@@ -129,7 +129,30 @@ export function openRiskLedger(path, {
     db.exec('CREATE INDEX IF NOT EXISTS idx_risk_reservations_active ON risk_reservations(account_key,status,expires_at_ms)');
   }
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS risk_snapshot_history (
+      account_key TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+      snapshot_at_ms INTEGER NOT NULL, equity REAL NOT NULL CHECK (equity > 0),
+      broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+      hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
+      accepted_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (account_key, snapshot_id)
+    );
+    INSERT OR IGNORE INTO risk_snapshot_history
+      (account_key,snapshot_id,snapshot_at_ms,equity,broker_risk_money,hard_cap_money,accepted_at_ms)
+    SELECT account_key,snapshot_id,snapshot_at_ms,equity,broker_risk_money,hard_cap_money,updated_at_ms
+      FROM risk_account_snapshots;
+  `);
+
   const getSnapshot = db.prepare('SELECT * FROM risk_account_snapshots WHERE account_key = ?');
+  const getHistoricalSnapshot = db.prepare(`
+    SELECT * FROM risk_snapshot_history WHERE account_key = ? AND snapshot_id = ?
+  `);
+  const insertHistoricalSnapshot = db.prepare(`
+    INSERT INTO risk_snapshot_history
+      (account_key,snapshot_id,snapshot_at_ms,equity,broker_risk_money,hard_cap_money,accepted_at_ms)
+    VALUES (?,?,?,?,?,?,?)
+  `);
   const insertSnapshot = db.prepare(`
     INSERT INTO risk_account_snapshots
       (account_key, login, server, equity, broker_risk_money, hard_cap_money, snapshot_at_ms, snapshot_id, updated_at_ms)
@@ -142,16 +165,27 @@ export function openRiskLedger(path, {
 
   function storeSnapshot(identity, input, now) {
     const fields = snapshotFields(input, now, maxSnapshotAgeMs);
+    const historical = getHistoricalSnapshot.get(identity.accountKey, fields.snapshotId);
+    if (historical) {
+      const exactMatch = fields.snapshotAtMs === historical.snapshot_at_ms &&
+        fields.equity === historical.equity &&
+        fields.brokerRiskMoney === historical.broker_risk_money &&
+        fields.hardCapMoney === historical.hard_cap_money;
+      if (!exactMatch) {
+        fail(409, 'SNAPSHOT_ID_REUSE',
+          'A previously accepted snapshotId cannot be reused with a different timestamp or exposure payload.');
+      }
+      return { ...fields, duplicate: true };
+    }
+
     const previous = getSnapshot.get(identity.accountKey);
     if (previous && fields.snapshotAtMs <= previous.snapshot_at_ms) {
-      if (fields.snapshotId === previous.snapshot_id &&
-          fields.equity === previous.equity &&
-          fields.brokerRiskMoney === previous.broker_risk_money &&
-          fields.survivalBudgetMoney === previous.hard_cap_money) {
-        return { ...fields, duplicate: true };
-      }
       fail(409, 'OUT_OF_ORDER_SNAPSHOT', 'Snapshot is not newer than the last accepted broker snapshot.');
     }
+
+    insertHistoricalSnapshot.run(identity.accountKey, fields.snapshotId,
+      fields.snapshotAtMs, fields.equity, fields.brokerRiskMoney,
+      fields.hardCapMoney, now);
     insertSnapshot.run(identity.accountKey, identity.login, identity.server,
       fields.equity, fields.brokerRiskMoney, fields.hardCapMoney,
       fields.snapshotAtMs, fields.snapshotId, now);
