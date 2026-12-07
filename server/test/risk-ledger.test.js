@@ -62,6 +62,11 @@ test('invalidates legacy percentage caps until a fresh monetary survival budget 
     });
     assert.equal(result.survivalBudgetMoney, 200);
     assert.equal(result.hardCapMoney, 200);
+    expectCode(() => ledger.reconcile({
+      login: '12345678', server: 'Broker-Live', equity: 10000,
+      existingRiskMoney: 0, survivalBudgetMoney: 200,
+      snapshotAtMs: now + 2, snapshotId: 'legacy-10-percent',
+    }), 'SNAPSHOT_ID_REUSE');
   } finally {
     ledger.close();
     rmSync(dir, { recursive: true, force: true });
@@ -213,6 +218,86 @@ test('rejects stale and out-of-order broker snapshots', () => {
       snapshotId: 'snapshot-old' }), 'OUT_OF_ORDER_SNAPSHOT');
     expectCode(() => f.ledger.reconcile({ ...f.base, snapshotAtMs: f.base.snapshotAtMs,
       snapshotId: 'snapshot-other' }), 'OUT_OF_ORDER_SNAPSHOT');
+  } finally { f.close(); }
+});
+
+test('rejects a previously accepted snapshot ID when replayed with a newer timestamp', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    f.setNow(f.base.snapshotAtMs + 10);
+    expectCode(() => f.ledger.reconcile({ ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+    }), 'SNAPSHOT_ID_REUSE');
+    const latest = f.ledger.reconcile({ ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 2,
+      snapshotId: 'snapshot-0002',
+    });
+    assert.equal(latest.duplicate, false);
+  } finally { f.close(); }
+});
+
+test('rejects a previously accepted snapshot ID when broker exposure changes', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    expectCode(() => f.ledger.reconcile({ ...f.base, existingRiskMoney: 25 }),
+      'SNAPSHOT_ID_REUSE');
+  } finally { f.close(); }
+});
+
+test('accepts a legitimate new snapshot ID with a newer timestamp', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    f.setNow(f.base.snapshotAtMs + 1);
+    const result = f.ledger.reconcile({ ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-0002',
+      existingRiskMoney: 12,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.duplicate, false);
+    assert.equal(result.snapshotId, 'snapshot-0002');
+    assert.equal(result.brokerRiskMoney, 12);
+  } finally { f.close(); }
+});
+
+test('an exact duplicate snapshot retry is idempotent and never rolls back the latest snapshot', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    f.setNow(f.base.snapshotAtMs + 1);
+    f.ledger.reconcile({ ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-0002',
+      existingRiskMoney: 10,
+    });
+    const retry = f.ledger.reconcile(f.base);
+    assert.equal(retry.ok, true);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.snapshotId, f.base.snapshotId);
+    const current = f.ledger.reservationSnapshot({
+      ...f.base,
+      snapshotAtMs: f.base.snapshotAtMs + 1,
+      snapshotId: 'snapshot-0002',
+    });
+    assert.equal(current.snapshotId, 'snapshot-0002');
+  } finally { f.close(); }
+});
+
+test('accepted snapshot ID history survives a ledger restart', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    f.closeLedger();
+    const restarted = openRiskLedger(f.path, { clock: () => f.base.snapshotAtMs });
+    try {
+      const retry = restarted.reconcile(f.base);
+      assert.equal(retry.duplicate, true);
+      expectCode(() => restarted.reconcile({ ...f.base, existingRiskMoney: 1 }),
+        'SNAPSHOT_ID_REUSE');
+    } finally { restarted.close(); }
   } finally { f.close(); }
 });
 
