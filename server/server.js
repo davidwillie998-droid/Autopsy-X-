@@ -133,6 +133,11 @@ app.post('/risk/reconcile', requireRiskCoordinator, (req, res) => {
   catch (error) { return riskError(res, error); }
 });
 
+app.post('/risk/snapshot', requireRiskCoordinator, (req, res) => {
+  try { return res.json(riskLedger.reservationSnapshot(req.body || {})); }
+  catch (error) { return riskError(res, error); }
+});
+
 app.post('/risk/reserve', requireRiskCoordinator, (req, res) => {
   try { return res.json(riskLedger.reserve(req.body || {})); }
   catch (error) { return riskError(res, error); }
