@@ -31,6 +31,7 @@ struct SAxMonteCarloReport
    double   medianTotalReturnR;
    double   p5TotalReturnR;    // pessimistic scenario
    double   p95TotalReturnR;   // optimistic scenario
+   uint     randomSeed;         // effective seed; pass a non-zero seed for reproducible runs
    string   note;
   };
 
@@ -59,7 +60,7 @@ private:
      }
 
 public:
-   SAxMonteCarloReport Run(const double &rMultiples[],const int simulations=1000,const int blockSize=5) const
+   SAxMonteCarloReport Run(const double &rMultiples[],const int simulations=1000,const int blockSize=5,const uint seed=0) const
      {
       SAxMonteCarloReport rep;
       rep.valid=false;
@@ -69,6 +70,7 @@ public:
       rep.medianMaxDrawdownR=0; rep.p95MaxDrawdownR=0; rep.worstMaxDrawdownR=0;
       rep.medianLosingStreak=0; rep.p95LosingStreak=0; rep.worstLosingStreak=0;
       rep.medianTotalReturnR=0; rep.p5TotalReturnR=0; rep.p95TotalReturnR=0;
+      rep.randomSeed=0;
       rep.note="";
 
       if(rep.sampleTrades<AX_MC_MIN_SAMPLE)
@@ -98,11 +100,11 @@ public:
          return(rep);
         }
 
-      //--- reseed on every Run() call so repeated Monte Carlo reports across EA restarts (or repeated ---
-      //--- calls within one session) are genuinely independent resamples rather than the same fixed  ---
-      //--- pseudo-random sequence MQL5's unseeded MathRand() would otherwise reproduce every time     ---
-      //--- (code-review finding). ---
-      MathSrand((int)GetTickCount());
+      // A caller-supplied seed makes a report exactly reproducible. A zero seed
+      // uses the terminal tick counter as a best-effort session seed. Do not claim
+      // independent entropy: MathRand is a pseudo-random generator, not a CSPRNG.
+      rep.randomSeed=(seed==0 ? (uint)GetTickCount() : seed);
+      MathSrand((int)rep.randomSeed);
 
       double ddResults[];
       int    streakResults[];
@@ -155,9 +157,11 @@ public:
       ArraySort(streakResults);
       ArraySort(retResults);
 
-      int p50 = simulations/2;
-      int p95 = (int)MathMin(simulations-1,simulations*0.95);
-      int p5  = (int)MathMax(0,(int)(simulations*0.05));
+      // Nearest-rank quantiles: rank=ceil(q*N), converted to zero-based index.
+      // This avoids the downward percentile bias from truncating q*N.
+      int p50 = (int)MathMax(0.0,MathCeil(0.50*simulations)-1.0);
+      int p95 = (int)MathMax(0.0,MathCeil(0.95*simulations)-1.0);
+      int p5  = (int)MathMax(0.0,MathCeil(0.05*simulations)-1.0);
 
       rep.medianMaxDrawdownR = ddResults[p50];
       rep.p95MaxDrawdownR    = ddResults[p95];
