@@ -65,6 +65,7 @@ on:
       - 'tests/test_trade_permission_matrix.py'
       - 'tests/test_swing_intelligence.py'
       - 'tests/test_macro_swing_holding_contract.py'
+      - 'tests/test_swing_holding_authority_contract.py'
       - 'tests/test_macro_swing_holding_contract.py'
       - 'tests/test_ornstein_uhlenbeck_research.py'
       - 'tests/test_vwap_residual_sampler.py'
@@ -174,6 +175,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_flipdemon_mql5_hygiene.py' -v
       - name: Run macro swing holding evidence contract tests
         run: python -m unittest discover -s tests -p 'test_macro_swing_holding_contract.py' -v
+      - name: Run swing holding authority regression tests
+        run: python -m unittest discover -s tests -p 'test_swing_holding_authority_contract.py' -v
       - name: Run adaptive sizing reference tests
         run: python -m unittest discover -s tests -p 'test_flipdemon_*.py' -v
       - name: Run adaptive survival-capacity source contracts
