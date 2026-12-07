@@ -16,7 +16,7 @@ FIELDS = [
 
 def write_snapshot(path, rows):
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer = csv.DictWriter(handle, fieldnames=FIELDS + ["schema_version"])
         writer.writeheader()
         writer.writerows(rows)
 
