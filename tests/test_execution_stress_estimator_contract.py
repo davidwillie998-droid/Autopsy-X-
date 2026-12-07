@@ -1,0 +1,49 @@
+"""Static source contracts for the candidate execution-stress estimator."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+ESTIMATOR = (ROOT / "MQL5/Include/AutopsyX/ExecutionStressEstimator.mqh").read_text(encoding="utf-8-sig")
+SPREAD = (ROOT / "MQL5/Include/AutopsyX/SpreadCostIntelligence.mqh").read_text(encoding="utf-8-sig")
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+
+
+class ExecutionStressEstimatorContractTests(unittest.TestCase):
+    def test_entry_and_exit_slippage_samples_have_freshness_timestamps(self):
+        self.assertIn("m_lastEntrySlippageAt", SPREAD)
+        self.assertIn("m_lastExitSlippageAt", SPREAD)
+        self.assertIn("LastEntrySlippageAt", SPREAD)
+        self.assertIn("LastExitSlippageAt", SPREAD)
+        self.assertIn("ObserveFillSlippage(slippagePts,TimeCurrent())", EA)
+        self.assertIn("ObserveExitSlippage(adverseExitSlippagePts,TimeCurrent())", EA)
+
+    def test_estimator_requires_independent_entry_and_exit_sample_sufficiency(self):
+        self.assertIn("entryCount<minimumSamples || exitCount<minimumSamples", ESTIMATOR)
+        self.assertIn("FillSlippagePercentile(0.95,entryP95)", ESTIMATOR)
+        self.assertIn("ExitSlippagePercentile(0.95,exitP95)", ESTIMATOR)
+
+    def test_estimator_rejects_stale_or_future_observations(self):
+        self.assertIn("entryAt>now || exitAt>now", ESTIMATOR)
+        self.assertIn("now-entryAt>maximumSampleAgeSeconds", ESTIMATOR)
+        self.assertIn("now-exitAt>maximumSampleAgeSeconds", ESTIMATOR)
+
+    def test_account_currency_conversion_uses_broker_profit_calculator(self):
+        self.assertIn("OrderCalcProfit(orderType,symbol,volume,adverseEntry,baseEntry,entryProfit)", ESTIMATOR)
+        self.assertIn("OrderCalcProfit(orderType,symbol,volume,baseEntry,adverseExit,exitProfit)", ESTIMATOR)
+        self.assertIn("ACCOUNT_CURRENCY", ESTIMATOR)
+
+    def test_estimator_is_candidate_cost_only_and_has_no_execution_authority(self):
+        self.assertIn("NOT a survival-capacity limit", ESTIMATOR)
+        self.assertNotIn("OrderSend(", ESTIMATOR)
+        self.assertNotIn("PositionOpen(", ESTIMATOR)
+        self.assertNotIn("EvaluateMonetary(", ESTIMATOR)
+        self.assertNotIn("0.02", ESTIMATOR)
+
+    def test_estimator_rejects_missing_quotes_and_invalid_adverse_prices(self):
+        self.assertIn("CURRENT_BROKER_QUOTE_INVALID", ESTIMATOR)
+        self.assertIn("ADVERSE_EXECUTION_PRICE_INVALID", ESTIMATOR)
+        self.assertIn("EXECUTION_STRESS_CONVERSION_NONFINITE", ESTIMATOR)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
