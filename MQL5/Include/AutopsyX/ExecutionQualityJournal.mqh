@@ -81,6 +81,40 @@ private:
       return("timestamp,symbol,magic,event,direction,bid,ask,spread_points,atr_points,regime,volatility_state,adverse_slippage_points,latency_ms");
      }
 
+   bool IsValidJournalRow(const string &fields[]) const
+     {
+      if(ArraySize(fields)!=AX_EXEC_QUALITY_FIELDS) return(false);
+      if(!IsNumericToken(fields[0],false) ||
+         !IsNumericToken(fields[2],false) ||
+         !IsNumericToken(fields[4],false) ||
+         !IsNumericToken(fields[5],true) ||
+         !IsNumericToken(fields[6],true) ||
+         !IsNumericToken(fields[7],true) ||
+         !IsNumericToken(fields[8],true) ||
+         !IsNumericToken(fields[11],true) ||
+         !IsNumericToken(fields[12],false))
+         return(false);
+
+      double bid=StringToDouble(fields[5]);
+      double ask=StringToDouble(fields[6]);
+      double spread=StringToDouble(fields[7]);
+      double atr=StringToDouble(fields[8]);
+      double adverse=StringToDouble(fields[11]);
+      long stamp=StringToInteger(fields[0]);
+      long latency=StringToInteger(fields[12]);
+      int direction=(int)StringToInteger(fields[4]);
+      return(stamp>0 &&
+             fields[1]==SafeSymbol(m_symbol) &&
+             fields[2]==StringFormat("%I64u",m_magic) &&
+             (fields[3]=="ENTRY" || fields[3]=="EXIT") &&
+             (direction==-1 || direction==1) &&
+             MathIsValidNumber(bid) && MathIsValidNumber(ask) &&
+             MathIsValidNumber(spread) && MathIsValidNumber(atr) &&
+             MathIsValidNumber(adverse) &&
+             bid>0.0 && ask>=bid && spread>=0.0 &&
+             atr>=0.0 && adverse>=0.0 && latency>=0);
+     }
+
    bool RecoverTail(void)
      {
       int reader=FileOpen(m_fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
@@ -102,8 +136,8 @@ private:
            }
          if(StringLen(line)==0) continue;
          string fields[];
-         int count=StringSplit(line,StringGetCharacter(",",0),fields);
-         lastNonEmptyValid=(count==AX_EXEC_QUALITY_FIELDS);
+         StringSplit(line,StringGetCharacter(",",0),fields);
+         lastNonEmptyValid=IsValidJournalRow(fields);
         }
       FileClose(reader);
       if(firstLine) return(false);
