@@ -143,6 +143,11 @@ public:
          return(false);
         }
 
+      if(!MathIsValidNumber(entryProfit) || !MathIsValidNumber(exitProfit))
+        {
+         out.rejectionReason="EXECUTION_STRESS_CONVERSION_NONFINITE";
+         return(false);
+        }
       double entryCost=MathMax(0.0,-entryProfit);
       double exitCost=MathMax(0.0,-exitProfit);
       double total=entryCost+exitCost;
@@ -154,8 +159,14 @@ public:
          return(false);
         }
 
+      string accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      if(accountCurrency=="")
+        {
+         out.rejectionReason="ACCOUNT_CURRENCY_UNAVAILABLE";
+         return(false);
+        }
       out.valid=true;
-      out.accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      out.accountCurrency=accountCurrency;
       out.entrySlippageP95Points=entryP95;
       out.exitSlippageP95Points=exitP95;
       out.entrySamples=entryCount;
@@ -166,7 +177,7 @@ public:
       out.exitStressMoney=exitCost;
       out.totalStressMoney=total;
       out.rejectionReason="";
-      return(out.accountCurrency!="");
+      return(true);
      }
   };
 
