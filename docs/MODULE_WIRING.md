@@ -199,14 +199,14 @@ The calculator's monetary APIs (`EvaluateMonetary`, `EvaluateMonetaryAtEntry`, a
 
 | Survival input | Existing source evidence | Migration status |
 |---|---|---|
-| Daily loss capacity | `InpDailyLossLimitPercent` and `CRiskEngine::DailyLossLimitBreached()` track day-start equity and a daily percentage lockout | A cash capacity can be calculated from the current day-start baseline and remaining allowance, but no producer currently supplies it to `CAccountSurvivalBudget` |
-| Weekly loss capacity | `InpWeeklyLossLimitPercent` and Monday-anchored weekly equity/lockout | Same gap, no monetary producer wired |
-| Peak drawdown capacity | AFE caution/defensive/locked drawdown thresholds and account-health/risk-of-ruin checks | The current AFE exposes state/scaling gates; no audited cash-capacity output is connected to the survival-budget input |
+| Daily loss capacity | `CRiskEngine::RemainingDailyLossCapacityMoney()` calculates remaining account-currency allowance from day-start equity and current equity | Captured by `CAdaptiveSurvivalCapacity::CaptureKnownSources`; re-read during final consistency validation. Not wired into EA entry approval |
+| Weekly loss capacity | `CRiskEngine::RemainingWeeklyLossCapacityMoney()` calculates remaining account-currency allowance from Monday-anchored week-start equity and current equity | Captured by `CAdaptiveSurvivalCapacity::CaptureKnownSources`; re-read during final consistency validation. Not wired into EA entry approval |
+| Peak drawdown capacity | `CAdaptiveFlipEngine::RemainingDrawdownCapacityMoney()` derives remaining account-currency capacity from persisted peak equity and configured locked-drawdown threshold | Captured by `CAdaptiveSurvivalCapacity::CaptureKnownSources`; re-read during final consistency validation. Not wired into EA entry approval |
 | Stressed execution capacity | Spread, slippage, execution latency, markout, and price-impact diagnostics exist in separate components | No validated monetary stress-loss estimator is wired as a survival-capacity producer |
 | Concentration capacity | Account exposure scan, symbol/correlation diagnostics, and concentration-related gates exist | No single account-currency concentration capacity producer is wired |
 | Open stop risk | `CAccountRiskCalculator::ScanWithBudget` enumerates broker positions and values their stop exposure | Available through the exposure scan |
 | Pending stop risk | The same account scan enumerates pending orders and estimates stop exposure | Available through the exposure scan, subject to broker metadata/history completeness |
-| Reserved stop risk | `CDistributedRiskCoordinator` maintains persistent reservation claims and recovery journals | Server-side reservation state exists, but a verified account-wide reserved-risk amount is not yet shown as an input to the local survival-budget calculation |
+| Reserved stop risk | `CDistributedRiskCoordinator::ReservationSnapshot()` returns the active reserved-risk total | Captured by `CAdaptiveSurvivalCapacity::CaptureKnownSources`; the gross reserved total is counted once, separate from broker-scanned open and pending exposure. Not wired into EA entry approval |
 
 The EA already defaults `InpMaxOpenPositions`, `InpMaxPositionsPerSymbol`, `InpMaxFlipsPerDay`, and `InpMaxTradesPerRollingPeriod` to zero, and `InpPyramidMaxTiers` to zero. Zero disables those EA-imposed count ceilings. Broker volume, margin, stop-risk, execution integrity, per-position protection, and lifecycle controls remain separate and mandatory. Do not add arbitrary count caps during this migration.
 
@@ -218,7 +218,7 @@ This is an integrity improvement to the calculation boundary, not a completed pr
 
 ### Required producer/consumer contract
 
-The next implementation unit is a single account-currency survival-budget producer. It must capture one timestamped equity/account snapshot, calculate each capacity in deposit currency from the actual source baselines and policies, include broker-confirmed open and pending risk plus unresolved distributed reservations exactly once, and publish a validity/freshness state with every value. Unknown, stale, cross-currency, duplicated, or unreconciled inputs must reject new exposure. Do not infer a missing stress or concentration allowance from a convenient percentage.
+A partial `CAdaptiveSurvivalCapacity::CaptureKnownSources()` producer now collects daily, weekly, peak-drawdown, broker-scanned open/pending stop-risk, and distributed reservation amounts. It revalidates account currency, equity, policy capacities, and capture age before publishing the snapshot. It intentionally leaves stressed-execution and concentration capacity unknown. The remaining producer work is to establish defensible monetary policies and calibrated sources for those two fields, then integrate the complete snapshot into entry approval. Unknown, stale, cross-currency, duplicated, or unreconciled inputs must reject new exposure. Do not infer a missing stress or concentration allowance from a convenient percentage.
 
 Only after that contract exists should the EA route the initial entry, pending-order, pyramid, post-fill, restart-recovery, and distributed reservation paths through the same monetary allowance and the existing hybrid lot allocator. The legacy percentage lot calculation and percentage evaluator must then be removed from live-capable sizing/approval paths, not retained as a hidden fallback.
 
