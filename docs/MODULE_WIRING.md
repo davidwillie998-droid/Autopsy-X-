@@ -302,3 +302,27 @@ A valid monetary concentration producer still needs:
 Until these conditions are met, concentrationCapacityKnown must remain false and CAccountSurvivalBudget::Calculate must reject the snapshot. This is intentional. Do not wire the current currency-unit observations or unweighted joint returns directly into concentrationCapacityMoney.
 
 **Validation status:** source audit and regression contracts only. No concentration allowance was calculated, no risk policy was fabricated, and no EA entry or pyramid path was changed. Native MetaEditor compilation, Strategy Tester validation, and broker execution evidence remain outstanding.
+
+## 15. Position-weighted portfolio scenario valuation (2026-12-07)
+
+Two source components now provide a conservative historical portfolio-loss diagnostic without assigning a policy limit or authorizing trades.
+
+### Position snapshot
+
+CAccountRiskCalculator::CaptureOpenPositionScenarioLegs captures each live position separately, retaining ticket, symbol, direction, volume, and executable liquidation mark (bid for a long, ask for a short). It captures account equity and timestamp with the inventory. The snapshot rejects missing quotes, invalid position metadata, empty portfolios, and any active pending order. Pending activation, gap-through-entry, and unfilled-order scenarios are deliberately not approximated.
+
+### Scenario valuation
+
+CPortfolioScenarioValuation consumes the existing timestamp-aligned joint log-return panel from CPortfolioCorrelationEngine::BuildJointReturns. For each scenario and each live position, it applies that symbol's log return to the position's liquidation mark, then calls OrderCalcProfit from the executable mark to the stressed price. The broker calculation returns P/L in account deposit currency.
+
+The model aggregates only negative position P/L, without allowing gains in one position to offset losses in another. It reports empirical 95% VaR, empirical 95% expected shortfall (mean of the largest five percent of scenario losses), worst observed scenario loss, sample count, position count, and latest common scenario timestamp. It requires at least 20 synchronized scenarios and rejects missing symbols, malformed panels, invalid prices, and failed account-currency P/L conversions.
+
+### Boundaries and limitations
+
+- This is a historical close-to-close repricing diagnostic, not a calibrated forward loss forecast.
+- It does not model intrabar paths, stop gaps, market impact, forced liquidation, pending-order activation, or execution stress. The current position snapshot therefore rejects portfolios with pending orders.
+- It is a gross adverse-loss statistic. Profitable legs do not offset losing legs, so it is deliberately conservative.
+- Empirical VaR/ES are observations, not a concentration policy. They do not populate concentrationCapacityMoney and do not authorize entries.
+- Concentration capacity remains unknown until a documented cash allowance or approved policy maps the measured tail loss into an allowable budget. The survival calculator continues to reject unknown concentration input.
+
+**Validation status:** implementation and source-contract checks only. No native MetaEditor compilation, synthetic numerical parity test, chronological replay, Strategy Tester run, or broker execution validation is claimed.
