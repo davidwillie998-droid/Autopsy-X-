@@ -33,6 +33,18 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("stamp<cutoff || stamp>asOf", SPREAD)
         self.assertIn("INSUFFICIENT_FRESH_CONFIRMED_ENTRY_OR_EXIT_SLIPPAGE_SAMPLES", ESTIMATOR)
 
+    def test_execution_calibration_recovers_only_fresh_matching_journal_rows(self):
+        journal = (ROOT / "MQL5/Include/AutopsyX/ExecutionQualityJournal.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn('RestoreRecentSamples(CSpreadCostIntelligence &target', journal)
+        self.assertIn('stamp<cutoff || stamp>asOf', journal)
+        self.assertIn('(ulong)rawMagic!=m_magic', journal)
+        self.assertIn('fields[1]!=SafeSymbol(m_symbol)', journal)
+        self.assertIn('fieldCount!=AX_EXEC_QUALITY_FIELDS', journal)
+        self.assertIn('target.ObserveFillSlippage(entryValues[index],entryTimes[index])', journal)
+        self.assertIn('target.ObserveExitSlippage(exitValues[index],exitTimes[index])', journal)
+        self.assertIn('InpExecutionStressMaxSampleAgeSeconds', EA)
+        self.assertIn('g_executionQualityJournal.RestoreRecentSamples(', EA)
+
     def test_account_currency_conversion_uses_broker_profit_calculator(self):
         self.assertIn("OrderCalcProfit(orderType,symbol,volume,adverseEntry,baseEntry,entryProfit)", ESTIMATOR)
         self.assertIn("OrderCalcProfit(orderType,symbol,volume,baseEntry,adverseExit,exitProfit)", ESTIMATOR)
