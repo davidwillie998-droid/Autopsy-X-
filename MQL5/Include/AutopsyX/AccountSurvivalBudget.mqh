@@ -9,8 +9,18 @@
 
 struct SAxSurvivalBudgetInput
   {
-   string accountCurrency;
-   double equity;
+   string   accountCurrency;
+   double   equity;
+   datetime capturedAt;
+   int      maximumAgeSeconds;
+   bool     dailyCapacityKnown;
+   bool     weeklyCapacityKnown;
+   bool     peakDrawdownCapacityKnown;
+   bool     stressedExecutionCapacityKnown;
+   bool     concentrationCapacityKnown;
+   bool     openStopRiskKnown;
+   bool     pendingStopRiskKnown;
+   bool     reservedStopRiskKnown;
    // Each capacity is the remaining loss allowance in account currency,
    // after current realized/floating loss but before committed stop risk.
    double dailyLossCapacityMoney;
@@ -73,10 +83,29 @@ public:
       decision.bindingConstraint="";
       decision.rejectionReason="UNSET";
 
-      if(StringLen(input.accountCurrency)==0 ||
+      string liveCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      datetime now=TimeCurrent();
+      if(StringLen(input.accountCurrency)==0 || liveCurrency=="" ||
+         input.accountCurrency!=liveCurrency ||
          !MathIsValidNumber(input.equity) || input.equity<=0.0)
         {
-         Reject(decision,"INVALID_ACCOUNT_IDENTITY_OR_EQUITY");
+         Reject(decision,"INVALID_OR_MISMATCHED_ACCOUNT_CURRENCY_OR_EQUITY");
+         return(false);
+        }
+      if(input.capturedAt<=0 || now<=0 || input.maximumAgeSeconds<=0 ||
+         input.capturedAt>now || (now-input.capturedAt)>input.maximumAgeSeconds)
+        {
+         Reject(decision,"SURVIVAL_INPUT_SNAPSHOT_STALE_OR_INVALID");
+         return(false);
+        }
+      if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
+         !input.peakDrawdownCapacityKnown ||
+         !input.stressedExecutionCapacityKnown ||
+         !input.concentrationCapacityKnown ||
+         !input.openStopRiskKnown || !input.pendingStopRiskKnown ||
+         !input.reservedStopRiskKnown)
+        {
+         Reject(decision,"ONE_OR_MORE_SURVIVAL_INPUTS_UNKNOWN");
          return(false);
         }
       if(!ValidMoney(input.dailyLossCapacityMoney) ||
