@@ -7330,7 +7330,7 @@ void AxProcessTick(void)
         }
       g_structure.Update();
       AxUpdateHoldingStructures();
-      if(g_purePriceActionReady
+      if(g_purePriceActionReady)
         {
          g_purePriceAction.Update();
          if(InpVerboseLogging) Print("AUTOPSY X SHADOW: ",g_purePriceAction.Summary());
