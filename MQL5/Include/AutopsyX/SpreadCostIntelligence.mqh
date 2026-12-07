@@ -131,9 +131,12 @@ public:
 
    // Only broker-confirmed fills are admitted. The EA supplies absolute adverse
    // price deviation in points; rejected/ambiguous requests never enter this sample.
-   bool              ObserveFillSlippage(const double slippagePts)
+   bool              ObserveFillSlippage(const double slippagePts,const datetime observedAt=0)
      {
       if(!MathIsValidNumber(slippagePts) || slippagePts<0.0) return(false);
+      datetime stamp=(observedAt>0)?observedAt:TimeCurrent();
+      if(stamp<=0) return(false);
+      m_lastEntrySlippageAt=stamp;
       m_fillHead=(m_fillHead+1)%AX_SCI_BUFFER_SIZE;
       m_fillSlippage[m_fillHead]=slippagePts;
       if(m_fillCount<AX_SCI_BUFFER_SIZE) m_fillCount++;
@@ -143,9 +146,12 @@ public:
    int               FillSlippageSampleCount(void) const { return(m_fillCount); }
 
    // Exit observations are admitted only after broker history confirms the close.
-   bool              ObserveExitSlippage(const double slippagePts)
+   bool              ObserveExitSlippage(const double slippagePts,const datetime observedAt=0)
      {
       if(!MathIsValidNumber(slippagePts) || slippagePts<0.0) return(false);
+      datetime stamp=(observedAt>0)?observedAt:TimeCurrent();
+      if(stamp<=0) return(false);
+      m_lastExitSlippageAt=stamp;
       m_exitHead=(m_exitHead+1)%AX_SCI_BUFFER_SIZE;
       m_exitSlippage[m_exitHead]=slippagePts;
       if(m_exitCount<AX_SCI_BUFFER_SIZE) m_exitCount++;
@@ -153,6 +159,8 @@ public:
      }
 
    int               ExitSlippageSampleCount(void) const { return(m_exitCount); }
+   datetime          LastEntrySlippageAt(void) const { return(m_lastEntrySlippageAt); }
+   datetime          LastExitSlippageAt(void) const { return(m_lastExitSlippageAt); }
 
    bool              ExitSlippagePercentile(const double percentile,double &valueOut) const
      {
