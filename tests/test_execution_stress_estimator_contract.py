@@ -42,6 +42,7 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn('fieldCount!=AX_EXEC_QUALITY_FIELDS', journal)
         self.assertIn('IsNumericToken(fields[11],true)', journal)
         self.assertIn('IsNumericToken(fields[0],false)', journal)
+        self.assertIn('fields[2]!=StringFormat("%I64u",m_magic)', journal)
         self.assertIn('StringReplace(value,",","_")', journal)
         self.assertIn('target.ObserveFillSlippage(entryValues[index],entryTimes[index])', journal)
         self.assertIn('target.ObserveExitSlippage(exitValues[index],exitTimes[index])', journal)
