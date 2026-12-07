@@ -113,6 +113,7 @@ public:
       decision.normalizedLots=0.0;
       decision.projectedStopRiskMoney=0.0;
       decision.projectedNetRewardMoney=0.0;
+      decision.projectedExecutionStressMoney=0.0;
       decision.projectedNetRewardRisk=0.0;
       decision.brokerVolumeMinimum=0.0;
       decision.brokerVolumeMaximum=0.0;
