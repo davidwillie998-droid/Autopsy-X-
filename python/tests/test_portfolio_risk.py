@@ -128,6 +128,39 @@ def test_rejects_invalid_model_configuration(kwargs):
         calculate_portfolio_var(returns, **(base | kwargs))
 
 
+def test_rejects_non_integer_monte_carlo_controls():
+    returns = _sample_returns(n=100)
+    with pytest.raises(ValueError, match="n_sims must be an integer"):
+        calculate_portfolio_var(
+            returns, {"gold": 1.0, "index": 1.0},
+            method="monte_carlo", n_sims=100.5,
+        )
+    with pytest.raises(ValueError, match="block_size must be a positive integer"):
+        calculate_portfolio_var(
+            returns, {"gold": 1.0, "index": 1.0},
+            method="monte_carlo", block_size=2.5,
+        )
+    with pytest.raises(ValueError, match="block_size cannot exceed"):
+        calculate_portfolio_var(
+            returns, {"gold": 1.0, "index": 1.0},
+            method="monte_carlo", block_size=101,
+        )
+
+
+@pytest.mark.parametrize("method", ["historical", "monte_carlo"])
+def test_rejects_portfolio_period_loss_at_or_above_total_equity(method):
+    # The underlying asset return is valid, but 2x exposure loses 120% of
+    # portfolio equity. Compounding beyond zero equity is not meaningful.
+    returns = pd.DataFrame({"leveraged_asset": np.full(100, -0.60)})
+    kwargs = {"method": method}
+    if method == "monte_carlo":
+        kwargs["n_sims"] = 200
+    with pytest.raises(ValueError, match="insolvent"):
+        calculate_portfolio_var(
+            returns, {"leveraged_asset": 2.0}, **kwargs
+        )
+
+
 def test_rejects_insufficient_history_and_nonfinite_weights():
     with pytest.raises(ValueError, match="insufficient"):
         calculate_portfolio_var(
