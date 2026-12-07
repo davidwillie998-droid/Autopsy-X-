@@ -73,6 +73,38 @@ def test_annualization_scales_variance_not_beta():
                       daily.portfolio_volatility * np.sqrt(252))
 
 
+def test_rejects_duplicate_timestamp_indexes():
+    assets, factors, _ = _synthetic()
+    duplicated_assets = assets.copy()
+    duplicated_factors = factors.copy()
+    duplicated_assets.index = [0] * len(assets)
+    with pytest.raises(ValueError, match="indexes must be unique"):
+        estimate_factor_risk(
+            duplicated_assets, factors,
+            {"gold": 1.0, "yen": 0.5, "index": -0.25},
+        )
+    duplicated_factors.index = [0] * len(factors)
+    with pytest.raises(ValueError, match="indexes must be unique"):
+        estimate_factor_risk(
+            assets, duplicated_factors,
+            {"gold": 1.0, "yen": 0.5, "index": -0.25},
+        )
+
+
+def test_rejects_near_collinear_factor_design():
+    rng = np.random.default_rng(77)
+    base = rng.normal(size=500)
+    factors = pd.DataFrame({
+        "factor_a": base,
+        "factor_b": base + rng.normal(scale=1e-12, size=500),
+    })
+    assets = pd.DataFrame({
+        "asset": 0.4 * base + rng.normal(scale=0.01, size=500)
+    })
+    with pytest.raises(ValueError, match="ill-conditioned"):
+        estimate_factor_risk(assets, factors, {"asset": 1.0})
+
+
 def test_rejects_collinear_factors():
     rng = np.random.default_rng(3)
     factor = rng.normal(size=100)
