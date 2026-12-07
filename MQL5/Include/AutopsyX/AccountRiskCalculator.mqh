@@ -36,6 +36,15 @@ struct SAxCurrencyExposure
    double grossShortUnits;
   };
 
+struct SAxPortfolioScenarioLeg
+  {
+   ulong          ticket;
+   string         symbol;
+   ENUM_ORDER_TYPE orderType;
+   double         volume;
+   double         liquidationPrice;
+  };
+
 struct SAxAccountRiskSnapshot
   {
    double equity;
@@ -684,6 +693,76 @@ public:
             return(false);
            }
 
+      reason="";
+      return(true);
+     }
+
+   // Captures executable liquidation marks for live positions. Pending orders
+   // are rejected here until their activation and gap treatment is modelled.
+   bool              CaptureOpenPositionScenarioLegs(SAxPortfolioScenarioLeg &legs[],
+                                                       datetime &capturedAt,
+                                                       double &capturedEquity,
+                                                       string &reason) const
+     {
+      ArrayResize(legs,0);
+      capturedAt=0;
+      capturedEquity=0.0;
+      reason="UNSET";
+      if(OrdersTotal()>0)
+        {
+         reason="PENDING_ORDERS_NOT_YET_MODELLED_IN_PORTFOLIO_SCENARIOS";
+         return(false);
+        }
+      int total=PositionsTotal();
+      if(total<1)
+        {
+         reason="NO_OPEN_POSITIONS_FOR_PORTFOLIO_SCENARIOS";
+         return(false);
+        }
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      datetime now=TimeCurrent();
+      if(!ValidNumber(equity) || equity<=0.0 || now<=0)
+        {
+         reason="PORTFOLIO_SCENARIO_ACCOUNT_SNAPSHOT_INVALID";
+         return(false);
+        }
+      for(int i=0;i<total;i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0 || !PositionSelectByTicket(ticket))
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_SELECTION_FAILED index=%d",i);
+            ArrayResize(legs,0);
+            return(false);
+           }
+         string symbol=PositionGetString(POSITION_SYMBOL);
+         long type=PositionGetInteger(POSITION_TYPE);
+         double volume=PositionGetDouble(POSITION_VOLUME);
+         MqlTick tick;
+         if((type!=POSITION_TYPE_BUY && type!=POSITION_TYPE_SELL) ||
+            StringLen(symbol)==0 || !ValidNumber(volume) || volume<=0.0 ||
+            !SymbolInfoTick(symbol,tick) || tick.bid<=0.0 ||
+            tick.ask<tick.bid || tick.ask<=0.0)
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_METADATA_INVALID ticket=%I64u",ticket);
+            ArrayResize(legs,0);
+            return(false);
+           }
+         int n=ArraySize(legs);
+         if(ArrayResize(legs,n+1)!=n+1)
+           {
+            reason="PORTFOLIO_SCENARIO_LEG_ALLOCATION_FAILED";
+            ArrayResize(legs,0);
+            return(false);
+           }
+         legs[n].ticket=ticket;
+         legs[n].symbol=symbol;
+         legs[n].orderType=(type==POSITION_TYPE_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+         legs[n].volume=volume;
+         legs[n].liquidationPrice=(type==POSITION_TYPE_BUY)?tick.bid:tick.ask;
+        }
+      capturedAt=now;
+      capturedEquity=equity;
       reason="";
       return(true);
      }
