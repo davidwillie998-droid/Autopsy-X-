@@ -1,0 +1,45 @@
+"""Source contracts for the partial adaptive survival-capacity collector."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CAPACITY = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8-sig")
+BUDGET = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8-sig")
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+
+
+class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
+    def test_collector_uses_existing_daily_weekly_and_peak_cash_sources(self):
+        self.assertIn("risk.RemainingDailyLossCapacityMoney(daily)", CAPACITY)
+        self.assertIn("risk.RemainingWeeklyLossCapacityMoney(weekly)", CAPACITY)
+        self.assertIn("afe.RemainingDrawdownCapacityMoney(drawdown)", CAPACITY)
+
+    def test_open_and_pending_exposure_are_broker_scanned(self):
+        self.assertIn("accountRisk.ScanExposure(exposure)", CAPACITY)
+        self.assertIn("exposure.openStopRiskMoney", CAPACITY)
+        self.assertIn("exposure.pendingStopRiskMoney", CAPACITY)
+        self.assertIn("input.openStopRiskKnown=true;", CAPACITY)
+        self.assertIn("input.pendingStopRiskKnown=true;", CAPACITY)
+
+    def test_reservation_total_is_used_once_not_remaining_capacity(self):
+        self.assertIn('coordinator.ReservationSnapshot(reserved,remaining,reservationCount,reservationError)', CAPACITY)
+        self.assertIn("input.reservedStopRiskMoney=reserved;", CAPACITY)
+        self.assertIn("Do not subtract the server's", CAPACITY)
+        self.assertNotIn("input.reservedStopRiskMoney=remaining;", CAPACITY)
+
+    def test_missing_stress_and_concentration_remain_unknown(self):
+        self.assertIn("input.stressedExecutionCapacityKnown=false;", CAPACITY)
+        self.assertIn("input.concentrationCapacityKnown=false;", CAPACITY)
+        self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE", CAPACITY)
+        self.assertIn("!input.stressedExecutionCapacityKnown", BUDGET)
+        self.assertIn("!input.concentrationCapacityKnown", BUDGET)
+
+    def test_collector_does_not_authorize_orders_or_invent_risk_percentages(self):
+        self.assertNotIn("OrderSend(", CAPACITY)
+        self.assertNotIn("EvaluateMonetary(", CAPACITY)
+        self.assertNotIn("0.02", CAPACITY)
+        self.assertRegex(EA, r"InpExecutionMode\\s*=\\s*AX_EXEC_ANALYSIS_ONLY")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
