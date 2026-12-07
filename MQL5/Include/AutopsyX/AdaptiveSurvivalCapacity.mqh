@@ -62,9 +62,9 @@ public:
          return(false);
         }
 
+      datetime captured=TimeCurrent();
       string currency=AccountInfoString(ACCOUNT_CURRENCY);
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      datetime captured=TimeCurrent();
       if(currency=="" || !MathIsValidNumber(equity) || equity<=0.0 || captured<=0)
         {
          reason="ACCOUNT_CURRENCY_EQUITY_OR_CLOCK_UNAVAILABLE";
@@ -108,7 +108,8 @@ public:
          double liveEquity=AccountInfoDouble(ACCOUNT_EQUITY);
          double tolerance=MathMax(0.01,exposure.equity*0.00000001);
          if(MathIsValidNumber(liveEquity) && liveEquity>0.0 &&
-            MathAbs(liveEquity-exposure.equity)<=tolerance)
+            MathAbs(liveEquity-exposure.equity)<=tolerance &&
+            MathAbs(equity-exposure.equity)<=tolerance)
            {
             input.equity=exposure.equity;
             input.openStopRiskMoney=exposure.openStopRiskMoney;
