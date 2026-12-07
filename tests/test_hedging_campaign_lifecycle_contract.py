@@ -102,7 +102,7 @@ def test_virtual_sl_tp_runs_before_managers_that_require_broker_stop():
 
 def test_unprotected_legs_skip_stop_modification_and_scaleout_without_claiming_protection():
     be_start = EA.index("bool AxManageHedgingBreakEvenTickets(void)")
-    be_end = EA.index("bool AxManageHedgingTrailingTickets(void)", be_start)
+    be_end = EA.index("//====================================================================\n// MAIN TICK LOOP", be_start)
     be = EA[be_start:be_end]
     partial_start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
     partial_end = be_start
