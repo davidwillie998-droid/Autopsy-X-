@@ -125,6 +125,11 @@ public:
    //--- vwapExitCheckDue/vwapValueAtCheck/lastClosedBarClose: passed by the caller only once per new ---
    //--- bar close (see main.mq5) - this is the ONE input to this whole function that, when it fires, ---
    //--- is never skippable by anything else in here. See the check itself for why that matters. ---
+   // Swing campaigns are closed only when the independent W1, D1 and H4
+   // closed-bar structure readers all confirm reversal against the position.
+   // Lower-timeframe momentum, tick imbalance, VWAP and one opposing score are
+   // deliberately excluded from holding authority. Broker SL and account-level
+   // emergency shutdowns remain independent protective controls.
    SAxExitDecision   Evaluate(const SAxPositionState &st,const CMarketData &md,const CMomentumEngine &mom,
                                const CMicrostructureEngine &micro,const SAxScore &score,
                                const double maxSpreadPts,
@@ -133,92 +138,15 @@ public:
                                const double lastClosedBarClose,const double currentPrice=0.0,
                                const bool structureConfirmsReversal=false) const
      {
-      SAxExitDecision d; d.shouldExit=false; d.reason=AX_EXIT_NONE;
+      SAxExitDecision d;
+      d.shouldExit=false;
+      d.reason=AX_EXIT_NONE;
 
-      //--- VWAP mechanical exit (Zarattini & Aziz 2023, adapted for 24-hour markets - see           ---
-      //--- VWAPEngine.mqh). This is deliberately the FIRST check in this function and returns        ---
-      //--- immediately: no other condition below it, and no caller-side flag (not "unless a flip is  ---
-      //--- also confirming", not "unless the setup score is high"), may skip it once it fires. That's ---
-      //--- not stylistic - it's the entire basis for CAdaptiveFlipEngine's VWAP alignment sizing      ---
-      //--- bonus being legitimate at all: aggressive sizing is only defensible because this exit is   ---
-      //--- real and honored whenever the CONFIGURED mode says it should fire, exactly the source      ---
-      //--- paper's own finding. st.vwapAlignedAtEntry being true already encodes that VWAP exit was   ---
-      //--- on and this position agreed with VWAP at entry, so no separate enabled-flag is needed here ---
-      //--- beyond that plus the mode itself.                                                          ---
-      //--- Modes (spec section 9 - "do not make a single VWAP cross an unconditional full exit"):     ---
-      //--- OFF: never fires. IMMEDIATE: any tick the LIVE price is on the wrong side. CONFIRMED_CROSS: ---
-      //--- requires a closed bar on the wrong side (the original, default behavior - also the only    ---
-      //--- mode that respects VWAPEngine's ATR deadband, since that's built into vwapValueAtCheck's    ---
-      //--- classification upstream). CONFIRMED_CROSS_PLUS_STRUCTURE: the same closed-bar confirmation, ---
-      //--- but ALSO requires the caller to report the structure engine agrees a reversal is genuinely  ---
-      //--- underway - the strictest mode, avoiding an exit on a VWAP cross that structure itself does  ---
-      //--- not corroborate.                                                                            ---
-      //--- One honest interaction worth naming: if a full FLIP confirmation fires on the very same    ---
-      //--- tick, main.mq5's flip branch closes the position under AX_EXIT_FLIP before this function   ---
-      //--- is even called that tick - the position is still always closed either way, just possibly   ---
-      //--- labeled FLIP instead of VWAP_TREND_FLIP on that one tick. That is flip's own unconditional ---
-      //--- closure acting first, not a bypass of this rule. ---
-      if(st.vwapAlignedAtEntry && vwapExitMode!=AX_VWAP_EXIT_OFF)
+      if(structureConfirmsReversal)
         {
-         bool triggered=false;
-
-         if(vwapExitMode==AX_VWAP_EXIT_IMMEDIATE && currentPrice>0 && vwapValueAtCheck>0)
-           {
-            triggered = (st.dir==AX_DIR_BUY) ? (currentPrice<vwapValueAtCheck) : (currentPrice>vwapValueAtCheck);
-           }
-         else if(vwapExitCheckDue && vwapValueAtCheck>0 &&
-                 (vwapExitMode==AX_VWAP_EXIT_CONFIRMED_CROSS || vwapExitMode==AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE))
-           {
-            bool closedWrongSide = (st.dir==AX_DIR_BUY) ? (lastClosedBarClose<vwapValueAtCheck)
-                                                          : (lastClosedBarClose>vwapValueAtCheck);
-            triggered = closedWrongSide;
-            if(triggered && vwapExitMode==AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE)
-               triggered = triggered && structureConfirmsReversal;
-           }
-
-         if(triggered) { d.shouldExit=true; d.reason=AX_EXIT_VWAP_TREND_FLIP; return(d); }
+         d.shouldExit=true;
+         d.reason=AX_EXIT_OPPOSITE_SIGNAL;
         }
-
-      //--- Time-based exit is optional. Zero disables the clock entirely, allowing a valid
-      //--- directional campaign to remain open for days or weeks. Protective stops, structure,
-      //--- trend deterioration, opposing confirmation and abnormal-spread exits remain active.
-      if(m_maxHoldSeconds>0)
-        {
-         int heldSec = (int)(TimeCurrent()-st.entryTime);
-         int hardHoldCutoff = (int)((double)m_maxHoldSeconds*m_maxHoldExtensionMultiplier);
-         if(heldSec>=hardHoldCutoff)
-           { d.shouldExit=true; d.reason=AX_EXIT_MAX_HOLD_TIME; return(d); }
-         if(heldSec>=m_maxHoldSeconds)
-           {
-            double curPrice = (st.dir==AX_DIR_BUY) ? md.CurrentBid() : md.CurrentAsk();
-            bool inProfit = (st.dir==AX_DIR_BUY) ? (curPrice>st.entryPrice) : (curPrice<st.entryPrice);
-            bool stillTrending = (st.dir==AX_DIR_BUY) ? (mom.PersistentBull() && !mom.IsExhausted())
-                                                       : (mom.PersistentBear() && !mom.IsExhausted());
-            if(!(inProfit && stillTrending))
-              { d.shouldExit=true; d.reason=AX_EXIT_MAX_HOLD_TIME; return(d); }
-           }
-        }
-
-      //--- abnormal spread: preserve capital, don't trade through bad liquidity ---
-      double avgSpread = MathMax(micro.AvgSpreadPts(),1.0);
-      if(md.CurrentSpreadPts() > MathMax(maxSpreadPts,avgSpread*m_spreadAbnormalMult))
-        { d.shouldExit=true; d.reason=AX_EXIT_SPREAD_ABNORMAL; return(d); }
-
-      //--- momentum collapse against the held direction ---
-      bool momentumAgainst = (st.dir==AX_DIR_BUY) ? (mom.PersistentBear() && mom.DisplacementPts()<0)
-                                                    : (mom.PersistentBull() && mom.DisplacementPts()>0);
-      if(momentumAgainst) { d.shouldExit=true; d.reason=AX_EXIT_MOMENTUM_COLLAPSE; return(d); }
-
-      //--- microstructure reversal: tick imbalance flips hard against the position ---
-      bool microAgainst = (st.dir==AX_DIR_BUY) ? (micro.TickImbalance()<-0.35)
-                                                 : (micro.TickImbalance()>0.35);
-      if(microAgainst) { d.shouldExit=true; d.reason=AX_EXIT_MICROSTRUCTURE_REVERSAL; return(d); }
-
-      //--- single strong opposite reading (short of full flip confirmation) - cut, don't hope ---
-      ENUM_AX_DIR opposite = (st.dir==AX_DIR_BUY) ? AX_DIR_SELL : AX_DIR_BUY;
-      if(score.action==opposite && score.confidence>=m_opposingExitConfidence)
-        { d.shouldExit=true; d.reason=AX_EXIT_OPPOSITE_SIGNAL; return(d); }
-
       return(d);
      }
   };
