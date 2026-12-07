@@ -108,6 +108,50 @@ def test_terminal_footer_reports_trailing_drops(tmp_path):
     assert not audit.valid_for_replay_import
 
 
+def test_versioned_terminal_footer_uses_dropped_count_not_rows_written(tmp_path):
+    path = tmp_path / "snapshot.csv"
+    write_snapshot(path, [
+        row(0, 1000),
+        row(1, 1001),
+        {
+            "record_type": "SUMMARY",
+            "schema_version": "2",
+            "sequence": "2",
+            "symbol": "4",
+            "magic": "0",
+            "time_msc": "1",
+        },
+    ])
+
+    audit = audit_snapshot(path)
+
+    assert audit.rows == 2
+    assert audit.reported_dropped_rows == 4
+    assert not audit.valid_for_replay_import
+
+
+def test_versioned_terminal_footer_accepts_complete_capture(tmp_path):
+    path = tmp_path / "snapshot.csv"
+    write_snapshot(path, [
+        row(0, 1000),
+        row(1, 1001),
+        {
+            "record_type": "SUMMARY",
+            "schema_version": "2",
+            "sequence": "2",
+            "symbol": "0",
+            "magic": "0",
+            "time_msc": "1",
+        },
+    ])
+
+    audit = audit_snapshot(path)
+
+    assert audit.rows == 2
+    assert audit.reported_dropped_rows == 0
+    assert audit.valid_for_replay_import
+
+
 def test_mql5_snapshot_capture_precedes_downstream_gates_and_attaches_decision():
     root = Path(__file__).resolve().parents[2]
     ea = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
@@ -121,7 +165,7 @@ def test_mql5_snapshot_capture_precedes_downstream_gates_and_attaches_decision()
     assert raw_capture < first_downstream_update
     assert score_assignment < decision_attach
     assert '"score_updated"' in recorder
-    assert 'FileWrite(m_file,"SUMMARY",m_dropped)' in recorder
+    assert 'FileWrite(m_file,"SUMMARY",2,m_rowsWritten,m_dropped,m_count' in recorder
 
 
 from autopsyx.mt5_regime_evidence import audit_regime_evidence
