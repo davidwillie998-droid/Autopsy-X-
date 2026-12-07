@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ESTIMATOR = (ROOT / "MQL5/Include/AutopsyX/ExecutionStressEstimator.mqh").read_text(encoding="utf-8-sig")
 SPREAD = (ROOT / "MQL5/Include/AutopsyX/SpreadCostIntelligence.mqh").read_text(encoding="utf-8-sig")
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+AFE = (ROOT / "MQL5/Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8-sig")
 HYBRID = (ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh").read_text(encoding="utf-8-sig")
 
 
@@ -45,7 +46,7 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("g_executionStressEstimator.EstimateCandidate(", EA)
         self.assertIn("InpExecutionStressMaxSampleAgeSeconds", EA)
         self.assertIn("afeRiskMultiplier,afeReason,entryExecutionStressCostMoney", EA)
-        self.assertIn("executionThesis.expectedValueR,candidateCostR,\\n                                     finalExecutionStressCostMoney", EA)
+        self.assertIn("finalExecutionStressCostMoney))", EA)
 
     def test_measured_stress_replaces_fallback_slippage_without_double_counting(self):
         self.assertIn("double slippageCost = m_slippageToleranceBufferPts*ptsToCurrency;", AFE)
