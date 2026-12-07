@@ -102,7 +102,7 @@ The final entry size must fit within the current adaptive monetary survival allo
 - Invalid/non-positive equity, invalid stop, missing contract values or failed broker profit calculation -> zero lots.
 - Small-account raw size below broker minimum -> zero lots; never round up.
 - Valid raw size -> rounded down to broker volume step and never exceeds broker maximum.
-- Effective risk must fit the adaptive monetary survival allowance; no fixed 2.0% ceiling is applied.
+- Effective risk must fit the adaptive monetary survival allowance; no fixed percentage ceiling is applied.
 - Growth multiplier is 1.00 below 10% realized growth, then increases only at defined tiers and never exceeds 1.50.
 - Growth progression never applies after a loss or without a fresh continuation setup.
 - Drawdown multipliers reduce risk; LOCKED returns zero.
