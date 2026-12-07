@@ -92,3 +92,25 @@ def test_rejects_insufficient_or_nonfinite_data():
     with pytest.raises(ValueError, match="non-finite"):
         estimate_factor_risk(assets, broken,
                              {"gold": 1.0, "yen": 0.5, "index": -0.25})
+
+
+
+def test_specific_risk_includes_cross_asset_residual_covariance():
+    rng = np.random.default_rng(91)
+    n = 900
+    factors = pd.DataFrame({"market": rng.normal(0.0, 0.01, n)})
+    shared_residual = rng.normal(0.0, 0.004, n)
+    independent = rng.normal(0.0, 0.001, n)
+    assets = pd.DataFrame({
+        "gold": 1.2 * factors["market"] + shared_residual,
+        "index": 0.8 * factors["market"] + shared_residual + independent,
+    })
+    report = estimate_factor_risk(
+        assets, factors, {"gold": 1.0, "index": 1.0}
+    )
+    covariance = report.residual_covariance.to_numpy()
+    assert covariance[0, 1] > 0.0
+    expected_specific = np.array([1.0, 1.0]) @ covariance @ np.array([1.0, 1.0])
+    assert np.isclose(report.specific_variance, expected_specific)
+    independent_only = float(np.trace(covariance))
+    assert report.specific_variance > independent_only
