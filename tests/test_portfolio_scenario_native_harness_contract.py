@@ -9,7 +9,8 @@ def test_native_harness_calls_production_valuation_and_ordercalcprofit_reference
     assert '#include <AutopsyX/PortfolioScenarioValuation.mqh>' in HARNESS
     assert 'EvaluateGrossAdverseLosses' in HARNESS
     assert HARNESS.count('OrderCalcProfit(') >= 1
-    assert 'referenceLosses[scenario]=MathMax(0.0,-buyPnl)+MathMax(0.0,-sellPnl)' in HARNESS
+    assert 'if(pnl<0.0) grossLoss+=MathAbs(pnl)' in HARNESS
+    assert 'referenceLosses[scenario]=grossLoss' in HARNESS
 
 
 def test_harness_covers_long_short_and_account_currency_tail_parity():
