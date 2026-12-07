@@ -3717,13 +3717,23 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 
    SAxRiskSizingDecision sizingDecision;
    double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
+   int executionStressMinimumSamples=(int)MathMax(5,MathMin(512,InpSpreadCostMinSamples));
    double entryExecutionStressCostMoney=EMPTY_VALUE;
    SAxExecutionStressEstimate entryExecutionStress;
+   entryExecutionStress.rejectionReason="BASE_LOT_UNAVAILABLE";
    ENUM_ORDER_TYPE entryStressOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
    if(lots>0.0 && g_executionStressEstimator.EstimateCandidate(
-         _Symbol,entryStressOrderType,lots,InpSpreadCostMinSamples,
+         _Symbol,entryStressOrderType,lots,executionStressMinimumSamples,
          InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,entryExecutionStress))
-      entryExecutionStressCostMoney=entryExecutionStress.totalStressMoney;
+      {
+       entryExecutionStressCostMoney=entryExecutionStress.totalStressMoney;
+       if(InpVerboseLogging)
+          PrintFormat("FLIPDEMON EXECUTION STRESS: entryP95=%.2f exitP95=%.2f points, samples=%d/%d, stress=%.2f %s.",
+                      entryExecutionStress.entrySlippageP95Points,
+                      entryExecutionStress.exitSlippageP95Points,
+                      entryExecutionStress.entrySamples,entryExecutionStress.exitSamples,
+                      entryExecutionStressCostMoney,entryExecutionStress.accountCurrency);
+      }
    else if(InpVerboseLogging)
       PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   entryExecutionStress.rejectionReason);
@@ -3996,11 +4006,19 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
    double finalExecutionStressCostMoney=EMPTY_VALUE;
    SAxExecutionStressEstimate finalExecutionStress;
+   finalExecutionStress.rejectionReason="FINAL_VOLUME_UNAVAILABLE";
    ENUM_ORDER_TYPE finalStressOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
    if(g_executionStressEstimator.EstimateCandidate(
-         _Symbol,finalStressOrderType,lots,InpSpreadCostMinSamples,
+         _Symbol,finalStressOrderType,lots,executionStressMinimumSamples,
          InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,finalExecutionStress))
-      finalExecutionStressCostMoney=finalExecutionStress.totalStressMoney;
+      {
+       finalExecutionStressCostMoney=finalExecutionStress.totalStressMoney;
+       if(InpVerboseLogging)
+          PrintFormat("FLIPDEMON FINAL EXECUTION STRESS: p95 entry/exit=%.2f/%.2f points, lots=%.5f, cost=%.2f %s.",
+                      finalExecutionStress.entrySlippageP95Points,
+                      finalExecutionStress.exitSlippageP95Points,lots,
+                      finalExecutionStressCostMoney,finalExecutionStress.accountCurrency);
+      }
    else if(InpVerboseLogging)
       PrintFormat("FLIPDEMON FINAL EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   finalExecutionStress.rejectionReason);
