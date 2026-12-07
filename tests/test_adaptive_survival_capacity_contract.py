@@ -34,6 +34,16 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertIn("!input.stressedExecutionCapacityKnown", BUDGET)
         self.assertIn("!input.concentrationCapacityKnown", BUDGET)
 
+    def test_snapshot_revalidates_account_and_policy_state_after_collection(self):
+        self.assertIn('string finalCurrency=AccountInfoString(ACCOUNT_CURRENCY);', CAPACITY)
+        self.assertIn('double finalEquity=AccountInfoDouble(ACCOUNT_EQUITY);', CAPACITY)
+        self.assertIn('finalCaptured-captured>maximumAgeSeconds', CAPACITY)
+        self.assertIn('risk.RemainingDailyLossCapacityMoney(finalDaily)', CAPACITY)
+        self.assertIn('risk.RemainingWeeklyLossCapacityMoney(finalWeekly)', CAPACITY)
+        self.assertIn('afe.RemainingDrawdownCapacityMoney(finalDrawdown)', CAPACITY)
+        self.assertIn('ACCOUNT_OR_POLICY_STATE_CHANGED_DURING_SURVIVAL_CAPTURE', CAPACITY)
+        self.assertIn('Reset(input);', CAPACITY)
+
     def test_collector_does_not_authorize_orders_or_invent_risk_percentages(self):
         self.assertNotIn("OrderSend(", CAPACITY)
         self.assertNotIn("EvaluateMonetary(", CAPACITY)
