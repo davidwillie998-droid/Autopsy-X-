@@ -14,7 +14,7 @@ Scale position size in response to account equity and verified continuation oppo
 - Existing `CRiskEngine::CalculateLotSize` already sizes from equity and a configured risk percentage, so ordinary percentage sizing compounds naturally.
 - The current source has no EA-imposed maximum open-position count, per-symbol position count, gross-lot ceiling or directional-lot ceiling. The broker's live `SYMBOL_VOLUME_MIN`, `SYMBOL_VOLUME_MAX`, `SYMBOL_VOLUME_STEP` and `SYMBOL_VOLUME_LIMIT`, available margin, adaptive account-survival budget and execution integrity remain authoritative.
 - `CMarketData::NormalizeVolume` rejects a raw size below broker minimum rather than rounding it up. Preserve this behavior.
-- The fixed 2.0% per-entry and account-wide stop-risk ceilings are removed from the active policy. Entry sizing is adaptive and account-currency based, using the approved survival allowance, actual open and reserved exposure, drawdown state, execution stress, concentration and margin. Margin-utilisation profiles remain separate from stop-risk sizing.
+- No fixed per-entry or account-wide percentage stop-risk ceiling applies. Entry sizing is adaptive and account-currency based, using the approved survival allowance, actual open and reserved exposure, drawdown state, execution stress, concentration and margin. Margin-utilisation profiles remain separate from stop-risk sizing.
 - MQL5 compilation, broker-specific contract validation, and Strategy Tester verification are outstanding. This document and the Python reference tests do not establish EA readiness.
 
 ## Sizing policy
@@ -22,7 +22,7 @@ Scale position size in response to account equity and verified continuation oppo
 ### Inputs (all validated at initialization)
 
 - `InpBaseRiskPercent`: default 0.50% of current equity per initial entry.
-- There is no fixed 2.0% account-wide or per-entry stop-risk maximum. The active ceiling is the adaptive monetary survival allowance, recalculated from current account and exposure conditions.
+- There is no fixed percentage account-wide or per-entry stop-risk maximum. The active ceiling is the adaptive monetary survival allowance, recalculated from current account and exposure conditions.
 - Campaign stop-risk must be recomputed across every broker-confirmed leg and fit within the remaining adaptive monetary survival allowance. No fixed percentage ceiling or arbitrary leg-count ceiling applies.
 - The account-wide stop-risk budget is a live monetary allowance from the adaptive survival engine, not equity multiplied by a fixed percentage. Broker-visible open positions, pending orders and distributed execution reservations consume that same allowance. Daily/weekly loss, margin, broker contract and execution-integrity protections remain active. No arbitrary EA position-count, gross-lot or directional-lot ceiling is applied.
 - `InpProgressiveSizingEnabled`: true for analysis calculations; this does not authorize orders while execution mode is ANALYSIS_ONLY.
@@ -53,7 +53,7 @@ Use realized account-equity growth above a persisted starting-equity baseline fo
 
 The multiplier is configurable but bounded at 1.50. Apply drawdown and risk gates after this multiplier. Persist the baseline/high-water mark across restarts; fail closed if persisted state is malformed or inconsistent.
 
-The final entry size must fit within the current adaptive monetary survival allowance after existing exposure and reservations are deducted. No fixed 2.0% ceiling applies. The drawdown multiplier is 1.00 in NORMAL, 0.65 in CAUTION, 0.30 in DEFENSIVE, and 0.00 in LOCKED. Existing AFE gates may impose stricter limits and must never be bypassed.
+The final entry size must fit within the current adaptive monetary survival allowance after existing exposure and reservations are deducted. No fixed percentage ceiling applies. The drawdown multiplier is 1.00 in NORMAL, 0.65 in CAUTION, 0.30 in DEFENSIVE, and 0.00 in LOCKED. Existing AFE gates may impose stricter limits and must never be bypassed.
 
 ### Step C — small-account / broker minimum handling
 
@@ -80,6 +80,14 @@ The final entry size must fit within the current adaptive monetary survival allo
 - In CAUTION, reduce the risk budget; in DEFENSIVE, reduce further; in LOCKED, no new entry or pyramid add.
 - Daily/weekly loss lockouts, account kill switch, unverified restart recovery, invalid deal history, margin limits and execution-quality kill switches block additions regardless of score.
 - A target-equity milestone never forces a trade or changes a stop to permit more exposure.
+
+## Position and profit-exit policy
+
+- No fixed take-profit target. The EA holds the full position while the directional thesis remains valid.
+- Close the entire position when the trend or trade thesis fails, using confirmed trend deterioration, momentum collapse, microstructure reversal, VWAP reversal and opposing evidence.
+- No partial-profit closes or scale-outs.
+- No trailing-stop management. The initial protective stop remains in place as loss protection; broker-required stop and margin protections are not disabled.
+- The operator may manually close the full position at any time. Broker deal history must reconcile that manual closure without reopening or reducing the position automatically.
 
 ## Required implementation sequence
 
@@ -130,14 +138,14 @@ Each accepted entry/add must have a durable record with at least:
 - sizing base risk %, growth multiplier, drawdown multiplier, final permitted risk %, requested lots, normalized lots and rejection/cap reason;
 - timestamp, broker account margin mode (netting/hedging), and reconciliation status.
 
-Do not treat a broker position as an independent campaign leg on a netting account. Preserve entry-deal attribution and reconcile reductions, partial closes, stop changes and external/manual changes from broker history. If reliable attribution cannot be rebuilt after restart, block new additions and continue managing existing exposure.
+Do not treat a broker position as an independent campaign leg on a netting account. Preserve entry-deal attribution and reconcile reductions, broker-confirmed full exits, stop integrity and external/manual full closures from broker history. If reliable attribution cannot be rebuilt after restart, block new additions and continue managing existing exposure.
 
 ### Sizing decision pipeline (single authority)
 
 1. Validate equity, contract metadata, entry, stop, direction and current recovery state.
 2. Compute one-lot monetary loss to the proposed stop using broker-aware profit calculation; fail closed if unavailable.
 3. Derive the base equity risk budget; apply only the approved bounded growth tier when its realized-equity and fresh-signal conditions are met.
-4. Apply drawdown state and the AFE multiplier, then enforce the remaining adaptive monetary survival allowance. No fixed 2.0% per-entry ceiling applies.
+4. Apply drawdown state and the AFE multiplier, then enforce the remaining adaptive monetary survival allowance. No fixed percentage per-entry ceiling applies.
 5. Normalize volume downward to the broker step; reject below-minimum volumes instead of rounding upward.
 6. Recompute actual risk at the normalized lot size and reject if it exceeds the risk budget.
 7. Calculate remaining risk for every existing campaign leg and account-wide EA position; include proposed risk. Reject if campaign/account cap, gross-lot, directional-lot, margin, loss-lockout or execution gate fails.
