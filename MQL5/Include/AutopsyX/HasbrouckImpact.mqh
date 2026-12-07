@@ -22,6 +22,7 @@ struct SAxHasbrouckSnapshot
    int    sampleCount;
    int    observationCount;
    int    lagOrder;
+   ulong  sourceSequence;
    double immediateImpactPoints;
    double cumulativeImpactPoints12;
    double meanSampleVolume;
@@ -42,6 +43,7 @@ private:
       m_snapshot.sampleCount=0;
       m_snapshot.observationCount=0;
       m_snapshot.lagOrder=AX_HF_VAR_LAGS;
+      m_snapshot.sourceSequence=0;
       m_snapshot.immediateImpactPoints=0.0;
       m_snapshot.cumulativeImpactPoints12=0.0;
       m_snapshot.meanSampleVolume=0.0;
@@ -295,6 +297,7 @@ private:
       m_snapshot.sampleCount=sampleCount;
       m_snapshot.observationCount=observations;
       m_snapshot.lagOrder=AX_HF_VAR_LAGS;
+      m_snapshot.sourceSequence=ticks[sampleCount-1].sequence;
       m_snapshot.immediateImpactPoints=responseReturn[1];
       m_snapshot.cumulativeImpactPoints12=cumulativeImpact;
       m_snapshot.meanSampleVolume=meanVolume;
