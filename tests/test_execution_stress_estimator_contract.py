@@ -21,13 +21,17 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
 
     def test_estimator_requires_independent_entry_and_exit_sample_sufficiency(self):
         self.assertIn("entryCount<minimumSamples || exitCount<minimumSamples", ESTIMATOR)
-        self.assertIn("FillSlippagePercentile(0.95,entryP95)", ESTIMATOR)
-        self.assertIn("ExitSlippagePercentile(0.95,exitP95)", ESTIMATOR)
+        self.assertIn("RecentFillSlippagePercentile(", ESTIMATOR)
+        self.assertIn("RecentExitSlippagePercentile(", ESTIMATOR)
+        self.assertIn("entryCount<minimumSamples || exitCount<minimumSamples", ESTIMATOR)
 
     def test_estimator_rejects_stale_or_future_observations(self):
         self.assertIn("entryAt>now || exitAt>now", ESTIMATOR)
-        self.assertIn("now-entryAt>maximumSampleAgeSeconds", ESTIMATOR)
-        self.assertIn("now-exitAt>maximumSampleAgeSeconds", ESTIMATOR)
+        self.assertIn("datetime sampleCutoff=now-maximumSampleAgeSeconds", ESTIMATOR)
+        self.assertIn("m_fillSlippageAt", SPREAD)
+        self.assertIn("m_exitSlippageAt", SPREAD)
+        self.assertIn("stamp<cutoff || stamp>asOf", SPREAD)
+        self.assertIn("INSUFFICIENT_FRESH_CONFIRMED_ENTRY_OR_EXIT_SLIPPAGE_SAMPLES", ESTIMATOR)
 
     def test_account_currency_conversion_uses_broker_profit_calculator(self):
         self.assertIn("OrderCalcProfit(orderType,symbol,volume,adverseEntry,baseEntry,entryProfit)", ESTIMATOR)
