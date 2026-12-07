@@ -761,6 +761,34 @@ public:
          legs[n].volume=volume;
          legs[n].liquidationPrice=(type==POSITION_TYPE_BUY)?tick.bid:tick.ask;
         }
+      // Position count and equity alone do not detect an in-place partial close,
+      // volume amendment, or same-count ticket replacement. Revalidate every
+      // captured identity and size before accepting the snapshot.
+      for(int verify=0;verify<ArraySize(legs);verify++)
+        {
+         if(!PositionSelectByTicket(legs[verify].ticket))
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_MUTATED_DURING_CAPTURE ticket=%I64u",
+                                legs[verify].ticket);
+            ArrayResize(legs,0);
+            return(false);
+           }
+         string verifySymbol=PositionGetString(POSITION_SYMBOL);
+         long verifyType=PositionGetInteger(POSITION_TYPE);
+         double verifyVolume=PositionGetDouble(POSITION_VOLUME);
+         double volumeTolerance=MathMax(0.00000001,legs[verify].volume*0.00000001);
+         ENUM_ORDER_TYPE expectedType=legs[verify].orderType;
+         long expectedPositionType=(expectedType==ORDER_TYPE_BUY)?POSITION_TYPE_BUY:POSITION_TYPE_SELL;
+         if(verifySymbol!=legs[verify].symbol || verifyType!=expectedPositionType ||
+            !ValidNumber(verifyVolume) || verifyVolume<=0.0 ||
+            MathAbs(verifyVolume-legs[verify].volume)>volumeTolerance)
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_MUTATED_DURING_CAPTURE ticket=%I64u",
+                                legs[verify].ticket);
+            ArrayResize(legs,0);
+            return(false);
+           }
+        }
       double equityAfter=AccountInfoDouble(ACCOUNT_EQUITY);
       double equityTolerance=MathMax(0.01,equity*0.00000001);
       if(PositionsTotal()!=total || OrdersTotal()!=0 ||
