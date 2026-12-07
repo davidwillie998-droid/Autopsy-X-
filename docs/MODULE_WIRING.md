@@ -128,7 +128,7 @@ A reproducible source-derived graph generator now lives at `scripts/generate_fli
 
 It records the direct AutopsyX include list, recognized global declarations, and direct global-object method calls from the six named EA event functions. Its output explicitly labels itself as a direct event-function graph, not a transitive semantic call graph.
 
-`tests/test_flipdemon_model_wiring_contract.py` protects the reviewed baseline and critical architecture boundaries: 83 direct includes, the canonical scorer inputs, shadow-only evidence arbitration, the trade-transaction observer, ANALYSIS_ONLY execution default, and the immutable 2.0% account stop-risk ceiling.
+`tests/test_flipdemon_model_wiring_contract.py` protects the reviewed baseline and critical architecture boundaries: 83 direct includes, the canonical scorer inputs, shadow-only evidence arbitration, the trade-transaction observer, ANALYSIS_ONLY execution default, and the absence of a fixed 2.0% account stop-risk ceiling.
 
 ## 9. Audit limits and next tasks
 
@@ -223,3 +223,22 @@ The next implementation unit is a single account-currency survival-budget produc
 Only after that contract exists should the EA route the initial entry, pending-order, pyramid, post-fill, restart-recovery, and distributed reservation paths through the same monetary allowance and the existing hybrid lot allocator. The legacy percentage lot calculation and percentage evaluator must then be removed from live-capable sizing/approval paths, not retained as a hidden fallback.
 
 **Validation status:** source inspection only. No code was changed in the risk calculator or EA during this audit. No native MetaEditor compile, Strategy Tester run, or live execution claim is made.
+
+
+## 11. Partial adaptive survival-capacity collector (2026-12-07)
+
+`MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh` now provides `CAdaptiveSurvivalCapacity::CaptureKnownSources`. It collects existing account-currency observations without claiming that a complete survival budget is available:
+
+- Daily and weekly remaining loss capacity from `CRiskEngine`.
+- Peak-equity drawdown capacity from the persisted AFE peak and configured lockout threshold.
+- Open-position and pending-order stop risk from `CAccountRiskCalculator::ScanExposure`, including a same-capture equity consistency check.
+- The gross active reservation total from the authenticated coordinator snapshot. It uses `totalReservedRiskMoney` only, not the server's already-netted `remainingRiskMoney`, preventing a second deduction of the same reservations.
+- A caller-supplied maximum snapshot age and a common capture timestamp.
+
+The collector deliberately leaves `stressedExecutionCapacityKnown` and `concentrationCapacityKnown` false. It returns a diagnostic partial-capture status when the measured subset is available, but that status is not an approval. `CAccountSurvivalBudget::Calculate` continues to reject the input because both missing policy capacities remain unknown. If any of the daily, weekly, drawdown, broker exposure, or reservation observations cannot be established, the collector reports failure.
+
+This module is not yet called by the EA entry or pyramid paths. It does not size lots, approve orders, or bypass the existing account-risk gates. The next work is to build validated account-currency stress and concentration producers, then integrate one complete snapshot into the shared entry/pyramid approval path.
+
+A new source-contract test file, `tests/test_adaptive_survival_capacity_contract.py`, protects the known-source mapping, single-count reservation handling, and fail-closed missing-source behaviour.
+
+**Validation status:** source-level implementation and static test contracts added. No native MetaEditor compile, Python test execution, Strategy Tester run, or broker execution validation is claimed.
