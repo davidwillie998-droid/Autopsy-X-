@@ -761,8 +761,24 @@ public:
          legs[n].volume=volume;
          legs[n].liquidationPrice=(type==POSITION_TYPE_BUY)?tick.bid:tick.ask;
         }
-      capturedAt=now;
-      capturedEquity=equity;
+      double equityAfter=AccountInfoDouble(ACCOUNT_EQUITY);
+      double equityTolerance=MathMax(0.01,equity*0.00000001);
+      if(PositionsTotal()!=total || OrdersTotal()!=0 ||
+         !ValidNumber(equityAfter) || equityAfter<=0.0 ||
+         MathAbs(equityAfter-equity)>equityTolerance)
+        {
+         reason="PORTFOLIO_SCENARIO_SNAPSHOT_CHANGED_DURING_CAPTURE";
+         ArrayResize(legs,0);
+         return(false);
+        }
+      capturedAt=TimeCurrent();
+      capturedEquity=equityAfter;
+      if(capturedAt<=0)
+        {
+         reason="PORTFOLIO_SCENARIO_CAPTURE_TIME_UNAVAILABLE";
+         ArrayResize(legs,0);
+         return(false);
+        }
       reason="";
       return(true);
      }
