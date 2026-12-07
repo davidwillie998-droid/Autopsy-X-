@@ -43,6 +43,8 @@ private:
    double            m_spreads[AX_SCI_BUFFER_SIZE];
    double            m_fillSlippage[AX_SCI_BUFFER_SIZE];
    double            m_exitSlippage[AX_SCI_BUFFER_SIZE];
+   datetime          m_fillSlippageAt[AX_SCI_BUFFER_SIZE];
+   datetime          m_exitSlippageAt[AX_SCI_BUFFER_SIZE];
    int               m_count;
    int               m_head;
    int               m_fillCount;
@@ -102,6 +104,8 @@ public:
          m_spreads[i]=0.0;
          m_fillSlippage[i]=0.0;
          m_exitSlippage[i]=0.0;
+         m_fillSlippageAt[i]=0;
+         m_exitSlippageAt[i]=0;
         }
      }
 
@@ -143,6 +147,7 @@ public:
       m_lastEntrySlippageAt=stamp;
       m_fillHead=(m_fillHead+1)%AX_SCI_BUFFER_SIZE;
       m_fillSlippage[m_fillHead]=slippagePts;
+      m_fillSlippageAt[m_fillHead]=stamp;
       if(m_fillCount<AX_SCI_BUFFER_SIZE) m_fillCount++;
       return(true);
      }
@@ -158,6 +163,7 @@ public:
       m_lastExitSlippageAt=stamp;
       m_exitHead=(m_exitHead+1)%AX_SCI_BUFFER_SIZE;
       m_exitSlippage[m_exitHead]=slippagePts;
+      m_exitSlippageAt[m_exitHead]=stamp;
       if(m_exitCount<AX_SCI_BUFFER_SIZE) m_exitCount++;
       return(true);
      }
@@ -183,6 +189,67 @@ public:
       int index=(int)MathCeil((m_exitCount-1)*bounded);
       index=(int)MathMax(0,MathMin(m_exitCount-1,index));
       valueOut=sorted[index];
+      return(MathIsValidNumber(valueOut) && valueOut>=0.0);
+     }
+
+   // Return a percentile using only observations inside the caller's
+   // explicit time window. Old ring-buffer entries cannot remain influential
+   // merely because a newer sample refreshed the latest-observation timestamp.
+   bool              RecentFillSlippagePercentile(const double percentile,
+                                                   const datetime cutoff,
+                                                   const datetime asOf,
+                                                   double &valueOut,
+                                                   int &sampleCountOut) const
+     {
+      valueOut=0.0;
+      sampleCountOut=0;
+      if(cutoff<=0 || asOf<cutoff || !MathIsValidNumber(percentile)) return(false);
+      double recent[];
+      if(ArrayResize(recent,m_fillCount)!=m_fillCount) return(false);
+      for(int i=0;i<m_fillCount;i++)
+        {
+         int idx=m_fillHead-i;
+         if(idx<0) idx+=AX_SCI_BUFFER_SIZE;
+         datetime stamp=m_fillSlippageAt[idx];
+         if(stamp<cutoff || stamp>asOf) continue;
+         recent[sampleCountOut++]=m_fillSlippage[idx];
+        }
+      if(sampleCountOut<=0) return(false);
+      if(ArrayResize(recent,sampleCountOut)!=sampleCountOut) return(false);
+      SortValues(recent,sampleCountOut);
+      double bounded=MathMax(0.0,MathMin(1.0,percentile));
+      int index=(int)MathCeil((sampleCountOut-1)*bounded);
+      index=(int)MathMax(0,MathMin(sampleCountOut-1,index));
+      valueOut=recent[index];
+      return(MathIsValidNumber(valueOut) && valueOut>=0.0);
+     }
+
+   bool              RecentExitSlippagePercentile(const double percentile,
+                                                   const datetime cutoff,
+                                                   const datetime asOf,
+                                                   double &valueOut,
+                                                   int &sampleCountOut) const
+     {
+      valueOut=0.0;
+      sampleCountOut=0;
+      if(cutoff<=0 || asOf<cutoff || !MathIsValidNumber(percentile)) return(false);
+      double recent[];
+      if(ArrayResize(recent,m_exitCount)!=m_exitCount) return(false);
+      for(int i=0;i<m_exitCount;i++)
+        {
+         int idx=m_exitHead-i;
+         if(idx<0) idx+=AX_SCI_BUFFER_SIZE;
+         datetime stamp=m_exitSlippageAt[idx];
+         if(stamp<cutoff || stamp>asOf) continue;
+         recent[sampleCountOut++]=m_exitSlippage[idx];
+        }
+      if(sampleCountOut<=0) return(false);
+      if(ArrayResize(recent,sampleCountOut)!=sampleCountOut) return(false);
+      SortValues(recent,sampleCountOut);
+      double bounded=MathMax(0.0,MathMin(1.0,percentile));
+      int index=(int)MathCeil((sampleCountOut-1)*bounded);
+      index=(int)MathMax(0,MathMin(sampleCountOut-1,index));
+      valueOut=recent[index];
       return(MathIsValidNumber(valueOut) && valueOut>=0.0);
      }
 
