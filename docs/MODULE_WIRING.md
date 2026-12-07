@@ -309,7 +309,7 @@ Two source components now provide a conservative historical portfolio-loss diagn
 
 ### Position snapshot
 
-CAccountRiskCalculator::CaptureOpenPositionScenarioLegs captures each live position separately, retaining ticket, symbol, direction, volume, and executable liquidation mark (bid for a long, ask for a short). It captures account equity and timestamp with the inventory. The snapshot rejects missing quotes, invalid position metadata, empty portfolios, and any active pending order. Pending activation, gap-through-entry, and unfilled-order scenarios are deliberately not approximated.
+CAccountRiskCalculator::CaptureOpenPositionScenarioLegs captures each live position separately, retaining ticket, symbol, direction, volume, and executable liquidation mark (bid for a long, ask for a short). It captures account equity and timestamp with the inventory, then reselects every captured ticket and verifies symbol, direction, and volume before accepting the snapshot. It also rechecks total position count, pending-order count, and account equity. The snapshot rejects missing quotes, invalid position metadata, in-place position mutation, empty portfolios, and any active pending order. Pending activation, gap-through-entry, and unfilled-order scenarios are deliberately not approximated.
 
 ### Scenario valuation
 
@@ -325,4 +325,4 @@ The model aggregates only negative position P/L, without allowing gains in one p
 - Empirical VaR/ES are observations, not a concentration policy. They do not populate concentrationCapacityMoney and do not authorize entries.
 - Concentration capacity remains unknown until a documented cash allowance or approved policy maps the measured tail loss into an allowable budget. The survival calculator continues to reject unknown concentration input.
 
-**Validation status:** implementation and source-contract checks only. No native MetaEditor compilation, synthetic numerical parity test, chronological replay, Strategy Tester run, or broker execution validation is claimed.
+**Validation status:** source-contract checks and a deterministic Python mathematical reference suite cover long/short directionality, multi-instrument gross-loss aggregation, account-currency conversion, minimum sample handling, and the declared empirical VaR/ES convention. The reference suite is an independent specification oracle, not a call into MQL5 `OrderCalcProfit`. GitHub Actions run 1682 was triggered for the reference suite and source checks; final workflow status must be verified. No native MetaEditor compilation, MQL5 numerical parity, chronological replay, Strategy Tester run, or broker execution validation is claimed.
