@@ -33,7 +33,7 @@ private:
 public:
                      CPortfolioScenarioValuation(void) {}
 
-   // Joint returns are symbol-major by scenario: [scenario*symbolCount+symbol].
+   // Joint returns are scenario-major rows: [scenario*symbolCount+symbol].
    // Each position is repriced from its executable liquidation mark through
    // OrderCalcProfit, which returns account-currency P/L. Gains are not used
    // to offset losses, making this a gross adverse-loss diagnostic.
