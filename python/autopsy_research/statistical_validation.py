@@ -111,3 +111,21 @@ def block_bootstrap_one_sided_pvalue(
         sample = np.concatenate([centered[start + offsets] for start in chosen])[:n]
         count += int(sample.mean() >= observed)
     return float((count + 1) / (repetitions + 1))
+
+
+
+def block_bootstrap_mean_ci(
+    values: np.ndarray,
+    block_length: int,
+    repetitions: int = 2000,
+    confidence: float = 0.95,
+    seed: int = 1729,
+) -> dict:
+    """Compatibility name used by conditional cohort research and tests."""
+    return moving_block_bootstrap_mean_ci(
+        values,
+        block_length,
+        repetitions=repetitions,
+        confidence=confidence,
+        seed=seed,
+    )
