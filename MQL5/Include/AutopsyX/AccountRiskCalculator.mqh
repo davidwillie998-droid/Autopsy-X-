@@ -43,6 +43,7 @@ struct SAxPortfolioScenarioLeg
    ENUM_ORDER_TYPE orderType;
    double         volume;
    double         liquidationPrice;
+   long           quoteTimeMsc;
   };
 
 struct SAxAccountRiskSnapshot
@@ -742,7 +743,7 @@ public:
          if((type!=POSITION_TYPE_BUY && type!=POSITION_TYPE_SELL) ||
             StringLen(symbol)==0 || !ValidNumber(volume) || volume<=0.0 ||
             !SymbolInfoTick(symbol,tick) || tick.bid<=0.0 ||
-            tick.ask<tick.bid || tick.ask<=0.0)
+            tick.ask<tick.bid || tick.ask<=0.0 || tick.time_msc<=0)
            {
             reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_METADATA_INVALID ticket=%I64u",ticket);
             ArrayResize(legs,0);
@@ -760,6 +761,7 @@ public:
          legs[n].orderType=(type==POSITION_TYPE_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
          legs[n].volume=volume;
          legs[n].liquidationPrice=(type==POSITION_TYPE_BUY)?tick.bid:tick.ask;
+         legs[n].quoteTimeMsc=tick.time_msc;
         }
       // Position count and equity alone do not detect an in-place partial close,
       // volume amendment, or same-count ticket replacement. Revalidate every
@@ -784,6 +786,29 @@ public:
             MathAbs(verifyVolume-legs[verify].volume)>volumeTolerance)
            {
             reason=StringFormat("PORTFOLIO_SCENARIO_POSITION_MUTATED_DURING_CAPTURE ticket=%I64u",
+                                legs[verify].ticket);
+            ArrayResize(legs,0);
+            return(false);
+           }
+         // Reject a mixed-time inventory if the executable quote changed while
+         // the position list was being captured.
+         MqlTick verifyTick;
+         if(!SymbolInfoTick(legs[verify].symbol,verifyTick) ||
+            verifyTick.time_msc<=0 ||
+            verifyTick.time_msc!=legs[verify].quoteTimeMsc)
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_QUOTE_CHANGED_DURING_CAPTURE ticket=%I64u",
+                                legs[verify].ticket);
+            ArrayResize(legs,0);
+            return(false);
+           }
+         double verifyMark=(expectedType==ORDER_TYPE_BUY)?verifyTick.bid:verifyTick.ask;
+         double point=SymbolInfoDouble(legs[verify].symbol,SYMBOL_POINT);
+         double priceTolerance=MathMax(0.0000000001,point*0.0000001);
+         if(!ValidNumber(verifyMark) || verifyMark<=0.0 ||
+            MathAbs(verifyMark-legs[verify].liquidationPrice)>priceTolerance)
+           {
+            reason=StringFormat("PORTFOLIO_SCENARIO_LIQUIDATION_MARK_CHANGED ticket=%I64u",
                                 legs[verify].ticket);
             ArrayResize(legs,0);
             return(false);
