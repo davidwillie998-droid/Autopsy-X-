@@ -34,6 +34,11 @@ struct SAxMarketSnapshotRow
    double      superTrendValue;
    double      superTrendMultiplier;
    datetime    superTrendBarTime;
+   bool        hasbrouckAvailable;
+   ulong       hasbrouckSourceSequence;
+   int         hasbrouckObservationCount;
+   double      hasbrouckImmediateImpactPoints;
+   double      hasbrouckCumulativeImpactPoints12;
   };
 
 class CMarketSnapshotRecorder
@@ -73,7 +78,9 @@ private:
          "equity","balance","free_margin","margin_level","dropped_before",
          "regime_classification_available","regime_classification_time","regime_class",
          "regime_confidence","supertrend_available","supertrend_direction","supertrend_value",
-         "supertrend_multiplier","supertrend_bar_time");
+         "supertrend_multiplier","supertrend_bar_time","hasbrouck_available",
+         "hasbrouck_source_sequence","hasbrouck_observation_count",
+         "hasbrouck_immediate_impact_points","hasbrouck_cumulative_impact_points_12");
       return(written>0);
      }
 
@@ -236,7 +243,30 @@ public:
       m_rows[tail].superTrendValue=superTrendValue;
       m_rows[tail].superTrendMultiplier=superTrendMultiplier;
       m_rows[tail].superTrendBarTime=superTrendBarTime;
+      m_rows[tail].hasbrouckAvailable=false;
+      m_rows[tail].hasbrouckSourceSequence=0;
+      m_rows[tail].hasbrouckObservationCount=0;
+      m_rows[tail].hasbrouckImmediateImpactPoints=0.0;
+      m_rows[tail].hasbrouckCumulativeImpactPoints12=0.0;
       m_count++;
+      return(true);
+     }
+
+   // Attach the latest observational VAR result to the current tick row.
+   // Source sequence lets replay measure the age of the fitted sample window.
+   bool UpdateLatestHasbrouck(const bool available,const ulong sourceSequence,
+                              const int observations,const double immediateImpact,
+                              const double cumulativeImpact)
+     {
+      if(!m_enabled || !m_ready || m_count<=0 || observations<0 ||
+         !MathIsValidNumber(immediateImpact) || !MathIsValidNumber(cumulativeImpact))
+         return(false);
+      int tail=(m_head+m_count-1)%AX_MARKET_SNAPSHOT_CAPACITY;
+      m_rows[tail].hasbrouckAvailable=available;
+      m_rows[tail].hasbrouckSourceSequence=sourceSequence;
+      m_rows[tail].hasbrouckObservationCount=observations;
+      m_rows[tail].hasbrouckImmediateImpactPoints=immediateImpact;
+      m_rows[tail].hasbrouckCumulativeImpactPoints12=cumulativeImpact;
       return(true);
      }
 
@@ -295,7 +325,9 @@ public:
             (int)row.regimeClassificationAvailable,(long)row.regimeClassificationTime,
             row.regimeClass,row.regimeConfidence,(int)row.superTrendAvailable,
             row.superTrendDirection,row.superTrendValue,row.superTrendMultiplier,
-            (long)row.superTrendBarTime);
+            (long)row.superTrendBarTime,(int)row.hasbrouckAvailable,
+            row.hasbrouckSourceSequence,row.hasbrouckObservationCount,
+            row.hasbrouckImmediateImpactPoints,row.hasbrouckCumulativeImpactPoints12);
          int writeError=GetLastError();
          if(result==0 || writeError!=0)
            {
