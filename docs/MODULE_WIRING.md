@@ -114,7 +114,11 @@ The source separates two controls:
 
 Do not conflate these settings. Preserve the analysis-only execution default unless the user explicitly approves a separate execution-policy change.
 
-The main source comment states the account-wide stop-risk ceiling is fixed in `AccountRiskCalculator.mqh` at 2.0%. The existing automated test suite has a test named `test_account_wide_stop_risk_ceiling_is_immutable_at_two_percent`; this is evidence of a test assertion, not proof of a native MT5 runtime invariant. Continue to verify the actual calculator, distributed coordinator, persisted reservations and broker snapshots together.
+The active branch must not be described as enforcing a fixed 2.0% account-wide ceiling. The account-risk calculator has an observation-only `Scan()` path and separate monetary approval methods (`EvaluateMonetary` and `EvaluatePendingMonetary`) that accept an externally calculated cash survival budget. The adaptive survival-budget and hybrid lot-allocation modules are present, but their integration into the EA entry pipeline is incomplete.
+
+**Critical integration finding (2026-12-07):** the primary entry path, netting pyramid add path, and pyramid candidate check still call the legacy percentage-based `g_accountRisk.Evaluate(...,g_risk.RiskPercent(),...)` API. That API obtains its snapshot through `Scan()`, which intentionally supplies a zero monetary budget. Its final aggregate-budget check therefore rejects any positive proposed stop-risk. This is a fail-closed integration defect, not an intended risk policy. Do not work around it by restoring a fixed percentage ceiling or by bypassing the account-risk gate.
+
+The post-fill, transaction-reconciliation, distributed reservation, and integrity-lock paths also compare broker exposure with `hardRiskBudgetMoney`. They must receive the same freshly calculated adaptive monetary survival allowance as the pre-trade decision. Until that producer-to-consumer chain is wired consistently, the adaptive monetary policy is not complete and live execution must remain disabled. Preserve `ANALYSIS_ONLY` as the default.
 
 ## 8. Machine-readable graph and regression contracts
 
@@ -138,14 +142,16 @@ This pass establishes current event handlers, direct includes, important compone
 
 ### Next technical task
 
-Generate a machine-readable include/call graph and add source-contract tests that fail if:
-1. `OnTradeTransaction` disappears without an explicit architecture decision;
-2. the primary scorer silently changes its canonical input engines;
-3. shadow-only models become score/permission inputs without a reviewed promotion;
-4. the analysis-only execution default changes;
-5. account-wide stop-risk no longer fails closed at the fixed 2.0% ceiling.
+Complete the adaptive monetary risk-policy migration before promoting further models:
 
-Do not add indicators or wire new models until those contracts and the transitive graph are complete.
+1. Trace the authoritative daily-loss, weekly-loss, peak-drawdown, stressed-execution, concentration, open-position, pending-order, and distributed-reservation inputs. Identify their freshness, currency, and persistence guarantees.
+2. Build one current survival-budget snapshot from those independently measured capacities. Unknown or stale inputs must fail closed; no percentage-derived fallback or fixed 2.0% wrapper is permitted.
+3. Wire the same snapshot into initial entries, pyramid additions, pending orders, post-fill verification, transaction reconciliation, restart recovery, and distributed reservation/settlement.
+4. Route lot allocation through the existing hybrid allocator only after the survival budget and opportunity/cost inputs are valid. Keep broker min/max/step/volume-limit and margin checks authoritative.
+5. Remove the legacy percentage-based `Evaluate()` calls from all live-capable entry paths. Add regression tests proving that every entry path uses the monetary API and that no fixed percentage or arbitrary position-count cap is reintroduced.
+6. Re-run Python/static checks, then obtain native MetaEditor compile and controlled Strategy Tester evidence before any execution-mode change.
+
+The existing direct/transitive source graph and execution-mode contracts remain release requirements. Do not add indicators or promote observational models while the risk-policy integration is incomplete.
 
 
 ## 8. Paper-driven Hasbrouck-style price-impact observation (2026-12-07)
@@ -181,3 +187,12 @@ The branch now includes `MQL5/Include/AutopsyX/ExecutionMarkout.mqh`, wired into
 - The metric is fill-to-mid markout and includes spread paid. It is not pure alpha, not a causal adverse-selection estimate, and not a substitute for decision-price-to-fill slippage analysis.
 
 **Validation status:** source wiring and static invariants only. No native MetaEditor compile, chronological tick replay, synthetic markout unit test, Strategy Tester run, or broker execution validation is claimed. The engine remains observational and does not influence entry, exit, position sizing, or risk controls.
+
+
+## 10. Adaptive monetary risk migration status (2026-12-07)
+
+The source tree contains `AccountSurvivalBudget.mqh` and `HybridLotSizeIntelligence.mqh`. The former intersects independent cash loss-capacity inputs and deducts open, pending, and reserved stop-risk. The latter converts an externally approved monetary allocation into broker-normalized volume, checks stop loss through `OrderCalcProfit`, and applies opportunity, confidence, and all-in-cost gates. Neither module has been shown to be wired into the main EA entry path in this audit.
+
+The calculator's monetary methods are available, but the EA's initial-entry and pyramid paths still invoke the legacy percentage API. Since compatibility `Scan()` deliberately uses a zero budget, positive proposed risk is rejected. This must be corrected by completing the adaptive budget producer and wiring one consistent monetary snapshot through pre-trade, post-fill, reconciliation, and distributed reservation paths. Do not bypass these gates or substitute a hard-coded percentage.
+
+**Validation status:** source inspection only. No code was changed in the risk calculator or EA during this audit. No native MetaEditor compile, Strategy Tester run, or live execution claim is made.
