@@ -1003,6 +1003,68 @@ public:
       return(FinalizeDecision(decision,reason,"MONETARY ACCOUNT"));
      }
 
+   // Same monetary approval path, with cross-terminal reservations deducted
+   // from the account-currency allowance before the proposed order is evaluated.
+   // The reservation total must come from a fresh authenticated coordinator snapshot.
+   bool              EvaluateMonetaryWithReservations(
+                                      const string symbol,const ENUM_AX_DIR direction,
+                                      const double volume,const double stopPrice,
+                                      const int maxAdverseSlippagePoints,
+                                      const double survivalRiskBudgetMoney,
+                                      const double reservedRiskMoney,
+                                      SAxAccountRiskDecision &decision,
+                                      string &reason) const
+     {
+      ResetDecision(decision,maxAdverseSlippagePoints,0.0);
+      reason="";
+      if(!ValidNumber(reservedRiskMoney) || reservedRiskMoney<0.0)
+        {
+         reason="CROSS_TERMINAL_RESERVED_RISK_UNKNOWN_OR_INVALID";
+         return(FinalizeDecision(decision,reason,"MONETARY DISTRIBUTED ACCOUNT"));
+        }
+      SAxAccountRiskSnapshot snapshot;
+      if(!ScanWithBudget(survivalRiskBudgetMoney,snapshot))
+        {
+         reason="EXISTING_EXPOSURE_OR_SURVIVAL_BUDGET_UNKNOWN";
+         decision.calculationError=snapshot.failureReason;
+        }
+      else
+        {
+         decision.equity=snapshot.equity;
+         decision.existingRiskMoney=snapshot.existingRiskMoney+reservedRiskMoney;
+         decision.existingRiskPercent=decision.existingRiskMoney/snapshot.equity*100.0;
+         decision.remainingRiskBudgetMoney=MathMax(0.0,
+            snapshot.remainingRiskBudgetMoney-reservedRiskMoney);
+         decision.positionCount=snapshot.positionCount;
+         decision.pendingOrderCount=snapshot.pendingOrderCount;
+         snapshot.existingRiskMoney=decision.existingRiskMoney;
+         snapshot.remainingRiskBudgetMoney=decision.remainingRiskBudgetMoney;
+         MqlTick tick;
+         double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+         if(direction!=AX_DIR_BUY && direction!=AX_DIR_SELL)
+            reason="INVALID_PROPOSED_DIRECTION";
+         else if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 ||
+                 tick.ask<=0.0 || tick.ask<tick.bid)
+            reason="PROPOSED_SYMBOL_QUOTE_UNAVAILABLE";
+         else if(maxAdverseSlippagePoints<0 || !ValidNumber(point) || point<=0.0)
+            reason="INVALID_ADVERSE_SLIPPAGE_ALLOWANCE";
+         else
+           {
+            double buffer=maxAdverseSlippagePoints*point;
+            double entry=(direction==AX_DIR_BUY)?tick.ask+buffer:tick.bid-buffer;
+            if(!ValidNumber(entry) || entry<=0.0)
+               reason="INVALID_WORST_CASE_ENTRY_PRICE";
+            else
+              {
+               decision.worstCaseEntryPrice=entry;
+               EvaluateMonetaryAtEntry(symbol,direction,volume,entry,stopPrice,false,
+                                       snapshot,decision,reason);
+              }
+           }
+        }
+      return(FinalizeDecision(decision,reason,"MONETARY DISTRIBUTED ACCOUNT"));
+     }
+
    bool              EvaluatePendingMonetary(const string symbol,const ENUM_AX_DIR direction,
                                              const double volume,const double limitPrice,
                                              const double stopPrice,
