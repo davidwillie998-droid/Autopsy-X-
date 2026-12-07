@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import erf, exp, isfinite, log, pi, sqrt
+from numbers import Integral, Real
 from typing import Literal
 
 
@@ -64,8 +65,12 @@ def _validate_inputs(
         risk_free_rate,
         carry_yield,
     )
-    if not all(isfinite(float(value)) for value in values):
-        raise ValueError("all option inputs must be finite")
+    if any(
+        isinstance(value, bool) or not isinstance(value, Real)
+        or not isfinite(float(value))
+        for value in values
+    ):
+        raise ValueError("all option inputs must be finite real numbers")
     if spot <= 0.0 or strike <= 0.0:
         raise ValueError("spot and strike must be positive")
     if time_to_expiry_years < 0.0:
@@ -140,7 +145,7 @@ def price_european_option(
     root_t = sqrt(t)
     sigma_root_t = sigma * root_t
     d1 = (
-        log(spot / strike)
+        log(spot) - log(strike)
         + (r - q + 0.5 * sigma * sigma) * t
     ) / sigma_root_t
     d2 = d1 - sigma_root_t
@@ -200,23 +205,23 @@ def implied_volatility(
     """Solve implied volatility by bounded bisection; raises if unbracketed."""
     if option_type not in ("call", "put"):
         raise ValueError("option_type must be 'call' or 'put'")
-    if time_to_expiry_years <= 0.0:
-        raise ValueError("implied volatility is undefined at or after expiry")
-    if not isfinite(market_price) or market_price < 0.0:
-        raise ValueError("market_price must be finite and non-negative")
-    if not isfinite(lower_volatility) or not isfinite(upper_volatility):
-        raise ValueError("volatility bounds must be finite")
-    if lower_volatility <= 0.0 or upper_volatility <= lower_volatility:
-        raise ValueError("invalid volatility bounds")
-    if not isfinite(tolerance) or tolerance <= 0.0:
-        raise ValueError("tolerance must be positive and finite")
-    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
-        raise ValueError("max_iterations must be a positive integer")
-
     _validate_inputs(
         spot, strike, time_to_expiry_years, lower_volatility,
         risk_free_rate, carry_yield,
     )
+    if isinstance(market_price, bool) or not isinstance(market_price, Real) or not isfinite(float(market_price)) or market_price < 0.0:
+        raise ValueError("market_price must be a finite non-negative real number")
+    if isinstance(upper_volatility, bool) or not isinstance(upper_volatility, Real) or not isfinite(float(upper_volatility)):
+        raise ValueError("upper_volatility must be a finite real number")
+    if time_to_expiry_years <= 0.0:
+        raise ValueError("implied volatility is undefined at or after expiry")
+    if lower_volatility <= 0.0 or upper_volatility <= lower_volatility:
+        raise ValueError("invalid volatility bounds")
+    if not isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("tolerance must be positive and finite")
+    if isinstance(max_iterations, bool) or not isinstance(max_iterations, Integral) or max_iterations < 1:
+        raise ValueError("max_iterations must be a positive integer")
+
     def model_price(vol: float) -> float:
         report = price_european_option(
             spot, strike, time_to_expiry_years, vol, risk_free_rate,
