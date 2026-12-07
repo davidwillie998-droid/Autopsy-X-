@@ -10,7 +10,7 @@ from python.autopsy_research.factor_model import estimate_factor_risk
 
 def _synthetic(seed: int = 19):
     rng = np.random.default_rng(seed)
-    n = 1200
+    n = 2000
     factors = pd.DataFrame(
         rng.normal(0.0, [0.01, 0.006], size=(n, 2)),
         columns=["market", "fx"],
@@ -93,13 +93,13 @@ def test_rejects_duplicate_timestamp_indexes():
 
 def test_rejects_near_collinear_factor_design():
     rng = np.random.default_rng(77)
-    base = rng.normal(size=500)
+    base = rng.normal(scale=0.01, size=500)
     factors = pd.DataFrame({
         "factor_a": base,
-        "factor_b": base + rng.normal(scale=1e-12, size=500),
+        "factor_b": base + rng.normal(scale=1e-14, size=500),
     })
     assets = pd.DataFrame({
-        "asset": 0.4 * base + rng.normal(scale=0.01, size=500)
+        "asset": 0.4 * base + rng.normal(scale=0.0001, size=500)
     })
     with pytest.raises(ValueError, match="ill-conditioned"):
         estimate_factor_risk(assets, factors, {"asset": 1.0})
@@ -107,9 +107,9 @@ def test_rejects_near_collinear_factor_design():
 
 def test_rejects_collinear_factors():
     rng = np.random.default_rng(3)
-    factor = rng.normal(size=100)
+    factor = rng.normal(scale=0.01, size=100)
     factors = pd.DataFrame({"f1": factor, "f2": factor * 2.0})
-    assets = pd.DataFrame({"asset": 0.5 * factor + rng.normal(size=100) * 0.01})
+    assets = pd.DataFrame({"asset": 0.5 * factor + rng.normal(size=100) * 0.0001})
     with pytest.raises(ValueError, match="rank deficient"):
         estimate_factor_risk(assets, factors, {"asset": 1.0})
 
