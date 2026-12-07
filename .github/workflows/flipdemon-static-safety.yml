@@ -21,6 +21,7 @@ on:
       - 'MQL5/Include/AutopsyX/SpreadCostIntelligence.mqh'
       - 'tests/test_portfolio_correlation_contract.py'
       - 'tests/test_portfolio_scenario_valuation_contract.py'
+      - 'tests/test_portfolio_scenario_native_harness_contract.py'
       - 'tests/test_flipdemon_volume_profile_nodes.py'
       - 'tests/test_premium_discount_engine.py'
       - 'tests/test_daily_extreme_projection.py'
@@ -201,6 +202,7 @@ jobs:
           python -m pytest -q python/tests/test_portfolio_risk.py
           python -m pytest -q python/tests/test_portfolio_scenario_valuation.py
           python -m pytest -q tests/test_portfolio_scenario_valuation_contract.py
+          python -m pytest -q tests/test_portfolio_scenario_native_harness_contract.py
       - name: Run cross-asset factor model tests
         if: always()
         run: |
