@@ -48,6 +48,8 @@ private:
    int               m_fillCount;
    int               m_fillHead;
    int               m_exitCount;
+   datetime          m_lastEntrySlippageAt;
+   datetime          m_lastExitSlippageAt;
    int               m_exitHead;
    int               m_minSamples;
    double            m_maxCostToGross;
@@ -92,6 +94,8 @@ public:
       m_fillCount=0;
       m_fillHead=-1;
       m_exitCount=0;
+      m_lastEntrySlippageAt=0;
+      m_lastExitSlippageAt=0;
       m_exitHead=-1;
       for(int i=0;i<AX_SCI_BUFFER_SIZE;i++)
         {
