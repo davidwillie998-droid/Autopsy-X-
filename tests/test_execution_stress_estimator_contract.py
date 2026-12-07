@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ESTIMATOR = (ROOT / "MQL5/Include/AutopsyX/ExecutionStressEstimator.mqh").read_text(encoding="utf-8-sig")
 SPREAD = (ROOT / "MQL5/Include/AutopsyX/SpreadCostIntelligence.mqh").read_text(encoding="utf-8-sig")
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+HYBRID = (ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh").read_text(encoding="utf-8-sig")
 
 
 class ExecutionStressEstimatorContractTests(unittest.TestCase):
@@ -38,6 +39,12 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertNotIn("PositionOpen(", ESTIMATOR)
         self.assertNotIn("EvaluateMonetary(", ESTIMATOR)
         self.assertNotIn("0.02", ESTIMATOR)
+
+    def test_hybrid_allocator_deducts_execution_stress_from_net_reward(self):
+        self.assertIn("executionStressCostPerLotMoney", HYBRID)
+        self.assertIn("request.executionStressCostPerLotMoney<0.0", HYBRID)
+        self.assertIn("request.allInCostPerLotMoney-\n                             request.executionStressCostPerLotMoney", HYBRID)
+        self.assertIn("decision.projectedExecutionStressMoney", HYBRID)
 
     def test_estimator_rejects_missing_quotes_and_invalid_adverse_prices(self):
         self.assertIn("CURRENT_BROKER_QUOTE_INVALID", ESTIMATOR)
