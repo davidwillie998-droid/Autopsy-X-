@@ -164,3 +164,20 @@ The branch now includes `MQL5/Include/AutopsyX/HasbrouckImpact.mqh`, wired after
 This is an engineering adaptation of the Hasbrouck VAR discussion in Malhotra (2018), pages 5–6. It is not a reproduction of the paper's TAQ experiment. The paper's five-lag OLS example is a research reference, not a universally optimal parameter choice.
 
 **Validation status:** source-level wiring and static invariant checks only. No native MetaEditor compile, numerical parity test, Strategy Tester run, or broker execution validation is claimed. These remain release gates.
+
+
+## 9. Broker-confirmed execution markout telemetry (2026-12-07)
+
+The branch now includes `MQL5/Include/AutopsyX/ExecutionMarkout.mqh`, wired into the main EA.
+
+- Samples only history-confirmed `DEAL_ENTRY_IN` fills for the EA's configured symbol and magic number.
+- Uses the broker deal ticket, position identifier, deal timestamp in milliseconds, actual deal price, actual deal volume, and deal side.
+- Measures signed mid-price movement from the actual fill at the first available accepted quote at or after 1, 5, and 15 seconds.
+- Positive signed markout means the mid-price moved favorably for the fill direction; negative means adverse movement.
+- Stores fill-time callback quote and spread as context. Those callback-time quote fields are not asserted to be the exact quote at the exchange/broker matching instant.
+- Writes observations to a separate CSV journal. Duplicate deal callbacks are ignored.
+- The pending telemetry buffer is bounded at 512 unresolved fill records. Overflow increments a telemetry drop counter and logs the event; it does not restrict orders, positions, or risk sizing.
+- No disk I/O is performed in `OnTradeTransaction`; confirmed fills are queued and observations are written on later accepted ticks.
+- The metric is fill-to-mid markout and includes spread paid. It is not pure alpha, not a causal adverse-selection estimate, and not a substitute for decision-price-to-fill slippage analysis.
+
+**Validation status:** source wiring and static invariants only. No native MetaEditor compile, chronological tick replay, synthetic markout unit test, Strategy Tester run, or broker execution validation is claimed. The engine remains observational and does not influence entry, exit, position sizing, or risk controls.
