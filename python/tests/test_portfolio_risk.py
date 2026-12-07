@@ -35,6 +35,31 @@ def test_historical_var_and_es_are_positive_tail_losses():
     assert report.simulated_paths == 0
 
 
+def test_expected_shortfall_uses_exact_tail_mass_with_tied_losses():
+    # 20 observations at 90% confidence produce a two-observation tail.
+    # Three observations meet/exceed VaR because the boundary is tied at 9%.
+    losses = np.array([0.10, 0.09, 0.09] + [0.0] * 17)
+    returns = pd.DataFrame({"asset": -losses})
+    report = calculate_portfolio_var(
+        returns, {"asset": 1.0}, method="historical", confidence=0.90
+    )
+    assert report.var_loss == pytest.approx(0.09)
+    assert report.expected_shortfall == pytest.approx((0.10 + 0.09) / 2.0)
+    assert report.expected_shortfall >= report.var_loss
+
+
+def test_expected_shortfall_fractionally_weights_non_integer_tail_mass():
+    # 21 observations at 95% confidence give a 1.05-observation tail.
+    losses = np.arange(21, dtype=float) / 100.0
+    returns = pd.DataFrame({"asset": -losses})
+    report = calculate_portfolio_var(
+        returns, {"asset": 1.0}, method="historical", confidence=0.95
+    )
+    expected_es = (20.0 + 0.05 * 19.0) / 1.05 / 100.0
+    assert report.var_loss == pytest.approx(0.19)
+    assert report.expected_shortfall == pytest.approx(expected_es)
+
+
 def test_parametric_var_responds_to_exposure_and_volatility():
     returns = _sample_returns()
     low = calculate_portfolio_var(
