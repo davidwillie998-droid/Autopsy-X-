@@ -217,8 +217,8 @@ def implied_volatility(
         raise ValueError("implied volatility is undefined at or after expiry")
     if lower_volatility <= 0.0 or upper_volatility <= lower_volatility:
         raise ValueError("invalid volatility bounds")
-    if not isfinite(tolerance) or tolerance <= 0.0:
-        raise ValueError("tolerance must be positive and finite")
+    if isinstance(tolerance, bool) or not isinstance(tolerance, Real) or not isfinite(float(tolerance)) or tolerance <= 0.0:
+        raise ValueError("tolerance must be a positive finite real number")
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, Integral) or max_iterations < 1:
         raise ValueError("max_iterations must be a positive integer")
 
