@@ -224,6 +224,71 @@ public:
       return(lots);
      }
 
+   // Adaptive monetary sizing. The caller must supply a freshly calculated
+   // account-currency allowance after portfolio exposure and reservations.
+   // This method has no percentage input and cannot manufacture a budget.
+   double            CalculateLotSizeFromMoney(const CMarketData &md,const double entryPrice,
+                                                const double stopPrice,const ENUM_AX_DIR direction,
+                                                const double availableRiskMoney,
+                                                SAxRiskSizingDecision &decision) const
+     {
+      decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      decision.baseRiskPercent=0.0;
+      decision.riskBudgetMoney=availableRiskMoney;
+      decision.oneLotStopLossMoney=0.0;
+      decision.rawLots=0.0;
+      decision.normalizedLots=0.0;
+      decision.projectedRiskMoney=0.0;
+      decision.projectedRiskPercent=0.0;
+      decision.rejectionReason="UNSET";
+
+      if(!MathIsValidNumber(entryPrice) || !MathIsValidNumber(stopPrice) ||
+         entryPrice<=0.0 || stopPrice<=0.0 || direction==AX_DIR_NONE)
+        { decision.rejectionReason="INVALID_ENTRY_STOP_OR_DIRECTION"; return(0.0); }
+      if((direction==AX_DIR_BUY && stopPrice>=entryPrice) ||
+         (direction==AX_DIR_SELL && stopPrice<=entryPrice))
+        { decision.rejectionReason="STOP_NOT_ON_LOSS_SIDE"; return(0.0); }
+      if(!MathIsValidNumber(availableRiskMoney) || availableRiskMoney<=0.0)
+        { decision.rejectionReason="INVALID_MONETARY_SURVIVAL_ALLOWANCE"; return(0.0); }
+      if(!MathIsValidNumber(decision.equity) || decision.equity<=0.0)
+        { decision.rejectionReason="INVALID_EQUITY"; return(0.0); }
+
+      ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+      double oneLotProfit=0.0;
+      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+        { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
+      if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
+        { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
+
+      decision.oneLotStopLossMoney=MathAbs(oneLotProfit);
+      if(!MathIsValidNumber(decision.oneLotStopLossMoney) ||
+         decision.oneLotStopLossMoney<=0.0)
+        { decision.rejectionReason="NON_POSITIVE_ONE_LOT_STOP_LOSS"; return(0.0); }
+
+      decision.rawLots=availableRiskMoney/decision.oneLotStopLossMoney;
+      if(!MathIsValidNumber(decision.rawLots) || decision.rawLots<=0.0)
+        { decision.rejectionReason="INVALID_RAW_VOLUME"; return(0.0); }
+
+      double lots=md.NormalizeVolume(decision.rawLots);
+      if(lots<=0.0)
+        { decision.rejectionReason="MIN_LOT_EXCEEDS_MONETARY_ALLOWANCE_OR_INVALID_VOLUME"; return(0.0); }
+
+      double sizedProfit=0.0;
+      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+        { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
+      if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
+        { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
+
+      decision.projectedRiskMoney=MathAbs(sizedProfit);
+      decision.projectedRiskPercent=decision.projectedRiskMoney/decision.equity*100.0;
+      if(decision.projectedRiskMoney>availableRiskMoney+0.01)
+        { decision.rejectionReason="NORMALIZED_VOLUME_EXCEEDS_MONETARY_ALLOWANCE"; return(0.0); }
+
+      decision.normalizedLots=lots;
+      decision.rejectionReason="ADAPTIVE_MONETARY_SIZE_APPROVED";
+      return(lots);
+     }
+
    //--- daily loss limit: once breached, session is done. No auto-recovery, ever. ---
    bool              DailyLossLimitBreached(void)
      {
