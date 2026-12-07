@@ -68,6 +68,52 @@ test('invalidates legacy percentage caps until a fresh monetary survival budget 
   }
 });
 
+test('reservation snapshot reports broker exposure and every active reservation in account currency', () => {
+  const f = fixture();
+  const second = openRiskLedger(f.path, { clock: () => f.base.snapshotAtMs });
+  try {
+    f.ledger.reconcile({ ...f.base, existingRiskMoney: 35 });
+    f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
+      idempotencyKey: 'snapshot-reserve-0001', riskMoney: 40 });
+    second.reserve({ ...f.base, instanceId: 'terminal-b',
+      idempotencyKey: 'snapshot-reserve-0002', riskMoney: 25 });
+    const snapshot = f.ledger.reservationSnapshot(f.base);
+    assert.equal(snapshot.ok, true);
+    assert.equal(snapshot.accountKey, '12345678@broker-live');
+    assert.equal(snapshot.brokerRiskMoney, 35);
+    assert.equal(snapshot.survivalBudgetMoney, 200);
+    assert.equal(snapshot.totalReservedRiskMoney, 65);
+    assert.equal(snapshot.activeReservationCount, 2);
+    assert.equal(snapshot.remainingRiskMoney, 100);
+    assert.equal(snapshot.fresh, true);
+  } finally { second.close(); f.close(); }
+});
+
+test('reservation snapshot keeps expired unresolved claims committed and rejects stale snapshots', () => {
+  const f = fixture({ reservationTtlMs: 5000, maxSnapshotAgeMs: 15000 });
+  try {
+    f.ledger.reconcile(f.base);
+    f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
+      idempotencyKey: 'snapshot-expired-0001', riskMoney: 80 });
+    f.setNow(f.base.snapshotAtMs + 6000);
+    const refreshed = { ...f.base, snapshotAtMs: f.base.snapshotAtMs + 6000,
+      snapshotId: 'snapshot-after-expiry', existingRiskMoney: 10 };
+    f.ledger.reconcile(refreshed);
+    const snapshot = f.ledger.reservationSnapshot(refreshed);
+    assert.equal(snapshot.totalReservedRiskMoney, 80);
+    assert.equal(snapshot.remainingRiskMoney, 110);
+    f.setNow(f.base.snapshotAtMs + 22000);
+    expectCode(() => f.ledger.reservationSnapshot(refreshed), 'STALE_BROKER_SNAPSHOT');
+  } finally { f.close(); }
+});
+
+test('reservation snapshot fails closed when no account snapshot exists', () => {
+  const f = fixture();
+  try {
+    expectCode(() => f.ledger.reservationSnapshot(f.base), 'NO_BROKER_SNAPSHOT');
+  } finally { f.close(); }
+});
+
 test('requires a fresh broker snapshot before any reservation', () => {
   const f = fixture();
   try {
