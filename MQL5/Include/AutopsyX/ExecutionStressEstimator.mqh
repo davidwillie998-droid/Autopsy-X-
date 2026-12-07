@@ -74,26 +74,27 @@ public:
       datetime now=TimeCurrent();
       datetime entryAt=spreadCost.LastEntrySlippageAt();
       datetime exitAt=spreadCost.LastExitSlippageAt();
-      int entryCount=spreadCost.FillSlippageSampleCount();
-      int exitCount=spreadCost.ExitSlippageSampleCount();
       if(now<=0 || entryAt<=0 || exitAt<=0 ||
-         entryAt>now || exitAt>now ||
-         now-entryAt>maximumSampleAgeSeconds ||
-         now-exitAt>maximumSampleAgeSeconds)
+         entryAt>now || exitAt>now)
         {
          out.rejectionReason="EXECUTION_SLIPPAGE_SAMPLES_STALE_OR_CLOCK_INVALID";
          return(false);
         }
-      if(entryCount<minimumSamples || exitCount<minimumSamples)
+
+      datetime sampleCutoff=now-maximumSampleAgeSeconds;
+      double entryP95=0.0,exitP95=0.0;
+      int entryCount=0,exitCount=0;
+      bool recentEntry=spreadCost.RecentFillSlippagePercentile(
+         0.95,sampleCutoff,now,entryP95,entryCount);
+      bool recentExit=spreadCost.RecentExitSlippagePercentile(
+         0.95,sampleCutoff,now,exitP95,exitCount);
+      if(!recentEntry || !recentExit ||
+         entryCount<minimumSamples || exitCount<minimumSamples)
         {
-         out.rejectionReason="INSUFFICIENT_CONFIRMED_ENTRY_OR_EXIT_SLIPPAGE_SAMPLES";
+         out.rejectionReason="INSUFFICIENT_FRESH_CONFIRMED_ENTRY_OR_EXIT_SLIPPAGE_SAMPLES";
          return(false);
         }
-
-      double entryP95=0.0,exitP95=0.0;
-      if(!spreadCost.FillSlippagePercentile(0.95,entryP95) ||
-         !spreadCost.ExitSlippagePercentile(0.95,exitP95) ||
-         !MathIsValidNumber(entryP95) || !MathIsValidNumber(exitP95) ||
+      if(!MathIsValidNumber(entryP95) || !MathIsValidNumber(exitP95) ||
          entryP95<0.0 || exitP95<0.0)
         {
          out.rejectionReason="EMPIRICAL_SLIPPAGE_PERCENTILE_UNAVAILABLE";
