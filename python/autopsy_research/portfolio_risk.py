@@ -85,12 +85,33 @@ def _compound_horizon(portfolio_returns: np.ndarray, horizon: int) -> np.ndarray
 
 
 def _tail_metrics(horizon_returns: np.ndarray, confidence: float) -> tuple[float, float]:
+    """Return empirical VaR and exact-mass Expected Shortfall as loss fractions.
+
+    VaR uses the linearly interpolated empirical quantile. ES integrates the
+    worst (1-confidence) fraction of observations, applying fractional weight
+    to the boundary observation when the requested tail mass is not an integer.
+    This avoids overstating the tail sample when many observations tie at VaR.
+    """
     losses = -np.asarray(horizon_returns, dtype=float)
+    if losses.ndim != 1 or losses.size == 0 or not np.isfinite(losses).all():
+        raise ValueError("horizon_returns must be a non-empty finite one-dimensional array")
+    if not 0.5 < confidence < 1.0:
+        raise ValueError("confidence must be in (0.5, 1.0)")
+
     threshold = float(np.quantile(losses, confidence, method="linear"))
-    tail = losses[losses >= threshold]
-    if tail.size == 0:
+    tail_mass = (1.0 - confidence) * losses.size
+    if tail_mass <= 0.0:
         raise ValueError("tail sample is empty")
-    return max(0.0, threshold), max(0.0, float(tail.mean()))
+
+    descending = np.sort(losses)[::-1]
+    whole = int(np.floor(tail_mass))
+    fraction = tail_mass - whole
+    tail_sum = float(descending[:whole].sum()) if whole else 0.0
+    if fraction > 0.0:
+        tail_sum += fraction * float(descending[whole])
+    expected_shortfall = tail_sum / tail_mass
+
+    return max(0.0, threshold), max(0.0, expected_shortfall)
 
 
 def _block_bootstrap_paths(
