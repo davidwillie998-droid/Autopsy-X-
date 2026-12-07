@@ -24,6 +24,7 @@ private:
    string SafeSymbol(const string symbol) const
      {
       string value=symbol;
+      StringReplace(value,",","_");
       StringReplace(value,"/","_");
       StringReplace(value,"\\","_");
       StringReplace(value,":","_");
@@ -34,6 +35,41 @@ private:
       StringReplace(value,">","_");
       StringReplace(value,"|","_");
       return(value);
+     }
+
+   bool IsNumericToken(const string token,const bool allowDecimal) const
+     {
+      int length=StringLen(token);
+      if(length<=0) return(false);
+      bool digitSeen=false,dotSeen=false,exponentSeen=false;
+      for(int i=0;i<length;i++)
+        {
+         int c=StringGetCharacter(token,i);
+         if(c>=48 && c<=57)
+           {
+            digitSeen=true;
+            continue;
+           }
+         if((c==43 || c==45) &&
+            (i==0 || (allowDecimal && i>0 &&
+             (StringGetCharacter(token,i-1)==69 ||
+              StringGetCharacter(token,i-1)==101))))
+            continue;
+         if(allowDecimal && c==46 && !dotSeen && !exponentSeen)
+           {
+            dotSeen=true;
+            continue;
+           }
+         if(allowDecimal && (c==69 || c==101) &&
+            !exponentSeen && digitSeen && i<length-1)
+           {
+            exponentSeen=true;
+            continue;
+           }
+         return(false);
+        }
+      int last=StringGetCharacter(token,length-1);
+      return(digitSeen && last>=48 && last<=57);
      }
 
    string Header(void) const
@@ -212,6 +248,17 @@ public:
          string fields[];
          int fieldCount=StringSplit(line,StringGetCharacter(",",0),fields);
          if(fieldCount!=AX_EXEC_QUALITY_FIELDS) continue;
+
+         if(!IsNumericToken(fields[0],false) ||
+            !IsNumericToken(fields[2],false) ||
+            !IsNumericToken(fields[4],false) ||
+            !IsNumericToken(fields[5],true) ||
+            !IsNumericToken(fields[6],true) ||
+            !IsNumericToken(fields[7],true) ||
+            !IsNumericToken(fields[8],true) ||
+            !IsNumericToken(fields[11],true) ||
+            !IsNumericToken(fields[12],false))
+            continue;
 
          long rawTime=StringToInteger(fields[0]);
          long rawMagic=StringToInteger(fields[2]);
