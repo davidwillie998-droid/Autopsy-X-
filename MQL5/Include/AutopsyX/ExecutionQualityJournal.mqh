@@ -9,6 +9,10 @@
 #include "SpreadCostIntelligence.mqh"
 
 #define AX_EXEC_QUALITY_FIELDS 13
+// Hard persistence ceiling. No destructive compaction until native MQL5
+// replacement semantics are validated; reaching this ceiling disables only
+// further journaling and leaves in-memory observations and trading unchanged.
+#define AX_EXEC_QUALITY_MAX_BYTES (8*1024*1024)
 
 class CExecutionQualityJournal
   {
@@ -141,7 +145,14 @@ public:
 
       int createHandle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(createHandle==INVALID_HANDLE) return(false);
-      if(FileSize(createHandle)==0)
+      ulong existingBytes=FileSize(createHandle);
+      if(existingBytes>AX_EXEC_QUALITY_MAX_BYTES)
+        {
+         FileClose(createHandle);
+         PrintFormat("FLIPDEMON EXECUTION JOURNAL: %s exceeds the %I64u-byte persistence ceiling; persistence disabled without modifying the file.",m_fileName,AX_EXEC_QUALITY_MAX_BYTES);
+         return(false);
+        }
+      if(existingBytes==0)
         {
          m_handle=createHandle;
          bool headerOk=WriteHeader();
@@ -195,6 +206,12 @@ public:
         }
       ulong sizeBefore=FileSize(m_handle);
       uint expected=(uint)StringLen(payload);
+      if(sizeBefore+(ulong)expected>AX_EXEC_QUALITY_MAX_BYTES)
+        {
+         m_persistenceHealthy=false;
+         PrintFormat("FLIPDEMON EXECUTION JOURNAL: %s reached its %I64u-byte persistence ceiling. Further journal writes disabled; existing data preserved and trading decisions unchanged.",m_fileName,AX_EXEC_QUALITY_MAX_BYTES);
+         return(false);
+        }
       uint written=FileWriteString(m_handle,payload);
       FileFlush(m_handle);
       ulong sizeAfter=FileSize(m_handle);
