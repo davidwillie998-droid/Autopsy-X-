@@ -64,6 +64,21 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertNotIn("0.02", CAPACITY)
         self.assertRegex(EA, r"InpExecutionMode\s*=\s*AX_EXEC_ANALYSIS_ONLY")
 
+    def test_gross_budget_is_stamped_into_distributed_exposure_snapshots(self):
+        self.assertIn("bool CalculateGrossCapacityMoney(", CAPACITY)
+        self.assertIn("grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,", CAPACITY)
+        self.assertIn("snapshot.hardRiskBudgetMoney=grossCapacityMoney;", EA)
+        self.assertIn("AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError)", EA)
+        self.assertIn("AxStampAdaptiveSurvivalBudget(postFillRisk,settlementError)", EA)
+        self.assertIn("AxStampAdaptiveSurvivalBudget(startupRisk,coordinatorInitError)", EA)
+        self.assertNotIn("existingRiskMoney>postFillRisk.hardRiskBudgetMoney", EA)
+        self.assertNotIn("existingRiskMoney>transactionRisk.hardRiskBudgetMoney", EA)
+
+    def test_existing_exposure_over_capacity_fails_closed(self):
+        self.assertIn("committedRisk>grossCapacityMoney+0.01", CAPACITY)
+        self.assertIn("EXISTING_EXPOSURE_EXCEEDS_ADAPTIVE_MONETARY_SURVIVAL_CAPACITY", CAPACITY)
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
