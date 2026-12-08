@@ -2,7 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { timingSafeEqual } from 'node:crypto';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, dirname } from 'node:path';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { openRiskLedger, RiskLedgerError } from './risk-ledger.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -19,6 +20,8 @@ const RISK_LEDGER_PATH = process.env.RISK_LEDGER_PATH || '';
 const RISK_LEDGER_PERSISTENCE_ACK = process.env.RISK_LEDGER_PERSISTENCE_ACK || '';
 const RISK_RESERVATION_TTL_MS = Number(process.env.RISK_RESERVATION_TTL_MS || 60000);
 const RISK_MAX_SNAPSHOT_AGE_MS = Number(process.env.RISK_MAX_SNAPSHOT_AGE_MS || 15000);
+const MACRO_EVIDENCE_PATH = process.env.MACRO_EVIDENCE_PATH || '';
+const MACRO_EVIDENCE_PERSISTENCE_ACK = process.env.MACRO_EVIDENCE_PERSISTENCE_ACK || '';
 
 if (!ANTHROPIC_API_KEY) {
   console.warn('WARNING: ANTHROPIC_API_KEY is not set. /analyze will return an error until it is.');
@@ -71,6 +74,36 @@ const MACRO_EVIDENCE_TYPES = new Set([
 ]);
 const MACRO_EVIDENCE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const MACRO_MIN_COMPLETED_SAMPLES = 8;
+let macroEvidenceReady = false;
+
+async function initializeMacroEvidence() {
+  if (!isAbsolute(MACRO_EVIDENCE_PATH) || MACRO_EVIDENCE_PERSISTENCE_ACK !== 'CONFIRMED') {
+    console.warn('AUTOPSY X macro evidence storage disabled: require an absolute persistent path and MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED after verifying durable storage.');
+    return;
+  }
+  try {
+    await mkdir(dirname(MACRO_EVIDENCE_PATH), { recursive: true });
+    try {
+      const stored = JSON.parse(await readFile(MACRO_EVIDENCE_PATH, 'utf8'));
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Stored macro evidence root must be an object.');
+      state.macroEvidence = stored;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await writeFile(MACRO_EVIDENCE_PATH, '{}', { flag: 'wx' });
+    }
+    macroEvidenceReady = true;
+    console.log('AUTOPSY X macro evidence persistent store initialized.');
+  } catch (error) {
+    macroEvidenceReady = false;
+    console.error('AUTOPSY X macro evidence store initialization failed:', error.message);
+  }
+}
+
+async function persistMacroEvidence(candidate) {
+  const temporaryPath = MACRO_EVIDENCE_PATH + '.' + process.pid + '.tmp';
+  await writeFile(temporaryPath, JSON.stringify(candidate), { encoding: 'utf8', mode: 0o600 });
+  await rename(temporaryPath, MACRO_EVIDENCE_PATH);
+}
 
 function validateMacroEvidence(symbol, observations, now = Date.now()) {
   if (typeof symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/i.test(symbol)) {
@@ -127,7 +160,7 @@ function requireBridgeKey(req, res, next) {
 }
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY) });
+  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
@@ -161,26 +194,28 @@ app.post('/ingest/account', requireBridgeKey, (req, res) => {
 
 // Authenticated, timestamped macro evidence ingress. This stores observations for
 // review only; it does not grant the bridge or macro feed any order/exit authority.
-app.post('/ingest/macro', requireBridgeKey, (req, res) => {
+app.post('/ingest/macro', requireBridgeKey, async (req, res) => {
+  if (!macroEvidenceReady) {
+    return res.status(503).json({ error: 'Persistent macro evidence storage is not configured. Observation ingestion remains disabled.' });
+  }
   const { symbol, observations } = req.body || {};
   const now = Date.now();
   const validationError = validateMacroEvidence(symbol, observations, now);
   if (validationError) return res.status(400).json({ error: validationError });
 
   const upper = symbol.toUpperCase();
-  const existing = state.macroEvidence[upper]?.observations || {};
+  const candidate = structuredClone(state.macroEvidence);
+  const existing = candidate[upper]?.observations || {};
   for (const item of observations) {
-    existing[item.type] = {
-      ...item,
-      source: item.source.trim(),
-      receivedAtMs: now,
-    };
+    existing[item.type] = { ...item, source: item.source.trim(), receivedAtMs: now };
   }
-  state.macroEvidence[upper] = {
-    symbol: upper,
-    observations: existing,
-    receivedAtMs: now,
-  };
+  candidate[upper] = { symbol: upper, observations: existing, receivedAtMs: now };
+  try {
+    await persistMacroEvidence(candidate);
+  } catch (error) {
+    return res.status(503).json({ error: 'Macro evidence could not be committed to persistent storage. Existing records remain unchanged.' });
+  }
+  state.macroEvidence = candidate;
   return res.json({ ok: true, symbol: upper, accepted: observations.length, receivedAtMs: now });
 });
 
@@ -269,6 +304,8 @@ app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
     res.status(502).json({ error: 'Failed to reach Anthropic API: ' + err.message });
   }
 });
+
+await initializeMacroEvidence();
 
 app.listen(PORT, HOST, () => {
   console.log(`AUTOPSY X bridge listening on http://${HOST}:${PORT}`);
