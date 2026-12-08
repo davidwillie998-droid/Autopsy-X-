@@ -44,6 +44,7 @@
 #include "Defs.mqh"
 
 #define AX_RECOVERY_MAX_ENTRIES 2048 // Supports large hedging campaigns; broker and EA risk limits remain authoritative
+// Fourteen-field rows append campaignId; six-, twelve- and thirteen-field rows migrate safely.
 #define AX_RECOVERY_FIELD_COUNT 14
 
 struct SAxOpenSetupRecord
