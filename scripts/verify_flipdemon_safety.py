@@ -195,8 +195,11 @@ require("SYMBOL_VOLUME_MIN" in ea and "SYMBOL_VOLUME_MAX" in ea
         and "BROKER_SYMBOL_DIRECTIONAL_VOLUME_LIMIT" in ea,
         "entry and pyramid volumes are constrained by live broker contract limits")
 require("AxBrokerSymbolOrderPreflight(campaign.dir,requestedLots" in ea
-        and "g_accountRisk.Evaluate(_Symbol,campaign.dir,candidateLots" in ea,
-        "pyramid additions pass broker volume and aggregate account-risk preflight")
+        and "AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots" in ea
+        and "g_risk.CalculateLotSizeFromMoney(" in ea
+        and "g_accountRisk.EvaluateMonetaryWithReservations(" in ea
+        and "g_accountRisk.Evaluate(_Symbol,campaign.dir,candidateLots" not in ea,
+        "pyramid additions use broker preflight and adaptive monetary account-risk approval")
 
 pyramid_execution_start = ea.index("bool AxAttemptPyramidNettingAdd(")
 pyramid_execution_end = ea.index("//--- self-tuning:", pyramid_execution_start)
