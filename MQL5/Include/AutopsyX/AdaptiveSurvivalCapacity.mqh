@@ -261,6 +261,12 @@ public:
          reason="INVALID_MONETARY_SURVIVAL_AGGREGATE";
          return(false);
         }
+      if(committedRisk>grossCapacityMoney+0.01)
+        {
+         remainingNewRiskMoney=0.0;
+         reason="EXISTING_EXPOSURE_EXCEEDS_ADAPTIVE_MONETARY_SURVIVAL_CAPACITY";
+         return(false);
+        }
       remainingNewRiskMoney=MathMax(0.0,grossCapacityMoney-committedRisk);
       if(!MathIsValidNumber(remainingNewRiskMoney))
         {
