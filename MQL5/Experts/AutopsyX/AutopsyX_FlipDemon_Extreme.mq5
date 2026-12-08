@@ -31,7 +31,6 @@
 #include <AutopsyX/Liquidity.mqh>
 #include <AutopsyX/Regime.mqh>
 #include <AutopsyX/MacroRegime.mqh>
-#include <AutopsyX/MacroSwingHoldingIntelligence.mqh>
 #include <AutopsyX/MacroSwingBridgeAdapter.mqh>
 #include <AutopsyX/VolatilityEngine.mqh>
 #include <AutopsyX/RegimeIntelligenceEngine.mqh>
