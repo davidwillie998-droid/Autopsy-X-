@@ -57,6 +57,7 @@
 #include <AutopsyX/AntiChop.mqh>
 #include <AutopsyX/RiskEngine.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
+#include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
 #include <AutopsyX/MarginGuard.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
 #include <AutopsyX/EntryEngine.mqh>
@@ -574,6 +575,7 @@ CFootprintEngine      g_footprint;
 CPulseEngine          g_pulse;
 CHeatmapEngine        g_heatmap;
 CAdaptiveFlipEngine   g_afe;
+CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
 CVWAPEngine           g_vwap;
 CAdvancedVWAPIntelligence g_advancedVwap;
@@ -3790,7 +3792,24 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   marketExecutionDecision.maximumSpreadToAtr);
 
    SAxRiskSizingDecision sizingDecision;
-   double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
+   double grossSurvivalCapacityMoney=0.0;
+   double remainingNewRiskMoney=0.0;
+   double reservedSurvivalRiskMoney=0.0;
+   string survivalCapacityReason="";
+   bool requireDistributedReservations=(InpExecutionMode==AX_EXEC_LIVE);
+   int survivalSnapshotMaximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+   if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+         g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+         requireDistributedReservations,survivalSnapshotMaximumAge,
+         grossSurvivalCapacityMoney,remainingNewRiskMoney,
+         reservedSurvivalRiskMoney,survivalCapacityReason))
+     {
+      PrintFormat("FLIPDEMON MONETARY SIZING BLOCK: adaptive survival capacity unavailable (%s).",
+                  survivalCapacityReason);
+      return(false);
+     }
+   double lots = g_risk.CalculateLotSizeFromMoney(
+      g_md,intendedPrice,slPrice,dir,remainingNewRiskMoney,sizingDecision);
    int executionStressMinimumSamples=(int)MathMax(5,MathMin(512,InpSpreadCostMinSamples));
    double entryExecutionStressCostMoney=EMPTY_VALUE;
    SAxExecutionStressEstimate entryExecutionStress;
@@ -3814,24 +3833,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
    if(InpVerboseLogging) PrintFormat("ACCOUNT FLIP | baseline=%.2f target=%.2f peak=%.2f progress=%.2fx milestone=%d targetReached=%s scaler=%.2f",g_accountFlip.StartingEquity(),g_accountFlip.TargetEquity(),g_accountFlip.PeakEquity(),g_accountFlip.ProgressMultiple(),g_accountFlip.Milestone(),g_accountFlip.TargetReached()?"YES":"NO",g_accountFlip.RiskMultiplier());
 
-   // A broker minimum lot can otherwise force a position larger than the configured
-   // account-risk budget. Fail closed instead of allowing the minimum volume to
-   // override the risk ceiling.
-   if(lots>0.0 && AccountInfoDouble(ACCOUNT_EQUITY)>0.0)
-     {
-      double projectedProfit = 0.0;
-      ENUM_ORDER_TYPE riskOrderType = (dir==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(riskOrderType,_Symbol,lots,intendedPrice,slPrice,projectedProfit) ||
-         !MathIsValidNumber(projectedProfit) || projectedProfit>=0.0)
-         lots=0.0;
-      else
-        {
-         double projectedRiskPct = MathAbs(projectedProfit)/
-                                   AccountInfoDouble(ACCOUNT_EQUITY)*100.0;
-         if(projectedRiskPct > g_risk.RiskPercent()+0.0001)
-            lots = 0.0;
-        }
-     }
+   // CalculateLotSizeFromMoney validates broker-normalized volume against the
+   // monetary allowance. No percentage-based recheck may override this sizing.
 
    // Adaptive Flip Engine: capital-protection gate + position-size scaler, applied unconditionally
    // like every other gate above - a flip re-entry gets no exemption from risk-of-ruin/drawdown
@@ -4121,7 +4124,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    executionThesis.newsState=g_newsDefense.State();
    executionThesis.session="NOT_CAPTURED";
    executionThesis.volatilityState=AxRegimeToString(score.regime);
-   executionThesis.riskPercent=g_risk.RiskPercent();
+   executionThesis.riskPercent=sizingDecision.projectedRiskPercent;
    executionThesis.riskMultiplier=afeRiskMultiplier;
    executionThesis.flipSeq=0;
    executionThesis.eligibilityStatus="";
@@ -4165,17 +4168,35 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
 
-   // Final account-wide monetary-risk scan immediately before order submission.
-   // This uses the broker's latest quote and all broker-confirmed positions plus
-   // the remaining unfilled volume of active pending orders. It fails closed when
-   // any existing stop/exposure cannot be valued or the audit row cannot persist.
-   SAxAccountRiskDecision accountRiskDecision;
-   string accountRiskReason;
-   if(!g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent(),
-                              accountRiskDecision,accountRiskReason))
+   // Refresh known monetary survival capacity under the terminal-local mutex.
+   // The account-risk calculator independently rescans broker exposure and
+   // deducts authenticated distributed reservations exactly once.
+   double finalGrossSurvivalCapacityMoney=0.0;
+   double finalRemainingNewRiskMoney=0.0;
+   double finalReservedSurvivalRiskMoney=0.0;
+   string finalSurvivalCapacityReason="";
+   if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+         g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+         requireDistributedReservations,survivalSnapshotMaximumAge,
+         finalGrossSurvivalCapacityMoney,finalRemainingNewRiskMoney,
+         finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
-      if(InpVerboseLogging) PrintFormat("FLIPDEMON: final account risk gate blocked entry (%s)",accountRiskReason);
+      PrintFormat("FLIPDEMON FINAL MONETARY GATE BLOCK: survival snapshot unavailable (%s).",
+                  finalSurvivalCapacityReason);
+      return(false);
+     }
+   SAxAccountRiskDecision accountRiskDecision;
+   string accountRiskReason;
+   if(!g_accountRisk.EvaluateMonetaryWithReservations(
+         _Symbol,dir,lots,slPrice,deviationPts,
+         finalGrossSurvivalCapacityMoney,finalReservedSurvivalRiskMoney,
+         accountRiskDecision,accountRiskReason))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON: final monetary account-risk gate blocked entry (%s)",
+                     accountRiskReason);
       return(false);
      }
 
