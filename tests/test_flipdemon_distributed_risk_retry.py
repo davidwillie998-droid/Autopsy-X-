@@ -20,6 +20,13 @@ class DistributedRiskRetryContractTests(unittest.TestCase):
         self.assertIn("decision.proposedRiskMoney<=0.0", guard)
         self.assertLess(method.index("DISTRIBUTED_RISK_RESERVATION_IDENTITY_OR_AMOUNT_INVALID"), method.index("if(m_journalPending)"))
 
+    def test_new_reservation_keys_use_millisecond_identity_across_fast_restarts(self):
+        reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
+        self.assertIn("long requestTimeMs=NextSnapshotTimeMs();", reserve)
+        self.assertIn('StringFormat("%s-%I64d-%I64d",m_instanceId,', reserve)
+        self.assertIn("requestTimeMs,(long)m_requestCounter", reserve)
+        self.assertNotIn("(long)TimeGMT(),(long)m_requestCounter", reserve)
+
     def test_reservation_retry_reuses_the_original_request_payload(self):
         method = self.reserve_method
         self.assertEqual(method.count('StringFormat("%s-%I64d-%I64d"'), 1)
