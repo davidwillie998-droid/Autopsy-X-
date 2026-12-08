@@ -4,6 +4,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
 
 
 def monetary_method():
@@ -39,6 +40,14 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertNotIn("maxPositions", method)
         self.assertNotIn("grossLot", method)
         self.assertIn("ADAPTIVE_MONETARY_SIZE_APPROVED", method)
+
+    def test_initial_and_pyramid_routes_use_monetary_sizing_and_approval(self):
+        self.assertEqual(3, EA.count("g_risk.CalculateLotSizeFromMoney("))
+        self.assertEqual(3, EA.count("g_accountRisk.EvaluateMonetaryWithReservations("))
+        self.assertNotIn("g_accountRisk.Evaluate(", EA)
+        self.assertIn("approvedLots=MathMin(requestedLots,survivalAllowedLots);", EA)
+        self.assertIn("campaign.positionIdentifier,approvedLots,InpMagicNumber,", EA)
+
 
 
 if __name__ == "__main__":
