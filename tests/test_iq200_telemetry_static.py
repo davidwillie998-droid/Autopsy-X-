@@ -99,11 +99,16 @@ def test_iq200_is_flushed_only_from_timer_and_controlled_shutdown():
     )
     assert "g_iq200Telemetry.Flush(1024);" in ea
     assert "g_iq200Telemetry.Flush(AX_IQ200_QUEUE_CAPACITY);" in ea
-    enqueue_calls = list(re.finditer(r"g_iq200Telemetry\\.Enqueue\\(telemetryEvent\\)", ea))
-    assert enqueue_calls
-    for match in enqueue_calls:
-        prefix = ea[max(0, match.start() - 12):match.start()]
-        assert re.search(r"if\\s*\\(\\s*!?$", prefix)
+    enqueue_token = "g_iq200Telemetry.Enqueue(telemetryEvent)"
+    enqueue_offsets = []
+    offset = ea.find(enqueue_token)
+    while offset >= 0:
+        enqueue_offsets.append(offset)
+        offset = ea.find(enqueue_token, offset + len(enqueue_token))
+    assert enqueue_offsets
+    for offset in enqueue_offsets:
+        prefix = ea[max(0, offset - 12):offset]
+        assert prefix.rstrip().endswith(("if(", "if(!"))
     assert "g_iq200Telemetry.Init(_Symbol,InpMagicNumber)" in ea
     assert "EventSetTimer(1);" in ea
 
