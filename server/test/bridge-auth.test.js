@@ -267,6 +267,46 @@ test('macro evidence ingest accepts timestamped records and exposes server recei
   }
 });
 
+test('macro evidence survives bridge process restart on the configured persistent path', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flipdemon-macro-restart-'));
+  const macroEvidencePath = join(directory, 'macro-evidence.json');
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const now = Date.now();
+  const payload = {
+    symbol: 'GBPJPY',
+    observations: [{
+      type: 'commercial_cot', source: 'CFTC-COT', direction: -1, confidence: 77,
+      observationAtMs: now - 2000, publicationAtMs: now - 1000,
+    }],
+  };
+  let first;
+  let second;
+  try {
+    first = await startBridge({ bridgeKey: key, macroEvidencePath });
+    const ingest = await fetch(`${first.baseUrl}/ingest/macro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': key },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(ingest.status, 200);
+    await first.close();
+    first = null;
+
+    second = await startBridge({ bridgeKey: key, macroEvidencePath });
+    const stateResponse = await fetch(`${second.baseUrl}/state`, {
+      headers: { 'x-bridge-key': key },
+    });
+    assert.equal(stateResponse.status, 200);
+    const state = await stateResponse.json();
+    assert.equal(state.macroEvidence.GBPJPY.observations.commercial_cot.direction, -1);
+    assert.equal(state.macroEvidence.GBPJPY.observations.commercial_cot.source, 'CFTC-COT');
+  } finally {
+    if (first) await first.close();
+    if (second) await second.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('macro evidence rejects future, stale, and incomplete quarterly observations', async () => {
   const key = 'test-bridge-secret-32-characters-minimum';
   const bridge = await startBridge({ bridgeKey: key });
