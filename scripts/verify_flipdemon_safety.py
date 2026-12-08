@@ -208,13 +208,14 @@ require("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in pyr
         and "campaign order execution is restricted to MT5 DEMO accounts" in pyramid_execution,
         "pyramid broker-order execution is hard-restricted to demo accounts")
 require("g_accountRiskCoordinator.TryAcquire()" in pyramid_execution
-        and "OrderCalcMargin(orderType,_Symbol,requestedLots,lockedOrderPrice,requiredMargin)" in pyramid_execution
+        and "OrderCalcMargin(orderType,_Symbol,approvedLots,lockedOrderPrice,requiredMargin)" in pyramid_execution
         and "locked final margin recheck failed" in pyramid_execution,
         "pyramid margin is recalculated from a fresh quote while the account-risk mutex is held")
-require("g_accountRisk.Evaluate(_Symbol,campaign.dir,requestedLots,stop,deviationPts" in pyramid_execution
+require("g_accountRisk.EvaluateMonetaryWithReservations(" in pyramid_execution
+        and "g_risk.CalculateLotSizeFromMoney(" in pyramid_execution
         and "g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot" in pyramid_execution
         and "g_distributedRiskCoordinator.Settle(reservationId,instanceId,postFill" in pyramid_execution,
-        "pyramid additions require final account-risk approval, distributed reservation and post-fill settlement")
+        "pyramid additions require adaptive monetary approval, distributed reservation and post-fill settlement")
 require(bool(re.search(r"InpEnablePyramidExecution\s*=\s*false", ea))
         and "InpExecutionMode!=AX_EXEC_LIVE" in pyramid_execution,
         "pyramid order execution remains opt-in and cannot run in ANALYSIS_ONLY or PAPER_EXECUTION")
