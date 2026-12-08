@@ -69,7 +69,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertNotIn("unresolved prior reservation; LIVE mode refused", init)
         # The one-second timer is always active for broker recovery and IQ200 telemetry,
         # even when the optional dashboard is hidden.
-        self.assertIn("EventSetTimer(1);", init)
+        self.assertIn("if(!EventSetTimer(1))", init)
         self.assertNotIn("if(InpShowDashboard || g_distributedRecoveryPending)", init)
 
     def test_timer_retries_recovery_without_dashboard(self):
