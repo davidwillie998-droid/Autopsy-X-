@@ -45,7 +45,7 @@ slow, not broken.
 ## Endpoints
 
 - `GET /health` — `{ ok, hasAnthropicKey }`
-- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, staleness_ms }`,
+- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, macroEvidence, staleness_ms }`,
   whatever the last `/ingest/*` calls pushed in. The dashboard sends its
   configured bridge key with each `pollBridgeOnce()` request.
 - `POST /analyze` (requires `x-bridge-key`) — `{ system, prompt, useSearch }`
@@ -53,6 +53,8 @@ slow, not broken.
   response.
 - `POST /ingest/tick` (requires `x-bridge-key`) — `{ symbol, bid, ask, dom? }`
 - `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity,
+- `GET /macro/:symbol` (requires `x-bridge-key`) — returns only that symbol's persisted macro observations, including server receipt timestamps. Missing symbols return HTTP 404. The EA must independently validate provenance, freshness and completed-history requirements.
+- `POST /ingest/macro` (requires `x-bridge-key`) — accepts timestamped interest differential, commercial COT, quarterly shift and seasonality records. Quarterly and seasonal records require completed-period timestamps and at least eight samples. This endpoint stores observations but does not supply or verify upstream market data.
   margin?, freeMargin?, currency?, leverage?, type? }`
 
 ## What's not here yet
