@@ -995,6 +995,7 @@ struct SAxPositionState
    string         entryReason;
    // Frozen engine evidence captured immediately after a broker-confirmed fill.
    string         setupId;
+   string         campaignId; // shared parent identity, distinct from each leg setupId
    string         entryModel;
    ulong          entryDealId;
    string         vwapStateAtEntry;
