@@ -3588,6 +3588,21 @@ bool AxHasForeignPositionOnSymbol(string &reasonOut)
    return(false);
   }
 
+// Fresh local monetary survival check used by post-fill, restart and
+// reconciliation paths. Scan() is exposure-only and must never be compared
+// with a percentage or zero-valued policy budget.
+bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &reason)
+  {
+   grossCapacityMoney=0.0;
+   double remainingNewRiskMoney=0.0;
+   double reservedRiskMoney=0.0;
+   int maximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+   return(g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+      g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+      (InpExecutionMode==AX_EXEC_LIVE),maximumAge,
+      grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason));
+  }
+
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
 // Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
@@ -3612,15 +3627,19 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // that all live positions and pending orders are known and back inside the cap.
    if(g_accountRiskIntegrityLock)
      {
-      SAxAccountRiskSnapshot unlockSnapshot;
-      if(!g_accountRisk.Scan(unlockSnapshot) || !unlockSnapshot.exposureKnown ||
-         unlockSnapshot.existingRiskMoney>unlockSnapshot.hardRiskBudgetMoney+0.01)
+      double unlockGrossCapacityMoney=0.0;
+      string unlockCapacityReason="";
+      if(!AxAdaptiveSurvivalBudgetWithinCapacity(unlockGrossCapacityMoney,
+                                                  unlockCapacityReason))
         {
-         if(InpVerboseLogging) PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; broker exposure is unknown or above configured maximum (%s).",unlockSnapshot.failureReason);
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; adaptive monetary exposure check failed (%s).",
+                        unlockCapacityReason);
          return(false);
         }
       g_accountRiskIntegrityLock=false;
-      Print("FLIPDEMON ACCOUNT RISK LOCK: cleared after a clean broker exposure rescan.");
+      PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: cleared after fresh monetary exposure reconciliation; capacity=%.2f.",
+                  unlockGrossCapacityMoney);
      }
 
    // Restart recovery is a hard entry prerequisite. Never add exposure when the persisted
