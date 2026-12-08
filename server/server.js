@@ -171,6 +171,23 @@ app.get('/state', requireBridgeKey, (req, res) => {
   res.json({ symbols: state.symbols, account: state.account, macroEvidence: state.macroEvidence, staleness_ms });
 });
 
+// Read only the requested symbol's macro observations. The consumer must still
+// validate timestamps, provenance and category-specific requirements locally.
+app.get('/macro/:symbol', requireBridgeKey, (req, res) => {
+  const symbol = String(req.params.symbol || '').toUpperCase();
+  if (!/^[A-Z0-9._-]{2,32}$/.test(symbol)) {
+    return res.status(400).json({ error: 'Invalid market symbol.' });
+  }
+  const record = state.macroEvidence[symbol];
+  if (!record) return res.status(404).json({ error: 'No macro evidence is available for this symbol.' });
+  return res.json({
+    ok: true,
+    symbol,
+    receivedAtMs: record.receivedAtMs,
+    observations: record.observations,
+  });
+});
+
 // Push a price tick in from an EA/script: { symbol, bid, ask, dom? }
 app.post('/ingest/tick', requireBridgeKey, (req, res) => {
   const { symbol, bid, ask, dom } = req.body || {};
