@@ -418,8 +418,11 @@ class BrokerExecutionCompatibilityTests(unittest.TestCase):
         self.assertIn("SYMBOL_TRADE_EXECUTION_MARKET", detect)
         self.assertIn("return(false);", detect)
         self.assertIn("m_trade.SetTypeFilling(fillingMode)", self.execution)
-        self.assertIn("if(!g_exec.Init(_Symbol,InpMagicNumber", self.expert)
-        self.assertIn("return(INIT_FAILED);", self.expert)
+        self.assertIn("bool executionAdapterReady=g_exec.Init(_Symbol,InpMagicNumber", self.expert)
+        self.assertIn("if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE)", self.expert)
+        self.assertIn("if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)", self.expert)
+        self.assertIn("LIVE execution requires a supported broker filling policy", self.expert)
+        self.assertIn("non-live analysis/paper attachment continues", self.expert)
 
     def test_protective_prices_align_to_tick_and_respect_stop_freeze_levels(self):
         start = self.execution.index("bool              PrepareProtectionPrices(")
