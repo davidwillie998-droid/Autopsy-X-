@@ -166,40 +166,6 @@ app.get('/health', (req, res) => {
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
 // Protected by the same bridge key used for ingest and analysis requests.
 
- // Compact authenticated macro snapshot for the MT5 adapter. Flat field names
- // deliberately match the coordinator's conservative scalar JSON readers.
- app.get('/macro/:symbol', requireBridgeKey, (req, res) => {
-   const symbol = String(req.params.symbol || '').toUpperCase();
-   if (!/^[A-Z0-9._-]{2,32}$/.test(symbol)) {
-     return res.status(400).json({ error: 'Invalid market symbol.' });
-   }
-   const record = state.macroEvidence[symbol];
-   const observations = record?.observations || {};
-   const fields = {};
-   const mapping = {
-     interest_differential: 'interest',
-     commercial_cot: 'cot',
-     quarterly_shift: 'quarterly',
-     seasonality: 'seasonal',
-   };
-   for (const [type, prefix] of Object.entries(mapping)) {
-     const item = observations[type];
-     if (!item) continue;
-     fields[`${prefix}_available`] = true;
-     fields[`${prefix}_source`] = item.source;
-     fields[`${prefix}_direction`] = item.direction;
-     fields[`${prefix}_confidence`] = item.confidence;
-     fields[`${prefix}_observationAtMs`] = item.observationAtMs;
-     fields[`${prefix}_publicationAtMs`] = item.publicationAtMs;
-     fields[`${prefix}_receivedAtMs`] = item.receivedAtMs;
-     if (type === 'quarterly_shift' || type === 'seasonality') {
-       fields[`${prefix}_periodEndAtMs`] = item.periodEndAtMs;
-       fields[`${prefix}_sampleCount`] = item.sampleCount;
-     }
-   }
-   res.json({ ok: true, symbol, receivedAtMs: record?.receivedAtMs || null, observations: fields });
- });
- 
 app.get('/state', requireBridgeKey, (req, res) => {
   const ages = Object.values(state.symbols).map((s) => Date.now() - (s.receivedAt || 0));
   const staleness_ms = ages.length ? Math.min(...ages) : null;
