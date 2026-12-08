@@ -99,7 +99,11 @@ def test_iq200_is_flushed_only_from_timer_and_controlled_shutdown():
     )
     assert "g_iq200Telemetry.Flush(1024);" in ea
     assert "g_iq200Telemetry.Flush(AX_IQ200_QUEUE_CAPACITY);" in ea
-    assert "g_iq200Telemetry.Enqueue(telemetryEvent);" in ea
+    enqueue_calls = list(re.finditer(r"g_iq200Telemetry\\.Enqueue\\(telemetryEvent\\)", ea))
+    assert enqueue_calls
+    for match in enqueue_calls:
+        prefix = ea[max(0, match.start() - 12):match.start()]
+        assert re.search(r"if\\s*\\(\\s*!?$", prefix)
     assert "g_iq200Telemetry.Init(_Symbol,InpMagicNumber)" in ea
     assert "EventSetTimer(1);" in ea
 
@@ -116,12 +120,12 @@ def test_iq200_decision_route_and_submission_events_are_correlated():
     assert "g_exec.OpenMarket(" in ea
     assert "g_iq200Telemetry,lifecycleSetupId" in ea
     assert "telemetry.NewEvent(submittedEvent,AX_IQ200_ORDER_SUBMITTED" in execution
-    assert "telemetry.Enqueue(submittedEvent);" in execution
+    assert "if(!telemetry.Enqueue(submittedEvent))" in execution
     assert "telemetry.BindOrderDecision(orderTicket,decisionId);" in execution
     assert "DecisionIdForOrder(result.order)" in ea
     assert "DecisionIdForOrder(dealOrder)" in ea
-    assert execution.index("telemetry.Enqueue(submittedEvent);") < execution.index("m_trade.Buy(lots")
-    assert execution.index("telemetry.Enqueue(submittedEvent);") < execution.index("m_trade.Sell(lots")
+    assert execution.index("if(!telemetry.Enqueue(submittedEvent))") < execution.index("m_trade.Buy(lots")
+    assert execution.index("if(!telemetry.Enqueue(submittedEvent))") < execution.index("m_trade.Sell(lots")
 
 
 def test_iq200_markout_scheduler_is_bounded_and_uses_three_horizons():
