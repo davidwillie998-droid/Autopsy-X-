@@ -7165,14 +7165,17 @@ void AxProcessTick(void)
            }
          else
            {
+            double transactionCapacityMoney=0.0;
+            string transactionCapacityReason="";
+            bool transactionCapacityOk=AxAdaptiveSurvivalBudgetWithinCapacity(
+               transactionCapacityMoney,transactionCapacityReason);
             g_accountRiskReconciliationPending=false;
-            if(transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01 ||
-               !distributedWithinCap)
+            if(!transactionCapacityOk || !distributedWithinCap)
               {
                g_accountRiskIntegrityLock=true;
-               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central configured account stop-risk breach; local=%.2f budget=%.2f centralWithinCap=%s; new entries locked.",
-                           transactionRisk.existingRiskMoney,transactionRisk.hardRiskBudgetMoney,
-                           distributedWithinCap?"true":"false");
+               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: adaptive monetary capacity failed; localRisk=%.2f localCapacity=%.2f reason=%s centralWithinCap=%s; new entries locked.",
+                           transactionRisk.existingRiskMoney,transactionCapacityMoney,
+                           transactionCapacityReason,distributedWithinCap?"true":"false");
               }
             else if(g_accountRiskIntegrityLock)
               {
@@ -8252,14 +8255,19 @@ void OnTimer(void)
          else
            {
             g_distributedRecoveryPending=false;
-            if(!recoveryWithinCap ||
-               recoverySnapshot.existingRiskMoney>recoverySnapshot.hardRiskBudgetMoney+0.01)
+            double recoveryCapacityMoney=0.0;
+            string recoveryCapacityReason="";
+            bool recoveryCapacityOk=AxAdaptiveSurvivalBudgetWithinCapacity(
+               recoveryCapacityMoney,recoveryCapacityReason);
+            if(!recoveryWithinCap || !recoveryCapacityOk)
               {
                g_accountRiskIntegrityLock=true;
-               Print("FLIPDEMON DISTRIBUTED RISK: reservation recovery completed, but account exposure remains above budget. New entries stay locked.");
+               PrintFormat("FLIPDEMON DISTRIBUTED RISK: reservation recovery completed, but adaptive monetary exposure validation failed (%s). New entries stay locked.",
+                           recoveryCapacityReason);
               }
             else
-               Print("FLIPDEMON DISTRIBUTED RISK: terminal reservation recovered and broker exposure reconciled.");
+               PrintFormat("FLIPDEMON DISTRIBUTED RISK: terminal reservation recovered and broker exposure reconciled; capacity=%.2f.",
+                           recoveryCapacityMoney);
            }
           }
         }
