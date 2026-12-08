@@ -505,20 +505,22 @@ require("adverseSlippagePoints" in account_risk and "worstCaseEntryPrice" in acc
         "risk audit persists the slippage allowance and worst-case entry used for approval")
 
 require("g_accountRisk.Scan(postFillRisk)" in ea
-        and "postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01" in ea,
-        "broker-confirmed post-fill exposure is rescanned and checked against the immutable account cap")
+        and "AxAdaptiveSurvivalBudgetWithinCapacity(" in ea
+        and "postFillCapacityOk" in ea,
+        "broker-confirmed post-fill exposure is checked against fresh adaptive monetary capacity")
 require("g_accountRiskIntegrityLock=true" in ea
         and "AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY)" in ea,
         "unknown or over-cap post-fill exposure locks new entries and triggers a defensive close attempt")
-require("g_accountRiskIntegrityLock" in ea and "cleared after a clean broker exposure rescan" in ea,
-        "post-fill risk lock clears only after a clean broker-confirmed rescan")
+require("g_accountRiskIntegrityLock" in ea and "cleared after fresh monetary exposure reconciliation" in ea,
+        "post-fill risk lock clears only after a clean adaptive monetary exposure rescan")
 
 require("g_accountRiskReconciliationPending=true" in ea
         and "if(g_accountRiskReconciliationPending)" in ea,
         "every broker transaction dirties the account-wide exposure snapshot for tick-time reconciliation")
 require("g_accountRisk.Scan(transactionRisk)" in ea
-        and "transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01" in ea,
-        "partial fills, pending-order changes and netting updates are reconciled from broker-confirmed account state")
+        and "AxStampAdaptiveSurvivalBudget(transactionRisk,transactionBudgetReason)" in ea
+        and "transactionCapacityOk" in ea,
+        "partial fills, pending-order changes and netting updates are reconciled against adaptive monetary capacity")
 
 require("PositionRisk(const ulong ticket" in account_risk
         and "PositionGetDouble(POSITION_VOLUME)" in account_risk
