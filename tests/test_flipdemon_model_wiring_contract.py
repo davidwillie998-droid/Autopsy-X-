@@ -86,7 +86,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         attempt = extract_function(self.ea, "AxAttemptEntry")
         self.assertIn("g_compositeDirection.Evaluate(", attempt)
         self.assertIn("g_executionEligibility.Check(", attempt)
-        self.assertIn("g_accountRisk.Evaluate(", attempt)
+        self.assertIn("g_accountRisk.EvaluateMonetaryWithReservations(", attempt)
         self.assertIn("g_exec.OpenMarket(", attempt)
         self.assertIn("g_tradeLifecycle.Begin(", attempt)
 
