@@ -5,12 +5,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "MQL5/Include/AutopsyX/MacroSwingHoldingIntelligence.mqh"
+ADAPTER = ROOT / "MQL5/Include/AutopsyX/MacroSwingBridgeAdapter.mqh"
+EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 
 
 class MacroSwingHoldingContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = HEADER.read_text(encoding="utf-8-sig")
+        cls.adapter = ADAPTER.read_text(encoding="utf-8-sig")
+        cls.ea = EA.read_text(encoding="utf-8-sig")
 
     def test_header_guard_and_observational_scope(self):
         self.assertIn("#ifndef AX_MACROSWINGHOLDINGINTELLIGENCE_MQH", self.source)
@@ -44,6 +48,36 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("MACRO_EVIDENCE_UNAVAILABLE_OR_STALE", self.source)
         self.assertIn("macroAligned", self.source)
         self.assertIn("macroOpposed", self.source)
+
+    def test_bridge_adapter_uses_authenticated_https_and_expected_symbol_route(self):
+        self.assertIn('StringFind(baseUrl,"https://")!=0', self.adapter)
+        self.assertIn('"/macro/"+symbol', self.adapter)
+        self.assertIn('"x-bridge-key: "+m_bridgeKey', self.adapter)
+        self.assertIn('WebRequest("GET"', self.adapter)
+        self.assertIn("MACRO_BRIDGE_SYMBOL_OR_RECEIPT_INVALID", self.adapter)
+
+    def test_bridge_adapter_validates_all_four_categories_and_point_in_time_fields(self):
+        for category in ("interest_differential", "commercial_cot",
+                         "quarterly_shift", "seasonality"):
+            self.assertIn(category, self.adapter)
+        for field in ("observationAtMs", "publicationAtMs", "receivedAtMs",
+                      "periodEndAtMs", "sampleCount"):
+            self.assertIn(field, self.adapter)
+        self.assertIn("publicationMs>receivedMs", self.adapter)
+        self.assertIn("periodEndMs>observationMs", self.adapter)
+        self.assertIn("recordReceivedMs", self.adapter)
+
+    def test_macro_evidence_is_polled_outside_tick_and_never_overrules_structure(self):
+        self.assertIn("g_macroSwingBridge.Refresh(_Symbol,TimeCurrent())", self.ea)
+        self.assertIn("void OnTimer(void)", self.ea)
+        self.assertIn("AxUpdateMacroHoldingAssessment(heldDirection);", self.ea)
+        holding = self.ea[self.ea.index("bool AxHoldingThesisInvalidated("):
+                          self.ea.index("\ndouble AxRiskPercentForMode", self.ea.index("bool AxHoldingThesisInvalidated("))]
+        self.assertIn("AxUpdateMacroHoldingAssessment(heldDirection);", holding)
+        self.assertIn("return(w1==AX_STRUCT_TREND_BEARISH &&", holding)
+        self.assertIn("return(w1==AX_STRUCT_TREND_BULLISH &&", holding)
+        self.assertNotIn("assessment.macroOpposed", holding)
+        self.assertNotIn("assessment.macroAligned", holding)
 
 
 if __name__ == "__main__":
