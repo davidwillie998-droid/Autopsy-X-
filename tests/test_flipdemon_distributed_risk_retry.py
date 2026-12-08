@@ -21,7 +21,7 @@ class DistributedRiskRetryContractTests(unittest.TestCase):
         self.assertLess(method.index("DISTRIBUTED_RISK_RESERVATION_IDENTITY_OR_AMOUNT_INVALID"), method.index("if(m_journalPending)"))
 
     def test_new_reservation_keys_use_millisecond_identity_across_fast_restarts(self):
-        reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
+        reserve = self.reserve_method
         self.assertIn("long requestTimeMs=NextSnapshotTimeMs();", reserve)
         self.assertIn('StringFormat("%s-%I64d-%I64d",m_instanceId,', reserve)
         self.assertIn("requestTimeMs,(long)m_requestCounter", reserve)
