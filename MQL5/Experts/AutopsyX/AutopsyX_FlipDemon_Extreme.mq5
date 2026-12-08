@@ -4221,7 +4221,9 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       executionThesis,compositeDirection,g_risk,g_md.CurrentSpreadPts(),eligibilityReason);
    if(eligibility!=AX_ELIGIBLE_LONG && eligibility!=AX_ELIGIBLE_SHORT)
      {
-      g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_CANCELLED);
+      if(!g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_CANCELLED))
+         PrintFormat("FLIPDEMON LIFECYCLE WARNING: rejected setup could not enter CANCELLED (%s).",
+                     g_tradeLifecycle.LastError());
       if(InpVerboseLogging)
          PrintFormat("FLIPDEMON EXECUTION ELIGIBILITY: %s blocked %s (%s)",
                      AxDirToString(dir),AxEligibilityToString(eligibility),eligibilityReason);
@@ -4337,7 +4339,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       decisionEvent.atrPoints=(decisionEvent.pointSize>0.0 && g_regime.CurrentAtr()>0.0)
                               ?g_regime.CurrentAtr()/decisionEvent.pointSize:0.0;
       decisionEvent.reasonCode=(int)0;
-      g_iq200Telemetry.Enqueue(decisionEvent);
+      if(!g_iq200Telemetry.Enqueue(decisionEvent))
+         Print("FLIPDEMON IQ200 WARNING: decision event was not accepted by telemetry queue.");
 
       SAxIQ200Event routeEvent;
       g_iq200Telemetry.NewEvent(routeEvent,AX_IQ200_ROUTE_PLAN,_Symbol,InpMagicNumber);
@@ -4350,14 +4353,17 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       routeEvent.bid=marginTick.bid;
       routeEvent.ask=marginTick.ask;
       routeEvent.reasonCode=(int)0;
-      g_iq200Telemetry.Enqueue(routeEvent);
+      if(!g_iq200Telemetry.Enqueue(routeEvent))
+         Print("FLIPDEMON IQ200 WARNING: route event was not accepted by telemetry queue.");
      }
    ulong orderCallStartUs=GetMicrosecondCount();
    if(!g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,"AXFDX",newTicket,fillPrice,execErr,fillLatencyMs,actualLots,entryOutcomeUncertain,g_iq200Telemetry,lifecycleSetupId))
      {
       g_executionLatency.RecordOrderCall(GetMicrosecondCount()-orderCallStartUs);
-      if(!entryOutcomeUncertain && g_tradeLifecycle.State()==AX_LIFECYCLE_ORDER_SUBMITTED)
-         g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED);
+      if(!entryOutcomeUncertain && g_tradeLifecycle.State()==AX_LIFECYCLE_ORDER_SUBMITTED &&
+         !g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED))
+         PrintFormat("FLIPDEMON LIFECYCLE ERROR: failed order could not enter FAILED (%s).",
+                     g_tradeLifecycle.LastError());
       g_consecutiveExecFailures++;
       g_risk.RegisterExecutionFailure(); // feeds CRiskEngine's own MaxExecutionFailures circuit breaker
                                           // (spec section 18) - a distinct counter/threshold from
@@ -5883,7 +5889,8 @@ int OnInit(void)
    else if(!g_newsDefense.Update(true))
       PrintFormat("AUTOPSY X: News Defense data unavailable at startup (%s). LIVE entries will fail closed.",g_newsDefense.Reason());
    g_compositeDirection.Configure(55.0,InpHtfMinR2ToBlock,InpExecutionMode==AX_EXEC_LIVE);
-   g_liq.Init(_Symbol,InpRegimeTimeframe);
+   if(!g_liq.Init(_Symbol,InpRegimeTimeframe))
+      Print("AUTOPSY X LIQUIDITY WARNING: liquidity engine initialization failed; liquidity levels remain unavailable.");
    g_liq.RefreshLevels();
    g_regime.Update();
    g_regimeHtf.Update();
@@ -6236,8 +6243,8 @@ void OnDeinit(const int reason)
   {
    datetime gapSummaryTime=TimeTradeServer();
    if(gapSummaryTime<=0) gapSummaryTime=TimeCurrent();
-   if(g_gapAnalyticsReady)
-      g_gapAnalytics.WriteSummary(gapSummaryTime);
+   if(g_gapAnalyticsReady && !g_gapAnalytics.WriteSummary(gapSummaryTime))
+      Print("AUTOPSY X GAP ANALYTICS WARNING: final summary could not be persisted.");
    g_gapAnalytics.Deinit();
    g_continuationIntelligence.Deinit();
    g_gapJournal.Deinit();
@@ -8721,7 +8728,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
             telemetryEvent.eventTimeMsc=(long)ackTick.time_msc;
             telemetryEvent.timeSource=1;
            }
-         g_iq200Telemetry.Enqueue(telemetryEvent);
+         if(!g_iq200Telemetry.Enqueue(telemetryEvent))
+             Print("FLIPDEMON IQ200 WARNING: telemetry event was not accepted by queue.");
         }
       else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0 &&
               HistoryDealSelect(trans.deal) &&
@@ -8858,7 +8866,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          telemetryEvent.timeSource=1;
          if(closeVolume<=0.0 || closePrice<=0.0)
             telemetryEvent.missingMask|=4;
-         g_iq200Telemetry.Enqueue(telemetryEvent);
+         if(!g_iq200Telemetry.Enqueue(telemetryEvent))
+             Print("FLIPDEMON IQ200 WARNING: telemetry event was not accepted by queue.");
         }
       else if(trans.type==TRADE_TRANSACTION_HISTORY_ADD && trans.order>0 && HistoryOrderSelect(trans.order))
         {
@@ -8878,7 +8887,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
             double remainingVolume=HistoryOrderGetDouble(trans.order,ORDER_VOLUME_CURRENT);
             telemetryEvent.confirmedVolume=MathMax(0.0,telemetryEvent.requestedVolume-remainingVolume);
             telemetryEvent.reasonCode=(int)observedState;
-            g_iq200Telemetry.Enqueue(telemetryEvent);
+            if(!g_iq200Telemetry.Enqueue(telemetryEvent))
+             Print("FLIPDEMON IQ200 WARNING: telemetry event was not accepted by queue.");
            }
         }
      }
