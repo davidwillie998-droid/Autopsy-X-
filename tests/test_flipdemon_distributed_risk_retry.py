@@ -366,7 +366,8 @@ class DelayedBrokerRejectionContractTests(unittest.TestCase):
         ]
         self.assertIn("trans.type==TRADE_TRANSACTION_REQUEST", callback)
         self.assertIn("request.action==TRADE_ACTION_DEAL", callback)
-        self.assertIn('request.comment=="AXFDX"', callback)
+        self.assertIn('StringFind(request.comment,"AXFDX")==0', callback)
+        self.assertIn('StringFind(orderComment,"AXFDX")==0', callback)
         self.assertIn("request.magic", callback)
         self.assertIn("result.retcode==TRADE_RETCODE_TIMEOUT", callback)
         self.assertIn("g_distributedRejectedCallbackPending=true", callback)
@@ -375,6 +376,17 @@ class DelayedBrokerRejectionContractTests(unittest.TestCase):
         self.assertIn("ORDER_STATE_EXPIRED", callback)
         self.assertNotIn("WebRequest(", callback)
         self.assertNotIn("ResolveDefinitiveRejection(", callback)
+
+    def test_pyramid_definitive_rejection_is_journaled_and_retried(self):
+        start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
+        end = self.expert.index("//--- self-tuning:", start)
+        pyramid = self.expert[start:end]
+        self.assertIn("MarkExecutionRejected(rejectionError)", pyramid)
+        self.assertIn("ResolveDefinitiveRejection(", pyramid)
+        self.assertIn("g_distributedRecoveryPending=true", pyramid)
+        self.assertIn("EventSetTimer(1)", pyramid)
+        self.assertLess(pyramid.index("MarkExecutionRejected(rejectionError)"),
+                        pyramid.index("ResolveDefinitiveRejection("))
 
     def test_timer_resolves_queued_rejection_after_account_wide_scan(self):
         timer = self.expert[
