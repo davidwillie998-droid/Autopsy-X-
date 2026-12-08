@@ -376,7 +376,15 @@ public:
       if(!Post("/risk/reserve",body,response,error))
         {
          if(StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0)
-            return(ClearPendingJournal());
+           {
+            if(!ClearPendingJournal())
+              {
+               error="DISTRIBUTED_RISK_RECOVERY_TERMINAL_RESERVATION_JOURNAL_CLEAR_FAILED";
+               return(false);
+              }
+            error="";
+            return(true);
+           }
          return(false);
         }
       if(!JsonTrue(response,"ok") || !JsonString(response,"reservationId",reservationId))
