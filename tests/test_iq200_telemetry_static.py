@@ -110,7 +110,7 @@ def test_iq200_is_flushed_only_from_timer_and_controlled_shutdown():
         prefix = ea[max(0, offset - 12):offset]
         assert prefix.rstrip().endswith(("if(", "if(!"))
     assert "g_iq200Telemetry.Init(_Symbol,InpMagicNumber)" in ea
-    assert "EventSetTimer(1);" in ea
+    assert "if(!EventSetTimer(1))" in ea
 
 
 def test_iq200_decision_route_and_submission_events_are_correlated():
