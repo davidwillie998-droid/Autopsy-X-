@@ -43,3 +43,5 @@ def test_hedging_continuation_requires_its_own_setup_and_existing_parent():
     assert "stateTemplate.campaignId==\"\"" in REGISTRAR
     assert "stateTemplate.setupId==stateTemplate.campaignId" in REGISTRAR
     assert "NEW_HEDGING_LEG_REQUIRES_DISTINCT_SETUP_AND_PARENT_CAMPAIGN_IDS" in REGISTRAR
+    assert "PARENT_CAMPAIGN_NOT_FOUND_AS_LIVE_SAME_DIRECTION_POSITION" in REGISTRAR
+    assert "parentRecord.state.campaignId!=stateTemplate.campaignId" in REGISTRAR
