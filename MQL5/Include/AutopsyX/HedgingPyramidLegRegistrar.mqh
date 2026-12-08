@@ -125,28 +125,50 @@ public:
         }
 
       SAxPositionLifecycleRecord savedState;
-      SAxPositionState legState=stateTemplate;
-      if(positionStates.FindByIdentifier(positionIdentifier,savedState))
+      bool stateFound=positionStates.FindByIdentifier(positionIdentifier,savedState);
+      SAxVirtualExitRecord exitRecord;
+      bool exitFound=virtualExits.Find(positionIdentifier,exitRecord);
+      if(stateFound &&
+         (savedState.ticket!=ticket || savedState.symbol!=symbol ||
+          savedState.magic!=magic || !savedState.state.active ||
+          savedState.state.dir!=direction ||
+          MathAbs(savedState.state.entryPrice-entry)>tickSize*2.0))
         {
-         if(savedState.ticket!=ticket || savedState.symbol!=symbol ||
-            savedState.magic!=magic || !savedState.state.active ||
-            savedState.state.dir!=direction)
-           {
-            reason="EXISTING_POSITION_STATE_IDENTITY_CONFLICT";
-            return(false);
-           }
-         legState=savedState.state;
+         reason="EXISTING_POSITION_STATE_IDENTITY_CONFLICT";
+         return(false);
         }
-      else
+      if(exitFound &&
+         (exitRecord.ticket!=ticket || exitRecord.symbol!=symbol ||
+          exitRecord.dir!=direction || exitRecord.actionLocked ||
+          exitRecord.initialSlPrice<=0.0 ||
+          exitRecord.entryPrice<=0.0 ||
+          MathAbs(exitRecord.entryPrice-entry)>tickSize*2.0 ||
+          exitRecord.entryVolume<=0.0 ||
+          exitRecord.entryVolume+SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.51<volume))
         {
-         legState.ticket=ticket;
+         reason="EXISTING_VIRTUAL_EXIT_IDENTITY_OR_LIFECYCLE_CONFLICT";
+         return(false);
+        }
+
+      double originalStop=stateFound?savedState.state.originalSlPrice:
+                          (exitFound?exitRecord.initialSlPrice:stop);
+      bool originalStopValid=(direction==AX_DIR_BUY)?
+                             (originalStop<entry-tickSize*0.5):
+                             (originalStop>entry+tickSize*0.5);
+      if(!MathIsValidNumber(originalStop) || originalStop<=0.0 ||
+         !originalStopValid)
+        {
+         reason="ORIGINAL_RISK_STOP_CANNOT_BE_VERIFIED";
+         return(false);
+        }
+
+      SAxPositionState legState=stateFound?savedState.state:stateTemplate;
+      if(!stateFound)
+        {
          legState.entryTime=entryTime;
          legState.entryPrice=entry;
          legState.dir=direction;
-         legState.lots=volume;
-         legState.initialSlPrice=stop;
-         legState.initialTpPrice=takeProfit;
-         legState.originalSlPrice=stop;
+         legState.originalSlPrice=originalStop;
          legState.breakEvenDone=false;
          legState.bestFavorablePrice=entry;
          legState.mfeCurrency=0.0;
@@ -160,9 +182,6 @@ public:
          legState.active=true;
         }
       legState.ticket=ticket;
-      legState.entryTime=entryTime;
-      legState.entryPrice=entry;
-      legState.dir=direction;
       legState.lots=volume;
       legState.initialSlPrice=stop;
       legState.initialTpPrice=takeProfit;
@@ -173,14 +192,17 @@ public:
          return(false);
         }
 
-      SAxVirtualExitRecord exitRecord;
-      if(virtualExits.Find(positionIdentifier,exitRecord))
+      if(exitFound)
         {
-         if(exitRecord.ticket!=ticket || exitRecord.symbol!=symbol ||
-            exitRecord.dir!=direction ||
-            MathAbs(exitRecord.initialSlPrice-stop)>tickSize*0.5)
+         // Keep the original risk anchor immutable. Only broker ticket and
+         // current protection are refreshed after an exact identity match.
+         exitRecord.emergencySlPrice=stop;
+         exitRecord.virtualSlPrice=stop;
+         exitRecord.virtualTpPrice=takeProfit;
+         exitRecord.updatedAt=TimeCurrent();
+         if(!virtualExits.Save(exitRecord) || !virtualExits.IsPersisting())
            {
-            reason="EXISTING_VIRTUAL_EXIT_IDENTITY_OR_ORIGINAL_STOP_CONFLICT";
+            reason="EXISTING_VIRTUAL_EXIT_REFRESH_FAILED";
             return(false);
            }
         }
@@ -190,11 +212,11 @@ public:
          exitRecord.positionIdentifier=positionIdentifier;
          exitRecord.symbol=symbol;
          exitRecord.dir=direction;
-         exitRecord.initialSlPrice=stop;
+         exitRecord.initialSlPrice=originalStop;
          exitRecord.emergencySlPrice=stop;
          exitRecord.virtualSlPrice=stop;
          exitRecord.virtualTpPrice=takeProfit;
-         exitRecord.originalRiskDistance=MathAbs(entry-stop);
+         exitRecord.originalRiskDistance=MathAbs(entry-originalStop);
          exitRecord.breakEvenDone=false;
          exitRecord.trailingActive=false;
          exitRecord.trailingStopPrice=0.0;
@@ -224,8 +246,12 @@ public:
          return(false);
         }
 
-      if(!positions.Refresh(symbol,magic) ||
-         !lifecycle.Evaluate(positions,virtualExits,campaigns,snapshot) ||
+      if(!positions.Refresh(symbol,magic))
+        {
+         reason=positions.FailureReason();
+         return(false);
+        }
+      if(!lifecycle.Evaluate(positions,virtualExits,campaigns,snapshot) ||
          !snapshot.valid)
         {
          reason=(snapshot.failureReason=="")?"POST_REGISTRATION_CAMPAIGN_AUDIT_FAILED":
