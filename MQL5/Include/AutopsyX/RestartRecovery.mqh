@@ -44,13 +44,14 @@
 #include "Defs.mqh"
 
 #define AX_RECOVERY_MAX_ENTRIES 2048 // Supports large hedging campaigns; broker and EA risk limits remain authoritative
-#define AX_RECOVERY_FIELD_COUNT 13
+#define AX_RECOVERY_FIELD_COUNT 14
 
 struct SAxOpenSetupRecord
   {
    ulong       ticket;
    ulong       positionIdentifier; // stable across broker ticket changes
    string      setupId;
+   string      campaignId;
    string      entryModel;
    string      symbol;
    ENUM_AX_DIR dir;
@@ -102,6 +103,7 @@ private:
                         m_records[i].vwapPullbackBullBonus,m_records[i].vwapPullbackBearBonus,
                         m_records[i].overnightBiasBullBonus,m_records[i].overnightBiasBearBonus,
                         m_records[i].twinContinuationBullBonus,m_records[i].twinContinuationBearBonus);
+         line += StringFormat("|%s",m_records[i].campaignId);
          string payload=line+"\r\n";
          uint expected=(uint)StringLen(payload);
          uint written=FileWriteString(handle,payload);
@@ -213,7 +215,7 @@ public:
 
          string fields[];
          int n = StringSplit(line,'|',fields);
-         if(n!=6 && n!=12 && n!=AX_RECOVERY_FIELD_COUNT)
+         if(n!=6 && n!=12 && n!=13 && n!=AX_RECOVERY_FIELD_COUNT)
            {
             PrintFormat("FLIPDEMON RECOVERY ERROR: malformed registry row; refusing to rewrite %s.",m_fileName);
             registryValid=false;
@@ -249,7 +251,10 @@ public:
          m_records[m_count].ticket    = (ulong)ticketLong;
          m_records[m_count].positionIdentifier = (ulong)positionIdLong;
          m_records[m_count].setupId   = fields[2];
-         m_records[m_count].entryModel=(n==13 && fields[3]!="")?fields[3]:"UNKNOWN";
+         m_records[m_count].entryModel=(n>=13 && fields[3]!="")?fields[3]:"UNKNOWN";
+         m_records[m_count].campaignId=(n>=14 && fields[13]!="")?fields[13]:fields[2];
+         if(m_records[m_count].campaignId=="")
+            m_records[m_count].campaignId=StringFormat("LEGACY_POSITION_%I64d",positionIdLong);
          m_records[m_count].symbol    = fields[3+offset];
          m_records[m_count].dir       = (ENUM_AX_DIR)dirLong;
          m_records[m_count].entryTime = entryTime;
@@ -299,13 +304,13 @@ public:
 
    // Returns true only when the registry update is durable. Callers must block new
    // entries if this returns false; in-memory state is rolled back on a failed write.
-   bool               RecordOpenSetup(const ulong ticket,const ulong positionIdentifier,const string setupId,const string symbol,
+   bool               RecordOpenSetup(const ulong ticket,const ulong positionIdentifier,const string setupId,const string campaignId,const string symbol,
                                        const ENUM_AX_DIR dir,const datetime entryTime,
                                        const double vwapBull,const double vwapBear,
                                        const double overnightBull,const double overnightBear,
                                        const double twinBull,const double twinBear,const string entryModel)
      {
-      if(ticket==0 || positionIdentifier==0 || StringLen(setupId)==0 || StringLen(symbol)==0 || entryTime<=0 ||
+      if(ticket==0 || positionIdentifier==0 || StringLen(setupId)==0 || StringLen(campaignId)==0 || StringLen(symbol)==0 || entryTime<=0 ||
          (dir!=AX_DIR_BUY && dir!=AX_DIR_SELL) ||
          !MathIsValidNumber(vwapBull) || !MathIsValidNumber(vwapBear) ||
          !MathIsValidNumber(overnightBull) || !MathIsValidNumber(overnightBear) ||
@@ -322,7 +327,7 @@ public:
          if(m_records[i].positionIdentifier==positionIdentifier)
            {
             if(m_records[i].symbol!=symbol || m_records[i].dir!=dir ||
-               m_records[i].setupId!=setupId)
+               m_records[i].setupId!=setupId || m_records[i].campaignId!=campaignId)
               {
                Print("FLIPDEMON RECOVERY ERROR: position identifier collision with conflicting metadata.");
                m_persistOk=false;
@@ -359,6 +364,7 @@ public:
 
       int previousCount=m_count;
       m_records[m_count].ticket=ticket; m_records[m_count].positionIdentifier=positionIdentifier; m_records[m_count].setupId=setupId;
+      m_records[m_count].campaignId=campaignId;
       m_records[m_count].entryModel=(entryModel=="")?"UNKNOWN":entryModel;
       m_records[m_count].symbol=symbol; m_records[m_count].dir=dir; m_records[m_count].entryTime=entryTime;
       m_records[m_count].vwapPullbackBullBonus=vwapBull; m_records[m_count].vwapPullbackBearBonus=vwapBear;
