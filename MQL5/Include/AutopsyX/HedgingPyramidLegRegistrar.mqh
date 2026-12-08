@@ -175,6 +175,39 @@ public:
          return(false);
         }
 
+      if(!stateFound)
+        {
+         bool parentCampaignFound=false;
+         for(int parentIndex=0;parentIndex<positionStates.Count();parentIndex++)
+           {
+            SAxPositionLifecycleRecord parentRecord;
+            if(!positionStates.GetAt(parentIndex,parentRecord)) continue;
+            if(parentRecord.positionIdentifier==positionIdentifier ||
+               parentRecord.symbol!=symbol || parentRecord.magic!=magic ||
+               !parentRecord.state.active ||
+               parentRecord.state.campaignId!=stateTemplate.campaignId ||
+               parentRecord.state.dir!=direction)
+               continue;
+            if(!PositionSelectByTicket(parentRecord.ticket)) continue;
+            if((ulong)PositionGetInteger(POSITION_IDENTIFIER)!=parentRecord.positionIdentifier ||
+               (ulong)PositionGetInteger(POSITION_TICKET)!=parentRecord.ticket ||
+               PositionGetString(POSITION_SYMBOL)!=symbol ||
+               (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+               continue;
+            long parentType=PositionGetInteger(POSITION_TYPE);
+            if((direction==AX_DIR_BUY && parentType!=POSITION_TYPE_BUY) ||
+               (direction==AX_DIR_SELL && parentType!=POSITION_TYPE_SELL))
+               continue;
+            parentCampaignFound=true;
+            break;
+           }
+         if(!parentCampaignFound)
+           {
+            reason="PARENT_CAMPAIGN_NOT_FOUND_AS_LIVE_SAME_DIRECTION_POSITION";
+            return(false);
+           }
+        }
+
       SAxPositionState legState=stateFound?savedState.state:stateTemplate;
       if(!stateFound)
         {
