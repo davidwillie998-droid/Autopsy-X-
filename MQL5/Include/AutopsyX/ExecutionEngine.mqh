@@ -482,7 +482,8 @@ public:
          submittedEvent.ask=freshAsk;
          submittedEvent.pointSize=SymbolInfoDouble(symbol,SYMBOL_POINT);
          submittedEvent.tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
-         telemetry.Enqueue(submittedEvent);
+         if(!telemetry.Enqueue(submittedEvent))
+            Print("FLIPDEMON IQ200 WARNING: submitted-order event was not accepted by telemetry queue.");
 
          bool sent=(dir==AX_DIR_BUY)
                    ?m_trade.Buy(lots,symbol,0.0,alignedSl,alignedTp,comment)
