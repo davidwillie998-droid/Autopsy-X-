@@ -4431,7 +4431,9 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // The broker has already confirmed this fill. Persist its real ticket and a unique setup ID
    // immediately; if persistence fails, keep managing the open position but block every new entry.
    string recoverySetupId = lifecycleSetupId;
+   string recoveryCampaignId = lifecycleSetupId;
    g_posState.setupId = recoverySetupId;
+   g_posState.campaignId = recoveryCampaignId;
    g_posState.entryModel = executionThesis.entryModel;
    // Snapshot the actual engine states at fill time. Missing readings remain explicit.
    g_posState.vwapStateAtEntry = g_vwapTrend;
@@ -4488,7 +4490,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
    bool recoverySaved = g_recoveryInitialized &&
-                        g_restartRecovery.RecordOpenSetup(newTicket,g_positionIdentifier,recoverySetupId,_Symbol,dir,TimeCurrent(),
+                        g_restartRecovery.RecordOpenSetup(newTicket,g_positionIdentifier,recoverySetupId,recoveryCampaignId,_Symbol,dir,TimeCurrent(),
                           g_posState.vwapPullbackBullBonus,g_posState.vwapPullbackBearBonus,
                           g_posState.overnightBiasBullBonus,g_posState.overnightBiasBearBonus,
                           g_posState.twinContinuationBullBonus,g_posState.twinContinuationBearBonus,
@@ -5076,6 +5078,7 @@ void AxReconcileExistingPosition(void)
    g_posState.entryRegime                     = AX_REGIME_UNSAFE;
    g_posState.entryReason                      = "RECONCILED_ON_INIT";
    g_posState.setupId                           = "RESTART_RECOVERED";
+   g_posState.campaignId                        = StringFormat("LEGACY_POSITION_%I64u",g_positionIdentifier);
    g_posState.entryModel                         = "UNKNOWN";
    SAxOpenSetupRecord recoveredSetup;
    if(g_restartRecovery.FindByPositionIdentifier(g_positionIdentifier,recoveredSetup))
@@ -5083,6 +5086,7 @@ void AxReconcileExistingPosition(void)
       if(recoveredSetup.symbol==_Symbol && recoveredSetup.dir==g_posState.dir)
         {
          g_posState.setupId=recoveredSetup.setupId;
+         g_posState.campaignId=recoveredSetup.campaignId;
          g_posState.entryModel=recoveredSetup.entryModel;
          g_posState.vwapPullbackBullBonus=recoveredSetup.vwapPullbackBullBonus;
          g_posState.vwapPullbackBearBonus=recoveredSetup.vwapPullbackBearBonus;
