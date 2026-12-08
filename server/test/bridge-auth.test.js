@@ -307,6 +307,51 @@ test('macro evidence survives bridge process restart on the configured persisten
   }
 });
 
+test('per-symbol macro read endpoint requires bridge authentication', async () => {
+  const bridge = await startBridge({ bridgeKey: 'test-bridge-secret-32-characters-minimum' });
+  try {
+    const response = await fetch(`${bridge.baseUrl}/macro/XAUUSD`);
+    assert.equal(response.status, 401);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('per-symbol macro read endpoint returns only the requested symbol evidence', async () => {
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const bridge = await startBridge({ bridgeKey: key });
+  try {
+    const now = Date.now();
+    const ingest = await fetch(`${bridge.baseUrl}/ingest/macro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': key },
+      body: JSON.stringify({
+        symbol: 'XAUUSD',
+        observations: [{
+          type: 'interest_differential', source: 'verified-yield-source',
+          direction: 1, confidence: 80,
+          observationAtMs: now - 2000, publicationAtMs: now - 1000,
+        }],
+      }),
+    });
+    assert.equal(ingest.status, 200);
+
+    const response = await fetch(`${bridge.baseUrl}/macro/xauusd`, {
+      headers: { 'x-bridge-key': key },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.symbol, 'XAUUSD');
+    assert.equal(body.observations.interest_differential.source, 'verified-yield-source');
+    assert.ok(body.observations.interest_differential.receivedAtMs >= now);
+    assert.equal((await fetch(`${bridge.baseUrl}/macro/GBPJPY`, {
+      headers: { 'x-bridge-key': key },
+    })).status, 404);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('macro evidence rejects future, stale, and incomplete quarterly observations', async () => {
   const key = 'test-bridge-secret-32-characters-minimum';
   const bridge = await startBridge({ bridgeKey: key });
