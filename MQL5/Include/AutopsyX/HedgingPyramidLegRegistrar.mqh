@@ -167,9 +167,11 @@ public:
       // across separate broker positions or corrupt restart recovery.
       if(!stateFound &&
          (stateTemplate.setupId=="" ||
-          stateTemplate.setupId=="PYRAMID_CONTINUATION"))
+          stateTemplate.setupId=="PYRAMID_CONTINUATION" ||
+          stateTemplate.campaignId=="" ||
+          stateTemplate.setupId==stateTemplate.campaignId))
         {
-         reason="NEW_HEDGING_LEG_REQUIRES_UNIQUE_SETUP_ID";
+         reason="NEW_HEDGING_LEG_REQUIRES_DISTINCT_SETUP_AND_PARENT_CAMPAIGN_IDS";
          return(false);
         }
 
