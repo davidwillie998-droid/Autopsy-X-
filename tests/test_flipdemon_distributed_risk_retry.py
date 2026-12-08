@@ -566,6 +566,27 @@ class NettingPyramidFillReconciliationTests(unittest.TestCase):
         cls.execution = (root / "MQL5/Include/AutopsyX/ExecutionEngine.mqh").read_text()
         cls.expert = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
 
+    def test_campaign_guard_release_failure_queues_distributed_recovery(self):
+        start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
+        end = self.expert.index("//--- self-tuning:", start)
+        method = self.expert[start:end]
+        guard_start = method.index("if(!g_pyramidCampaignRegistry.Save(campaign)")
+        guard_end = method.index("// Persist uncertainty after all local pre-send work", guard_start)
+        guard = method[guard_start:guard_end]
+        for token in (
+            "bool reservationReleased=",
+            "g_distributedRiskCoordinator.Release(reservationId,instanceId,releaseSnapshot,releaseError)",
+            "if(!reservationReleased)",
+            "g_accountRiskIntegrityLock=true;",
+            "g_distributedRecoveryPending=true;",
+            "EventSetTimer(1)",
+            "CAMPAIGN_GUARD_FAILURE_RELEASE_SNAPSHOT_OR_RELEASE_FAILED",
+        ):
+            self.assertIn(token, guard)
+        self.assertLess(guard.index("g_distributedRecoveryPending=true;"),
+                        guard.index("PrintFormat(\"FLIPDEMON PYRAMID: reservation retained"))
+        self.assertLess(guard_end, method.index("MarkExecutionUncertain"))
+
     def test_confirmed_pyramid_add_with_unknown_post_fill_exposure_queues_recovery(self):
         start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
         end = self.expert.index("//--- self-tuning:", start)
