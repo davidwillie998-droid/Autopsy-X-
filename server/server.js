@@ -138,11 +138,16 @@ function validateMacroEvidence(symbol, observations, now = Date.now()) {
       return 'Observation/publication timestamps are invalid, future-dated, or stale.';
     }
     if (item.type === 'quarterly_shift' || item.type === 'seasonality') {
+      // A completed historical period must have ended no later than the
+      // observation itself, not merely before the server received this payload.
+      // Otherwise a future period can be mislabelled as completed evidence.
       if (!Number.isSafeInteger(item.periodEndAtMs) || item.periodEndAtMs <= 0 ||
+          item.periodEndAtMs > item.observationAtMs ||
+          item.periodEndAtMs > item.publicationAtMs ||
           item.periodEndAtMs > now ||
           !Number.isInteger(item.sampleCount) ||
           item.sampleCount < MACRO_MIN_COMPLETED_SAMPLES) {
-        return 'Quarterly and seasonal evidence require a completed period and at least eight samples.';
+        return 'Quarterly and seasonal evidence require a period completed by observation/publication time and at least eight samples.';
       }
     }
   }
