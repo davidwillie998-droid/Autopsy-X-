@@ -4328,8 +4328,15 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          else
            {
             distributedReservationActive=false;
-            if(failedOrderSnapshot.existingRiskMoney>failedOrderSnapshot.hardRiskBudgetMoney+0.01)
+            double failedOrderCapacityMoney=0.0;
+            string failedOrderCapacityReason="";
+            if(!AxAdaptiveSurvivalBudgetWithinCapacity(failedOrderCapacityMoney,
+                                                       failedOrderCapacityReason))
+              {
                g_accountRiskIntegrityLock=true;
+               PrintFormat("FLIPDEMON FAILED-ORDER RECONCILIATION: adaptive monetary capacity check failed (%s).",
+                           failedOrderCapacityReason);
+              }
            }
         }
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -4470,15 +4477,18 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          distributedReservationActive=false;
      }
 
-   if(!postFillScanOk || (postFillScanOk &&
-      (postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01 ||
-       !distributedWithinCap)))
+   double postFillSurvivalCapacityMoney=0.0;
+   string postFillCapacityReason="";
+   bool postFillCapacityOk=AxAdaptiveSurvivalBudgetWithinCapacity(
+      postFillSurvivalCapacityMoney,postFillCapacityReason);
+   if(!postFillScanOk || !postFillCapacityOk || !distributedWithinCap)
      {
       g_accountRiskIntegrityLock=true;
       string postFillReason=postFillRisk.failureReason;
-      if(postFillRisk.exposureKnown)
-         postFillReason=StringFormat("POST_FILL_ACCOUNT_RISK_OVER_CONFIGURED_MAXIMUM risk=%.2f budget=%.2f",
-                                     postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+      if(!postFillCapacityOk)
+         postFillReason="ADAPTIVE_MONETARY_CAPACITY_CHECK_FAILED: "+postFillCapacityReason;
+      else if(!distributedWithinCap)
+         postFillReason="DISTRIBUTED_SURVIVAL_BUDGET_EXCEEDED";
       PrintFormat("FLIPDEMON POST-FILL RISK BREACH: ticket=%I64u actualLots=%.8f fill=%.8f; %s. New entries locked; attempting defensive close.",
                   newTicket,actualLots,fillPrice,postFillReason);
       if(!AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY))
@@ -4871,13 +4881,16 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          PrintFormat("FLIPDEMON PYRAMID: confirmed fill but central settlement failed (%s).",settlementError);
         }
      }
-   if(!postFillKnown ||
-      (postFillKnown && (postFill.existingRiskMoney>postFill.hardRiskBudgetMoney+0.01 ||
-                         !centralWithinCap)))
+   double pyramidPostFillCapacityMoney=0.0;
+   string pyramidPostFillCapacityReason="";
+   bool pyramidPostFillCapacityOk=AxAdaptiveSurvivalBudgetWithinCapacity(
+      pyramidPostFillCapacityMoney,pyramidPostFillCapacityReason);
+   if(!postFillKnown || !pyramidPostFillCapacityOk || !centralWithinCap)
      {
       g_accountRiskIntegrityLock=true;
-      PrintFormat("FLIPDEMON PYRAMID RISK UNKNOWN/BREACH: add %.8f at %.8f; entries locked.",
-                  actualAddLots,fillPrice);
+      PrintFormat("FLIPDEMON PYRAMID RISK UNKNOWN/BREACH: add %.8f at %.8f; localCapacity=%.2f reason=%s centralWithinCap=%s; entries locked.",
+                  actualAddLots,fillPrice,pyramidPostFillCapacityMoney,
+                  pyramidPostFillCapacityReason,centralWithinCap?"true":"false");
      }
    if(!settlementOk) g_accountRiskIntegrityLock=true;
    if(!g_accountRiskCoordinator.Release())
