@@ -5565,6 +5565,8 @@ int OnInit(void)
       SAxAccountRiskSnapshot startupRisk;
       bool startupWithinCap=false;
       bool startupSnapshotKnown=(g_accountRisk.Scan(startupRisk) && startupRisk.exposureKnown);
+      if(startupSnapshotKnown)
+         startupSnapshotKnown=AxStampAdaptiveSurvivalBudget(startupRisk,coordinatorInitError);
       if(!startupSnapshotKnown)
         {
          g_distributedRecoveryPending=true;
@@ -7176,7 +7178,9 @@ void AxProcessTick(void)
    if(g_accountRiskReconciliationPending)
      {
       SAxAccountRiskSnapshot transactionRisk;
-      if(!g_accountRisk.Scan(transactionRisk) || !transactionRisk.exposureKnown)
+      string transactionBudgetReason="";
+      if(!g_accountRisk.Scan(transactionRisk) || !transactionRisk.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(transactionRisk,transactionBudgetReason))
         {
          g_accountRiskIntegrityLock=true;
          if(InpVerboseLogging) PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: exposure unknown; entries locked; %s",transactionRisk.failureReason);
