@@ -216,8 +216,10 @@ require(bool(re.search(r"InpEnablePyramidExecution\s*=\s*false", ea))
         and "InpExecutionMode!=AX_EXEC_LIVE" in pyramid_execution,
         "pyramid order execution remains opt-in and cannot run in ANALYSIS_ONLY or PAPER_EXECUTION")
 
-require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
-        "broker minimum volume cannot silently exceed configured trade-risk budget")
+require("g_risk.CalculateLotSizeFromMoney(" in ea
+        and "g_accountRisk.EvaluateMonetaryWithReservations(" in ea
+        and "projectedRiskPct > g_risk.RiskPercent()+0.0001" not in ea,
+        "initial entries use adaptive monetary sizing and final monetary approval without a legacy percentage gate")
 require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
         and "m_maxRiskPercent" not in risk,
         "risk engine accepts a valid legacy sizing input without a fixed maximum percentage clamp")
