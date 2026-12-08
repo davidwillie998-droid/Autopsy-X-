@@ -4493,6 +4493,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
+   double approvedLots=requestedLots;
    if(!g_w1Institutional.AllowsDirection(campaign.dir))
      {
       if(InpVerboseLogging)
@@ -4650,6 +4651,51 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
 
+   // Re-size the continuation add against the latest monetary survival
+   // capacity while the account mutex is held. The requested tier volume is
+   // an upper bound, not a compulsory size or a risk allowance.
+   double grossSurvivalCapacityMoney=0.0;
+   double remainingNewRiskMoney=0.0;
+   double reservedSurvivalRiskMoney=0.0;
+   string survivalCapacityReason="";
+   int survivalSnapshotMaximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+   if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+         g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,true,
+         survivalSnapshotMaximumAge,grossSurvivalCapacityMoney,
+         remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PYRAMID BLOCKED: monetary survival capacity unavailable (%s).",
+                  survivalCapacityReason);
+      return(false);
+     }
+   SAxRiskSizingDecision pyramidSizingDecision;
+   double survivalAllowedLots=g_risk.CalculateLotSizeFromMoney(
+      g_md,lockedOrderPrice,stop,campaign.dir,remainingNewRiskMoney,
+      pyramidSizingDecision);
+   approvedLots=MathMin(requestedLots,survivalAllowedLots);
+   double brokerStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(brokerStep<=0.0 || approvedLots<=0.0)
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PYRAMID BLOCKED: monetary sizing rejected add (%s).",
+                  pyramidSizingDecision.rejectionReason);
+      return(false);
+     }
+   approvedLots=MathFloor((approvedLots+1e-10)/brokerStep)*brokerStep;
+   approvedLots=NormalizeDouble(approvedLots,8);
+   double brokerMin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double brokerMax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   if(approvedLots<brokerMin || approvedLots>brokerMax ||
+      approvedLots>requestedLots+brokerStep*0.25 ||
+      !AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots,symbolOrderReason))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PYRAMID BLOCKED: approved monetary volume invalid (%.8f, %s).",
+                  approvedLots,symbolOrderReason);
+      return(false);
+     }
+
    // Recalculate broker margin with the fresh quote while holding the account
    // mutex. The earlier preflight is only an early rejection; it is not trusted
    // as the final margin decision because price, equity and free margin can move
@@ -4659,7 +4705,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    projectedMarginUsage=0.0;
    projectedMarginLevel=0.0;
    marginReason="";
-   if(!OrderCalcMargin(orderType,_Symbol,requestedLots,lockedOrderPrice,requiredMargin) ||
+   if(!OrderCalcMargin(orderType,_Symbol,approvedLots,lockedOrderPrice,requiredMargin) ||
       !MathIsValidNumber(requiredMargin) || requiredMargin<=0.0 ||
       !AxBrokerMarginPreflight(requiredMargin,projectedMarginUsage,projectedMarginLevel,marginReason))
      {
@@ -4672,8 +4718,10 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
 
    SAxAccountRiskDecision riskDecision;
    string riskReason="";
-   if(!g_accountRisk.Evaluate(_Symbol,campaign.dir,requestedLots,stop,deviationPts,
-                              g_risk.RiskPercent(),riskDecision,riskReason))
+   if(!g_accountRisk.EvaluateMonetaryWithReservations(
+         _Symbol,campaign.dir,approvedLots,stop,deviationPts,
+         grossSurvivalCapacityMoney,reservedSurvivalRiskMoney,
+         riskDecision,riskReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: final account risk check failed (%s).",riskReason);
@@ -4737,7 +4785,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    bool outcomeUncertain=false;
    string executionError="";
    bool added=g_exec.AddToNettingPosition(_Symbol,campaign.dir,campaign.ticket,
-                    campaign.positionIdentifier,requestedLots,InpMagicNumber,
+                    campaign.positionIdentifier,approvedLots,InpMagicNumber,
                     "AXFDX|PYRAMID",newTicket,newPositionId,orderTicket,
                     actualAddLots,fillPrice,outcomeUncertain,executionError);
    if(!added)
