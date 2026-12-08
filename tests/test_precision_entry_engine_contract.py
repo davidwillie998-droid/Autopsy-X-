@@ -29,5 +29,6 @@ def test_pyramid_adds_require_fresh_precision_confirmation_and_keep_safety_defau
     assert 'g_precisionEntry.AllowsDirection(campaign.dir)' in EA
     assert 'InpExecutionMode = AX_EXEC_ANALYSIS_ONLY' in EA
     assert 'InpEnablePyramidExecution    = false' in EA
-    assert 'g_accountRisk.Evaluate(_Symbol,campaign.dir,requestedLots' in EA
+    assert 'g_accountRisk.EvaluateMonetaryWithReservations(' in EA
+    assert 'g_risk.CalculateLotSizeFromMoney(' in EA
     assert 'g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot' in EA
