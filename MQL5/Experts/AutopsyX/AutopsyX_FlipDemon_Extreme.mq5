@@ -4250,6 +4250,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       SAxAccountRiskSnapshot reservationSnapshot;
       string reservationError;
       if(!g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError) ||
          !g_distributedRiskCoordinator.Reserve(accountRiskDecision,reservationSnapshot,
                                                 distributedInstanceId,distributedReservationId,
                                                 reservationError))
