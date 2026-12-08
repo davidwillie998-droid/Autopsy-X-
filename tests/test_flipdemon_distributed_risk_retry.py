@@ -564,6 +564,23 @@ class NettingPyramidFillReconciliationTests(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[1]
         cls.execution = (root / "MQL5/Include/AutopsyX/ExecutionEngine.mqh").read_text()
+        cls.expert = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
+
+    def test_confirmed_pyramid_add_with_unknown_post_fill_exposure_queues_recovery(self):
+        start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
+        end = self.expert.index("//--- self-tuning:", start)
+        method = self.expert[start:end]
+        unknown = method.index("else if(reservationActive)")
+        for token in (
+            "g_accountRiskIntegrityLock=true;",
+            "g_distributedRecoveryPending=true;",
+            "if(!EventSetTimer(1))",
+            "PYRAMID_POST_FILL_BROKER_EXPOSURE_UNKNOWN_RESERVATION_RETAINED",
+        ):
+            self.assertIn(token, method[unknown:])
+        self.assertLess(method.index("g_distributedRiskCoordinator.MarkExecutionUncertain("),
+                        method.index("g_exec.AddToNettingPosition("))
+        self.assertLess(method.index("g_exec.AddToNettingPosition("), unknown)
 
     def test_netting_add_reconciles_only_exact_order_entry_deals(self):
         start = self.execution.index("bool              AddToNettingPosition(")
