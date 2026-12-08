@@ -4484,12 +4484,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // This catches market fills beyond the configured deviation and any concurrent account
    // exposure change that occurred between approval and execution.
    SAxAccountRiskSnapshot postFillRisk;
+   string settlementError="";
    bool postFillScanOk=(g_accountRisk.Scan(postFillRisk) && postFillRisk.exposureKnown);
    if(postFillScanOk)
       postFillScanOk=AxStampAdaptiveSurvivalBudget(postFillRisk,settlementError);
    bool distributedSettlementOk=true;
    bool distributedWithinCap=true;
-   string settlementError="";
    if(postFillScanOk && distributedReservationActive)
      {
       if(!g_distributedRiskCoordinator.Settle(distributedReservationId,distributedInstanceId,
@@ -4896,12 +4896,12 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       g_accountRiskIntegrityLock=true;
 
    SAxAccountRiskSnapshot postFill;
+   string settlementError="";
    bool postFillKnown=(g_accountRisk.Scan(postFill) && postFill.exposureKnown);
    if(postFillKnown)
       postFillKnown=AxStampAdaptiveSurvivalBudget(postFill,settlementError);
    bool centralWithinCap=true;
    bool settlementOk=true;
-   string settlementError="";
    if(postFillKnown && reservationActive)
      {
       settlementOk=g_distributedRiskCoordinator.Settle(reservationId,instanceId,postFill,
