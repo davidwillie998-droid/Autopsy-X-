@@ -4485,6 +4485,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // exposure change that occurred between approval and execution.
    SAxAccountRiskSnapshot postFillRisk;
    bool postFillScanOk=(g_accountRisk.Scan(postFillRisk) && postFillRisk.exposureKnown);
+   if(postFillScanOk)
+      postFillScanOk=AxStampAdaptiveSurvivalBudget(postFillRisk,settlementError);
    bool distributedSettlementOk=true;
    bool distributedWithinCap=true;
    string settlementError="";
@@ -4791,6 +4793,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       SAxAccountRiskSnapshot reserveSnapshot;
       string reserveError="";
       if(!g_accountRisk.Scan(reserveSnapshot) || !reserveSnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(reserveSnapshot,reserveError) ||
          !g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot,instanceId,
                                                 reservationId,reserveError))
         {
@@ -4892,6 +4895,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
 
    SAxAccountRiskSnapshot postFill;
    bool postFillKnown=(g_accountRisk.Scan(postFill) && postFill.exposureKnown);
+   if(postFillKnown)
+      postFillKnown=AxStampAdaptiveSurvivalBudget(postFill,settlementError);
    bool centralWithinCap=true;
    bool settlementOk=true;
    string settlementError="";
