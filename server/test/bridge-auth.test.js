@@ -168,6 +168,7 @@ test('/state returns account state only with the configured bridge key', async (
     assert.deepEqual(await response.json(), {
       symbols: {},
       account: null,
+      macroEvidence: {},
       staleness_ms: null,
     });
   } finally {
@@ -199,6 +200,88 @@ test('/state fails closed when BRIDGE_KEY is not configured', async () => {
   try {
     const response = await fetch(`${bridge.baseUrl}/state`);
     assert.equal(response.status, 503);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('macro evidence ingest requires bridge authentication', async () => {
+  const bridge = await startBridge({ bridgeKey: 'test-bridge-secret-32-characters-minimum' });
+  try {
+    const response = await fetch(`${bridge.baseUrl}/ingest/macro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ symbol: 'XAUUSD', observations: [] }),
+    });
+    assert.equal(response.status, 401);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('macro evidence ingest accepts timestamped records and exposes server receipt time', async () => {
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const bridge = await startBridge({ bridgeKey: key });
+  try {
+    const now = Date.now();
+    const response = await fetch(`${bridge.baseUrl}/ingest/macro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': key },
+      body: JSON.stringify({
+        symbol: 'XAUUSD',
+        observations: [
+          { type: 'interest_differential', source: 'verified-rate-feed', direction: 1,
+            confidence: 82, observationAtMs: now - 2000, publicationAtMs: now - 1000 },
+          { type: 'commercial_cot', source: 'CFTC-COT', direction: 1,
+            confidence: 75, observationAtMs: now - 3000, publicationAtMs: now - 1000 },
+          { type: 'quarterly_shift', source: 'quarterly-positioning-study', direction: -1,
+            confidence: 65, observationAtMs: now - 4000, publicationAtMs: now - 1000,
+            periodEndAtMs: now - 86400000, sampleCount: 12 },
+          { type: 'seasonality', source: 'completed-seasonal-history', direction: 1,
+            confidence: 70, observationAtMs: now - 5000, publicationAtMs: now - 1000,
+            periodEndAtMs: now - 86400000, sampleCount: 10 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.accepted, 4);
+
+    const stateResponse = await fetch(`${bridge.baseUrl}/state`, {
+      headers: { 'x-bridge-key': key },
+    });
+    const state = await stateResponse.json();
+    const evidence = state.macroEvidence.XAUUSD;
+    assert.equal(evidence.observations.commercial_cot.source, 'CFTC-COT');
+    assert.ok(evidence.observations.commercial_cot.receivedAtMs >= now);
+    assert.equal(evidence.observations.quarterly_shift.sampleCount, 12);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('macro evidence rejects future, stale, and incomplete quarterly observations', async () => {
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const bridge = await startBridge({ bridgeKey: key });
+  try {
+    const now = Date.now();
+    const headers = { 'content-type': 'application/json', 'x-bridge-key': key };
+    const invalid = [
+      { type: 'interest_differential', source: 'feed', direction: 1, confidence: 80,
+        observationAtMs: now + 2000, publicationAtMs: now + 3000 },
+      { type: 'commercial_cot', source: 'feed', direction: 1, confidence: 80,
+        observationAtMs: now - 20 * 86400000, publicationAtMs: now - 20 * 86400000 },
+      { type: 'quarterly_shift', source: 'feed', direction: 1, confidence: 80,
+        observationAtMs: now - 2000, publicationAtMs: now - 1000,
+        periodEndAtMs: now + 1000, sampleCount: 7 },
+    ];
+    for (const observation of invalid) {
+      const response = await fetch(`${bridge.baseUrl}/ingest/macro`, {
+        method: 'POST', headers,
+        body: JSON.stringify({ symbol: 'XAUUSD', observations: [observation] }),
+      });
+      assert.equal(response.status, 400);
+    }
   } finally {
     await bridge.close();
   }
