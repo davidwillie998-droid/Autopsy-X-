@@ -216,6 +216,43 @@ public:
       return(true);
      }
 
+   // Supplies the independently measured gross monetary budget to the
+   // distributed ledger. This deliberately does not reject an over-budget
+   // post-fill snapshot: the coordinator must receive it to settle and report
+   // the actual broker exposure rather than strand an active reservation.
+   bool CalculateGrossCapacityMoney(
+      CRiskEngine &risk,CAdaptiveFlipEngine &afe,
+      CAccountRiskCalculator &accountRisk,
+      CDistributedRiskCoordinator &coordinator,
+      const bool requireDistributedReservations,
+      const int maximumAgeSeconds,
+      double &grossCapacityMoney,string &reason) const
+     {
+      grossCapacityMoney=0.0;
+      SAxSurvivalBudgetInput input;
+      if(!CaptureKnownSources(risk,afe,accountRisk,coordinator,
+                              requireDistributedReservations,maximumAgeSeconds,
+                              input,reason))
+         return(false);
+      if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
+         !input.peakDrawdownCapacityKnown)
+        {
+         reason="GROSS_MONETARY_SURVIVAL_CAPACITY_UNAVAILABLE";
+         return(false);
+        }
+      grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,
+                                 MathMin(input.weeklyLossCapacityMoney,
+                                         input.peakDrawdownCapacityMoney));
+      if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0)
+        {
+         grossCapacityMoney=0.0;
+         reason="INVALID_GROSS_MONETARY_SURVIVAL_CAPACITY";
+         return(false);
+        }
+      reason="";
+      return(true);
+     }
+
    // Uses only independently measured daily, weekly and peak-drawdown
    // monetary capacities. Broker exposure and distributed reservations are
    // deducted once here for sizing. The final account-risk gate rechecks the
