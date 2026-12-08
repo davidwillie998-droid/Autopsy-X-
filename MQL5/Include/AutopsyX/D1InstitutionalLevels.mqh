@@ -4,6 +4,8 @@
 //| D1 confirms the non-bypassable W1 institutional direction.        |
 //| Forming-day prices are context only, never structural proof.      |
 //+------------------------------------------------------------------+
+#property strict
+
 #ifndef AX_D1_INSTITUTIONAL_LEVELS_MQH
 #define AX_D1_INSTITUTIONAL_LEVELS_MQH
 
