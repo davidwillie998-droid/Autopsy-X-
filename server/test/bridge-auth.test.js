@@ -296,11 +296,10 @@ test('/macro/:symbol returns a flat authenticated snapshot for the MT5 adapter',
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.symbol, 'XAUUSD');
-    assert.equal(body.observations.interest_available, true);
-    assert.equal(body.observations.interest_direction, 1);
-    assert.equal(body.observations.interest_source, 'verified-rates');
-    assert.equal(body.observations.quarterly_sampleCount, 12);
-    assert.equal(body.observations.cot_available, undefined);
+    assert.equal(body.observations.interest_differential.direction, 1);
+    assert.equal(body.observations.interest_differential.source, 'verified-rates');
+    assert.equal(body.observations.quarterly_shift.sampleCount, 12);
+    assert.equal(body.observations.commercial_cot, undefined);
   } finally {
     await bridge.close();
   }
