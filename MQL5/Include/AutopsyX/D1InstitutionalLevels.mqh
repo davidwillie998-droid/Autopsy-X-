@@ -234,8 +234,8 @@ public:
    bool Init(const string symbol,const int lookback=180,const int equalTolerancePoints=30)
      {
       m_symbol=symbol;
-      m_lookback=MathMax(80,lookback);
-      m_equalTolerancePoints=MathMax(1,equalTolerancePoints);
+      m_lookback=(int)MathMax(80,lookback);
+      m_equalTolerancePoints=(int)MathMax(1,equalTolerancePoints);
       m_initialized=m_structure.Init(symbol,PERIOD_D1,m_lookback);
       if(!m_initialized) { ResetSnapshot(); return(false); }
       return(Update(true));
