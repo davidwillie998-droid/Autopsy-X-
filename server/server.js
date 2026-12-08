@@ -60,7 +60,61 @@ function analysisRateLimit(req, res, next) {
 const state = {
   symbols: {}, // upper symbol -> {symbol, bid, ask, dom, receivedAt}
   account: null, // {balance, equity, margin, freeMargin, currency, leverage, type, receivedAt}
+  macroEvidence: {}, // upper symbol -> timestamped, authenticated observations
 };
+
+const MACRO_EVIDENCE_TYPES = new Set([
+  'interest_differential',
+  'commercial_cot',
+  'quarterly_shift',
+  'seasonality',
+]);
+const MACRO_EVIDENCE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const MACRO_MIN_COMPLETED_SAMPLES = 8;
+
+function validateMacroEvidence(symbol, observations, now = Date.now()) {
+  if (typeof symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/i.test(symbol)) {
+    return 'symbol must be a valid market symbol.';
+  }
+  if (!Array.isArray(observations) || observations.length < 1 || observations.length > 4) {
+    return 'observations must contain between one and four evidence records.';
+  }
+  const seen = new Set();
+  for (const item of observations) {
+    if (!item || typeof item !== 'object' || !MACRO_EVIDENCE_TYPES.has(item.type)) {
+      return 'Each observation must use a supported macro evidence type.';
+    }
+    if (seen.has(item.type)) return 'Duplicate macro evidence types are not allowed.';
+    seen.add(item.type);
+    if (typeof item.source !== 'string' || !item.source.trim() || item.source.length > 160) {
+      return 'Each observation requires a source label of 1 to 160 characters.';
+    }
+    if (!Number.isInteger(item.direction) || ![-1, 0, 1].includes(item.direction)) {
+      return 'direction must be -1, 0, or 1.';
+    }
+    if (typeof item.confidence !== 'number' || !Number.isFinite(item.confidence) ||
+        item.confidence < 0 || item.confidence > 100) {
+      return 'confidence must be a finite number from 0 to 100.';
+    }
+    if (!Number.isSafeInteger(item.observationAtMs) ||
+        !Number.isSafeInteger(item.publicationAtMs) ||
+        item.observationAtMs <= 0 || item.publicationAtMs <= 0 ||
+        item.observationAtMs > item.publicationAtMs ||
+        item.publicationAtMs > now ||
+        now - item.publicationAtMs > MACRO_EVIDENCE_MAX_AGE_MS) {
+      return 'Observation/publication timestamps are invalid, future-dated, or stale.';
+    }
+    if (item.type === 'quarterly_shift' || item.type === 'seasonality') {
+      if (!Number.isSafeInteger(item.periodEndAtMs) || item.periodEndAtMs <= 0 ||
+          item.periodEndAtMs > now ||
+          !Number.isInteger(item.sampleCount) ||
+          item.sampleCount < MACRO_MIN_COMPLETED_SAMPLES) {
+        return 'Quarterly and seasonal evidence require a completed period and at least eight samples.';
+      }
+    }
+  }
+  return null;
+}
 
 function requireBridgeKey(req, res, next) {
   if (!BRIDGE_KEY) {
@@ -81,7 +135,7 @@ app.get('/health', (req, res) => {
 app.get('/state', requireBridgeKey, (req, res) => {
   const ages = Object.values(state.symbols).map((s) => Date.now() - (s.receivedAt || 0));
   const staleness_ms = ages.length ? Math.min(...ages) : null;
-  res.json({ symbols: state.symbols, account: state.account, staleness_ms });
+  res.json({ symbols: state.symbols, account: state.account, macroEvidence: state.macroEvidence, staleness_ms });
 });
 
 // Push a price tick in from an EA/script: { symbol, bid, ask, dom? }
@@ -103,6 +157,31 @@ app.post('/ingest/account', requireBridgeKey, (req, res) => {
   }
   state.account = { balance, equity, margin, freeMargin, currency, leverage, type, receivedAt: Date.now() };
   res.json({ ok: true });
+});
+
+// Authenticated, timestamped macro evidence ingress. This stores observations for
+// review only; it does not grant the bridge or macro feed any order/exit authority.
+app.post('/ingest/macro', requireBridgeKey, (req, res) => {
+  const { symbol, observations } = req.body || {};
+  const now = Date.now();
+  const validationError = validateMacroEvidence(symbol, observations, now);
+  if (validationError) return res.status(400).json({ error: validationError });
+
+  const upper = symbol.toUpperCase();
+  const existing = state.macroEvidence[upper]?.observations || {};
+  for (const item of observations) {
+    existing[item.type] = {
+      ...item,
+      source: item.source.trim(),
+      receivedAtMs: now,
+    };
+  }
+  state.macroEvidence[upper] = {
+    symbol: upper,
+    observations: existing,
+    receivedAtMs: now,
+  };
+  return res.json({ ok: true, symbol: upper, accepted: observations.length, receivedAtMs: now });
 });
 
 // Distributed FLIPDEMON account-risk coordinator. This ledger is separate from the
