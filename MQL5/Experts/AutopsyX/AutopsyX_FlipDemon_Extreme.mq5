@@ -5462,7 +5462,7 @@ void AxObserveGapHour(void)
    string previousReason=g_gapSnapshot.reason;
    g_gapIntelligence.Evaluate(observation,nowMsc,g_gapSnapshot);
 
-   int analysisInterval=MathMax(1,InpGapObservationIntervalSeconds);
+   int analysisInterval=(int)MathMax(1,InpGapObservationIntervalSeconds);
    if(g_gapAnalyticsReady &&
       (g_gapLastAnalysisTime==0 || serverNow-g_gapLastAnalysisTime>=analysisInterval))
      {
@@ -5470,7 +5470,7 @@ void AxObserveGapHour(void)
          g_gapLastAnalysisTime=serverNow;
      }
 
-   int summaryInterval=MathMax(60,InpGapAnalyticsSummaryIntervalSeconds);
+   int summaryInterval=(int)MathMax(60,InpGapAnalyticsSummaryIntervalSeconds);
    if(g_gapAnalyticsReady &&
       (g_gapLastSummaryTime==0 || serverNow-g_gapLastSummaryTime>=summaryInterval))
      {
@@ -5478,7 +5478,7 @@ void AxObserveGapHour(void)
          g_gapLastSummaryTime=serverNow;
      }
 
-   int journalInterval=MathMax(1,InpGapObservationIntervalSeconds);
+   int journalInterval=(int)MathMax(1,InpGapObservationIntervalSeconds);
    if(g_gapJournalReady &&
       (g_gapLastJournalTime==0 || serverNow-g_gapLastJournalTime>=journalInterval))
      {
