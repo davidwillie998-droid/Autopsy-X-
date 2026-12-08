@@ -68,6 +68,16 @@ class HedgingPyramidLegRegistrarTests(unittest.TestCase):
         self.assertIn("exitRecord.actionLocked", self.source)
         self.assertIn("EXISTING_VIRTUAL_EXIT_IDENTITY_OR_LIFECYCLE_CONFLICT", self.source)
 
+    def test_new_leg_requires_a_real_unique_setup_identity(self):
+        self.assertIn("NEW_HEDGING_LEG_REQUIRES_UNIQUE_SETUP_ID", self.source)
+        self.assertIn('stateTemplate.setupId==""', self.source)
+        self.assertIn('stateTemplate.setupId=="PYRAMID_CONTINUATION"', self.source)
+        self.assertNotIn('legState.setupId="PYRAMID_CONTINUATION"', self.source)
+
+    def test_existing_leg_keeps_its_persisted_setup_identity_on_retry(self):
+        self.assertIn("SAxPositionState legState=stateFound?savedState.state:stateTemplate;", self.source)
+        self.assertIn("if(!stateFound)", self.source)
+
     def test_component_remains_observation_and_registration_only(self):
         self.assertIn("Call only after OpenMarket has confirmed", self.source)
         self.assertIn("No order submission", self.source)
