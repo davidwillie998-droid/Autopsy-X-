@@ -533,6 +533,13 @@ public:
                 const string instanceId,string &reservationId,string &error)
      {
       reservationId="";
+      if(StringLen(instanceId)==0 || StringLen(instanceId)>128 ||
+         !MathIsValidNumber(decision.proposedRiskMoney) ||
+         decision.proposedRiskMoney<=0.0)
+        {
+         error="DISTRIBUTED_RISK_RESERVATION_IDENTITY_OR_AMOUNT_INVALID";
+         return(false);
+        }
       if(m_journalPending)
         {
          error="DISTRIBUTED_RISK_PENDING_JOURNAL_MUST_BE_RECOVERED_BEFORE_NEW_RESERVATION";
