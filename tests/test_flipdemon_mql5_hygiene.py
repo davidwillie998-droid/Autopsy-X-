@@ -209,7 +209,10 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertIn("SYMBOL_VOLUME_STEP", preflight)
         self.assertIn("SYMBOL_VOLUME_LIMIT", preflight)
         self.assertIn("AxBrokerSymbolOrderPreflight(campaign.dir,requestedLots", main)
-        self.assertIn("g_accountRisk.Evaluate(_Symbol,campaign.dir,candidateLots", main)
+        self.assertIn("AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots", main)
+        self.assertIn("g_risk.CalculateLotSizeFromMoney(", main)
+        self.assertIn("g_accountRisk.EvaluateMonetaryWithReservations(", main)
+        self.assertIn("approvedLots=MathMin(requestedLots,survivalAllowedLots);", main)
 
     def test_copybuffer_results_are_checked_for_exact_or_minimum_count(self):
         failures = []
