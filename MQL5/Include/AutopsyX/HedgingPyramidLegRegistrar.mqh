@@ -162,6 +162,17 @@ public:
          return(false);
         }
 
+      // A confirmed continuation leg must retain its own unique setup identity.
+      // Do not manufacture a shared placeholder that would collapse attribution
+      // across separate broker positions or corrupt restart recovery.
+      if(!stateFound &&
+         (stateTemplate.setupId=="" ||
+          stateTemplate.setupId=="PYRAMID_CONTINUATION"))
+        {
+         reason="NEW_HEDGING_LEG_REQUIRES_UNIQUE_SETUP_ID";
+         return(false);
+        }
+
       SAxPositionState legState=stateFound?savedState.state:stateTemplate;
       if(!stateFound)
         {
@@ -175,7 +186,6 @@ public:
          legState.maeCurrency=0.0;
          legState.entryDealId=firstEntryDeal;
          legState.entryReason="PYRAMID_CONTINUATION";
-         if(legState.setupId=="") legState.setupId="PYRAMID_CONTINUATION";
          legState.lastAccountedDealTicket=0;
          legState.partialTaken=false;
          legState.modifyFailCount=0;
