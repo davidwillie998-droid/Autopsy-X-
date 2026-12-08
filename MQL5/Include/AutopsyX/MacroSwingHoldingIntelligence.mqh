@@ -15,6 +15,7 @@ enum ENUM_AX_MACRO_SWING_EVIDENCE
   {
    AX_MACRO_SWING_INTEREST_DIFFERENTIAL=0,
    AX_MACRO_SWING_COT_POSITIONING,
+   AX_MACRO_SWING_QUARTERLY_SHIFT,
    AX_MACRO_SWING_SEASONALITY
   };
 
@@ -61,7 +62,7 @@ private:
 
    bool ValidObservation(const SAxMacroSwingObservation &item,
                          const datetime asOf,
-                         const bool requireSeasonalSamples) const
+                         const bool requireCompletedHistory) const
      {
       if(!item.available || !ValidDirection(item.direction) ||
          item.direction==AX_MACRO_SWING_DIR_NEUTRAL)
@@ -80,7 +81,7 @@ private:
          return(false);
       if((long)(asOf-item.publicationTime)>m_maxAgeSeconds)
          return(false);
-      if(requireSeasonalSamples &&
+      if(requireCompletedHistory &&
          (item.periodEndTime<=0 || item.periodEndTime>asOf ||
           item.sampleCount<m_minSeasonalSamples))
          return(false);
@@ -126,11 +127,12 @@ public:
 
    // COT direction must be derived from the correct market-specific category
    // upstream. This contract validates provenance, not category semantics.
-   // Seasonal periodEndTime and sampleCount must describe completed history only.
+   // Quarterly and seasonal periodEndTime/sampleCount must describe completed history only.
    bool Evaluate(const int swingDirection,
                  const datetime asOf,
                  const SAxMacroSwingObservation &interest,
                  const SAxMacroSwingObservation &cot,
+                 const SAxMacroSwingObservation &quarterly,
                  const SAxMacroSwingObservation &seasonal,
                  SAxMacroSwingAssessment &out) const
      {
@@ -142,14 +144,15 @@ public:
          return(false);
         }
 
-      SAxMacroSwingObservation items[3];
+      SAxMacroSwingObservation items[4];
       items[0]=interest;
       items[1]=cot;
-      items[2]=seasonal;
-      for(int i=0;i<3;i++)
+      items[2]=quarterly;
+      items[3]=seasonal;
+      for(int i=0;i<4;i++)
         {
-         bool isSeasonal=(i==2);
-         if(!ValidObservation(items[i],asOf,isSeasonal))
+         bool requiresCompletedHistory=(i>=2);
+         if(!ValidObservation(items[i],asOf,requiresCompletedHistory))
             continue;
          double weight=items[i].confidence/100.0;
          if(items[i].direction==swingDirection)
