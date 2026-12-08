@@ -69,9 +69,12 @@ class HedgingPyramidLegRegistrarTests(unittest.TestCase):
         self.assertIn("EXISTING_VIRTUAL_EXIT_IDENTITY_OR_LIFECYCLE_CONFLICT", self.source)
 
     def test_new_leg_requires_a_real_unique_setup_identity(self):
-        self.assertIn("NEW_HEDGING_LEG_REQUIRES_UNIQUE_SETUP_ID", self.source)
+        self.assertIn("NEW_HEDGING_LEG_REQUIRES_DISTINCT_SETUP_AND_PARENT_CAMPAIGN_IDS", self.source)
         self.assertIn('stateTemplate.setupId==""', self.source)
         self.assertIn('stateTemplate.setupId=="PYRAMID_CONTINUATION"', self.source)
+        self.assertIn('stateTemplate.campaignId==""', self.source)
+        self.assertIn("stateTemplate.setupId==stateTemplate.campaignId", self.source)
+        self.assertIn("PARENT_CAMPAIGN_NOT_FOUND_AS_LIVE_SAME_DIRECTION_POSITION", self.source)
         self.assertNotIn('legState.setupId="PYRAMID_CONTINUATION"', self.source)
 
     def test_existing_leg_keeps_its_persisted_setup_identity_on_retry(self):
