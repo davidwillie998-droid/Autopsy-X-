@@ -48,14 +48,15 @@ class ContinuationAttributionPersistenceTests(unittest.TestCase):
         self.assertIn("rec.twinContinuationBearBonus>8.0", JOURNAL)
 
     def test_recovery_registry_upgrades_six_field_rows_without_losing_compatibility(self):
-        self.assertIn("#define AX_RECOVERY_FIELD_COUNT 13", RECOVERY)
-        self.assertIn("if(n!=6 && n!=12 && n!=AX_RECOVERY_FIELD_COUNT)", RECOVERY)
-        self.assertIn("int offset=(n==13)?1:0;", RECOVERY)
+        self.assertIn("#define AX_RECOVERY_FIELD_COUNT 14", RECOVERY)
+        self.assertIn("if(n!=6 && n!=12 && n!=13 && n!=AX_RECOVERY_FIELD_COUNT)", RECOVERY)
+        self.assertIn("int offset=(n>=13)?1:0;", RECOVERY)
         self.assertIn("StringToDouble(fields[11+offset])", RECOVERY)
         # The final continuation field uses the same offset mapping as the preceding fields.
         self.assertIn("StringToDouble(fields[11+offset])", RECOVERY)
-        self.assertIn('m_records[m_count].entryModel=(n==13 && fields[3]!="")?fields[3]:"UNKNOWN";', RECOVERY)
+        self.assertIn('m_records[m_count].entryModel=(n>=13 && fields[3]!="")?fields[3]:"UNKNOWN";', RECOVERY)
         self.assertIn("m_records[i].twinContinuationBearBonus", RECOVERY)
+        self.assertIn("m_records[m_count].campaignId", RECOVERY)
 
     def test_confirmed_fill_persists_attribution_in_recovery_registry(self):
         self.assertIn("g_restartRecovery.RecordOpenSetup(newTicket", EA)
