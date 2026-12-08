@@ -127,7 +127,9 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   bool Reconcile(")]
         self.assertIn('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0', recovery)
         self.assertNotIn("IDEMPOTENCY_KEY_REUSED", recovery)
-        self.assertIn("return(ClearPendingJournal());", recovery)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_RESERVATION_JOURNAL_CLEAR_FAILED", recovery)
+        self.assertIn("error=\"\";", recovery)
+        self.assertIn("if(!ClearPendingJournal())", recovery)
 
     def test_definitive_rejections_clear_new_journal_but_expired_outcomes_do_not(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
