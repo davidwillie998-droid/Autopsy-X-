@@ -493,8 +493,9 @@ require("RISK_AUDIT_PERSISTENCE_FAILED" in account_risk
 require("#include <AutopsyX/AccountRiskCalculator.mqh>" in ea
         and "CAccountRiskCalculator g_accountRisk;" in ea,
         "account risk calculator is included and instantiated by the EA")
-require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent()" in ea,
-        "final broker exposure is re-scanned immediately before market order submission with execution deviation")
+require("g_accountRisk.EvaluateMonetaryWithReservations(" in ea
+        and "_Symbol,dir,lots,slPrice,deviationPts," in ea,
+        "final broker exposure is re-scanned against the adaptive monetary budget before market order submission")
 require("maxAdverseSlippagePoints*point" in account_risk
         and "tick.ask+slippageBuffer" in account_risk
         and "tick.bid-slippageBuffer" in account_risk,
