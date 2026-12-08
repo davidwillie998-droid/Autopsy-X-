@@ -47,6 +47,20 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         cls.account_risk = (root / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text()
         cls.expert = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
 
+    def test_corrupt_journal_numeric_values_fail_closed(self):
+        load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
+        self.assertIn("!MathIsValidNumber(pendingRisk)", load)
+        self.assertIn("!MathIsValidNumber(baselineRisk)", load)
+        self.assertIn("pendingRisk<=0.0", load)
+        self.assertIn("baselineRisk<0.0", load)
+
+    def test_execution_marker_accepts_only_explicit_states_or_legacy_format(self):
+        load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
+        self.assertIn('(count==8 && (fields[7]=="0" || fields[7]=="1"))', load)
+        self.assertIn("count==7 || fields[7]==\"1\"", load)
+        self.assertIn("StringLen(fields[2])>128", load)
+        self.assertIn("StringLen(fields[3])>128", load)
+
     def test_pending_reservation_is_written_before_network_request(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
         self.assertLess(reserve.index("SavePendingJournal()"), reserve.index('Post("/risk/reserve",body,response,error)'))
