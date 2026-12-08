@@ -430,9 +430,9 @@ require("struct SAxRiskSizingDecision" in risk
 require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
         and "OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk,
         "one-lot and normalized-volume stop risk use broker-aware profit calculations")
-require("CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)" in ea
+require("CalculateLotSizeFromMoney(" in ea
         and "sizingDecision.rejectionReason" in ea,
-        "EA logs the risk engine sizing decision at the entry evaluation point")
+        "EA logs the adaptive monetary risk sizing decision at the entry evaluation point")
 require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
         and "m_maxRiskPercent" not in risk,
         "legacy base-size compatibility input has no fixed maximum percentage clamp")
