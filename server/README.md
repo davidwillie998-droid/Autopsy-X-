@@ -71,14 +71,16 @@ before using these endpoints.
 
 ## FLIPDEMON distributed risk coordinator
 
+Macro evidence is stored separately from the transient tick/account cache. To enable macro ingestion, configure `MACRO_EVIDENCE_PATH` as an absolute file path on the service's verified persistent disk, then set `MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED`. The service reports `macroEvidenceReady: true` from `GET /health` only after the store opens successfully. Without that configuration, `POST /ingest/macro` returns HTTP 503. Writes use a temporary file followed by an atomic rename; if persistence fails, the in-memory record is not updated. This preserves received observations across restarts, but does not create or verify upstream market data.
+
 The bridge's original `/state` cache is in-memory and is **not** an execution-risk authority. FLIPDEMON's coordinator uses a separate SQLite ledger with atomic `BEGIN IMMEDIATE` transactions. It is disabled unless both `RISK_COORDINATOR_KEY` and an absolute `RISK_LEDGER_PATH` are configured. The coordinator has its own `x-risk-coordinator-key` header. It never falls back to `BRIDGE_KEY`.
 
 ### Required deployment configuration
 
 - Run Node.js **22.13 or later**.
-- Attach a persistent disk to the single bridge service instance and set `RISK_LEDGER_PATH` to a file on that disk (for example, `/var/data/flipdemon-risk.sqlite`).
+- Attach a persistent disk to the single bridge service instance. Set `RISK_LEDGER_PATH` to a file on that disk (for example, `/var/data/flipdemon-risk.sqlite`) and `MACRO_EVIDENCE_PATH` to a separate file on the same disk (for example, `/var/data/macro-evidence.json`).
 - Set a long, random (at least 32 characters) `RISK_COORDINATOR_KEY` in the host's secret environment settings. Do not put it in Git, dashboard JavaScript, or committed EA inputs.
-- After verifying that `RISK_LEDGER_PATH` is mounted on durable storage that survives service restarts and redeploys, set `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED`. Without this explicit operator acknowledgement, the API stays disabled even if the path is absolute.
+- After verifying both paths are mounted on durable storage that survives service restarts and redeploys, set `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED` and `MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED`. Without the corresponding explicit acknowledgement, each store stays disabled even if its path is absolute.
 - Keep the service to one instance. SQLite WAL is appropriate for one service process and a persistent local disk, not multiple independent replicas or network filesystems.
 - Set readiness only when `GET /health` returns `riskCoordinatorReady: true`. If storage or the key is missing, the risk endpoints return HTTP 503.
 
