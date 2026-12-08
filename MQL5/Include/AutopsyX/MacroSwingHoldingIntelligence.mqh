@@ -49,7 +49,7 @@ struct SAxMacroSwingAssessment
 class CMacroSwingHoldingIntelligence
   {
 private:
-   int    m_minSeasonalSamples;
+   int    m_minCompletedHistorySamples;
    double m_minEvidenceConfidence;
    long   m_maxAgeSeconds;
 
@@ -83,7 +83,7 @@ private:
          return(false);
       if(requireCompletedHistory &&
          (item.periodEndTime<=0 || item.periodEndTime>asOf ||
-          item.sampleCount<m_minSeasonalSamples))
+          item.sampleCount<m_minCompletedHistorySamples))
          return(false);
       return(true);
      }
@@ -105,21 +105,21 @@ private:
 public:
    CMacroSwingHoldingIntelligence(void)
      {
-      m_minSeasonalSamples=8;
+      m_minCompletedHistorySamples=8;
       m_minEvidenceConfidence=50.0;
       m_maxAgeSeconds=1209600; // 14 days; caller may tighten per source.
      }
 
-   bool Configure(const int minSeasonalSamples,
+   bool Configure(const int minCompletedHistorySamples,
                   const double minEvidenceConfidence,
                   const long maxAgeSeconds)
      {
-      if(minSeasonalSamples<2 || minSeasonalSamples>1000 ||
+      if(minCompletedHistorySamples<2 || minCompletedHistorySamples>1000 ||
          !MathIsValidNumber(minEvidenceConfidence) ||
          minEvidenceConfidence<0.0 || minEvidenceConfidence>100.0 ||
          maxAgeSeconds<=0)
          return(false);
-      m_minSeasonalSamples=minSeasonalSamples;
+      m_minCompletedHistorySamples=minCompletedHistorySamples;
       m_minEvidenceConfidence=minEvidenceConfidence;
       m_maxAgeSeconds=maxAgeSeconds;
       return(true);
