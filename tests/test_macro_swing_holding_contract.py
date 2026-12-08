@@ -37,7 +37,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("SAxMacroSwingObservation items[4]", self.source)
         self.assertIn("bool requiresCompletedHistory=(i>=2)", self.source)
         self.assertIn("item.periodEndTime>asOf", self.source)
-        self.assertIn("item.sampleCount<m_minSeasonalSamples", self.source)
+        self.assertIn("item.sampleCount<m_minCompletedHistorySamples", self.source)
 
     def test_unavailable_evidence_is_neutral_and_non_authoritative(self):
         self.assertIn("AX_MACRO_SWING_DIR_NEUTRAL", self.source)
