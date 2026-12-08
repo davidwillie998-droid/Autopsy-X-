@@ -22,6 +22,24 @@ def test_hedging_lifecycle_rejects_mixed_direction_or_unprotected_legs():
     assert 'snapshot.grossLots+=live.volume' in ENGINE
 
 
+
+def test_lifecycle_groups_legs_by_persisted_parent_campaign_not_global_direction():
+    assert "const CPositionStateRegistry &positionStates" in ENGINE
+    assert "positionStates.FindByIdentifier(live.positionIdentifier,stateRecord)" in ENGINE
+    assert "stateRecord.state.campaignId" in ENGINE
+    assert "campaignDirections[groupIndex]!=live.direction" in ENGINE
+    assert "snapshot.campaignCount=groupCount;" in ENGINE
+    assert "g_positionStateRegistry," in EA
+    assert "lifecycle.Evaluate(positions,positionStates,virtualExits,campaigns,snapshot)" in (
+        ROOT / "MQL5/Include/AutopsyX/HedgingPyramidLegRegistrar.mqh"
+    ).read_text()
+
+
+def test_independent_opposite_direction_campaigns_are_not_misclassified_as_one_campaign():
+    assert "else if(campaignDirections[groupIndex]!=live.direction)" in ENGINE
+    assert "else if(live.direction!=snapshot.direction)" not in ENGINE
+    assert "DUPLICATE_HEDGING_LEG_SETUP_ID" in ENGINE
+
 def test_ticket_lifecycle_is_observation_only_and_does_not_authorize_multi_leg_execution():
     assert 'CTrade' not in ENGINE
     assert 'OrderSend(' not in ENGINE
