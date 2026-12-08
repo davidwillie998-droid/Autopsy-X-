@@ -3603,6 +3603,29 @@ bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &r
       grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason));
   }
 
+// Attach the current gross adaptive monetary allowance to an exposure-only
+// broker snapshot before sending it to the distributed ledger. Scan() intentionally
+// carries no policy budget of its own.
+bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reason)
+  {
+   if(!snapshot.exposureKnown)
+     {
+      reason="BROKER_EXPOSURE_SNAPSHOT_UNKNOWN";
+      return(false);
+     }
+   double grossCapacityMoney=0.0;
+   int maximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+   if(!g_adaptiveSurvivalCapacity.CalculateGrossCapacityMoney(
+         g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+         (InpExecutionMode==AX_EXEC_LIVE),maximumAge,
+         grossCapacityMoney,reason))
+      return(false);
+   snapshot.hardRiskBudgetMoney=grossCapacityMoney;
+   snapshot.remainingRiskBudgetMoney=MathMax(0.0,
+      grossCapacityMoney-snapshot.existingRiskMoney);
+   return(true);
+  }
+
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
 // Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
