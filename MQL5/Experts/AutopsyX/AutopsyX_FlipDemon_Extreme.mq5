@@ -4364,10 +4364,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    if(!g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,"AXFDX",newTicket,fillPrice,execErr,fillLatencyMs,actualLots,entryOutcomeUncertain,g_iq200Telemetry,lifecycleSetupId))
      {
       g_executionLatency.RecordOrderCall(GetMicrosecondCount()-orderCallStartUs);
-      if(!entryOutcomeUncertain && g_tradeLifecycle.State()==AX_LIFECYCLE_ORDER_SUBMITTED &&
-         !g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED))
-         PrintFormat("FLIPDEMON LIFECYCLE ERROR: failed order could not enter FAILED (%s).",
-                     g_tradeLifecycle.LastError());
+      if(!entryOutcomeUncertain && g_tradeLifecycle.State()==AX_LIFECYCLE_ORDER_SUBMITTED)
+        {
+         if(!g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED))
+            PrintFormat("FLIPDEMON LIFECYCLE ERROR: failed order could not enter FAILED (%s).",
+                        g_tradeLifecycle.LastError());
+        }
       g_consecutiveExecFailures++;
       g_risk.RegisterExecutionFailure(); // feeds CRiskEngine's own MaxExecutionFailures circuit breaker
                                           // (spec section 18) - a distinct counter/threshold from
