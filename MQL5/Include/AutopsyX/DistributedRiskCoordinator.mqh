@@ -69,19 +69,26 @@ private:
       FileClose(handle);
       string fields[];
       int count=StringSplit(line,'|',fields);
+      double pendingRisk=(count>=5)?StringToDouble(fields[4]):0.0;
+      double baselineRisk=(count>=6)?StringToDouble(fields[5]):-1.0;
+      bool executionMarkerValid=(count==7 ||
+                                (count==8 && (fields[7]=="0" || fields[7]=="1")));
       if((count!=7 && count!=8) ||
          fields[0]!=(string)AccountInfoInteger(ACCOUNT_LOGIN) ||
          fields[1]!=AccountInfoString(ACCOUNT_SERVER) ||
-         StringLen(fields[2])==0 || StringLen(fields[3])<8 ||
-         StringToDouble(fields[4])<=0.0 || StringToDouble(fields[5])<0.0)
+         StringLen(fields[2])==0 || StringLen(fields[2])>128 ||
+         StringLen(fields[3])<8 || StringLen(fields[3])>128 ||
+         !MathIsValidNumber(pendingRisk) || pendingRisk<=0.0 ||
+         !MathIsValidNumber(baselineRisk) || baselineRisk<0.0 ||
+         !executionMarkerValid)
         {
          error="DISTRIBUTED_RISK_JOURNAL_INVALID_OR_WRONG_ACCOUNT";
          return(false);
         }
       m_pendingInstance=fields[2];
       m_pendingKey=fields[3];
-      m_pendingRiskMoney=StringToDouble(fields[4]);
-      m_pendingBaselineRisk=StringToDouble(fields[5]);
+      m_pendingRiskMoney=pendingRisk;
+      m_pendingBaselineRisk=baselineRisk;
       m_pendingReservationId=fields[6];
       // Legacy seven-field journals predate the execution-state marker. Treat
       // them as ambiguous rather than risking release of an in-flight order.
