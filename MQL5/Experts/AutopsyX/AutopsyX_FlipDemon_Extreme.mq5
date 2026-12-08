@@ -5011,8 +5011,28 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       else
         {
          g_accountRiskIntegrityLock=true;
-         PrintFormat("FLIPDEMON PYRAMID: confirmed fill but central settlement failed (%s).",settlementError);
+         g_distributedRecoveryPending=true;
+         if(!EventSetTimer(1))
+           {
+            g_accountRiskIntegrityLock=true;
+            Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+           }
+         PrintFormat("FLIPDEMON PYRAMID: confirmed fill but central settlement failed; recovery queued (%s).",settlementError);
         }
+     }
+   else if(reservationActive)
+     {
+      // A confirmed broker add with an unavailable post-fill snapshot is not a
+      // rejection. Keep the uncertain reservation and explicitly schedule recovery.
+      g_accountRiskIntegrityLock=true;
+      g_distributedRecoveryPending=true;
+      if(!EventSetTimer(1))
+        {
+         g_accountRiskIntegrityLock=true;
+         Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+        }
+      settlementError="PYRAMID_POST_FILL_BROKER_EXPOSURE_UNKNOWN_RESERVATION_RETAINED";
+      Print("FLIPDEMON PYRAMID: post-fill exposure is unknown; reservation retained and recovery queued.");
      }
    double pyramidPostFillCapacityMoney=0.0;
    string pyramidPostFillCapacityReason="";
