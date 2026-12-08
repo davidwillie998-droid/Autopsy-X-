@@ -31,6 +31,8 @@
 #include <AutopsyX/Liquidity.mqh>
 #include <AutopsyX/Regime.mqh>
 #include <AutopsyX/MacroRegime.mqh>
+#include <AutopsyX/MacroSwingHoldingIntelligence.mqh>
+#include <AutopsyX/MacroSwingBridgeAdapter.mqh>
 #include <AutopsyX/VolatilityEngine.mqh>
 #include <AutopsyX/RegimeIntelligenceEngine.mqh>
 #include <AutopsyX/RegimeClassifierEngine.mqh>
@@ -348,6 +350,14 @@ input int            InpMaxExecutionFailures    = 5;        // Max consecutive o
 
 input group "=== EXECUTION MODE & EMERGENCY CONTROLS ===";
 input ENUM_AX_EXECUTION_MODE InpExecutionMode = AX_EXEC_ANALYSIS_ONLY; // ANALYSIS_ONLY sends no orders at all - see EmergencyControls.mqh
+input group "=== MACRO SWING HOLDING (ADVISORY ONLY) ===";
+input string InpMacroBridgeUrl = ""; // HTTPS bridge base URL; add exact host to MT5 WebRequest allowlist
+input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the risk-coordinator key
+input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
+input int InpMacroRequestTimeoutMs = 5000;
+input int InpMacroEvidenceMaxAgeSeconds = 1209600; // 14 days
+input int InpMacroMinimumHistorySamples = 8;
+input double InpMacroMinimumConfidence = 50.0;
 
 input group "=== DISTRIBUTED ACCOUNT RISK COORDINATOR ===";
 input string InpRiskCoordinatorUrl = ""; // HTTPS base URL for the persistent risk service
@@ -512,6 +522,11 @@ CStructureEngine      g_holdingStructureW1;
 CStructureEngine      g_holdingStructureD1;
 CStructureEngine      g_holdingStructureH4;
 CStructureEngine      g_holdingStructureH1;
+CMacroSwingBridgeAdapter g_macroSwingBridge;
+SAxMacroSwingAssessment g_macroHoldingAssessment;
+bool g_macroHoldingAssessmentReady=false;
+int g_macroHoldingDirection=AX_MACRO_SWING_DIR_NEUTRAL;
+string g_macroHoldingLastLoggedReason="";
 datetime g_holdingW1Bar=0;
 datetime g_holdingD1Bar=0;
 datetime g_holdingH4Bar=0;
@@ -690,8 +705,37 @@ void AxUpdateHoldingStructures(void)
      { g_holdingH1Bar=bar; g_holdingStructureH1.Update(); }
   }
 
+void AxUpdateMacroHoldingAssessment(const ENUM_AX_DIR heldDirection)
+  {
+   if(heldDirection!=AX_DIR_BUY && heldDirection!=AX_DIR_SELL)
+      return;
+   int direction=(heldDirection==AX_DIR_BUY)?AX_MACRO_SWING_DIR_BULLISH:
+                                                AX_MACRO_SWING_DIR_BEARISH;
+   SAxMacroSwingAssessment assessment;
+   if(!g_macroSwingBridge.Evaluate(direction,TimeCurrent(),assessment))
+      return;
+   g_macroHoldingAssessment=assessment;
+   g_macroHoldingAssessmentReady=assessment.dataQualified;
+   g_macroHoldingDirection=direction;
+   if(assessment.reason!=g_macroHoldingLastLoggedReason)
+     {
+      PrintFormat("AUTOPSY X MACRO HOLDING: direction=%s qualified=%s aligned=%s opposed=%s support=%d/%.2f oppose=%d/%.2f publication=%s reason=%s. Advisory only; W1/D1/H4 retain exit authority.",
+         heldDirection==AX_DIR_BUY?"BUY":"SELL",
+         assessment.dataQualified?"yes":"no",
+         assessment.macroAligned?"yes":"no",
+         assessment.macroOpposed?"yes":"no",
+         assessment.supportingCount,assessment.supportingScore,
+         assessment.opposingCount,assessment.opposingScore,
+         assessment.latestPublicationTime>0?
+            TimeToString(assessment.latestPublicationTime,TIME_DATE|TIME_MINUTES):"NONE",
+         assessment.reason);
+      g_macroHoldingLastLoggedReason=assessment.reason;
+     }
+  }
+
 bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
   {
+   AxUpdateMacroHoldingAssessment(heldDirection);
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
@@ -5749,6 +5793,18 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
+   if(InpMacroBridgeUrl!="" || InpMacroBridgeKey!="")
+     {
+      if(!g_macroSwingBridge.Configure(InpMacroBridgeUrl,InpMacroBridgeKey,
+            InpMacroRequestTimeoutMs,InpMacroEvidenceMaxAgeSeconds,
+            InpMacroMinimumHistorySamples,InpMacroMinimumConfidence))
+         PrintFormat("AUTOPSY X MACRO HOLDING: bridge disabled (%s).",
+                     g_macroSwingBridge.Reason());
+      else
+         Print("AUTOPSY X MACRO HOLDING: authenticated HTTPS adapter configured. Add bridge host to MT5 WebRequest allowlist.");
+     }
+   else
+      Print("AUTOPSY X MACRO HOLDING: no bridge credentials configured; macro evidence remains neutral and structural holding remains active.");
    if(InpEnablePurePriceActionDiagnostics)
      {
       g_purePriceActionReady=g_purePriceAction.Init(_Symbol,InpRegimeTimeframe,InpPurePriceActionLookback,InpEnablePurePriceActionJournal);
@@ -8230,6 +8286,17 @@ void OnTick(void)
 void OnTimer(void)
   {
    AxObserveGapHour();
+   if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
+      InpMacroRefreshSeconds>0 &&
+      (g_macroSwingBridge.LastFetch()==0 ||
+       TimeCurrent()-g_macroSwingBridge.LastFetch()>=InpMacroRefreshSeconds))
+     {
+      if(!g_macroSwingBridge.Refresh(_Symbol,TimeCurrent()))
+         PrintFormat("AUTOPSY X MACRO HOLDING: refresh unavailable (%s). Missing/stale evidence stays neutral.",
+                     g_macroSwingBridge.Reason());
+      else if(g_haveOpenPosition)
+         AxUpdateMacroHoldingAssessment(g_posState.dir);
+     }
    // Checkpoint only the legacy single-position snapshot outside the tick path.
    // Hedging legs persist through their identifier-keyed state, exit and close ledgers;
    // this timer must never checkpoint a multi-position campaign through g_posState.
