@@ -4379,7 +4379,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          // rejection. Keep the server reservation and durable journal active.
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         EventSetTimer(1);
+         if(!EventSetTimer(1))
+            {
+             g_accountRiskIntegrityLock=true;
+             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            }
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: execution outcome is ambiguous; reservation retained and all new entries locked (%s).",
                      execErr);
         }
@@ -4400,7 +4404,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
            {
             g_accountRiskIntegrityLock=true;
             g_distributedRecoveryPending=true;
-            EventSetTimer(1);
+            if(!EventSetTimer(1))
+            {
+             g_accountRiskIntegrityLock=true;
+             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            }
             PrintFormat("FLIPDEMON DISTRIBUTED RISK: rejected-order reservation could not be safely released; recovery lock retained (%s).",
                         releaseError);
            }
@@ -4888,7 +4896,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      {
       g_accountRiskIntegrityLock=true;
       g_distributedRecoveryPending=true;
-      EventSetTimer(1);
+      if(!EventSetTimer(1))
+            {
+             g_accountRiskIntegrityLock=true;
+             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            }
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: execution journal could not be armed; broker request was not sent and reservation remains under recovery (%s).",
                   uncertaintyError);
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -4925,7 +4937,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
               {
                g_accountRiskIntegrityLock=true;
                g_distributedRecoveryPending=true;
-               EventSetTimer(1);
+               if(!EventSetTimer(1))
+            {
+             g_accountRiskIntegrityLock=true;
+             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            }
                PrintFormat("FLIPDEMON PYRAMID: rejection could not be journaled; reservation retained and recovery locked (%s).",
                            rejectionError);
               }
@@ -4942,7 +4958,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                  {
                   g_accountRiskIntegrityLock=true;
                   g_distributedRecoveryPending=true;
-                  EventSetTimer(1);
+                  if(!EventSetTimer(1))
+            {
+             g_accountRiskIntegrityLock=true;
+             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            }
                   PrintFormat("FLIPDEMON PYRAMID: definitive rejection recorded; reservation release deferred to recovery (%s).",
                               releaseError);
                  }
