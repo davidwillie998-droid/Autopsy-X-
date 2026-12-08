@@ -563,8 +563,11 @@ public:
         }
 
       m_requestCounter++;
+      // Millisecond identity prevents a terminal restart within the same second
+      // from recreating the previous request key after the counter resets.
+      long requestTimeMs=NextSnapshotTimeMs();
       string idempotencyKey=StringFormat("%s-%I64d-%I64d",m_instanceId,
-                                         (long)TimeGMT(),(long)m_requestCounter);
+                                         requestTimeMs,(long)m_requestCounter);
       string body="{"+AccountFields()+","+
                   "\"instanceId\":\""+JsonEscape(instanceId)+"\","+
                   "\"idempotencyKey\":\""+idempotencyKey+"\","+
