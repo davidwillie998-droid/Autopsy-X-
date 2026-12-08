@@ -5541,15 +5541,20 @@ int OnInit(void)
    if(!AxLogBrokerCompatibility())
       return(INIT_FAILED);
 
-   // Position lifecycle compatibility is an explicit UBCE capability, not a broker-name
-   // guess. Hedging and exchange modes remain blocked until their ticket-level lifecycle
-   // adapters are fully validated against close, partial-close, recovery and campaign flows.
-   if(g_brokerSnapshot.positionManagementCapability!=AX_CAPABILITY_SUPPORTED)
+   // Unsupported position-management models must block LIVE execution, not analysis.
+   // ANALYSIS_ONLY sends no broker orders and must remain attachable for observation,
+   // diagnostics and research on hedging/exchange accounts.
+   if(InpExecutionMode==AX_EXEC_LIVE &&
+      g_brokerSnapshot.positionManagementCapability!=AX_CAPABILITY_SUPPORTED)
      {
-      PrintFormat("AUTOPSY X: position lifecycle unsupported (%s). Analysis-only attachment is not enabled on this account model; execution remains blocked until the adapter is validated.",
+      PrintFormat("AUTOPSY X: LIVE execution refused because position lifecycle is unsupported (%s). Analysis-only attachment remains available.",
                   g_brokerSnapshot.positionManagementReason);
       return(INIT_FAILED);
      }
+   if(InpExecutionMode!=AX_EXEC_LIVE &&
+      g_brokerSnapshot.positionManagementCapability!=AX_CAPABILITY_SUPPORTED)
+      PrintFormat("AUTOPSY X: non-live attachment permitted; broker position-management capability remains unsupported (%s). No live execution is enabled.",
+                  g_brokerSnapshot.positionManagementReason);
 
    // Real broker orders require the authenticated cross-terminal coordinator. Analysis and
    // paper modes remain usable without a remote service; LIVE mode fails initialization closed.
@@ -5868,11 +5873,14 @@ int OnInit(void)
 
    g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_executionEligibility.Configure(1.2,0.0);
-   if(!g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries))
+   bool executionAdapterReady=g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
+   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE)
      {
-      Print("FLIPDEMON INIT FAILED: broker execution filling policy is unsupported.");
+      Print("FLIPDEMON INIT FAILED: LIVE execution requires a supported broker filling policy.");
       return(INIT_FAILED);
      }
+   if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
+      Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
    g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
                      InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
                      InpOpposingExitConfidence,InpUseAtrStops,
