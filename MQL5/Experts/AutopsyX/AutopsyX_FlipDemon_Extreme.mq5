@@ -8247,7 +8247,8 @@ void OnTimer(void)
      {
       SAxAccountRiskSnapshot recoverySnapshot;
       string recoveryError="";
-      if(!g_accountRisk.Scan(recoverySnapshot) || !recoverySnapshot.exposureKnown)
+      if(!g_accountRisk.Scan(recoverySnapshot) || !recoverySnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(recoverySnapshot,recoveryError))
         {
          g_accountRiskIntegrityLock=true;
          if(InpVerboseLogging)
