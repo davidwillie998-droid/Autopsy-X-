@@ -31,7 +31,11 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
     def test_stale_records_are_rejected(self):
         self.assertIn("(long)(asOf-item.publicationTime)>m_maxAgeSeconds", self.source)
 
-    def test_seasonality_requires_completed_period_and_minimum_sample(self):
+    def test_quarterly_shift_and_seasonality_require_completed_history(self):
+        self.assertIn("AX_MACRO_SWING_QUARTERLY_SHIFT", self.source)
+        self.assertIn("const SAxMacroSwingObservation &quarterly", self.source)
+        self.assertIn("SAxMacroSwingObservation items[4]", self.source)
+        self.assertIn("bool requiresCompletedHistory=(i>=2)", self.source)
         self.assertIn("item.periodEndTime>asOf", self.source)
         self.assertIn("item.sampleCount<m_minSeasonalSamples", self.source)
 
