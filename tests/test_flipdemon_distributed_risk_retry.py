@@ -18,7 +18,7 @@ class DistributedRiskRetryContractTests(unittest.TestCase):
         self.assertIn("StringLen(instanceId)>128", guard)
         self.assertIn("!MathIsValidNumber(decision.proposedRiskMoney)", guard)
         self.assertIn("decision.proposedRiskMoney<=0.0", guard)
-        self.assertLess(guard.index("DISTRIBUTED_RISK_RESERVATION_IDENTITY_OR_AMOUNT_INVALID"), guard.index("if(m_journalPending)"))
+        self.assertLess(method.index("DISTRIBUTED_RISK_RESERVATION_IDENTITY_OR_AMOUNT_INVALID"), method.index("if(m_journalPending)"))
 
     def test_reservation_retry_reuses_the_original_request_payload(self):
         method = self.reserve_method
