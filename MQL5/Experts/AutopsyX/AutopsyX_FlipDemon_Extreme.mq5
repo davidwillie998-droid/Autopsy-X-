@@ -4905,14 +4905,37 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         {
          if(reservationActive)
            {
-            SAxAccountRiskSnapshot releaseSnapshot;
-            string releaseError="";
-            if(!g_accountRisk.Scan(releaseSnapshot) ||
-               !AxStampAdaptiveSurvivalBudget(releaseSnapshot,releaseError) ||
-               !g_distributedRiskCoordinator.Release(reservationId,instanceId,releaseSnapshot,releaseError))
+            // The execution adapter returned a definitive non-ambiguous failure.
+            // Persist that broker outcome before attempting release. If the release
+            // or snapshot fails, OnTimer retries the same definitive resolution.
+            string rejectionError="";
+            if(!g_distributedRiskCoordinator.MarkExecutionRejected(rejectionError))
               {
                g_accountRiskIntegrityLock=true;
-               PrintFormat("FLIPDEMON PYRAMID: failed-order reservation retained (%s).",releaseError);
+               g_distributedRecoveryPending=true;
+               EventSetTimer(1);
+               PrintFormat("FLIPDEMON PYRAMID: rejection could not be journaled; reservation retained and recovery locked (%s).",
+                           rejectionError);
+              }
+            else
+              {
+               g_distributedRejectedCallbackPending=true;
+               SAxAccountRiskSnapshot releaseSnapshot;
+               string releaseError="";
+               if(!g_accountRisk.Scan(releaseSnapshot) ||
+                  !releaseSnapshot.exposureKnown ||
+                  !AxStampAdaptiveSurvivalBudget(releaseSnapshot,releaseError) ||
+                  !g_distributedRiskCoordinator.ResolveDefinitiveRejection(
+                     releaseSnapshot,releaseError))
+                 {
+                  g_accountRiskIntegrityLock=true;
+                  g_distributedRecoveryPending=true;
+                  EventSetTimer(1);
+                  PrintFormat("FLIPDEMON PYRAMID: definitive rejection recorded; reservation release deferred to recovery (%s).",
+                              releaseError);
+                 }
+               else
+                  g_distributedRejectedCallbackPending=false;
               }
            }
          PrintFormat("FLIPDEMON PYRAMID: broker rejected add (%s).",executionError);
@@ -8636,7 +8659,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       bool terminalWithoutFill=(orderState==ORDER_STATE_CANCELED ||
                                 orderState==ORDER_STATE_REJECTED ||
                                 orderState==ORDER_STATE_EXPIRED);
-      if(relevant && orderComment=="AXFDX" && terminalWithoutFill &&
+      if(relevant && StringFind(orderComment,"AXFDX")==0 && terminalWithoutFill &&
          g_distributedRecoveryPending && g_distributedRiskCoordinator.HasPendingJournal())
         {
          g_distributedRejectedCallbackPending=true;
@@ -8650,7 +8673,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    // ambiguous responses are deliberately excluded. No HTTP or file I/O occurs
    // inside this callback; OnTimer performs the fresh snapshot and release.
    if(trans.type==TRADE_TRANSACTION_REQUEST && relevant &&
-      request.action==TRADE_ACTION_DEAL && request.comment=="AXFDX" &&
+      request.action==TRADE_ACTION_DEAL && StringFind(request.comment,"AXFDX")==0 &&
       g_distributedRiskCoordinator.HasPendingJournal())
      {
       bool accepted=(result.retcode==TRADE_RETCODE_DONE ||
