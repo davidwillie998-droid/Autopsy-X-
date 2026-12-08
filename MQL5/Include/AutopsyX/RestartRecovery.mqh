@@ -222,7 +222,7 @@ public:
             break;
            }
 
-         int offset=(n==13)?1:0;
+         int offset=(n>=13)?1:0;
          long ticketLong = StringToInteger(fields[0]);
          long positionIdLong = StringToInteger(fields[1]);
          long dirLong = StringToInteger(fields[4+offset]);
