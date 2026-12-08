@@ -110,7 +110,8 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
         self.assertIn('StringFind(error,"DISTRIBUTED_RISK_HTTP_4")==0', reserve)
         self.assertIn('StringFind(error,"EXPIRED_RESERVATION_REQUIRES_RECONCILIATION")<0', reserve)
-        self.assertIn("ClearPendingJournal();", reserve)
+        self.assertIn("!ClearPendingJournal()", reserve)
+        self.assertIn("DISTRIBUTED_RISK_JOURNAL_CLEANUP_FAILED_PENDING_STATE_RETAINED", reserve)
 
 
     def test_journal_is_exclusively_owned_by_one_chart_instance(self):
