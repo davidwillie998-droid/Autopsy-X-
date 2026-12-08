@@ -263,11 +263,17 @@ public:
          return(false);
         }
       string payload=CharArrayToString(response,0,-1,CP_UTF8);
+      string normalizedSymbol=symbol;
+      StringToUpper(normalizedSymbol);
       string responseSymbol="";
+      long recordReceivedMs=0;
       if(!ExtractScalar(payload,"symbol",responseSymbol) ||
-         responseSymbol!=symbol)
+         responseSymbol!=normalizedSymbol ||
+         !ReadInteger(payload,"receivedAtMs",recordReceivedMs) ||
+         recordReceivedMs<=0 || recordReceivedMs>(long)now*1000 ||
+         (long)now-recordReceivedMs/1000>m_maxAgeSeconds)
         {
-         m_lastReason="MACRO_BRIDGE_SYMBOL_MISMATCH";
+         m_lastReason="MACRO_BRIDGE_SYMBOL_OR_RECEIPT_INVALID";
          return(false);
         }
       string observations="";
@@ -284,7 +290,12 @@ public:
          string object="";
          if(ExtractObject(observations,categories[i],object) &&
             ParseObservation(object,categories[i],now,m_observations[i]))
-            accepted++;
+           {
+            if((long)m_observations[i].receivedTime*1000>recordReceivedMs)
+               ResetObservation(m_observations[i]);
+            else
+               accepted++;
+           }
         }
       m_lastReason=StringFormat("MACRO_EVIDENCE_REFRESHED_%d_OF_4",accepted);
       return(accepted>0);
