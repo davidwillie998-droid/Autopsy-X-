@@ -7196,6 +7196,7 @@ void AxProcessTick(void)
    // blended score is available, with new entries held until the campaign resolves.
    SAxHedgingCampaignSnapshot hedgingSnapshot;
    if(!g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
+                                            g_positionStateRegistry,
                                             g_virtualExitRegistry,
                                             g_pyramidCampaignRegistry,
                                             hedgingSnapshot))
