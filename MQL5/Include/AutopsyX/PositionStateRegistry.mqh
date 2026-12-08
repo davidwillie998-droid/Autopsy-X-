@@ -6,7 +6,7 @@
 #define AX_POSITIONSTATEREGISTRY_MQH
 #include "Defs.mqh"
 
-#define AX_POSITION_STATE_FIELD_COUNT 45
+#define AX_POSITION_STATE_FIELD_COUNT 46
 #define AX_POSITION_STATE_MAX_RECORDS 2048
 
 struct SAxPositionLifecycleRecord
@@ -63,7 +63,7 @@ private:
      {
       const SAxPositionState s=r.state;
       if(r.positionIdentifier==0 || r.ticket==0 || r.symbol=="" || r.magic==0 ||
-         !s.active || s.ticket!=r.ticket ||
+         !s.active || s.ticket!=r.ticket || StringLen(s.campaignId)==0 ||
          (s.dir!=AX_DIR_BUY && s.dir!=AX_DIR_SELL) ||
          s.entryTime<=0 || !MathIsValidNumber(s.entryPrice) || s.entryPrice<=0.0 ||
          !MathIsValidNumber(s.lots) || s.lots<=0.0 ||
@@ -132,6 +132,7 @@ private:
       fields[42]=N(s.impactCostPct);
       fields[43]=s.vwapAlignedAtEntry?"1":"0";
       fields[44]=Encode(s.entryModel);
+      fields[45]=Encode(s.campaignId);
       string line=fields[0];
       for(int i=1;i<AX_POSITION_STATE_FIELD_COUNT;i++) line+="|"+fields[i];
       return(line);
@@ -141,7 +142,7 @@ private:
      {
       string f[];
       int fieldCount=StringSplit(line,'|',f);
-      if(fieldCount!=44 && fieldCount!=AX_POSITION_STATE_FIELD_COUNT) return(false);
+      if(fieldCount!=44 && fieldCount!=45 && fieldCount!=AX_POSITION_STATE_FIELD_COUNT) return(false);
       long id=StringToInteger(f[0]),ticket=StringToInteger(f[1]),magic=StringToInteger(f[3]);
       long stateTicket=StringToInteger(f[4]);
       if(id<=0 || ticket<=0 || magic<=0 || stateTicket<=0) return(false);
@@ -191,6 +192,8 @@ private:
       s.impactCostPct=StringToDouble(f[42]);
       s.vwapAlignedAtEntry=(StringToInteger(f[43])==1);
       s.entryModel=(fieldCount>=45 && f[44]!="")?Decode(f[44]):"UNKNOWN";
+      s.campaignId=(fieldCount>=46 && f[45]!="")?Decode(f[45]):s.setupId;
+      if(s.campaignId=="") s.campaignId=StringFormat("LEGACY_POSITION_%I64u",r.positionIdentifier);
       r.state=s;
       return(ValidState(r));
      }
@@ -276,6 +279,9 @@ public:
       SAxPositionLifecycleRecord candidate;
       candidate.positionIdentifier=id; candidate.ticket=ticket;
       candidate.symbol=symbol; candidate.magic=magic; candidate.state=state;
+      if(candidate.state.campaignId=="")
+         candidate.state.campaignId=(candidate.state.setupId!="")?candidate.state.setupId:
+                                     StringFormat("LEGACY_POSITION_%I64u",id);
       if(!ValidState(candidate)) { m_failureReason="INVALID_POSITION_STATE_RECORD"; return(false); }
       int index=FindIndex(id);
       for(int ticketIndex=0;ticketIndex<m_count;ticketIndex++)
