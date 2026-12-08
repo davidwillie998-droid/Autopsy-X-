@@ -4671,7 +4671,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
    SAxRiskSizingDecision pyramidSizingDecision;
    double survivalAllowedLots=g_risk.CalculateLotSizeFromMoney(
-      g_md,lockedOrderPrice,stop,campaign.dir,remainingNewRiskMoney,
+      g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
+      stop,campaign.dir,remainingNewRiskMoney,
       pyramidSizingDecision);
    approvedLots=MathMin(requestedLots,survivalAllowedLots);
    double brokerStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
