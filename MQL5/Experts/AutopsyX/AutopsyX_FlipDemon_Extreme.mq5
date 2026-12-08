@@ -7763,19 +7763,44 @@ void AxProcessTick(void)
             if(eligible)
               {
                double stop=PositionGetDouble(POSITION_SL);
-               SAxAccountRiskDecision pyramidRiskDecision;
+               double grossSurvivalCapacityMoney=0.0;
+               double remainingNewRiskMoney=0.0;
+               double reservedSurvivalRiskMoney=0.0;
                string pyramidRiskReason="";
-               if(g_accountRisk.Evaluate(_Symbol,campaign.dir,candidateLots,stop,
-                                         InpDeviationPoints,g_risk.RiskPercent(),
-                                         pyramidRiskDecision,pyramidRiskReason))
+               int survivalSnapshotMaximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+               bool survivalCapacityReady=
+                  g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+                     g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+                     (InpExecutionMode==AX_EXEC_LIVE),survivalSnapshotMaximumAge,
+                     grossSurvivalCapacityMoney,remainingNewRiskMoney,
+                     reservedSurvivalRiskMoney,pyramidRiskReason);
+               SAxRiskSizingDecision pyramidSizingDecision;
+               double survivalAllowedLots=0.0;
+               if(survivalCapacityReady)
+                  survivalAllowedLots=g_risk.CalculateLotSizeFromMoney(
+                     g_md,(campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
+                     stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision);
+               if(!survivalCapacityReady)
+                  pyramidRiskReason="MONETARY_SURVIVAL_CAPACITY_UNAVAILABLE: "+pyramidRiskReason;
+               else if(survivalAllowedLots<=0.0)
+                  pyramidRiskReason=pyramidSizingDecision.rejectionReason;
+               candidateLots=MathMin(candidateLots,survivalAllowedLots);
+               if(volStep>0.0 && candidateLots>0.0)
+                  candidateLots=MathFloor((candidateLots+1e-10)/volStep)*volStep;
+               candidateLots=NormalizeDouble(candidateLots,8);
+               SAxAccountRiskDecision pyramidRiskDecision;
+               if(candidateLots>=volMin &&
+                  g_accountRisk.EvaluateMonetaryWithReservations(
+                     _Symbol,campaign.dir,candidateLots,stop,InpDeviationPoints,
+                     grossSurvivalCapacityMoney,reservedSurvivalRiskMoney,
+                     pyramidRiskDecision,pyramidRiskReason))
                  {
-                  PrintFormat("FLIPDEMON PYRAMID CANDIDATE: tier=%d/%s direction=%s addLots=%.8f basketPnl=%.2f lastTierFill=%.8f requiredGap=%.8f projectedAggregateRisk=%.2f%%.",
+                  PrintFormat("FLIPDEMON PYRAMID CANDIDATE: tier=%d/%s direction=%s addLots=%.8f basketPnl=%.2f lastTierFill=%.8f requiredGap=%.8f proposedStopRiskMoney=%.2f.",
                                campaign.tierCount+1,
                                "UNLIMITED",
-                              campaign.dir==AX_DIR_BUY?"BUY":"SELL",candidateLots,
-                              basketProfit,campaign.lastTierFillPrice,requiredGap,
-                              (pyramidRiskDecision.existingRiskMoney+pyramidRiskDecision.proposedRiskMoney)/
-                              pyramidRiskDecision.equity*100.0);
+                               campaign.dir==AX_DIR_BUY?"BUY":"SELL",candidateLots,
+                               basketProfit,campaign.lastTierFillPrice,requiredGap,
+                               pyramidRiskDecision.proposedRiskMoney);
                   if(InpEnablePyramidExecution)
                      AxAttemptPyramidNettingAdd(campaign,candidateLots,pyramidClosedBar);
                  }
