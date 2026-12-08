@@ -18,7 +18,9 @@ async function reservePort() {
   return port;
 }
 
-async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath = '', riskLedgerPersistenceAck = '' }) {
+async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath = '', riskLedgerPersistenceAck = '', macroEvidencePath = '' }) {
+  const ownedMacroDirectory = macroEvidencePath ? '' : await mkdtemp(join(tmpdir(), 'flipdemon-macro-'));
+  const effectiveMacroEvidencePath = macroEvidencePath || join(ownedMacroDirectory, 'macro-evidence.json');
   const port = await reservePort();
   const child = spawn(process.execPath, [SERVER_PATH.pathname], {
     env: {
@@ -30,6 +32,8 @@ async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath 
       RISK_COORDINATOR_KEY: riskCoordinatorKey,
       RISK_LEDGER_PATH: riskLedgerPath,
       RISK_LEDGER_PERSISTENCE_ACK: riskLedgerPersistenceAck,
+      MACRO_EVIDENCE_PATH: effectiveMacroEvidencePath,
+      MACRO_EVIDENCE_PERSISTENCE_ACK: 'CONFIRMED',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -51,6 +55,7 @@ async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath 
     if (!ready) throw new Error(`Bridge did not become ready.\n${output}`);
     return {
       baseUrl,
+      macroEvidencePath: effectiveMacroEvidencePath,
       async close() {
         await new Promise(resolve => {
           const timeout = setTimeout(() => {
@@ -63,10 +68,12 @@ async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath 
           });
           child.kill('SIGTERM');
         });
+        if (ownedMacroDirectory) await rm(ownedMacroDirectory, { recursive: true, force: true });
       },
     };
   } catch (error) {
     child.kill('SIGKILL');
+    if (ownedMacroDirectory) await rm(ownedMacroDirectory, { recursive: true, force: true });
     throw error;
   }
 }
