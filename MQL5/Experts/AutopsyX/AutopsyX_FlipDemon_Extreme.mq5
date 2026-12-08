@@ -100,6 +100,7 @@
 #include <AutopsyX/PyramidCampaignRegistry.mqh>
 #include <AutopsyX/HedgingPositionManager.mqh>
 #include <AutopsyX/HedgingCampaignLifecycle.mqh>
+#include <AutopsyX/HedgingPyramidLegRegistrar.mqh>
 #include <AutopsyX/PositionStateRegistry.mqh>
 #include <AutopsyX/AdvancedSessionORBEngine.mqh>
 #include <AutopsyX/Dashboard.mqh>
