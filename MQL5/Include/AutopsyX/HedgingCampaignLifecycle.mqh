@@ -10,6 +10,7 @@
 #include <AutopsyX/HedgingPositionManager.mqh>
 #include <AutopsyX/VirtualExitRegistry.mqh>
 #include <AutopsyX/PyramidCampaignRegistry.mqh>
+#include <AutopsyX/PositionStateRegistry.mqh>
 
 struct SAxHedgingCampaignSnapshot
   {
@@ -39,6 +40,7 @@ public:
    // record invalidates the entire snapshot. This is deliberately not an
    // execution authorization and never replaces ticket-specific exit handling.
    bool Evaluate(const CHedgingPositionManager &positions,
+                 const CPositionStateRegistry &positionStates,
                  const CVirtualExitRegistry &virtualExits,
                  const CPyramidCampaignRegistry &campaigns,
                  SAxHedgingCampaignSnapshot &snapshot) const
@@ -58,7 +60,8 @@ public:
       snapshot.valid=false;
       snapshot.failureReason="";
 
-      if(!positions.IsComplete() || !virtualExits.IsPersisting() ||
+      if(!positions.IsComplete() || !positionStates.IsReady() ||
+         !positionStates.IsPersisting() || !virtualExits.IsPersisting() ||
          !campaigns.IsPersisting())
         {
          snapshot.failureReason="INCOMPLETE_BROKER_OR_DURABLE_STATE";
@@ -72,6 +75,12 @@ public:
          snapshot.valid=true;
          return(true);
         }
+
+      string campaignIds[];
+      ENUM_AX_DIR campaignDirections[];
+      string setupIds[];
+      int groupCount=0;
+      int setupCount=0;
 
       for(int i=0;i<snapshot.positionCount;i++)
         {
@@ -89,14 +98,59 @@ public:
             return(false);
            }
 
-         if(i==0) snapshot.direction=live.direction;
-         else if(live.direction!=snapshot.direction)
+         SAxPositionLifecycleRecord stateRecord;
+         if(!positionStates.FindByIdentifier(live.positionIdentifier,stateRecord) ||
+            stateRecord.positionIdentifier!=live.positionIdentifier ||
+            stateRecord.ticket!=live.ticket || stateRecord.state.ticket!=live.ticket ||
+            stateRecord.symbol!=live.symbol || stateRecord.magic!=live.magic ||
+            !stateRecord.state.active || stateRecord.state.dir!=live.direction ||
+            stateRecord.state.setupId=="" || stateRecord.state.campaignId=="")
+           {
+            snapshot.failureReason="TICKET_SPECIFIC_POSITION_STATE_MISSING_OR_STALE";
+            return(false);
+           }
+
+         for(int setupIndex=0;setupIndex<setupCount;setupIndex++)
+            if(setupIds[setupIndex]==stateRecord.state.setupId)
+              {
+               snapshot.failureReason="DUPLICATE_HEDGING_LEG_SETUP_ID";
+               return(false);
+              }
+         if(ArrayResize(setupIds,setupCount+1)!=setupCount+1)
+           {
+            snapshot.failureReason="CAMPAIGN_SETUP_ID_ALLOCATION_FAILED";
+            return(false);
+           }
+         setupIds[setupCount++]=stateRecord.state.setupId;
+
+         int groupIndex=-1;
+         for(int campaignIndex=0;campaignIndex<groupCount;campaignIndex++)
+            if(campaignIds[campaignIndex]==stateRecord.state.campaignId)
+              {
+               groupIndex=campaignIndex;
+               break;
+              }
+         if(groupIndex<0)
+           {
+            int nextGroup=groupCount+1;
+            if(ArrayResize(campaignIds,nextGroup)!=nextGroup ||
+               ArrayResize(campaignDirections,nextGroup)!=nextGroup)
+              {
+               snapshot.failureReason="CAMPAIGN_GROUP_ALLOCATION_FAILED";
+               return(false);
+              }
+            campaignIds[groupCount]=stateRecord.state.campaignId;
+            campaignDirections[groupCount]=live.direction;
+            groupCount=nextGroup;
+           }
+         else if(campaignDirections[groupIndex]!=live.direction)
            {
             snapshot.sameDirection=false;
             snapshot.failureReason="MIXED_DIRECTION_CAMPAIGN";
             return(false);
            }
 
+         if(i==0) snapshot.direction=live.direction;
          snapshot.grossLots+=live.volume;
          if(live.hasValidBrokerStop) snapshot.protectedCount++;
          else snapshot.allProtected=false;
@@ -132,8 +186,10 @@ public:
             snapshot.failureReason="TICKET_SPECIFIC_CAMPAIGN_RECORD_MISSING_OR_STALE";
             return(false);
            }
-         snapshot.campaignCount++;
+         // campaignCount counts distinct parent campaign IDs, not broker tickets.
         }
+
+      snapshot.campaignCount=groupCount;
 
       if(!snapshot.allProtected)
         {
