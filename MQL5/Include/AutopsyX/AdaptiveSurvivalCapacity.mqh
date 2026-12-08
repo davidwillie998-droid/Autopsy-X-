@@ -50,6 +50,7 @@ public:
    bool CaptureKnownSources(CRiskEngine &risk,CAdaptiveFlipEngine &afe,
                             CAccountRiskCalculator &accountRisk,
                             CDistributedRiskCoordinator &coordinator,
+                            const bool requireDistributedReservations,
                             const int maximumAgeSeconds,
                             SAxSurvivalBudgetInput &input,string &reason) const
      {
@@ -123,9 +124,13 @@ public:
       double reserved=0.0,remaining=0.0;
       int reservationCount=0;
       string reservationError="";
-      if(coordinator.ReservationSnapshot(reserved,remaining,reservationCount,reservationError) &&
-         MathIsValidNumber(reserved) && reserved>=0.0 &&
-         MathIsValidNumber(remaining) && remaining>=0.0 && reservationCount>=0)
+      bool initialReservationRead=!requireDistributedReservations;
+      if(requireDistributedReservations)
+         initialReservationRead=
+            coordinator.ReservationSnapshot(reserved,remaining,reservationCount,reservationError) &&
+            MathIsValidNumber(reserved) && reserved>=0.0 &&
+            MathIsValidNumber(remaining) && remaining>=0.0 && reservationCount>=0;
+      if(initialReservationRead)
         {
          // Use the gross active reservation total. Do not subtract the server's
          // remainingRiskMoney as well, or reservations would be deducted twice.
@@ -158,11 +163,13 @@ public:
       double finalReserved=0.0,finalRemaining=0.0;
       int finalReservationCount=0;
       string finalReservationError="";
-      bool finalReservationRead=coordinator.ReservationSnapshot(
-         finalReserved,finalRemaining,finalReservationCount,finalReservationError) &&
-         MathIsValidNumber(finalReserved) && finalReserved>=0.0 &&
-         MathIsValidNumber(finalRemaining) && finalRemaining>=0.0 &&
-         finalReservationCount>=0;
+      bool finalReservationRead=!requireDistributedReservations;
+      if(requireDistributedReservations)
+         finalReservationRead=coordinator.ReservationSnapshot(
+            finalReserved,finalRemaining,finalReservationCount,finalReservationError) &&
+            MathIsValidNumber(finalReserved) && finalReserved>=0.0 &&
+            MathIsValidNumber(finalRemaining) && finalRemaining>=0.0 &&
+            finalReservationCount>=0;
 
       if(finalCurrency!=currency || !MathIsValidNumber(finalEquity) ||
          finalEquity<=0.0 || finalCaptured<=0 ||
@@ -206,6 +213,64 @@ public:
         }
 
       reason="PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE";
+      return(true);
+     }
+
+   // Uses only independently measured daily, weekly and peak-drawdown
+   // monetary capacities. Broker exposure and distributed reservations are
+   // deducted once here for sizing. The final account-risk gate rechecks the
+   // same gross budget against a fresh broker snapshot before order submission.
+   // No fixed percentage, position-count cap or invented concentration reserve
+   // is introduced. Unknown source data still blocks the calculation.
+   bool CalculateKnownRemainingRiskMoney(
+      CRiskEngine &risk,CAdaptiveFlipEngine &afe,
+      CAccountRiskCalculator &accountRisk,
+      CDistributedRiskCoordinator &coordinator,
+      const bool requireDistributedReservations,
+      const int maximumAgeSeconds,
+      double &grossCapacityMoney,double &remainingNewRiskMoney,
+      double &reservedRiskMoney,string &reason) const
+     {
+      grossCapacityMoney=0.0;
+      remainingNewRiskMoney=0.0;
+      reservedRiskMoney=0.0;
+      SAxSurvivalBudgetInput input;
+      if(!CaptureKnownSources(risk,afe,accountRisk,coordinator,
+                              requireDistributedReservations,maximumAgeSeconds,
+                              input,reason))
+         return(false);
+      if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
+         !input.peakDrawdownCapacityKnown || !input.openStopRiskKnown ||
+         !input.pendingStopRiskKnown || !input.reservedStopRiskKnown)
+        {
+         reason="KNOWN_MONETARY_SURVIVAL_INPUT_UNAVAILABLE";
+         return(false);
+        }
+
+      grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,
+                                 MathMin(input.weeklyLossCapacityMoney,
+                                         input.peakDrawdownCapacityMoney));
+      reservedRiskMoney=input.reservedStopRiskMoney;
+      double committedRisk=input.openStopRiskMoney+
+                           input.pendingStopRiskMoney+reservedRiskMoney;
+      if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0 ||
+         !MathIsValidNumber(committedRisk) || committedRisk<0.0)
+        {
+         grossCapacityMoney=0.0;
+         reservedRiskMoney=0.0;
+         reason="INVALID_MONETARY_SURVIVAL_AGGREGATE";
+         return(false);
+        }
+      remainingNewRiskMoney=MathMax(0.0,grossCapacityMoney-committedRisk);
+      if(!MathIsValidNumber(remainingNewRiskMoney))
+        {
+         grossCapacityMoney=0.0;
+         remainingNewRiskMoney=0.0;
+         reservedRiskMoney=0.0;
+         reason="INVALID_REMAINING_MONETARY_SURVIVAL_CAPACITY";
+         return(false);
+        }
+      reason="";
       return(true);
      }
   };
