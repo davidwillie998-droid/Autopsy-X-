@@ -4881,10 +4881,20 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         {
          SAxAccountRiskSnapshot releaseSnapshot;
          string releaseError="";
-         if(!g_accountRisk.Scan(releaseSnapshot) ||
-            !AxStampAdaptiveSurvivalBudget(releaseSnapshot,releaseError) ||
-            !g_distributedRiskCoordinator.Release(reservationId,instanceId,releaseSnapshot,releaseError))
-            PrintFormat("FLIPDEMON PYRAMID: reservation retained after campaign guard persistence failure (%s).",releaseError);
+         bool reservationReleased=
+            (g_accountRisk.Scan(releaseSnapshot) && releaseSnapshot.exposureKnown &&
+             AxStampAdaptiveSurvivalBudget(releaseSnapshot,releaseError) &&
+             g_distributedRiskCoordinator.Release(reservationId,instanceId,releaseSnapshot,releaseError));
+         if(!reservationReleased)
+           {
+            if(releaseError=="") releaseError="CAMPAIGN_GUARD_FAILURE_RELEASE_SNAPSHOT_OR_RELEASE_FAILED";
+            g_accountRiskIntegrityLock=true;
+            g_distributedRecoveryPending=true;
+            if(!EventSetTimer(1))
+               Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            PrintFormat("FLIPDEMON PYRAMID: reservation retained after campaign guard persistence failure; recovery queued (%s).",
+                        releaseError);
+           }
         }
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
