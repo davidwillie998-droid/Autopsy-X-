@@ -58,7 +58,7 @@ class FlipDemonLifecycleContractTests(unittest.TestCase):
 
     def test_definitive_broker_rejection_fails_lifecycle_and_reconciles_reservation(self):
         entry = section(EA, "bool entryOutcomeUncertain=false;", "// Snapshot the actual engine states at fill time.")
-        self.assertIn("g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED);", entry)
+        self.assertIn("g_tradeLifecycle.TransitionTo(AX_LIFECYCLE_FAILED))", entry)
         self.assertIn("MarkExecutionRejected", entry)
         self.assertIn("g_distributedRiskCoordinator.Release(", entry)
         self.assertIn("g_distributedRecoveryPending=true;", entry)
