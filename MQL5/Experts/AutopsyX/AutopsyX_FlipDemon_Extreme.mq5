@@ -4314,7 +4314,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         {
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         EventSetTimer(1);
+         if(!EventSetTimer(1))
+           {
+            g_accountRiskIntegrityLock=true;
+            Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+           }
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; execution journal could not be armed (%s).",reservationError);
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          return(false);
@@ -6231,7 +6235,11 @@ int OnInit(void)
       g_dash.Init(_Symbol);
    // Recovery must keep running even when the optional dashboard is disabled.
    // IQ200 persistence and recovery require the timer even when the dashboard is hidden.
-   EventSetTimer(1);
+   if(!EventSetTimer(1))
+     {
+      Print("AUTOPSY X INITIALIZATION ERROR: recovery timer could not be started; initialization aborted.");
+      return(INIT_FAILED);
+     }
 
    g_engineState = AX_ENGINE_ACTIVE;
    PrintFormat("AUTOPSY X FLIPDEMON EXTREME initialized on %s | mode=%d | risk=%.2f%%",
