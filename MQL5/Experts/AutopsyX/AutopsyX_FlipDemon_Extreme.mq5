@@ -4864,6 +4864,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             SAxAccountRiskSnapshot releaseSnapshot;
             string releaseError="";
             if(!g_accountRisk.Scan(releaseSnapshot) ||
+               !AxStampAdaptiveSurvivalBudget(releaseSnapshot,releaseError) ||
                !g_distributedRiskCoordinator.Release(reservationId,instanceId,releaseSnapshot,releaseError))
               {
                g_accountRiskIntegrityLock=true;
