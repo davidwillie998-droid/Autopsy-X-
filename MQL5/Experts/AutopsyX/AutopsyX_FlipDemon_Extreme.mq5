@@ -4340,6 +4340,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          string releaseError;
          if(!g_distributedRiskCoordinator.MarkExecutionRejected(releaseError) ||
             !g_accountRisk.Scan(failedOrderSnapshot) || !failedOrderSnapshot.exposureKnown ||
+            !AxStampAdaptiveSurvivalBudget(failedOrderSnapshot,releaseError) ||
             !g_distributedRiskCoordinator.Release(distributedReservationId,distributedInstanceId,
                                                    failedOrderSnapshot,releaseError))
            {
