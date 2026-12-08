@@ -267,6 +267,57 @@ test('macro evidence ingest accepts timestamped records and exposes server recei
   }
 });
 
+
+test('/macro/:symbol returns a flat authenticated snapshot for the MT5 adapter', async () => {
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const bridge = await startBridge({ bridgeKey: key });
+  try {
+    const now = Date.now();
+    const ingest = await fetch(`${bridge.baseUrl}/ingest/macro`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': key },
+      body: JSON.stringify({
+        symbol: 'XAUUSD',
+        observations: [
+          { type: 'interest_differential', source: 'verified-rates', direction: 1,
+            confidence: 82, observationAtMs: now - 2000, publicationAtMs: now - 1000 },
+          { type: 'quarterly_shift', source: 'completed-quarter-study', direction: -1,
+            confidence: 68, observationAtMs: now - 3000, publicationAtMs: now - 1000,
+            periodEndAtMs: now - 86400000, sampleCount: 12 },
+        ],
+      }),
+    });
+    assert.equal(ingest.status, 200);
+    const denied = await fetch(`${bridge.baseUrl}/macro/XAUUSD`);
+    assert.equal(denied.status, 401);
+    const response = await fetch(`${bridge.baseUrl}/macro/XAUUSD`, {
+      headers: { 'x-bridge-key': key },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.symbol, 'XAUUSD');
+    assert.equal(body.observations.interest_available, true);
+    assert.equal(body.observations.interest_direction, 1);
+    assert.equal(body.observations.interest_source, 'verified-rates');
+    assert.equal(body.observations.quarterly_sampleCount, 12);
+    assert.equal(body.observations.cot_available, undefined);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('/macro/:symbol rejects malformed symbols', async () => {
+  const bridge = await startBridge({ bridgeKey: 'test-bridge-secret-32-characters-minimum' });
+  try {
+    const response = await fetch(`${bridge.baseUrl}/macro/!`, {
+      headers: { 'x-bridge-key': 'test-bridge-secret-32-characters-minimum' },
+    });
+    assert.equal(response.status, 400);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('macro evidence survives bridge process restart on the configured persistent path', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'flipdemon-macro-restart-'));
   const macroEvidencePath = join(directory, 'macro-evidence.json');
