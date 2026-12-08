@@ -296,7 +296,7 @@ public:
          reason=positions.FailureReason();
          return(false);
         }
-      if(!lifecycle.Evaluate(positions,virtualExits,campaigns,snapshot) ||
+      if(!lifecycle.Evaluate(positions,positionStates,virtualExits,campaigns,snapshot) ||
          !snapshot.valid)
         {
          reason=(snapshot.failureReason=="")?"POST_REGISTRATION_CAMPAIGN_AUDIT_FAILED":
