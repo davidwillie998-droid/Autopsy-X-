@@ -433,7 +433,7 @@ public:
          ArrayResize(markoutValid,outputIndex+1);
          markoutPoints[outputIndex]=sample.markoutPoints;
          markoutValid[outputIndex]=quoteReady;
-         Enqueue(sample);
+         if(!Enqueue(sample)) m_markoutDropped++;
          m_markoutEvents[i]=m_markoutEvents[m_markoutCount-1];
          m_markoutDueMs[i]=m_markoutDueMs[m_markoutCount-1];
          m_markoutHorizons[i]=m_markoutHorizons[m_markoutCount-1];
