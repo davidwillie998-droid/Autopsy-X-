@@ -85,7 +85,8 @@ async function initializeMacroEvidence() {
     await mkdir(dirname(MACRO_EVIDENCE_PATH), { recursive: true });
     try {
       const stored = JSON.parse(await readFile(MACRO_EVIDENCE_PATH, 'utf8'));
-      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Stored macro evidence root must be an object.');
+      const validationError = validateStoredMacroEvidence(stored);
+      if (validationError) throw new Error(validationError);
       state.macroEvidence = stored;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
@@ -149,6 +150,40 @@ function validateMacroEvidence(symbol, observations, now = Date.now()) {
           item.sampleCount < MACRO_MIN_COMPLETED_SAMPLES) {
         return 'Quarterly and seasonal evidence require a period completed by observation/publication time and at least eight samples.';
       }
+    }
+  }
+  return null;
+}
+
+function validateStoredMacroEvidence(stored, now = Date.now()) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+    return 'Stored macro evidence root must be an object.';
+  }
+  for (const [symbol, record] of Object.entries(stored)) {
+    if (typeof symbol !== 'string' || symbol !== symbol.toUpperCase() ||
+        !record || typeof record !== 'object' || Array.isArray(record) ||
+        record.symbol !== symbol ||
+        !Number.isSafeInteger(record.receivedAtMs) ||
+        record.receivedAtMs <= 0 || record.receivedAtMs > now ||
+        now - record.receivedAtMs > MACRO_EVIDENCE_MAX_AGE_MS ||
+        !record.observations || typeof record.observations !== 'object' ||
+        Array.isArray(record.observations)) {
+      return 'Stored macro evidence contains an invalid or stale symbol record.';
+    }
+    const observations = Object.entries(record.observations);
+    if (observations.length < 1 || observations.length > 4) {
+      return 'Stored macro evidence must contain one to four observations per symbol.';
+    }
+    for (const [category, item] of observations) {
+      if (!item || item.type !== category ||
+          !Number.isSafeInteger(item.receivedAtMs) ||
+          item.receivedAtMs < item.publicationAtMs ||
+          item.receivedAtMs > record.receivedAtMs ||
+          item.receivedAtMs > now) {
+        return 'Stored macro evidence contains an invalid observation receipt timestamp or category.';
+      }
+      const validationError = validateMacroEvidence(symbol, [item], now);
+      if (validationError) return validationError;
     }
   }
   return null;
