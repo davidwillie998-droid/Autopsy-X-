@@ -4529,8 +4529,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
      }
-   PrintFormat("FLIPDEMON POST-FILL RISK VERIFIED: ticket=%I64u actualLots=%.8f aggregateRisk=%.2f budget=%.2f",
-               newTicket,actualLots,postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+   PrintFormat("FLIPDEMON POST-FILL RISK VERIFIED: ticket=%I64u actualLots=%.8f aggregateRisk=%.2f adaptiveCapacity=%.2f",
+               newTicket,actualLots,postFillRisk.existingRiskMoney,postFillSurvivalCapacityMoney);
    if(!g_accountRiskCoordinator.Release())
      {
       g_accountRiskIntegrityLock=true;
