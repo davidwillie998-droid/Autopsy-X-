@@ -571,8 +571,9 @@ public:
             // Keep only the expired-reservation case, which may refer to an
             // earlier committed request and must be resolved by startup recovery.
             if(StringFind(error,"DISTRIBUTED_RISK_HTTP_4")==0 &&
-               StringFind(error,"EXPIRED_RESERVATION_REQUIRES_RECONCILIATION")<0)
-               ClearPendingJournal();
+               StringFind(error,"EXPIRED_RESERVATION_REQUIRES_RECONCILIATION")<0 &&
+               !ClearPendingJournal())
+               error+="; DISTRIBUTED_RISK_JOURNAL_CLEANUP_FAILED_PENDING_STATE_RETAINED";
             return(false);
            }
 
@@ -583,8 +584,9 @@ public:
            {
             string retryError=error;
             if(StringFind(retryError,"DISTRIBUTED_RISK_HTTP_4")==0 &&
-               StringFind(retryError,"EXPIRED_RESERVATION_REQUIRES_RECONCILIATION")<0)
-               ClearPendingJournal();
+               StringFind(retryError,"EXPIRED_RESERVATION_REQUIRES_RECONCILIATION")<0 &&
+               !ClearPendingJournal())
+               retryError+="; DISTRIBUTED_RISK_JOURNAL_CLEANUP_FAILED_PENDING_STATE_RETAINED";
             error="DISTRIBUTED_RISK_RESERVATION_OUTCOME_UNCONFIRMED first_attempt="+
                   firstAttemptError+" retry="+retryError;
             return(false);
