@@ -8,6 +8,8 @@
 
 #include "MultiSymbolTrendContext.mqh"
 
+// Read-only scan result. `allowsBuy`/`allowsSell` require both a local score action
+// and that symbol's own W1/D1/H4/M15 authority; trend-only permissions remain separate.
 struct SAxPortfolioSymbolSnapshot
   {
    string symbol;
