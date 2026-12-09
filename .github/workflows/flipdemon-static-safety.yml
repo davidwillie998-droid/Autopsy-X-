@@ -92,6 +92,8 @@ on:
       - 'tests/test_flipdemon_unlimited_position_policy.py'
       - 'tests/test_statistical_validation.py'
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
+      - 'docs/FLIPDEMON_PYRAMID_DEMO_FORWARD_TEST.md'
+      - 'tests/test_flipdemon_pyramid_demo_protocol.py'
       - '.github/workflows/flipdemon-static-safety.yml'
   pull_request:
     paths:
