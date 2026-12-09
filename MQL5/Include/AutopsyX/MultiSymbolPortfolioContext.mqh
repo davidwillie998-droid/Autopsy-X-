@@ -8,6 +8,19 @@
 
 #include "MultiSymbolTrendContext.mqh"
 
+struct SAxPortfolioSymbolSnapshot
+  {
+   string symbol;
+   bool   initialized;
+   bool   directionReady;
+   bool   allowsBuy;
+   bool   allowsSell;
+   double bid;
+   double ask;
+   double spreadPoints;
+   string failureReason;
+  };
+
 class CMultiSymbolPortfolioContext
   {
 private:
@@ -130,6 +143,22 @@ public:
       if(index<0 || index>=m_count) return(false);
       symbol=m_symbols[index];
       ready=m_contexts[index].IsDirectionReady();
+      return(true);
+     }
+
+   bool GetSnapshotAt(const int index,SAxPortfolioSymbolSnapshot &snapshot) const
+     {
+      ZeroMemory(snapshot);
+      if(index<0 || index>=m_count) return(false);
+      snapshot.symbol=m_symbols[index];
+      snapshot.initialized=m_contexts[index].IsInitialized();
+      snapshot.directionReady=m_contexts[index].IsDirectionReady();
+      snapshot.allowsBuy=m_contexts[index].AllowsDirection(AX_DIR_BUY);
+      snapshot.allowsSell=m_contexts[index].AllowsDirection(AX_DIR_SELL);
+      snapshot.bid=m_contexts[index].Bid();
+      snapshot.ask=m_contexts[index].Ask();
+      snapshot.spreadPoints=m_contexts[index].SpreadPoints();
+      snapshot.failureReason=m_contexts[index].FailureReason();
       return(true);
      }
 
