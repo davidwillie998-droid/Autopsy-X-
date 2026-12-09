@@ -39,7 +39,8 @@ class MultiSymbolPortfolioContextTests(unittest.TestCase):
     def test_symbol_snapshot_exposes_independent_direction_and_quote_state(self):
         self.assertIn("struct SAxPortfolioSymbolSnapshot", PORTFOLIO)
         self.assertIn("bool GetSnapshotAt(", PORTFOLIO)
-        self.assertNotIn("ZeroMemory(snapshot)", PORTFOLIO)
+        self.assertIn("ZeroMemory(snapshot.score)", PORTFOLIO)
+        self.assertNotIn("ZeroMemory(snapshot);", PORTFOLIO)
         snapshot = PORTFOLIO[PORTFOLIO.index("bool GetSnapshotAt("):PORTFOLIO.index("int SymbolCount(")]
         self.assertIn("snapshot.trendAllowsBuy=m_contexts[index].AllowsDirection(AX_DIR_BUY)", snapshot)
         self.assertIn("snapshot.trendAllowsSell=m_contexts[index].AllowsDirection(AX_DIR_SELL)", snapshot)
