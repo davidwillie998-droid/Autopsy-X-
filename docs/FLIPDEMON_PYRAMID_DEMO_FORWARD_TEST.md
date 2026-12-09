@@ -1,182 +1,157 @@
-# FlipDemon Extreme HFT — Pyramid Demo Forward-Test Protocol
+# FlipDemon Extreme HFT: Controlled Demo Validation Protocol
 
-## Scope
+## Scope and current implementation boundary
 
-This protocol covers the standalone MQL5 FlipDemon Extreme HFT Expert Advisor.
-It does not describe or modify AUTOPSY X.
+This protocol covers the standalone MQL5 Expert Advisor at
+`MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5`.
 
-The first campaign-execution rollout is restricted to MT5 **DEMO** accounts and
-NETTING or EXCHANGE margin modes. Hedging-account pyramid execution remains
-blocked until ticket-specific multi-leg exits, stop management and recovery
-are implemented and validated.
+The EA's execution mode defaults to `AX_EXEC_ANALYSIS_ONLY`. Keep that default
+for startup, source review, candidate observation and all non-broker validation.
+Broker execution requires an explicit mode change and the independent execution
+and risk gates. This protocol does not authorize real-account trading.
 
-## Current source controls
+The current source has ticket-specific hedging lifecycle, virtual-exit,
+break-even, signal-exit, registration and recovery components. The multi-position
+tick path currently handles multi-leg exits and pauses the legacy single-position
+orchestration. The campaign pyramid candidate evaluator remains in the legacy
+single-position path. Therefore, campaign-grouped multi-ticket pyramid execution
+is **not yet validated or enabled by this protocol**. Do not bypass that boundary.
 
-- `InpEnablePyramidDecision=true`: evaluate profitable continuation candidates.
-- `InpEnablePyramidExecution=false`: broker add-on orders remain opt-in.
-- `InpExecutionMode=AX_EXEC_ANALYSIS_ONLY`: default mode sends no orders.
-- The pyramid order function requires `AX_EXEC_LIVE` plus explicit pyramid opt-in.
-  On a demo account, AX_EXEC_LIVE means broker execution is enabled against the
-  demo server. It does not authorize real-account execution.
-- The pyramid order function independently checks
-  `ACCOUNT_TRADE_MODE_DEMO`. Real and contest accounts are rejected.
-- The first rollout supports NETTING and EXCHANGE margin modes only.
-- The campaign add uses the broker-confirmed campaign stop and current position
-  identity. It does not average down or add to an unprofitable campaign.
-- Account-wide stop-risk remains subject to the immutable 2% equity ceiling.
-- Broker margin preflight runs before the account mutex and is repeated using a
-  fresh quote while the mutex is held, immediately before the final risk check.
-- A central risk reservation is required before order submission. The execution
-  uncertainty marker is persisted before the broker request. Exact broker deals,
-  the resulting net position and a fresh post-fill risk snapshot are reconciled
-  before the campaign can become ready for another tier.
-- An uncertain broker outcome is quarantined. The EA must not blindly resubmit.
+## Risk and position policy
 
-## Required demo configuration
+- Lot sizing uses adaptive monetary risk and account-survival capacity.
+- Every proposed order must pass a fresh account-wide exposure scan, outstanding
+  reservation accounting, broker margin checks and the distributed risk
+  coordinator.
+- There is no fixed 2% account-wide stop-risk ceiling in this specification.
+- There is no EA-imposed maximum open-position count or arbitrary campaign tier
+  count. Broker volume, margin, stop-risk capacity, execution quality, symbol
+  contract rules and campaign validity remain mandatory constraints.
+- A failed, stale, unknown or ambiguous risk/execution state fails closed.
+- No averaging down.
+- No partial-profit closing and no trailing-stop management.
+- Campaign exits close the full remaining position volume. Manual broker-side
+  closing remains permitted and must be reconciled from broker history.
 
-Use a dedicated demo account with no unrelated open positions or pending orders
-during the first test. Use one chart, one symbol and one EA instance.
+Adaptive risk does not mean unlimited risk. The EA must reject an addition when
+the current account-survival capacity, margin headroom, protective-stop evidence,
+broker volume contract or reservation state cannot support it.
 
-1. Compile `MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5` in MetaEditor.
-   Resolve every compiler error and warning before attaching it.
-2. Confirm the terminal account is labelled DEMO and the account margin mode is
-   NETTING or EXCHANGE.
-3. Configure the persistent distributed-risk service URL and key. If it is not
-   configured and reachable, the EA must remain fail-closed.
-4. Start with `InpMode=AX_MODE_NORMAL` to exercise the 5% margin-utilisation
-   profile. This is a margin-usage limit, not a stop-loss risk percentage.
-5. Keep the 2% account-wide monetary stop-risk ceiling unchanged.
-6. Start with `InpPyramidMaxTiers=2`, `InpPyramidLotMultiplier=1.5`,
-   `InpPyramidAtrGapMultiplier=0.75`, and the existing minimum-profit rule.
-7. First attach with `InpEnablePyramidExecution=false`. Confirm the EA
-   initializes, recovers the campaign registry, and logs qualifying candidates
-   without submitting add-on orders.
-8. Only after the compile and candidate-only checks pass, set
-   `InpExecutionMode=AX_EXEC_LIVE` and `InpEnablePyramidExecution=true`
-   on that confirmed demo account. The source-level DEMO check remains
-   authoritative and blocks real/contest accounts.
+## Stage 0: source and compiler validation
 
-Do not use a real account for any stage of this protocol.
-
-## Staged forward test
-
-### Stage 0 — compile and startup
-
-Record the MetaEditor build number, compiler output, broker server, account
-mode, margin mode, account currency, symbol contract size, tick size/value,
-volume min/max/step, stop/freeze levels and supported filling mode.
+1. Check out the intended continuation branch and record its exact commit SHA.
+2. Run the repository's static safety workflow and all relevant Python/Node tests.
+3. Compile the EA in the native MetaEditor build used for the target MT5 terminal.
+4. Record compiler build, complete compiler output, include paths and warnings.
+5. Resolve every compiler error and warning before attaching the EA.
 
 Pass criteria:
-- Zero compiler errors and warnings.
-- Startup broker/symbol preflight succeeds.
-- Campaign registry and restart recovery report ready.
-- Account-wide risk snapshot is known and within budget.
-- Distributed risk service is reachable and reconciled.
-- No campaign order is sent.
+- Static checks and relevant regression tests pass.
+- Native MetaEditor reports zero errors and zero warnings.
+- No test result is represented as a native MQL5 compile.
 
-### Stage 1 — candidate-only observation
+## Stage 1: startup and analysis-only observation
 
-Keep pyramid execution disabled. Observe at least one complete qualifying
-continuation candidate, or continue until market conditions produce one.
-Do not manufacture a signal or force an entry.
+Use a dedicated demo account. Record broker server, account type, margin mode,
+account currency, symbol contract size, tick size/value, volume minimum, maximum
+and step, stop/freeze levels and supported filling modes.
 
-Record the completed H1 bar, campaign direction, last confirmed tier fill,
-ATR gap, basket profit, proposed tier volume and projected aggregate risk.
-
-Pass criteria:
-- Only completed H1 data is used for trend and ATR.
-- Campaign must be profitable and directionally valid.
-- Candidate must clear the configured continuation gap.
-- Candidate volume must exceed the prior confirmed tier volume and satisfy
-  broker min/max/step/volume-limit rules.
-- No order is submitted while execution is disabled.
-
-### Stage 2 — one demo add-on
-
-Enable execution on the demo account with the maximum campaign tiers set to 2.
-
-Pass criteria for every add:
-1. Demo account and supported netting/exchange mode are confirmed.
-2. Campaign ticket, stable position identifier, direction and protective stop
-   match the broker position.
-3. Current quote and spread are valid.
-4. Broker volume contract preflight passes.
-5. Initial and locked, fresh-quote `OrderCalcMargin` checks pass.
-6. Projected margin usage and margin level remain inside configured limits and
-   the broker stop-out buffer.
-7. The account mutex is acquired.
-8. The final account-wide stop-risk evaluation remains at or below 2% of equity.
-9. Distributed reservation succeeds and its uncertainty marker is durable.
-10. The exact order's broker entry deals and resulting net position are confirmed.
-11. The post-fill account snapshot is known, within the hard cap, and centrally
-    settled.
-12. The campaign registry is reconstructed from broker deal history before
-    another add is considered.
-
-A failed or ambiguous step must block further campaign additions. An ambiguous
-submission must never be automatically retried.
-
-### Stage 3 — controlled multi-tier campaign
-
-Only after Stage 2 passes, raise the maximum tier count gradually, never beyond
-the configured five-tier ceiling. Each tier must be a fresh qualifying
-continuation, not a timed or unconditional scale-in.
+1. Attach with `InpExecutionMode=AX_EXEC_ANALYSIS_ONLY`.
+2. Confirm the account and symbol preflight completes.
+3. Confirm position-state, virtual-exit, campaign and distributed-risk
+   persistence initialize and recover without corruption.
+4. Confirm the current account exposure snapshot is known.
+5. Observe candidate decisions without sending orders.
 
 Pass criteria:
-- Every confirmed tier has a unique broker order/deal identity.
-- Tier count and last-tier fill price/volume reconcile after each add.
-- No duplicate add occurs on the same completed H1 bar.
-- Aggregate stop-risk never exceeds 2% of current equity.
-- Margin and stop-out buffers pass at the actual submission point.
-- No add occurs after a loss, invalid stop, unknown exposure, stale quote,
-  reservation conflict, recovery failure or account-risk lock.
+- No broker order is sent in analysis-only mode.
+- All active positions have exact ticket/identifier ownership.
+- Every managed leg has valid protective-stop or explicitly supported virtual
+  exit state.
+- Unknown exposure, unresolved action locks or failed recovery keep execution
+  blocked.
 
-## Mandatory negative tests
+## Stage 2: single-position demo execution
 
-Run each test on demo before considering any broader rollout:
+This stage is limited to the execution path that is actually wired and tested.
+Do not use it as evidence for multi-ticket campaign coordination.
 
-- Switch account to REAL or CONTEST: pyramid order function must refuse execution.
-- Use a hedging account: pyramid add must remain blocked.
-- Reduce free margin so the add fails projected margin: no order sent.
-- Move projected margin level inside the broker stop-out buffer: no order sent.
-- Exhaust the remaining 2% stop-risk budget: no order sent.
-- Remove or invalidate the campaign stop: no order sent.
-- Widen spread beyond the configured limit: no order sent.
-- Make broker volume fall below minimum or violate volume step/limit: no order sent.
-- Disable or disconnect the distributed coordinator: no order sent.
-- Simulate definitive broker rejection: reservation is released only after a
-  fresh known broker snapshot.
-- Simulate timeout/connection loss after submission: reservation and local
-  uncertainty state remain locked until exact broker reconciliation.
-- Restart MT5 after a confirmed add: campaign tiers rebuild from exact broker
-  deal history before another add.
-- Restart MT5 with an unresolved submission: no duplicate add is sent.
-- Close or partially close the campaign externally: broker volume/deal history
-  must reconcile before the campaign can scale again.
+Before enabling demo execution, confirm:
+- Native compile is clean.
+- Analysis-only observation is complete.
+- The account is confirmed as DEMO by the terminal.
+- The distributed risk service is reachable and reconciled.
+- Broker margin, stop distance, volume and filling constraints pass.
+- A fresh adaptive survival-capacity calculation approves the proposed order.
+- The local execution mutex and durable reservation/uncertainty journal are
+  functioning.
 
-## Evidence log
+For each attempted order, record the decision snapshot, proposed volume,
+protective stop, existing and proposed monetary risk, reserved risk, margin
+projection, broker retcode, exact order/deal identity, fill price, slippage,
+latency and post-fill reconciliation result.
 
-For each candidate and attempted add, retain:
-- UTC timestamp and completed H1 bar time.
-- Broker server, demo account mode, symbol and margin mode.
-- Equity, balance, free margin, margin used and margin level.
-- Current position identifier, ticket, direction, volume and protective stop.
-- Campaign tier before and after the event.
-- Requested volume and broker-confirmed filled volume.
-- Quote, spread, required margin and projected margin metrics.
-- Existing stop-risk, proposed add risk, aggregate stop-risk and 2% budget.
-- Distributed reservation ID and settlement result.
-- Exact order ticket and entry deal tickets.
-- Execution retcode, fill price, slippage and latency.
-- Recovery/reconciliation state and any rejection reason.
+Any ambiguous submission remains quarantined until exact broker reconciliation.
+Never blindly retry an uncertain order.
+
+## Stage 3: multi-ticket campaign validation
+
+This stage must remain blocked until the grouped evaluator is implemented and
+regression-tested. Required implementation evidence:
+
+- Group live positions by persisted parent `campaignId`, not by direction alone.
+- Compute combined floating P&L, including swap, across the complete campaign.
+- Reconstruct campaign tier history from broker-confirmed entry orders, treating
+  partial fills of one order as one tier.
+- Select a valid parent leg deterministically and verify its ticket,
+  position identifier, direction, protective stop and durable state.
+- Persist a campaign-wide completed-H1-bar decision guard before any broker
+  request. The guard must survive terminal restart and must not permit two legs
+  of the same campaign to trigger duplicate additions.
+- Evaluate independent campaigns separately, including opposite directions.
+- Re-run fresh adaptive account-survival and aggregate exposure checks for each
+  proposed add, including distributed reservations.
+- Preserve uncertain-outcome quarantine, post-fill reconciliation and
+  fail-closed behaviour.
+- Keep analysis-only as the default and keep execution opt-in.
+
+Required regression scenarios:
+- Combined campaign P&L across two or more tickets.
+- Tier reconstruction across multiple positions and multi-fill orders.
+- One add at most per campaign per completed H1 bar, including restart.
+- Independent campaigns and opposite directions.
+- Parent-leg disappearance or ticket replacement.
+- Partial/uncertain broker outcomes and recovery.
+- Aggregate risk approval, reservation conflicts and post-fill reconciliation.
+- Full-volume exit behaviour and manual close reconciliation.
+
+## Stage 4: controlled demo and execution-quality evidence
+
+Only after Stage 3 passes its source, regression and native compile gates may
+multi-ticket campaign execution be considered for a controlled demo test.
+
+Capture:
+- UTC timestamp, broker server, account mode and symbol.
+- Campaign ID, position identifiers, tickets and direction for every leg.
+- Completed H1 decision bar and the durable guard state.
+- Per-leg volume, stop, floating P&L and swap.
+- Combined campaign P&L and reconstructed tier history.
+- Equity, free margin, margin level, existing exposure, proposed risk and
+  outstanding reservations.
+- Requested and broker-confirmed volume, order/deal tickets and retcodes.
+- Request-to-confirmation latency, slippage, requotes, rejections and timeouts.
+- Restart recovery and exact reconciliation outcomes.
+
+Report observed throughput and latency distributions from recorded broker events.
+Do not describe the EA as HFT-validated from source-level tests or simulated
+timestamps alone.
 
 ## Evidence boundary
 
-The repository's Python tests and static safety workflow are not an MT5 forward
-test. They do not execute MQL5, connect to a broker, observe live demo ticks or
-confirm real fills.
+Static tests validate source contracts. They do not compile MQL5, simulate a
+broker's matching engine, establish fill quality or demonstrate profitability.
 
-A demo forward-test is complete only when the compiled EA has run on a connected
-broker demo account and the Journal, Experts log and broker deal history provide
-the evidence listed above. Until then, status is **WIRED FOR CONTROLLED DEMO
-VALIDATION, FORWARD TEST NOT YET RUN**.
+Native MetaEditor compilation, MT5 Strategy Tester runs and connected demo
+broker evidence must be reported separately, with the build, settings, symbol,
+date range, logs and result artifacts. Until those artifacts exist, mark the
+corresponding validation stage **NOT RUN**, not passed.
