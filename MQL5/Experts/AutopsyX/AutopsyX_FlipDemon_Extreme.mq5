@@ -4929,10 +4929,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(hedgingAccount)
      {
       int addLatencyMs=0;
+      string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
       added=g_exec.OpenMarket(_Symbol,campaign.dir,approvedLots,stop,0.0,
                               "AXFDX|PYRAMID",newTicket,fillPrice,executionError,
                               addLatencyMs,actualAddLots,outcomeUncertain,
-                              g_iq200Telemetry,AxGenerateSetupId(_Symbol,campaign.dir));
+                              g_iq200Telemetry,legSetupId);
       if(added)
         {
          if(!PositionSelectByTicket(newTicket) ||
@@ -4949,7 +4950,6 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             newPositionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
             SAxPositionLifecycleRecord parentStateRecord;
             SAxPositionState legStateTemplate;
-            string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
             bool parentStateReady=(newPositionId>0 && g_positionStateRegistryReady &&
                g_positionStateRegistry.IsPersisting() &&
                g_positionStateRegistry.FindByIdentifier(campaign.positionIdentifier,parentStateRecord) &&
