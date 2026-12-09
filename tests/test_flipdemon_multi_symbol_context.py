@@ -54,6 +54,7 @@ class MultiSymbolTrendContextTests(unittest.TestCase):
         self.assertIn("m_regime.Init(m_symbol,regimeTimeframe)", CONTEXT)
         self.assertIn("m_liquidity.Init(m_symbol,regimeTimeframe)", CONTEXT)
         self.assertIn("m_scorer.Configure(minScoreToAct,minGapToAct)", CONTEXT)
+        self.assertIn("m_score.confidence>=m_minConfidenceToEnter", CONTEXT)
         self.assertIn("m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime)", CONTEXT)
 
     def test_signal_direction_requires_both_local_score_and_htf_authority(self):
