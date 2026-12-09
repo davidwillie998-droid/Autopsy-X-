@@ -4979,6 +4979,20 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                   executionError="HEDGING_LEG_REGISTRATION_FAILED: "+registrationError;
                   added=false;
                  }
+               else
+                 {
+                  SAxPositionLifecycleRecord registeredLegState;
+                  if(!g_positionStateRegistry.FindByIdentifier(newPositionId,registeredLegState) ||
+                     registeredLegState.ticket!=newTicket ||
+                     registeredLegState.state.setupId!=legSetupId)
+                    {
+                     outcomeUncertain=true;
+                     executionError="HEDGING_LEG_REGISTRATION_RELOAD_FAILED";
+                     added=false;
+                    }
+                  else
+                     g_posState=registeredLegState.state;
+                 }
               }
             else
               {
@@ -5002,6 +5016,12 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_accountRiskReconciliationPending=true;
          g_pyramidReady=false;
          g_pyramidReconcilePending=true;
+         if(reservationActive)
+           {
+            g_distributedRecoveryPending=true;
+            if(!EventSetTimer(1))
+               Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+           }
          PrintFormat("FLIPDEMON PYRAMID UNCERTAIN: no retry permitted; broker reconciliation required (%s).",executionError);
         }
       else
