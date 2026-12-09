@@ -43,6 +43,7 @@ struct SAxHedgingCampaignGroup
    double      floatingPnl;
    double      baseTierLots;
    datetime    campaignStartTime;
+   ulong       basePositionIdentifier;
    ulong       latestTierDealTicket;
    double      lastTierFillPrice;
    double      lastTierFilledLots;
@@ -321,6 +322,7 @@ public:
             groups[groupIndex].floatingPnl=0.0;
             groups[groupIndex].baseTierLots=0.0;
             groups[groupIndex].campaignStartTime=0;
+            groups[groupIndex].basePositionIdentifier=0;
             groups[groupIndex].latestTierDealTicket=0;
             groups[groupIndex].lastTierFillPrice=0.0;
             groups[groupIndex].lastTierFilledLots=0.0;
@@ -355,6 +357,7 @@ public:
          if(earlierBase)
            {
             groups[groupIndex].campaignStartTime=legCampaign.campaignStartTime;
+            groups[groupIndex].basePositionIdentifier=live.positionIdentifier;
             groups[groupIndex].baseTierLots=legCampaign.baseTierLots;
            }
 
