@@ -13,6 +13,11 @@
 #include "D1InstitutionalLevels.mqh"
 #include "H4TrendBreakoutEngine.mqh"
 #include "PrecisionEntryEngine.mqh"
+#include "Momentum.mqh"
+#include "Microstructure.mqh"
+#include "Liquidity.mqh"
+#include "Regime.mqh"
+#include "SignalScore.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -23,6 +28,14 @@ private:
    CD1InstitutionalLevels       m_d1;
    CH4TrendBreakoutEngine       m_h4;
    CPrecisionEntryEngine        m_precision;
+   CMomentumEngine              m_momentum;
+   CMicrostructureEngine         m_microstructure;
+   CLiquidityEngine              m_liquidity;
+   CRegimeEngine                 m_regime;
+   CSignalScorer                 m_scorer;
+   SAxScore                      m_score;
+   datetime                      m_lastSignalBar;
+   bool                          m_signalReady;
    bool                         m_initialized;
    bool                         m_w1Ready;
    bool                         m_d1Ready;
@@ -39,6 +52,8 @@ public:
       m_d1Ready=false;
       m_h4Ready=false;
       m_precisionReady=false;
+      m_lastSignalBar=0;
+      m_signalReady=false;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -70,7 +85,16 @@ public:
       m_precisionReady=m_precision.Init(m_symbol,precisionTimeframe,20,50,14,
                                          precisionMinBodyRatio,precisionMinRangeAtr,
                                          precisionCloseLocation);
+      bool regimeReady=m_regime.Init(m_symbol,PERIOD_M1);
+      bool liquidityReady=m_liquidity.Init(m_symbol,PERIOD_M1);
+      if(regimeReady) m_regime.Update();
+      if(liquidityReady)
+        {
+         m_liquidity.RefreshLevels();
+         m_liquidity.RefreshHigherTimeframeLevels(m_symbol);
+        }
       m_initialized=true;
+      m_signalReady=false;
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
         {
          m_failureReason=StringFormat("DIRECTION_CONTEXT_INCOMPLETE W1=%s D1=%s H4=%s M15=%s",
@@ -88,6 +112,11 @@ public:
      {
       m_h4.Release();
       m_precision.Release();
+      m_regime.Deinit();
+      m_momentum.Clear();
+      m_microstructure.Clear();
+      m_lastSignalBar=0;
+      m_signalReady=false;
       m_initialized=false;
       m_w1Ready=false;
       m_d1Ready=false;
@@ -98,12 +127,29 @@ public:
    bool Update(const bool force=false)
      {
       if(!m_initialized) return(false);
-      m_market.OnTickUpdate();
+      bool newTick=m_market.OnTickUpdate();
+      datetime signalBar=iTime(m_symbol,PERIOD_M1,0);
+      if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
+        {
+         m_lastSignalBar=signalBar;
+         m_regime.Update();
+         m_liquidity.RefreshLevels();
+         m_liquidity.RefreshHigherTimeframeLevels(m_symbol);
+        }
+      if(newTick)
+        {
+         m_momentum.Update(m_market);
+         m_microstructure.Update(m_symbol,m_market,m_momentum);
+         m_liquidity.UpdateTick(m_market.CurrentBid(),m_market.CurrentAsk(),
+                                m_momentum.DisplacementPts(),m_market.Point());
+        }
       m_w1Ready=m_w1.Update(force);
       m_d1Ready=m_d1.Update(force);
       m_h4Ready=m_h4.Update(force);
       // PrecisionEntryEngine reads only completed bars in AllowsDirection().
       m_precisionReady=m_precision.Ready();
+      m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
+      m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
         {
          m_failureReason=StringFormat("DIRECTION_CONTEXT_UNAVAILABLE W1=%s D1=%s H4=%s M15=%s",
@@ -128,6 +174,17 @@ public:
              m_precision.AllowsDirection(direction));
      }
 
+   bool GetSignal(SAxScore &score) const
+     {
+      score=m_score;
+      return(m_initialized && m_signalReady);
+     }
+   bool SignalAllowsDirection(const ENUM_AX_DIR direction) const
+     {
+      if(!m_initialized || !m_signalReady || !AllowsDirection(direction))
+         return(false);
+      return(m_score.action==direction);
+     }
    string Symbol(void) const { return(m_symbol); }
    bool IsInitialized(void) const { return(m_initialized); }
    bool IsDirectionReady(void) const
