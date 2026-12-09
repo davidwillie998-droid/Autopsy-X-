@@ -36,6 +36,17 @@ class MultiSymbolPortfolioContextTests(unittest.TestCase):
         self.assertIn("m_count++", init)
         self.assertNotIn("if(!ready)\n            return(false)", init)
 
+    def test_symbol_snapshot_exposes_independent_direction_and_quote_state(self):
+        self.assertIn("struct SAxPortfolioSymbolSnapshot", PORTFOLIO)
+        self.assertIn("bool GetSnapshotAt(", PORTFOLIO)
+        snapshot = PORTFOLIO[PORTFOLIO.index("bool GetSnapshotAt("):PORTFOLIO.index("int SymbolCount(")]
+        self.assertIn("snapshot.allowsBuy=m_contexts[index].AllowsDirection(AX_DIR_BUY)", snapshot)
+        self.assertIn("snapshot.allowsSell=m_contexts[index].AllowsDirection(AX_DIR_SELL)", snapshot)
+        self.assertIn("snapshot.bid=m_contexts[index].Bid()", snapshot)
+        self.assertIn("snapshot.ask=m_contexts[index].Ask()", snapshot)
+        self.assertIn("snapshot.spreadPoints=m_contexts[index].SpreadPoints()", snapshot)
+        self.assertIn("if(index<0 || index>=m_count) return(false)", snapshot)
+
     def test_release_releases_every_owned_context(self):
         release = PORTFOLIO[PORTFOLIO.index("void Release("):PORTFOLIO.index("bool Init(")]
         self.assertIn("m_contexts[i].Release()", release)
