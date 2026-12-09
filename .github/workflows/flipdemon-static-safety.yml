@@ -94,6 +94,8 @@ on:
       - 'tests/test_flipdemon_trend_multi_symbol_execution.py'
       - 'tests/test_flipdemon_multi_symbol_context.py'
       - 'tests/test_flipdemon_multi_symbol_portfolio_context.py'
+      - 'tests/test_flipdemon_portfolio_runtime_wiring.py'
+      - 'MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5'
       - 'MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh'
       - 'MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh'
       - 'docs/FLIPDEMON_TREND_AND_MULTI_SYMBOL_EXECUTION.md'
