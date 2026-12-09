@@ -42,6 +42,25 @@ class MultiSymbolTrendContextTests(unittest.TestCase):
         self.assertIn("m_market.CurrentBid()", CONTEXT)
         self.assertIn("m_market.CurrentAsk()", CONTEXT)
 
+    def test_signal_engines_are_owned_and_initialized_per_symbol(self):
+        for engine in (
+            "CMomentumEngine              m_momentum",
+            "CMicrostructureEngine         m_microstructure",
+            "CLiquidityEngine              m_liquidity",
+            "CRegimeEngine                 m_regime",
+            "CSignalScorer                 m_scorer",
+        ):
+            self.assertIn(engine, CONTEXT)
+        self.assertIn("m_regime.Init(m_symbol,PERIOD_M1)", CONTEXT)
+        self.assertIn("m_liquidity.Init(m_symbol,PERIOD_M1)", CONTEXT)
+        self.assertIn("m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime)", CONTEXT)
+
+    def test_signal_direction_requires_both_local_score_and_htf_authority(self):
+        gate = CONTEXT[CONTEXT.index("bool SignalAllowsDirection("):CONTEXT.index("string Symbol(")]
+        self.assertIn("!m_signalReady", gate)
+        self.assertIn("!AllowsDirection(direction)", gate)
+        self.assertIn("m_score.action==direction", gate)
+
     def test_context_releases_symbol_bound_indicator_handles(self):
         release = CONTEXT[CONTEXT.index("void Release("):CONTEXT.index("bool Update(")]
         self.assertIn("m_h4.Release()", release)
