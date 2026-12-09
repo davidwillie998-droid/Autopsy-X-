@@ -620,6 +620,7 @@ CPyramidEngine         g_pyramidEngine; // calculation engine; campaign executio
 CPyramidCampaignRegistry g_pyramidCampaignRegistry; // durable campaign state; execution integration is not active yet
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
+CHedgingPyramidLegRegistrar g_hedgingPyramidLegRegistrar;
 CPositionStateRegistry g_positionStateRegistry; // durable state keyed by broker POSITION_IDENTIFIER
 bool g_positionStateRegistryReady=false;
 bool g_hedgingLifecycleLock=false; // sticky fail-closed lock after multiple live legs are detected
@@ -4658,10 +4659,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
 
    long marginMode=AccountInfoInteger(ACCOUNT_MARGIN_MODE);
-   if(marginMode!=ACCOUNT_MARGIN_MODE_RETAIL_NETTING &&
+   bool hedgingAccount=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
+   if(!hedgingAccount && marginMode!=ACCOUNT_MARGIN_MODE_RETAIL_NETTING &&
       marginMode!=ACCOUNT_MARGIN_MODE_EXCHANGE)
      {
-      Print("FLIPDEMON PYRAMID BLOCKED: hedging-account execution requires ticket-specific lifecycle integration.");
+      Print("FLIPDEMON PYRAMID BLOCKED: unsupported account margin mode.");
       return(false);
      }
    if(!PositionSelectByTicket(campaign.ticket) ||
@@ -4923,7 +4925,72 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    double actualAddLots=0.0,fillPrice=0.0;
    bool outcomeUncertain=false;
    string executionError="";
-   bool added=g_exec.AddToNettingPosition(_Symbol,campaign.dir,campaign.ticket,
+   bool added=false;
+   if(hedgingAccount)
+     {
+      int addLatencyMs=0;
+      added=g_exec.OpenMarket(_Symbol,campaign.dir,approvedLots,stop,0.0,
+                              "AXFDX|PYRAMID",newTicket,fillPrice,executionError,
+                              addLatencyMs,actualAddLots,outcomeUncertain,
+                              g_iq200Telemetry,AxGenerateSetupId(_Symbol,campaign.dir));
+      if(added)
+        {
+         if(!PositionSelectByTicket(newTicket) ||
+            (ulong)PositionGetInteger(POSITION_TICKET)!=newTicket ||
+            PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+            (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+           {
+            outcomeUncertain=true;
+            executionError="HEDGING_ADD_CONFIRMED_BUT_EXACT_POSITION_IDENTITY_UNAVAILABLE";
+            added=false;
+           }
+         else
+           {
+            newPositionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+            SAxPositionLifecycleRecord parentStateRecord;
+            SAxPositionState legStateTemplate;
+            string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
+            bool parentStateReady=(newPositionId>0 && g_positionStateRegistryReady &&
+               g_positionStateRegistry.IsPersisting() &&
+               g_positionStateRegistry.FindByIdentifier(campaign.positionIdentifier,parentStateRecord) &&
+               parentStateRecord.state.active &&
+               parentStateRecord.state.campaignId!="" &&
+               parentStateRecord.state.dir==campaign.dir &&
+               parentStateRecord.positionIdentifier==campaign.positionIdentifier);
+            if(parentStateReady)
+              {
+               legStateTemplate=parentStateRecord.state;
+               legStateTemplate.setupId=legSetupId;
+               legStateTemplate.campaignId=parentStateRecord.state.campaignId;
+               legStateTemplate.entryReason="PYRAMID_CONTINUATION";
+               legStateTemplate.ticket=newTicket;
+               legStateTemplate.lots=actualAddLots;
+               legStateTemplate.active=true;
+               SAxHedgingCampaignSnapshot hedgingRegistrationSnapshot;
+               string registrationError="";
+               if(!g_hedgingPyramidLegRegistrar.RegisterConfirmedLeg(
+                     newTicket,_Symbol,InpMagicNumber,legStateTemplate,
+                     g_positionStateRegistry,g_virtualExitRegistry,
+                     g_pyramidCampaignRegistry,g_hedgingPositionManager,
+                     g_hedgingCampaignLifecycle,hedgingRegistrationSnapshot,
+                     registrationError))
+                 {
+                  outcomeUncertain=true;
+                  executionError="HEDGING_LEG_REGISTRATION_FAILED: "+registrationError;
+                  added=false;
+                 }
+              }
+            else
+              {
+               outcomeUncertain=true;
+               executionError="HEDGING_LEG_PARENT_CAMPAIGN_STATE_UNAVAILABLE";
+               added=false;
+              }
+           }
+        }
+     }
+   else
+      added=g_exec.AddToNettingPosition(_Symbol,campaign.dir,campaign.ticket,
                     campaign.positionIdentifier,approvedLots,InpMagicNumber,
                     "AXFDX|PYRAMID",newTicket,newPositionId,orderTicket,
                     actualAddLots,fillPrice,outcomeUncertain,executionError);
