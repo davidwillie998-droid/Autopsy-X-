@@ -75,7 +75,12 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("legStateTemplate.campaignId=parentStateRecord.state.campaignId;", method)
         self.assertIn('legStateTemplate.entryReason="PYRAMID_CONTINUATION";', method)
         self.assertIn("newPositionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);", method)
+        self.assertIn("g_positionStateRegistry.FindByIdentifier(newPositionId,registeredLegState)", method)
+        self.assertIn("g_posState=registeredLegState.state;", method)
         self.assertIn("outcomeUncertain=true;", method[method.index("RegisterConfirmedLeg("):])
+        uncertain = method[method.index("if(outcomeUncertain)") : method.index("else", method.index("if(outcomeUncertain)"))]
+        self.assertIn("g_distributedRecoveryPending=true;", uncertain)
+        self.assertIn("EventSetTimer(1)", uncertain)
         self.assertLess(method.index("MarkExecutionUncertain(uncertaintyError)"),
                         method.index("g_exec.OpenMarket("))
         self.assertLess(method.index("g_exec.OpenMarket("),
