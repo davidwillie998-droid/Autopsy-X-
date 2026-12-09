@@ -3732,6 +3732,17 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
       return(false);
      }
+   // Hard directional authority for every entry route: BUY only when the
+   // completed W1/D1/H4 trend stack permits bullish exposure, SELL only when
+   // it permits bearish exposure. Neutral, unavailable or conflicting trend
+   // evidence fails closed. This is checked before sizing or broker preflight.
+   if(!AxHtfConfluenceOk(dir))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON TREND DIRECTION BLOCK: %s is not aligned with the confirmed W1/D1/H4 trend stack.",
+                     AxDirToString(dir));
+      return(false);
+     }
    if(AxHasForeignPositionOnSymbol(gateReason))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
@@ -3793,11 +3804,6 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging)
          PrintFormat("AUTOPSY X: composite direction gate blocked %s (%s, structure=%s).",
                      AxDirToString(dir),compositeReason,AxStructTrendToString(g_structure.Trend()));
-      return(false);
-     }
-   if(!AxHtfConfluenceOk(dir))
-     {
-      if(InpVerboseLogging) Print("AUTOPSY X: entry blocked (HTF confluence)");
       return(false);
      }
 
