@@ -54,6 +54,8 @@ public:
       m_precisionReady=false;
       m_lastSignalBar=0;
       m_signalReady=false;
+      m_regimeReady=false;
+      m_liquidityReady=false;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -85,10 +87,10 @@ public:
       m_precisionReady=m_precision.Init(m_symbol,precisionTimeframe,20,50,14,
                                          precisionMinBodyRatio,precisionMinRangeAtr,
                                          precisionCloseLocation);
-      bool regimeReady=m_regime.Init(m_symbol,PERIOD_M1);
-      bool liquidityReady=m_liquidity.Init(m_symbol,PERIOD_M1);
-      if(regimeReady) m_regime.Update();
-      if(liquidityReady)
+      m_regimeReady=m_regime.Init(m_symbol,PERIOD_M1);
+      m_liquidityReady=m_liquidity.Init(m_symbol,PERIOD_M1);
+      if(m_regimeReady) m_regime.Update();
+      if(m_liquidityReady)
         {
          m_liquidity.RefreshLevels();
          m_liquidity.RefreshHigherTimeframeLevels(m_symbol);
@@ -132,9 +134,12 @@ public:
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
         {
          m_lastSignalBar=signalBar;
-         m_regime.Update();
-         m_liquidity.RefreshLevels();
-         m_liquidity.RefreshHigherTimeframeLevels(m_symbol);
+         if(m_regimeReady) m_regime.Update();
+         if(m_liquidityReady)
+           {
+            m_liquidity.RefreshLevels();
+            m_liquidity.RefreshHigherTimeframeLevels(m_symbol);
+           }
         }
       if(newTick)
         {
@@ -148,8 +153,12 @@ public:
       m_h4Ready=m_h4.Update(force);
       // PrecisionEntryEngine reads only completed bars in AllowsDirection().
       m_precisionReady=m_precision.Ready();
-      m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
-      m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
+      m_signalReady=false;
+      if(m_regimeReady && m_liquidityReady)
+        {
+         m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
+         m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
+        }
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
         {
          m_failureReason=StringFormat("DIRECTION_CONTEXT_UNAVAILABLE W1=%s D1=%s H4=%s M15=%s",
