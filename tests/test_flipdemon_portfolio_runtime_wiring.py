@@ -52,6 +52,20 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("if(m_contexts[i].Update(force))", portfolio)
         self.assertIn("m_readyCount++;", portfolio)
 
+    def test_partial_profit_exits_remain_disabled(self):
+        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
+        manager = EA[EA.index("bool AxManageHedgingPartialCloseTickets(void)"):]
+        self.assertLess(manager.index("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);"),
+                        manager.index("g_exec.ClosePartial("))
+        self.assertEqual(EA.count("AxExecutePartialClose("), 1)
+
+    def test_trailing_stop_execution_is_not_enabled(self):
+        self.assertNotIn("InpUseTrailing", EA)
+        self.assertNotIn("InpTrailing", EA)
+        self.assertNotIn("trailingActive=true", EA)
+        self.assertNotIn("AX_EXIT_TRAILING", EA)
+        self.assertNotIn("TRAILING_STOP", EA)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
