@@ -8535,10 +8535,11 @@ void OnTimer(void)
          string qualified="BLOCKED";
          if(symbolSnapshot.allowsBuy) qualified="BUY_AUTHORIZED";
          else if(symbolSnapshot.allowsSell) qualified="SELL_AUTHORIZED";
-         PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%.*f ask=%.*f spread=%.1f ready=%s trend=%s candidate=%s qualified=%s buy=%.1f sell=%.1f confidence=%.1f reason=%s",
-                     symbolSnapshot.symbol,
-                     (int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS),symbolSnapshot.bid,
-                     (int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS),symbolSnapshot.ask,
+         int symbolDigits=(int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS);
+         string bidText=DoubleToString(symbolSnapshot.bid,symbolDigits);
+         string askText=DoubleToString(symbolSnapshot.ask,symbolDigits);
+         PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%s ask=%s spread=%.1f ready=%s trend=%s candidate=%s qualified=%s buy=%.1f sell=%.1f confidence=%.1f reason=%s",
+                     symbolSnapshot.symbol,bidText,askText,
                      symbolSnapshot.spreadPoints,
                      symbolSnapshot.signalReady?"YES":"NO",
                      symbolSnapshot.directionReady?"YES":"NO",
