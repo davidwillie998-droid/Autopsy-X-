@@ -84,6 +84,7 @@ public:
          return(false);
         }
 
+      int viableContextCount=0;
       for(int token=0;token<tokenCount;token++)
         {
          string symbol=tokens[token];
@@ -106,15 +107,28 @@ public:
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
                                               precisionCloseLocation);
+         // Init can return false when higher-timeframe history is not ready even
+         // though the symbol-bound context itself was created successfully and can
+         // recover on later updates. Count ownership, not immediate signal readiness.
+         if(m_contexts[m_count].IsInitialized())
+            viableContextCount++;
          if(!ready)
-            PrintFormat("FLIPDEMON MULTI-SYMBOL CONTEXT UNAVAILABLE symbol=%s reason=%s",
-                        symbol,m_contexts[m_count].FailureReason());
+            PrintFormat("FLIPDEMON MULTI-SYMBOL CONTEXT NOT READY symbol=%s initialized=%s reason=%s",
+                        symbol,m_contexts[m_count].IsInitialized()?"yes":"no",
+                        m_contexts[m_count].FailureReason());
          m_count++;
         }
 
       if(m_count<=0)
         {
          m_lastError="NO_VALID_SYMBOLS_IN_UNIVERSE";
+         return(false);
+        }
+      if(viableContextCount<=0)
+        {
+         m_lastError="NO_INITIALIZED_SYMBOL_CONTEXTS";
+         Release();
+         m_lastError="NO_INITIALIZED_SYMBOL_CONTEXTS";
          return(false);
         }
       m_initialized=true;
