@@ -41,6 +41,8 @@ private:
    bool                         m_d1Ready;
    bool                         m_h4Ready;
    bool                         m_precisionReady;
+   bool                         m_regimeReady;
+   bool                         m_liquidityReady;
    string                       m_failureReason;
 
 public:
@@ -124,6 +126,8 @@ public:
       m_d1Ready=false;
       m_h4Ready=false;
       m_precisionReady=false;
+      m_regimeReady=false;
+      m_liquidityReady=false;
      }
 
    bool Update(const bool force=false)
@@ -145,8 +149,9 @@ public:
         {
          m_momentum.Update(m_market);
          m_microstructure.Update(m_symbol,m_market,m_momentum);
-         m_liquidity.UpdateTick(m_market.CurrentBid(),m_market.CurrentAsk(),
-                                m_momentum.DisplacementPts(),m_market.Point());
+         if(m_liquidityReady)
+            m_liquidity.UpdateTick(m_market.CurrentBid(),m_market.CurrentAsk(),
+                                   m_momentum.DisplacementPts(),m_market.Point());
         }
       m_w1Ready=m_w1.Update(force);
       m_d1Ready=m_d1.Update(force);
