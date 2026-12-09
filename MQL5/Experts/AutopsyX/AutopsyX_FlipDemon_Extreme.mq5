@@ -471,6 +471,7 @@ input double          InpShadowRiverReversalMultiplier = 2.0;
 // GLOBAL ENGINE OBJECTS
 //====================================================================
 CMultiSymbolPortfolioContext g_multiSymbolPortfolio;
+datetime g_multiSymbolLastScanReport=0;
 CBrokerCompatibility  g_brokerCompatibility;
 SAxBrokerCompatibilitySnapshot g_brokerSnapshot;
 CMarketExecutionProfile g_marketExecutionProfile;
@@ -8518,6 +8519,34 @@ void OnTick(void)
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   datetime portfolioNow=TimeCurrent();
+   if(InpVerboseLogging &&
+      (g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60))
+     {
+      g_multiSymbolLastScanReport=portfolioNow;
+      for(int symbolIndex=0;symbolIndex<g_multiSymbolPortfolio.SymbolCount();symbolIndex++)
+        {
+         SAxPortfolioSymbolSnapshot symbolSnapshot;
+         if(!g_multiSymbolPortfolio.GetSnapshotAt(symbolIndex,symbolSnapshot))
+            continue;
+         string candidate="NONE";
+         if(symbolSnapshot.score.action==AX_DIR_BUY) candidate="BUY";
+         else if(symbolSnapshot.score.action==AX_DIR_SELL) candidate="SELL";
+         string qualified="BLOCKED";
+         if(symbolSnapshot.allowsBuy) qualified="BUY_AUTHORIZED";
+         else if(symbolSnapshot.allowsSell) qualified="SELL_AUTHORIZED";
+         PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%.*f ask=%.*f spread=%.1f ready=%s trend=%s candidate=%s qualified=%s buy=%.1f sell=%.1f confidence=%.1f reason=%s",
+                     symbolSnapshot.symbol,
+                     (int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS),symbolSnapshot.bid,
+                     (int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS),symbolSnapshot.ask,
+                     symbolSnapshot.spreadPoints,
+                     symbolSnapshot.signalReady?"YES":"NO",
+                     symbolSnapshot.directionReady?"YES":"NO",
+                     candidate,qualified,
+                     symbolSnapshot.score.buyScore,symbolSnapshot.score.sellScore,
+                     symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
+        }
+     }
    AxObserveGapHour();
    if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
       InpMacroRefreshSeconds>0 &&
