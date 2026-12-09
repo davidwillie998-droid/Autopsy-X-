@@ -381,6 +381,8 @@ public:
             !MathIsValidNumber(groups[groupIndex].grossLots) ||
             !MathIsValidNumber(groups[groupIndex].floatingPnl) ||
             groups[groupIndex].baseTierLots<=0.0 ||
+            !MathIsValidNumber(groups[groupIndex].baseTierLots) ||
+            groups[groupIndex].basePositionIdentifier==0 ||
             groups[groupIndex].latestTierDealTicket==0 ||
             groups[groupIndex].parentTicket==0 ||
             groups[groupIndex].parentPositionIdentifier==0)
