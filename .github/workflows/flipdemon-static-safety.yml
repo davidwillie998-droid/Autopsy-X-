@@ -92,6 +92,8 @@ on:
       - 'tests/test_flipdemon_unlimited_position_policy.py'
       - 'tests/test_flipdemon_hedging_campaign_groups.py'
       - 'tests/test_flipdemon_trend_multi_symbol_execution.py'
+      - 'tests/test_flipdemon_multi_symbol_context.py'
+      - 'MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh'
       - 'docs/FLIPDEMON_TREND_AND_MULTI_SYMBOL_EXECUTION.md'
       - 'tests/test_statistical_validation.py'
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
