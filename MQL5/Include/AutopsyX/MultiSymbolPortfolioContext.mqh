@@ -148,7 +148,15 @@ public:
 
    bool GetSnapshotAt(const int index,SAxPortfolioSymbolSnapshot &snapshot) const
      {
-      ZeroMemory(snapshot);
+      snapshot.symbol="";
+      snapshot.initialized=false;
+      snapshot.directionReady=false;
+      snapshot.allowsBuy=false;
+      snapshot.allowsSell=false;
+      snapshot.bid=0.0;
+      snapshot.ask=0.0;
+      snapshot.spreadPoints=0.0;
+      snapshot.failureReason="INVALID_SYMBOL_INDEX";
       if(index<0 || index>=m_count) return(false);
       snapshot.symbol=m_symbols[index];
       snapshot.initialized=m_contexts[index].IsInitialized();
