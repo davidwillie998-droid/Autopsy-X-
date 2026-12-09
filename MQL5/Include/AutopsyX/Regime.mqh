@@ -60,7 +60,11 @@ public:
 
    void              Deinit(void)
      {
-      if(m_atrHandle!=INVALID_HANDLE) IndicatorRelease(m_atrHandle);
+      if(m_atrHandle!=INVALID_HANDLE)
+        {
+         IndicatorRelease(m_atrHandle);
+         m_atrHandle=INVALID_HANDLE;
+        }
      }
 
    //--- call once per new bar. Every structural input is taken from completed bars (shift 1+).
