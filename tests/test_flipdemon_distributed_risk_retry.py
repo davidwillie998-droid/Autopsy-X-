@@ -62,6 +62,36 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         cls.coordinator = (root / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text()
         cls.account_risk = (root / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text()
         cls.expert = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
+        cls.hedging_registrar = (root / "MQL5/Include/AutopsyX/HedgingPyramidLegRegistrar.mqh").read_text()
+
+    def test_hedging_pyramid_add_uses_openmarket_then_ticket_specific_registration(self):
+        start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
+        end = self.expert.index("//--- self-tuning:", start)
+        method = self.expert[start:end]
+        self.assertIn("bool hedgingAccount=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);", method)
+        self.assertIn("g_exec.OpenMarket(", method)
+        self.assertIn("g_hedgingPyramidLegRegistrar.RegisterConfirmedLeg(", method)
+        self.assertIn("g_positionStateRegistry.FindByIdentifier(campaign.positionIdentifier,parentStateRecord)", method)
+        self.assertIn("legStateTemplate.campaignId=parentStateRecord.state.campaignId;", method)
+        self.assertIn('legStateTemplate.entryReason="PYRAMID_CONTINUATION";', method)
+        self.assertIn("newPositionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);", method)
+        self.assertIn("outcomeUncertain=true;", method[method.index("RegisterConfirmedLeg("):])
+        self.assertLess(method.index("MarkExecutionUncertain(uncertaintyError)"),
+                        method.index("g_exec.OpenMarket("))
+        self.assertLess(method.index("g_exec.OpenMarket("),
+                        method.index("RegisterConfirmedLeg("))
+        self.assertIn("CHedgingPyramidLegRegistrar g_hedgingPyramidLegRegistrar;", self.expert)
+
+    def test_hedging_registrar_verifies_durable_ticket_specific_lifecycle(self):
+        registrar = self.hedging_registrar
+        self.assertIn("POSITION_IDENTIFIER", registrar)
+        self.assertIn("NEW_HEDGING_LEG_HAS_NO_VALID_PROTECTIVE_STOP", registrar)
+        self.assertIn("NEW_HEDGING_LEG_REQUIRES_DISTINCT_SETUP_AND_PARENT_CAMPAIGN_IDS", registrar)
+        self.assertIn("positionStates.Upsert(positionIdentifier,ticket,symbol,magic,legState)", registrar)
+        self.assertIn("virtualExits.Save(exitRecord)", registrar)
+        self.assertIn("campaigns.ReconcileLivePosition(ticket,campaignReconciled)", registrar)
+        self.assertIn("lifecycle.Evaluate(positions,positionStates,virtualExits,campaigns,snapshot)", registrar)
+        self.assertIn("POST_REGISTRATION_TICKET_BINDING_FAILED", registrar)
 
     def test_corrupt_journal_numeric_values_fail_closed(self):
         load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
