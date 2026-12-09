@@ -69,6 +69,7 @@ public:
              const ENUM_TIMEFRAMES regimeTimeframe,
              const double minScoreToAct,
              const double minGapToAct,
+             const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
              const double precisionCloseLocation)
@@ -102,7 +103,7 @@ public:
          m_symbols[m_count]=symbol;
          bool ready=m_contexts[m_count].Init(symbol,precisionTimeframe,
                                               regimeTimeframe,minScoreToAct,minGapToAct,
-                                              precisionMinBodyRatio,
+                                              minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
                                               precisionCloseLocation);
          if(!ready)
