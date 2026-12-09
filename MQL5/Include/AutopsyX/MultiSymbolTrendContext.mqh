@@ -35,6 +35,7 @@ private:
    CSignalScorer                 m_scorer;
    SAxScore                      m_score;
    datetime                      m_lastSignalBar;
+   ENUM_TIMEFRAMES               m_regimeTimeframe;
    bool                          m_signalReady;
    bool                         m_initialized;
    bool                         m_w1Ready;
@@ -55,6 +56,7 @@ public:
       m_h4Ready=false;
       m_precisionReady=false;
       m_lastSignalBar=0;
+      m_regimeTimeframe=PERIOD_M1;
       m_signalReady=false;
       m_regimeReady=false;
       m_liquidityReady=false;
@@ -63,6 +65,9 @@ public:
 
    bool Init(const string symbol,
              const ENUM_TIMEFRAMES precisionTimeframe,
+             const ENUM_TIMEFRAMES regimeTimeframe,
+             const double minScoreToAct,
+             const double minGapToAct,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
              const double precisionCloseLocation)
@@ -89,8 +94,10 @@ public:
       m_precisionReady=m_precision.Init(m_symbol,precisionTimeframe,20,50,14,
                                          precisionMinBodyRatio,precisionMinRangeAtr,
                                          precisionCloseLocation);
-      m_regimeReady=m_regime.Init(m_symbol,PERIOD_M1);
-      m_liquidityReady=m_liquidity.Init(m_symbol,PERIOD_M1);
+      m_regimeTimeframe=regimeTimeframe;
+      m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
+      m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
+      m_scorer.Configure(minScoreToAct,minGapToAct);
       if(m_regimeReady) m_regime.Update();
       if(m_liquidityReady)
         {
@@ -134,7 +141,7 @@ public:
      {
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
-      datetime signalBar=iTime(m_symbol,PERIOD_M1,0);
+      datetime signalBar=iTime(m_symbol,m_regimeTimeframe,0);
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
         {
          m_lastSignalBar=signalBar;
