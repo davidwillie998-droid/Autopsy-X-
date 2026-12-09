@@ -247,7 +247,6 @@ public:
         {
          string line=FileReadString(h);
          if(line=="") continue;
-         if(m_count>=AX_POSITION_STATE_MAX_RECORDS) { valid=false; break; }
          SAxPositionLifecycleRecord record;
          if(!Deserialize(line,record) || FindIndex(record.positionIdentifier)>=0)
            { valid=false; break; }
