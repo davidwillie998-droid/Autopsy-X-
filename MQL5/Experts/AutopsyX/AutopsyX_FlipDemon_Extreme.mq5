@@ -8012,6 +8012,33 @@ void AxProcessTick(void)
          return;
       if(hedgingCloseAttempted)
          return; // close path refreshed broker state; re-evaluate remaining legs next tick
+
+      SAxHedgingCampaignGroup campaignGroups[];
+      int campaignGroupCount=0;
+      string campaignGroupFailure="";
+      if(!g_hedgingCampaignLifecycle.BuildGroups(
+            g_hedgingPositionManager,g_positionStateRegistry,
+            g_virtualExitRegistry,g_pyramidCampaignRegistry,
+            campaignGroups,campaignGroupCount,campaignGroupFailure))
+        {
+         g_hedgingLifecycleLock=true;
+         g_pyramidReady=false;
+         g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON CAMPAIGN GROUP EVALUATION FAILED: %s; all new execution remains blocked.",
+                     campaignGroupFailure);
+         return;
+        }
+      if(InpVerboseLogging)
+         for(int groupIndex=0;groupIndex<campaignGroupCount;groupIndex++)
+            PrintFormat("FLIPDEMON CAMPAIGN GROUP: id=%s direction=%s legs=%d tiers=%d lots=%.8f floatingPnl=%.2f parentTicket=%I64u latestDeal=%I64u.",
+                        campaignGroups[groupIndex].campaignId,
+                        campaignGroups[groupIndex].direction==AX_DIR_BUY?"BUY":"SELL",
+                        campaignGroups[groupIndex].legCount,
+                        campaignGroups[groupIndex].tierCount,
+                        campaignGroups[groupIndex].grossLots,
+                        campaignGroups[groupIndex].floatingPnl,
+                        campaignGroups[groupIndex].parentTicket,
+                        campaignGroups[groupIndex].latestTierDealTicket);
       g_engineState=AX_ENGINE_PAUSED;
       return;
      }
