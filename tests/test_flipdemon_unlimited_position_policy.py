@@ -15,6 +15,9 @@ ACCOUNT_RISK = (ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_t
 ELIGIBILITY = (ROOT / "MQL5/Include/AutopsyX/ExecutionEligibility.mqh").read_text(
     encoding="utf-8"
 )
+POSITION_STATE = (ROOT / "MQL5/Include/AutopsyX/PositionStateRegistry.mqh").read_text(
+    encoding="utf-8"
+)
 
 
 class UnlimitedPositionPolicyTests(unittest.TestCase):
@@ -22,6 +25,11 @@ class UnlimitedPositionPolicyTests(unittest.TestCase):
         self.assertNotIn("InpMaxOpenPositions", EA)
         self.assertNotIn("InpMaxPositionsPerSymbol", EA)
         self.assertNotIn("InpPyramidMaxTiers", EA)
+
+    def test_position_state_registry_has_no_fixed_record_ceiling(self):
+        self.assertNotIn("AX_POSITION_STATE_MAX_RECORDS", POSITION_STATE)
+        self.assertNotIn("POSITION_STATE_CAPACITY_REACHED", POSITION_STATE)
+        self.assertIn("ArrayResize(m_records,m_count+1)", POSITION_STATE)
 
     def test_risk_engine_has_no_position_count_ceiling_state_or_gate(self):
         for token in (
