@@ -41,8 +41,11 @@ class MultiSymbolPortfolioContextTests(unittest.TestCase):
         self.assertIn("bool GetSnapshotAt(", PORTFOLIO)
         self.assertNotIn("ZeroMemory(snapshot)", PORTFOLIO)
         snapshot = PORTFOLIO[PORTFOLIO.index("bool GetSnapshotAt("):PORTFOLIO.index("int SymbolCount(")]
-        self.assertIn("snapshot.allowsBuy=m_contexts[index].AllowsDirection(AX_DIR_BUY)", snapshot)
-        self.assertIn("snapshot.allowsSell=m_contexts[index].AllowsDirection(AX_DIR_SELL)", snapshot)
+        self.assertIn("snapshot.trendAllowsBuy=m_contexts[index].AllowsDirection(AX_DIR_BUY)", snapshot)
+        self.assertIn("snapshot.trendAllowsSell=m_contexts[index].AllowsDirection(AX_DIR_SELL)", snapshot)
+        self.assertIn("snapshot.allowsBuy=m_contexts[index].SignalAllowsDirection(AX_DIR_BUY)", snapshot)
+        self.assertIn("snapshot.allowsSell=m_contexts[index].SignalAllowsDirection(AX_DIR_SELL)", snapshot)
+        self.assertIn("snapshot.signalReady=m_contexts[index].GetSignal(snapshot.score)", snapshot)
         self.assertIn("snapshot.bid=m_contexts[index].Bid()", snapshot)
         self.assertIn("snapshot.ask=m_contexts[index].Ask()", snapshot)
         self.assertIn("snapshot.spreadPoints=m_contexts[index].SpreadPoints()", snapshot)
