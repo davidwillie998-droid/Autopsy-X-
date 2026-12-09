@@ -16,6 +16,7 @@
 
 #include <AutopsyX/Defs.mqh>
 #include <AutopsyX/MarketData.mqh>
+#include <AutopsyX/MultiSymbolPortfolioContext.mqh>
 #include <AutopsyX/MarketSnapshotRecorder.mqh>
 #include <AutopsyX/BrokerCompatibility.mqh>
 #include <AutopsyX/MarketExecutionProfile.mqh>
@@ -109,6 +110,7 @@
 // INPUTS
 //====================================================================
 input group "=== MODE ===";
+input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Context scanning only until execution routing is validated.
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
@@ -468,6 +470,7 @@ input double          InpShadowRiverReversalMultiplier = 2.0;
 //====================================================================
 // GLOBAL ENGINE OBJECTS
 //====================================================================
+CMultiSymbolPortfolioContext g_multiSymbolPortfolio;
 CBrokerCompatibility  g_brokerCompatibility;
 SAxBrokerCompatibilitySnapshot g_brokerSnapshot;
 CMarketExecutionProfile g_marketExecutionProfile;
@@ -5852,6 +5855,17 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize market data for ",_Symbol);
       return(INIT_FAILED);
      }
+   string portfolioSymbols=InpPortfolioSymbols;
+   if(StringLen(portfolioSymbols)==0) portfolioSymbols=_Symbol;
+   if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
+                                   InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
+                                   InpPrecisionCloseLocation))
+     {
+      PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
+      return(INIT_FAILED);
+     }
+   PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: contexts=%d direction_ready=%d symbols=%s. Signal observation only; cross-symbol order routing is not enabled.",
+               g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
    if(!g_marketSnapshotRecorder.Init(_Symbol,InpMagicNumber,InpEnableMarketSnapshots))
       Print("AUTOPSY X SNAPSHOT: recorder unavailable; strategy continues without snapshot export.");
@@ -6394,6 +6408,7 @@ int OnInit(void)
 
 void OnDeinit(const int reason)
   {
+   g_multiSymbolPortfolio.Release();
    datetime gapSummaryTime=TimeTradeServer();
    if(gapSummaryTime<=0) gapSummaryTime=TimeCurrent();
    if(g_gapAnalyticsReady && !g_gapAnalytics.WriteSummary(gapSummaryTime))
@@ -8491,6 +8506,7 @@ void AxProcessTick(void)
 void OnTick(void)
   {
    ulong tickStartUs=GetMicrosecondCount();
+   g_multiSymbolPortfolio.UpdateAll(false);
    AxProcessTick();
    g_executionLatency.RecordTick(GetMicrosecondCount()-tickStartUs);
   }
@@ -8500,6 +8516,7 @@ void OnTick(void)
 //====================================================================
 void OnTimer(void)
   {
+   g_multiSymbolPortfolio.UpdateAll(false);
    AxObserveGapHour();
    if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
       InpMacroRefreshSeconds>0 &&
