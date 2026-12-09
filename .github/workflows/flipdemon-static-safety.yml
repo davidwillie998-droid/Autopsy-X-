@@ -91,6 +91,8 @@ on:
       - 'tests/test_flipdemon_ornstein_uhlenbeck_contract.py'
       - 'tests/test_flipdemon_unlimited_position_policy.py'
       - 'tests/test_flipdemon_hedging_campaign_groups.py'
+      - 'tests/test_flipdemon_trend_multi_symbol_execution.py'
+      - 'docs/FLIPDEMON_TREND_AND_MULTI_SYMBOL_EXECUTION.md'
       - 'tests/test_statistical_validation.py'
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
       - 'docs/FLIPDEMON_PYRAMID_DEMO_FORWARD_TEST.md'
