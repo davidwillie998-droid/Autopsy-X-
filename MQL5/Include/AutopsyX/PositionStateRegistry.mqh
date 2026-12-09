@@ -7,7 +7,6 @@
 #include "Defs.mqh"
 
 #define AX_POSITION_STATE_FIELD_COUNT 46
-#define AX_POSITION_STATE_MAX_RECORDS 2048
 
 struct SAxPositionLifecycleRecord
   {
@@ -289,7 +288,6 @@ public:
            { m_failureReason="BROKER_TICKET_OWNERSHIP_CONFLICT"; return(false); }
       if(index<0)
         {
-         if(m_count>=AX_POSITION_STATE_MAX_RECORDS) { m_failureReason="POSITION_STATE_CAPACITY_REACHED"; return(false); }
          if(ArrayResize(m_records,m_count+1)!=m_count+1) { m_ready=false; m_failureReason="POSITION_STATE_ALLOCATION_FAILED"; return(false); }
          index=m_count++;
         }
