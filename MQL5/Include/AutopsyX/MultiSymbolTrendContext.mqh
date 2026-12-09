@@ -36,6 +36,7 @@ private:
    SAxScore                      m_score;
    datetime                      m_lastSignalBar;
    ENUM_TIMEFRAMES               m_regimeTimeframe;
+   double                        m_minConfidenceToEnter;
    bool                          m_signalReady;
    bool                         m_initialized;
    bool                         m_w1Ready;
@@ -57,6 +58,7 @@ public:
       m_precisionReady=false;
       m_lastSignalBar=0;
       m_regimeTimeframe=PERIOD_M1;
+      m_minConfidenceToEnter=0.0;
       m_signalReady=false;
       m_regimeReady=false;
       m_liquidityReady=false;
@@ -68,6 +70,7 @@ public:
              const ENUM_TIMEFRAMES regimeTimeframe,
              const double minScoreToAct,
              const double minGapToAct,
+             const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
              const double precisionCloseLocation)
@@ -95,6 +98,7 @@ public:
                                          precisionMinBodyRatio,precisionMinRangeAtr,
                                          precisionCloseLocation);
       m_regimeTimeframe=regimeTimeframe;
+      m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
       m_scorer.Configure(minScoreToAct,minGapToAct);
@@ -204,7 +208,8 @@ public:
      {
       if(!m_initialized || !m_signalReady || !AllowsDirection(direction))
          return(false);
-      return(m_score.action==direction);
+      return(m_score.action==direction &&
+             m_score.confidence>=m_minConfidenceToEnter);
      }
    string Symbol(void) const { return(m_symbol); }
    bool IsInitialized(void) const { return(m_initialized); }
