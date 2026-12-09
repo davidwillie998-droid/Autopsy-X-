@@ -5859,7 +5859,7 @@ int OnInit(void)
    string portfolioSymbols=InpPortfolioSymbols;
    if(StringLen(portfolioSymbols)==0) portfolioSymbols=_Symbol;
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
-                                   InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,
+                                   InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
                                    InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
                                    InpPrecisionCloseLocation))
      {
