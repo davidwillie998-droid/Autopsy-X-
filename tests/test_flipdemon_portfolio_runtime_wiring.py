@@ -26,6 +26,16 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         deinit = EA[EA.index('void OnDeinit(const int reason)'):]
         self.assertIn('g_multiSymbolPortfolio.Release();', deinit)
 
+    def test_timer_reports_each_symbol_score_and_direction_qualification(self):
+        timer = EA[EA.index("void OnTimer(void)"):]
+        self.assertIn("g_multiSymbolPortfolio.GetSnapshotAt(symbolIndex,symbolSnapshot)", timer)
+        self.assertIn("symbolSnapshot.score.buyScore", timer)
+        self.assertIn("symbolSnapshot.score.sellScore", timer)
+        self.assertIn("symbolSnapshot.allowsBuy", timer)
+        self.assertIn("symbolSnapshot.allowsSell", timer)
+        self.assertIn("FLIPDEMON PORTFOLIO SCAN", timer)
+        self.assertIn("portfolioNow-g_multiSymbolLastScanReport>=60", timer)
+
     def test_runtime_does_not_claim_cross_symbol_execution(self):
         self.assertIn('cross-symbol order routing is not enabled.', EA)
 
