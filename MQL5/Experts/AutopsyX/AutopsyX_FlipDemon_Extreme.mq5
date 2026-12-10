@@ -6707,7 +6707,7 @@ void OnDeinit(const int reason)
 // Evaluate every leg against its own persisted entry thesis. One valid exit
 // decision liquidates the complete managed symbol campaign at full volume.
 bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitCheckDue,
-                                      bool &closeAttempted)
+                                      bool &closeAttempted,const bool offChartOnly=false)
   {
    closeAttempted=false;
    if(!g_hedgingPositionManager.IsComplete() ||
@@ -6726,6 +6726,8 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       SAxManagedPosition live;
       if(!g_hedgingPositionManager.GetAt(i,live))
          return(false);
+      if(offChartOnly && live.symbol==_Symbol)
+         continue;
       SAxPositionLifecycleRecord saved;
       double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
       if(!g_positionStateRegistry.FindByIdentifier(live.positionIdentifier,saved) ||
@@ -9169,6 +9171,58 @@ void AxReconcileConfirmedPortfolioFills(void)
      }
   }
 
+// Timer-side position controller for off-chart symbols. MT5 OnTick is tied
+// to the chart symbol, so off-chart campaigns must not wait for a chart tick
+// before their own quote, virtual protection and W1/D1/H4 holding exits run.
+bool AxProcessOffChartPositionLifecycle(void)
+  {
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
+      return(false);
+   bool hasOffChartPosition=false;
+   for(int i=0;i<g_hedgingPositionManager.Count();i++)
+     {
+      SAxManagedPosition live;
+      if(!g_hedgingPositionManager.GetAt(i,live))
+         return(false);
+      if(live.symbol!=_Symbol)
+         hasOffChartPosition=true;
+     }
+   if(!hasOffChartPosition)
+      return(true);
+   if(!g_positionStateRegistryReady || !g_positionStateRegistry.IsPersisting() ||
+      !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
+      !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
+      return(false);
+   if(!AxReconcileVirtualExitTickets(false))
+      return(false);
+   if(!AxManageHedgingVirtualExitTickets())
+      return(false);
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
+      !AxReconcileVirtualExitTickets(false))
+      return(false);
+
+   bool closeAttempted=false;
+   if(!AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,true))
+      return(false);
+   if(closeAttempted)
+      return(true); // The close path reconciled broker state; continue on next timer.
+
+   SAxHedgingCampaignSnapshot snapshot;
+   if(!g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
+                                            g_positionStateRegistry,
+                                            g_virtualExitRegistry,
+                                            g_pyramidCampaignRegistry,
+                                            snapshot))
+     {
+      g_hedgingLifecycleLock=true;
+      g_recoveryReady=false;
+      PrintFormat("FLIPDEMON TIMER PORTFOLIO AUDIT FAILED: %s; broker protection remains active and new entries blocked.",
+                  snapshot.failureReason);
+      return(false);
+     }
+   return(true);
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
@@ -9308,6 +9362,8 @@ void OnTimer(void)
    // Bind broker-confirmed fills to symbol-owned durable lifecycle records.
    // The transaction callback only marks broker truth; all history/file work stays here.
    AxReconcileConfirmedPortfolioFills();
+   if(!AxProcessOffChartPositionLifecycle())
+      Print("FLIPDEMON TIMER PORTFOLIO LIFECYCLE: off-chart position management is incomplete; broker protection remains in force and new entries stay blocked.");
 
    // Checkpoint only the legacy single-position snapshot outside the tick path.
    // Hedging legs persist through their identifier-keyed state, exit and close ledgers;
