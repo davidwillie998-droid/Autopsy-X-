@@ -628,6 +628,7 @@ CTradeReconciler       g_tradeReconciler;
 CMultiSymbolRestartRecovery g_restartRecovery;
 CMultiSymbolCampaignIntentRegistry g_multiSymbolCampaignIntentRegistry;
 bool g_multiSymbolCampaignIntentReady=false;
+bool g_campaignIntentRecoveryBlocked=true;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
 CMultiSymbolHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
@@ -3743,6 +3744,13 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) Print("FLIPDEMON RECOVERY: new entry blocked; registry is not verified and persisted.");
       return(false);
      }
+   if(g_campaignIntentRecoveryBlocked)
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON CAMPAIGN INTENT: new entry blocked; unresolved pre-order intent count=%d.",
+                     g_multiSymbolCampaignIntentRegistry.PreparedIntentCount());
+      return(false);
+     }
    if(!g_virtualExitReady || !g_virtualExitRegistry.IsPersisting())
      {
       if(InpVerboseLogging) Print("FLIPDEMON VIRTUAL EXIT: new entry blocked; persisted position state is not verified.");
@@ -5932,9 +5940,10 @@ int OnInit(void)
                   intentBound,intentRejected,intentAmbiguous,
                   g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
                   g_multiSymbolCampaignIntentRegistry.FailureReason());
-      if(g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
-         g_recoveryReady=false;
      }
+   g_campaignIntentRecoveryBlocked=
+      (!g_multiSymbolCampaignIntentReady ||
+       g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent());
    // Prepare an isolated broker adapter for every configured symbol. This does not
    // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
    // must also be symbol-scoped before the execution-mode guard can be removed.
@@ -6318,8 +6327,6 @@ int OnInit(void)
       // closed-while-offline position against its exact broker deal history.
       g_restartRecovery.ReconcileAll(InpMagicNumber,recoveryMatched,recoveryUntracked,recoveryStale,false);
       g_recoveryReady = g_restartRecovery.IsPersisting() && recoveryUntracked==0;
-      if(!g_multiSymbolCampaignIntentReady)
-         g_recoveryReady=false;
       PrintFormat("FLIPDEMON RECOVERY: matched=%d untracked=%d stale_removed=%d persistence=%s entries=%s",
                   recoveryMatched,recoveryUntracked,recoveryStale,
                   g_restartRecovery.IsPersisting()?"OK":"FAILED",
@@ -8787,14 +8794,16 @@ void OnTimer(void)
                                0,intentBound,intentRejected,intentAmbiguous);
       if(!intentReconciled)
          g_multiSymbolCampaignIntentReady=false;
-      if(!intentReconciled || g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
-        {
-         g_recoveryReady=false;
+      bool unresolvedIntent=g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent();
+      g_campaignIntentRecoveryBlocked=(!intentReconciled || unresolvedIntent);
+      if(!intentReconciled || unresolvedIntent)
          PrintFormat("FLIPDEMON CAMPAIGN INTENT LOCK: unresolved broker order attribution bound=%d rejected=%d ambiguous=%d unresolved=%d reason=%s. No new entries.",
                      intentBound,intentRejected,intentAmbiguous,
                      g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
                      g_multiSymbolCampaignIntentRegistry.FailureReason());
-        }
+      else if(intentBound>0 || intentRejected>0)
+         PrintFormat("FLIPDEMON CAMPAIGN INTENT RECOVERY: reconciled bound=%d rejected=%d; entry lock cleared.",
+                     intentBound,intentRejected);
      }
    datetime portfolioNow=TimeCurrent();
    if(InpVerboseLogging &&
