@@ -8940,7 +8940,12 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    for(int i=0;i<deals;i++)
      {
       ulong deal=HistoryDealGetTicket(i);
-      if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)
+      if(deal==0)
+         continue;
+      long dealEntry=HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(dealEntry==DEAL_ENTRY_INOUT)
+         return(false); // A netting reversal cannot inherit the prior campaign intent.
+      if(dealEntry!=DEAL_ENTRY_IN)
          continue;
       if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
          (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
