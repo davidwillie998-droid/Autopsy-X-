@@ -15,6 +15,17 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("selectedOpportunity.symbol,selectedOpportunity.direction,g_exit", timer[plan:plan + 700])
         self.assertIn("action=PLAN_ONLY", timer[plan:plan + 1400])
 
+    def test_selected_symbol_flows_through_its_own_pretrade_gate_and_adaptive_sizing(self):
+        timer = EA[EA.index("void OnTimer(void)"):]
+        start = timer.index("g_multiSymbolPortfolio.BuildEntryPlan(")
+        end = timer.index("AxObserveGapHour();", start)
+        plan = timer[start:end]
+        self.assertIn("g_multiSymbolRiskRegistry.PreTradeAllowed(", plan)
+        self.assertIn("g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(", plan)
+        self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", plan)
+        self.assertIn("selectedOpportunity.symbol,candidateEntry,candidateStop", plan)
+        self.assertIn("action=PLAN_ONLY", plan)
+
     def test_planning_path_does_not_claim_to_submit_orders(self):
         timer = EA[EA.index("void OnTimer(void)"):]
         start = timer.index("g_multiSymbolPortfolio.BuildEntryPlan(")
