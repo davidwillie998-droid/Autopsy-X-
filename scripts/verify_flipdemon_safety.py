@@ -322,6 +322,18 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
         and ("CRestartRecovery       g_restartRecovery;" in ea or
          "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
+require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)" in ea
+        and "cross-symbol order and exit routing is not yet integrated" in ea,
+        "multi-symbol PAPER/LIVE modes fail closed until independent per-symbol order and exit routing is integrated")
+
+partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
+partial_manager_end = ea.index("bool AxManageHedgingBreakEvenTickets(void)", partial_manager_start)
+partial_manager = ea[partial_manager_start:partial_manager_end]
+require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false" in ea
+        and partial_manager.index("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);")
+            < partial_manager.index("g_exec.ClosePartial("),
+        "EA-initiated partial-profit exits remain disabled before any broker partial-close request")
+
 require("g_restartRecovery.Init(" in ea
         and ("g_restartRecovery.Reconcile(" in ea or
              "g_restartRecovery.ReconcileAll(" in ea)
