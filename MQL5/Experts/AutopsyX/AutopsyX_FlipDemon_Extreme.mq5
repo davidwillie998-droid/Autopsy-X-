@@ -66,6 +66,7 @@
 #include <AutopsyX/ExecutionEligibility.mqh>
 #include <AutopsyX/TradeLifecycle.mqh>
 #include <AutopsyX/ExecutionEngine.mqh>
+#include <AutopsyX/MultiSymbolExecutionRouter.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
 #include <AutopsyX/ExecutionQualityJournal.mqh>
 #include <AutopsyX/ExecutionMarkout.mqh> // Broker-confirmed fill markouts; observational only
@@ -477,6 +478,7 @@ input double          InpShadowRiverReversalMultiplier = 2.0;
 // GLOBAL ENGINE OBJECTS
 //====================================================================
 CMultiSymbolPortfolioContext g_multiSymbolPortfolio;
+CMultiSymbolExecutionRouter g_multiSymbolExecutionRouter;
 datetime g_multiSymbolLastScanReport=0;
 CBrokerCompatibility  g_brokerCompatibility;
 SAxBrokerCompatibilitySnapshot g_brokerSnapshot;
@@ -5872,11 +5874,24 @@ int OnInit(void)
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);
      }
-   // This build scans every configured symbol but its order/exit pipeline is still chart-symbol bound.
-   // Fail closed in PAPER/LIVE modes rather than silently trading only the chart symbol.
+   // Prepare an isolated broker adapter for every configured symbol. This does not
+   // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
+   // must also be symbol-scoped before the execution-mode guard can be removed.
+   if(g_multiSymbolPortfolio.SymbolCount()>1 &&
+      !g_multiSymbolExecutionRouter.Init(portfolioSymbols,InpMagicNumber,
+                                          InpDeviationPoints,InpMaxExecRetries))
+     {
+      PrintFormat("FLIPDEMON MULTI-SYMBOL EXECUTION ADAPTER INIT FAILED: %s",
+                  g_multiSymbolExecutionRouter.FailureReason());
+      g_multiSymbolPortfolio.Release();
+      return(INIT_FAILED);
+     }
+   // Broker adapters are now isolated by symbol, but decision/risk/campaign and
+   // exit orchestration remains chart-symbol bound. Fail closed in PAPER/LIVE.
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)
      {
-      Print("FLIPDEMON MULTI-SYMBOL EXECUTION BLOCKED: cross-symbol order and exit routing is not yet integrated. Use ANALYSIS_ONLY until per-symbol execution contexts are complete.");
+      Print("FLIPDEMON MULTI-SYMBOL EXECUTION BLOCKED: independent per-symbol decision, risk, campaign and exit routing is not yet integrated. Use ANALYSIS_ONLY until complete.");
+      g_multiSymbolExecutionRouter.Release();
       g_multiSymbolPortfolio.Release();
       return(INIT_FAILED);
      }
