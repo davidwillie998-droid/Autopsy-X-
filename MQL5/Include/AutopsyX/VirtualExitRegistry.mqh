@@ -41,6 +41,7 @@ class CVirtualExitRegistry
   {
 private:
    string                 m_fileName;
+   string                 m_symbol;
    SAxVirtualExitRecord   m_records[];
    int                    m_count;
    bool                   m_persistOk;
@@ -118,11 +119,19 @@ private:
      }
 
 public:
-   CVirtualExitRegistry(void) { m_count=0; m_persistOk=false; }
+   CVirtualExitRegistry(void) { m_count=0; m_persistOk=false; m_symbol=""; }
 
    bool Init(const string eaName,const string symbol,const ulong magic)
      {
-      m_fileName=StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v1.csv",eaName,symbol,(ulong)AccountInfoInteger(ACCOUNT_LOGIN),magic);
+      long accountLogin=AccountInfoInteger(ACCOUNT_LOGIN);
+      if(StringLen(eaName)==0 || StringLen(symbol)==0 || magic==0 || accountLogin<=0)
+        {
+         m_persistOk=false;
+         Print("FLIPDEMON VIRTUAL EXIT ERROR: invalid registry identity.");
+         return(false);
+        }
+      m_symbol=symbol;
+      m_fileName=StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v1.csv",eaName,symbol,(ulong)accountLogin,magic);
       m_count=0;
       if(ArrayResize(m_records,0)!=0)
         {
@@ -186,7 +195,7 @@ public:
          double virtualSl=StringToDouble(f[6]);
          double virtualTp=StringToDouble(f[7]);
          double riskDistance=StringToDouble(f[8]);
-         if(ticket<=0 || positionId<=0 || StringLen(f[2])==0 ||
+         if(ticket<=0 || positionId<=0 || StringLen(f[2])==0 || f[2]!=m_symbol ||
             (dir!=(long)AX_DIR_BUY && dir!=(long)AX_DIR_SELL) ||
             (be!=0 && be!=1) || (trailing!=0 && trailing!=1) ||
             (actionLock!=0 && actionLock!=1) || partialCount<0 || partialVolume<0.0 ||
@@ -261,7 +270,7 @@ public:
    bool Save(const SAxVirtualExitRecord &record)
      {
       if(record.ticket==0 || record.positionIdentifier==0 ||
-         StringLen(record.symbol)==0 ||
+         StringLen(record.symbol)==0 || record.symbol!=m_symbol ||
          (record.dir!=AX_DIR_BUY && record.dir!=AX_DIR_SELL) ||
          record.initialSlPrice<=0 || record.emergencySlPrice<=0 ||
          record.virtualSlPrice<=0 || record.originalRiskDistance<=0 ||
