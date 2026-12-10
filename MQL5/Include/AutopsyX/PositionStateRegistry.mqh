@@ -25,6 +25,8 @@ private:
    bool m_ready;
    bool m_persisting;
    string m_fileName;
+   string m_symbol;
+   ulong m_magic;
    string m_failureReason;
 
    string N(const double value) const { return(DoubleToString(value,16)); }
@@ -225,13 +227,18 @@ public:
    CPositionStateRegistry(void)
      {
       m_count=0; m_ready=(ArrayResize(m_records,0)==0);
-      m_persisting=false; m_fileName=""; m_failureReason="";
+      m_persisting=false; m_fileName=""; m_symbol=""; m_magic=0; m_failureReason="";
      }
 
    bool Init(const string eaName,const string symbol,const ulong magic)
      {
+      long accountLogin=AccountInfoInteger(ACCOUNT_LOGIN);
+      if(StringLen(eaName)==0 || StringLen(symbol)==0 || magic==0 || accountLogin<=0)
+        { m_ready=false; m_persisting=false; m_failureReason="POSITION_STATE_INVALID_REGISTRY_IDENTITY"; return(false); }
+      m_symbol=symbol;
+      m_magic=magic;
       m_fileName=StringFormat("%s_%s_%I64u_%I64u_PositionState_v1.csv",
-                              eaName,symbol,(ulong)AccountInfoInteger(ACCOUNT_LOGIN),magic);
+                              eaName,symbol,(ulong)accountLogin,magic);
       m_count=0;
       if(ArrayResize(m_records,0)!=0) { m_ready=false; m_failureReason="POSITION_STATE_ALLOC_FAILED"; return(false); }
       m_ready=true;
@@ -248,7 +255,8 @@ public:
          string line=FileReadString(h);
          if(line=="") continue;
          SAxPositionLifecycleRecord record;
-         if(!Deserialize(line,record) || FindIndex(record.positionIdentifier)>=0)
+         if(!Deserialize(line,record) || record.symbol!=m_symbol || record.magic!=m_magic ||
+            FindIndex(record.positionIdentifier)>=0)
            { valid=false; break; }
          for(int duplicateIndex=0;duplicateIndex<m_count;duplicateIndex++)
             if(m_records[duplicateIndex].ticket==record.ticket)
@@ -280,6 +288,8 @@ public:
       if(candidate.state.campaignId=="")
          candidate.state.campaignId=(candidate.state.setupId!="")?candidate.state.setupId:
                                      StringFormat("LEGACY_POSITION_%I64u",id);
+      if(candidate.symbol!=m_symbol || candidate.magic!=m_magic)
+        { m_failureReason="POSITION_STATE_REGISTRY_IDENTITY_MISMATCH"; return(false); }
       if(!ValidState(candidate)) { m_failureReason="INVALID_POSITION_STATE_RECORD"; return(false); }
       int index=FindIndex(id);
       for(int ticketIndex=0;ticketIndex<m_count;ticketIndex++)
