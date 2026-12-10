@@ -9039,7 +9039,14 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
         }
      }
 
-   if(relevant && g_iq200TelemetryReady)
+   // Campaign state above remains chart-symbol scoped until the independent
+   // per-symbol lifecycle is integrated. Telemetry can safely observe every
+   // configured portfolio symbol because each event carries its own symbol,
+   // magic, order, deal and POSITION_IDENTIFIER.
+   SAxPortfolioSymbolSnapshot telemetrySnapshot;
+   bool portfolioRelevant=(magic==InpMagicNumber && StringLen(symbol)>0 &&
+                           g_multiSymbolPortfolio.GetSnapshot(symbol,telemetrySnapshot));
+   if(portfolioRelevant && g_iq200TelemetryReady)
      {
       SAxIQ200Event telemetryEvent;
       if(trans.type==TRADE_TRANSACTION_REQUEST)
@@ -9095,7 +9102,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
             double signedSlippage=(dealType==DEAL_TYPE_BUY)
                                   ?(dealPrice-requestedOrderPrice)/symbolPoint
                                   :(requestedOrderPrice-dealPrice)/symbolPoint;
-            g_executionFeedback.RecordFill(MathMax(0.0,signedSlippage));
+            // The feedback engine is still chart-symbol scoped. Do not mix
+            // another portfolio symbol's slippage into its calibration state.
+            if(relevant)
+               g_executionFeedback.RecordFill(MathMax(0.0,signedSlippage));
            }
 
          // Reconcile cumulative entry volume for this exact order. A DEAL_ADD callback
