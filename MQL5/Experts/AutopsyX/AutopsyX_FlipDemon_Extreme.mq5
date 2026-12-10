@@ -5910,6 +5910,17 @@ int OnInit(void)
       // ANALYSIS_ONLY must still be able to scan symbols whose broker execution
       // policy is unavailable. PAPER/LIVE remain blocked by the portfolio guard.
      }
+   // A single configured symbol that differs from the chart symbol is not a
+   // valid execution universe for this chart-bound decision funnel. Without this
+   // check the EA could scan one selected market while trading the chart market.
+   if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&
+      !g_multiSymbolPortfolio.ContainsSymbol(_Symbol))
+     {
+      PrintFormat("FLIPDEMON EXECUTION BLOCKED: chart symbol %s is outside the configured portfolio universe. Select the chart symbol or use ANALYSIS_ONLY for off-chart scanning.",_Symbol);
+      g_multiSymbolExecutionRouter.Release();
+      g_multiSymbolPortfolio.Release();
+      return(INIT_FAILED);
+     }
    // Broker adapters are now isolated by symbol, but decision/risk/campaign and
    // exit orchestration remains chart-symbol bound. Fail closed in PAPER/LIVE.
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)
