@@ -8657,6 +8657,30 @@ void AxQueueUnmanagedPortfolioOrder(const ulong ticket)
    g_unmanagedPortfolioOrderTickets[count]=ticket;
   }
 
+// Discover unmanaged pending orders that were already present when the EA
+// attached or were created while transaction notifications were unavailable.
+void AxQueueUnmanagedPortfolioOrdersFromBroker(void)
+  {
+   for(int orderIndex=OrdersTotal()-1;orderIndex>=0;orderIndex--)
+     {
+      ulong ticket=OrderGetTicket(orderIndex);
+      if(ticket==0) continue;
+      string symbol=OrderGetString(ORDER_SYMBOL);
+      ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+      ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      bool pendingType=(orderType>=ORDER_TYPE_BUY_LIMIT &&
+                        orderType<=ORDER_TYPE_SELL_STOP_LIMIT);
+      if(magic==InpMagicNumber && symbol!=_Symbol &&
+         g_multiSymbolPortfolio.ContainsSymbol(symbol) && pendingType)
+        {
+         g_recoveryReady=false;
+         g_accountRiskIntegrityLock=true;
+         g_accountRiskReconciliationPending=true;
+         AxQueueUnmanagedPortfolioOrder(ticket);
+        }
+     }
+  }
+
 // Cancel only a still-live pending order after rechecking its broker identity.
 // If the broker outcome is ambiguous, retain the ticket and inspect it again on
 // the next tick. Never treat a request callback as proof that the order is gone.
@@ -8697,8 +8721,7 @@ void AxCancelUnmanagedPortfolioOrders(void)
       cancelRequest.symbol=symbol;
       cancelRequest.magic=InpMagicNumber;
       bool sent=OrderSend(cancelRequest,cancelResult);
-      if(sent && (cancelResult.retcode==TRADE_RETCODE_DONE ||
-                  cancelResult.retcode==TRADE_RETCODE_ORDER_CHANGED))
+      if(sent && cancelResult.retcode==TRADE_RETCODE_DONE)
         {
          PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: cancellation accepted for unmanaged pending order=%I64u symbol=%s retcode=%u. Broker disappearance will be confirmed on a later tick.",ticket,symbol,cancelResult.retcode);
         }
@@ -8714,6 +8737,7 @@ void AxCancelUnmanagedPortfolioOrders(void)
 void OnTick(void)
   {
    ulong tickStartUs=GetMicrosecondCount();
+   AxQueueUnmanagedPortfolioOrdersFromBroker();
    AxCancelUnmanagedPortfolioOrders();
    g_multiSymbolPortfolio.UpdateAll(false);
    AxProcessTick();
