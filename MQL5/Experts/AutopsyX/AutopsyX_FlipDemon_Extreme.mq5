@@ -6893,8 +6893,18 @@ bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)
 
    string closeError="";
    bool outcomeUncertain=false;
-   if(!g_exec.ClosePositionByTicket(live.symbol,live.ticket,live.positionIdentifier,
-                                    live.magic,closeError,outcomeUncertain))
+   bool closeSubmitted=false;
+   if(live.symbol==_Symbol)
+      closeSubmitted=g_exec.ClosePositionByTicket(live.symbol,live.ticket,
+                       live.positionIdentifier,live.magic,closeError,outcomeUncertain);
+   else if(g_multiSymbolExecutionRouter.IsReady() &&
+           g_multiSymbolExecutionRouter.Contains(live.symbol))
+      closeSubmitted=g_multiSymbolExecutionRouter.ClosePosition(
+                       live.symbol,live.ticket,live.positionIdentifier,
+                       live.magic,closeError,outcomeUncertain);
+   else
+      closeError="SYMBOL_SPECIFIC_EXECUTION_ADAPTER_NOT_READY";
+   if(!closeSubmitted)
      {
       if(!outcomeUncertain)
         {
