@@ -38,6 +38,8 @@ private:
    int m_count;
    bool m_persistOk;
    long m_accountLogin;
+   string m_symbol;
+   ulong m_magic;
 
    int FindIndex(const ulong positionIdentifier,const ulong dealTicket) const
      {
@@ -58,7 +60,7 @@ private:
          !MathIsValidNumber(r.entryPrice) || !MathIsValidNumber(r.entryVolume) ||
          !MathIsValidNumber(r.closePrice) || !MathIsValidNumber(r.closedVolume) ||
          !MathIsValidNumber(r.grossProfit) || !MathIsValidNumber(r.commission) ||
-         !MathIsValidNumber(r.swap) || !MathIsValidNumber(r.fees))
+         !MathIsValidNumber(r.swap) || !MathIsValidNumber(r.fees) || r.symbol!=m_symbol || r.magic!=m_magic)
          return(false);
       return(true);
      }
