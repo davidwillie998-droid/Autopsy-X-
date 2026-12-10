@@ -42,7 +42,7 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertIn("ADAPTIVE_MONETARY_SIZE_APPROVED", method)
 
     def test_initial_and_pyramid_routes_use_symbol_scoped_monetary_sizing_and_approval(self):
-        self.assertEqual(3, EA.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertEqual(4, EA.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
         self.assertEqual(0, EA.count("g_risk.CalculateLotSizeFromMoney("))
         self.assertEqual(3, EA.count("g_accountRisk.EvaluateMonetaryWithReservations("))
         self.assertNotIn("g_accountRisk.Evaluate(", EA)
