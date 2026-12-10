@@ -210,7 +210,9 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertIn("SYMBOL_VOLUME_LIMIT", preflight)
         self.assertIn("AxBrokerSymbolOrderPreflight(campaign.dir,requestedLots", main)
         self.assertIn("AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots", main)
-        self.assertIn("g_risk.CalculateLotSizeFromMoney(", main)
+        self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", main)
+        self.assertIn("bool symbolSizingReady=false;", main)
+        self.assertIn("else if(!symbolSizingReady)", main)
         self.assertIn("g_accountRisk.EvaluateMonetaryWithReservations(", main)
         self.assertIn("approvedLots=MathMin(requestedLots,survivalAllowedLots);", main)
 
