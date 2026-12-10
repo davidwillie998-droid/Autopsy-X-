@@ -25,6 +25,14 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY", guard)
         self.assertIn("ANALYSIS_ONLY for off-chart scanning", guard)
 
+    def test_entry_requires_symbol_owned_direction_authority(self):
+        start = EA.index("bool AxAttemptEntry(")
+        end = EA.index("bool AxProcessTick(", start)
+        entry = EA[start:end]
+        self.assertIn("g_multiSymbolPortfolio.IsInitialized()", entry)
+        self.assertIn("g_multiSymbolPortfolio.AllowsDirection(_Symbol,dir)", entry)
+        self.assertIn("FLIPDEMON PORTFOLIO DIRECTION BLOCK", entry)
+
     def test_existing_multi_symbol_execution_guard_remains(self):
         self.assertIn(
             "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)",
