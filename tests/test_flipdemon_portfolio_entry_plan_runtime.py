@@ -33,7 +33,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         plan = timer[start:end]
         self.assertNotIn("OpenMarket(", plan)
         self.assertIn("action=PLAN_ONLY", plan)
-        self.assertIn("execution guard", plan)
+        self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
 
 if __name__ == "__main__":
