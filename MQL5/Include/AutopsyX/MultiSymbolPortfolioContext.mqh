@@ -202,6 +202,19 @@ public:
       return(true);
      }
 
+   bool GetSnapshot(const string symbol,SAxPortfolioSymbolSnapshot &snapshot) const
+     {
+      int index=FindSymbol(symbol);
+      if(index<0)
+        {
+         ZeroMemory(snapshot);
+         snapshot.symbol=symbol;
+         snapshot.failureReason="SYMBOL_NOT_IN_CONFIGURED_PORTFOLIO";
+         return(false);
+        }
+      return(GetSnapshotAt(index,snapshot));
+     }
+
    int SymbolCount(void) const { return(m_count); }
    int ReadyCount(void) const { return(m_readyCount); }
    bool IsInitialized(void) const { return(m_initialized); }
