@@ -36,6 +36,10 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("FindByIntentId(", EA)
         self.assertIn('confirmedCampaignIntent.status=="BOUND"', EA)
         self.assertIn("confirmedCampaignIntent.orderTicket>0", EA)
+        self.assertIn("confirmedCampaignIntent.campaignId==lifecycleSetupId", EA)
+        self.assertIn("confirmedCampaignIntent.symbol==_Symbol", EA)
+        self.assertIn("confirmedCampaignIntent.requestedVolume-lots", EA)
+        self.assertIn("confirmedCampaignIntent.intendedStop-slPrice", EA)
         self.assertIn('preparedCampaignIntent.status="PREPARED";', EA)
         self.assertIn("preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;", EA)
 
