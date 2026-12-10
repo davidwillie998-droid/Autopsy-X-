@@ -8921,11 +8921,13 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    // original risk or entry thesis with a later broker snapshot.
    SAxPositionLifecycleRecord existingState;
    bool haveState=g_positionStateRegistry.FindByIdentifier(positionId,existingState);
-   if(haveState)
-      return(existingState.ticket==(ulong)PositionGetInteger(POSITION_TICKET) &&
-             existingState.symbol==symbol && existingState.magic==magic &&
-             existingState.state.active);
+   if(haveState &&
+      (existingState.symbol!=symbol || existingState.magic!=magic ||
+       !existingState.state.active || existingState.positionIdentifier!=positionId))
+      return(false);
 
+   // Continue through all three ledgers even when position state already exists.
+   // A prior interrupted write may have persisted only one or two of them.
    if(!HistorySelectByPosition(positionId))
       return(false);
    int deals=HistoryDealsTotal();
@@ -8981,25 +8983,58 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    if(tickSize<=0.0 || liveTicket==0 || entryPrice<=0.0 ||
       brokerStop<=0.0 || liveVolume<=0.0 ||
       MathAbs(liveVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
-      entryVolume>intent.requestedVolume+MathMax(volumeStep*0.51,0.00000001) ||
-      MathAbs(brokerStop-intent.intendedStop)>tickSize*0.51)
+      entryVolume>intent.requestedVolume+MathMax(volumeStep*0.51,0.00000001))
       return(false);
-   bool stopOnLossSide=(direction==AX_DIR_BUY)
-                       ?brokerStop<entryPrice-tickSize*0.5
-                       :brokerStop>entryPrice+tickSize*0.5;
-   if(!stopOnLossSide)
+   double originalStop=haveState?existingState.state.originalSlPrice:intent.intendedStop;
+   bool originalStopOnLossSide=(direction==AX_DIR_BUY)
+                               ?originalStop<entryPrice-tickSize*0.5
+                               :originalStop>entryPrice+tickSize*0.5;
+   bool brokerStopOnProtectiveSide=(direction==AX_DIR_BUY)
+                                  ?brokerStop<entryPrice+tickSize*0.5
+                                  :brokerStop>entryPrice-tickSize*0.5;
+   if(!originalStopOnLossSide || !brokerStopOnProtectiveSide ||
+      (!haveState && MathAbs(brokerStop-intent.intendedStop)>tickSize*0.51))
       return(false);
 
    SAxPositionState state;
-   ZeroMemory(state);
+   if(haveState)
+      state=existingState.state;
+   else
+     {
+      ZeroMemory(state);
+      state.entryTime=entryTime;
+      state.entryPrice=entryPrice;
+      state.dir=direction;
+      state.lots=liveVolume;
+      state.initialSlPrice=brokerStop;
+      state.initialTpPrice=brokerTarget;
+      state.originalSlPrice=originalStop;
+      state.bestFavorablePrice=entryPrice;
+      state.entryReason="PORTFOLIO_CONFIRMED_FILL";
+      state.setupId=intent.intentId;
+      state.campaignId=intent.campaignId;
+      state.entryModel="PORTFOLIO_SELECTED_OPPORTUNITY";
+      state.entryDealId=firstEntryDeal;
+      state.vwapStateAtEntry="NOT_CAPTURED";
+      state.vpMacdStateAtEntry="NOT_CAPTURED";
+      state.orderFlowStateAtEntry="NOT_CAPTURED";
+      state.structureStateAtEntry="NOT_CAPTURED";
+      state.liquidityStateAtEntry="NOT_CAPTURED";
+      state.newsStateAtEntry="NOT_CAPTURED";
+      state.sessionAtEntry="NOT_CAPTURED";
+      state.active=true;
+      state.partialTaken=false;
+      state.lastAccountedDealTicket=0;
+      state.vwapAlignedAtEntry=false;
+      state.afeCapitalState=(ENUM_AX_CAPITAL_STATE)0;
+     }
    state.ticket=liveTicket;
-   state.entryTime=entryTime;
-   state.entryPrice=entryPrice;
-   state.dir=direction;
    state.lots=liveVolume;
    state.initialSlPrice=brokerStop;
    state.initialTpPrice=brokerTarget;
-   state.originalSlPrice=intent.intendedStop;
+   state.active=true;
+   if(state.originalSlPrice<=0.0)
+      return(false);
    state.bestFavorablePrice=entryPrice;
    state.entryReason="PORTFOLIO_CONFIRMED_FILL";
    state.setupId=intent.intentId;
@@ -9056,11 +9091,11 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       exitRecord.positionIdentifier=positionId;
       exitRecord.symbol=symbol;
       exitRecord.dir=direction;
-      exitRecord.initialSlPrice=intent.intendedStop;
+      exitRecord.initialSlPrice=originalStop;
       exitRecord.emergencySlPrice=brokerStop;
       exitRecord.virtualSlPrice=brokerStop;
       exitRecord.virtualTpPrice=brokerTarget;
-      exitRecord.originalRiskDistance=MathAbs(entryPrice-intent.intendedStop);
+      exitRecord.originalRiskDistance=MathAbs(entryPrice-originalStop);
       exitRecord.entryTime=entryTime;
       exitRecord.updatedAt=TimeCurrent();
       exitRecord.entryPrice=entryPrice;
