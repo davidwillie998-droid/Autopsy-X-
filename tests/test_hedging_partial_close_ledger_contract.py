@@ -186,6 +186,10 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertIn("AxFetchCloseFinancialsByIdentifier(", recovery)
         self.assertIn("ResolveAction(saved.positionIdentifier,3)", recovery)
 
+    def test_partial_close_ledger_enforces_configured_symbol_and_magic(self):
+        self.assertIn("string m_symbol;", LEDGER)
+        self.assertIn("ulong m_magic;", LEDGER)
+        self.assertIn("r.symbol!=m_symbol || r.magic!=m_magic", LEDGER)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
