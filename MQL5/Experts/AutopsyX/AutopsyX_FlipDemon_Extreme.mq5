@@ -9107,7 +9107,10 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       exitRecord.virtualSlPrice=brokerStop;
       exitRecord.virtualTpPrice=brokerTarget;
       exitRecord.originalRiskDistance=MathAbs(entryPrice-originalStop);
-      exitRecord.entryTime=entryTime;
+      exitRecord.breakEvenDone=state.breakEvenDone;
+      exitRecord.trailingActive=false;
+      exitRecord.trailingStopPrice=0.0;
+      exitRecord.entryTime=state.entryTime;
       exitRecord.updatedAt=TimeCurrent();
       exitRecord.entryPrice=entryPrice;
       exitRecord.entryVolume=liveVolume;
