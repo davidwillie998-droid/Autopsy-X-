@@ -30,7 +30,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
         self.assertIn("g_multiSymbolPortfolio.IsInitialized()", entry)
-        self.assertIn("g_multiSymbolPortfolio.AllowsDirection(_Symbol,dir)", entry)
+        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
         self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
 
     def test_existing_multi_symbol_execution_guard_remains(self):
