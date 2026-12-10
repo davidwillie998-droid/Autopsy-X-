@@ -4573,11 +4573,18 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
    g_executionLatency.RecordOrderCall(GetMicrosecondCount()-orderCallStartUs);
    int intentBoundAfterFill=0,intentRejectedAfterFill=0,intentAmbiguousAfterFill=0;
-   bool intentBoundConfirmed=g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
-                                0,intentBoundAfterFill,intentRejectedAfterFill,
-                                intentAmbiguousAfterFill);
+   bool intentReconciledAfterFill=g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+                                    0,intentBoundAfterFill,intentRejectedAfterFill,
+                                    intentAmbiguousAfterFill);
+   SAxCampaignIntent confirmedCampaignIntent;
+   bool exactIntentBound=(g_multiSymbolCampaignIntentRegistry.FindByIntentId(
+                             _Symbol,lifecycleSetupId,confirmedCampaignIntent) &&
+                          confirmedCampaignIntent.status=="BOUND" &&
+                          confirmedCampaignIntent.orderTicket>0);
    bool unresolvedCampaignIntent=g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent();
-   g_campaignIntentRecoveryBlocked=(!intentBoundConfirmed || unresolvedCampaignIntent);
+   bool intentBoundConfirmed=(intentReconciledAfterFill && exactIntentBound &&
+                              !unresolvedCampaignIntent);
+   g_campaignIntentRecoveryBlocked=!intentBoundConfirmed;
    if(g_campaignIntentRecoveryBlocked)
      {
       g_recoveryReady=false;
