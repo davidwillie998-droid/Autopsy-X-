@@ -6474,18 +6474,27 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
       return(false);
 
+   // The score and ExitEngine supplied here belong to the chart symbol only.
+   // Never apply that signal to another symbol's campaign.
    bool campaignExitTriggered=false;
+   string exitSymbol="";
+   string exitCampaignId="";
    for(int i=0;i<g_hedgingPositionManager.Count();i++)
      {
       SAxManagedPosition live;
+      if(!g_hedgingPositionManager.GetAt(i,live))
+         return(false);
+      if(live.symbol!=_Symbol)
+         continue;
+
       SAxPositionLifecycleRecord saved;
-      double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
-      if(!g_hedgingPositionManager.GetAt(i,live) ||
-         !g_positionStateRegistry.FindByIdentifier(live.positionIdentifier,saved) ||
+      double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
+      if(!g_positionStateRegistry.FindByIdentifier(live.positionIdentifier,saved) ||
          !saved.state.active || saved.positionIdentifier!=live.positionIdentifier ||
          saved.ticket!=live.ticket || saved.state.ticket!=live.ticket ||
          saved.symbol!=live.symbol || saved.magic!=live.magic ||
-         saved.state.dir!=live.direction || tickSize<=0.0 ||
+         saved.state.dir!=live.direction || saved.state.campaignId=="" ||
+         tickSize<=0.0 ||
          MathAbs(saved.state.entryPrice-live.openPrice)>MathMax(tickSize*2.0,0.0000001))
         {
          g_recoveryReady=false;
@@ -6505,26 +6514,54 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       if(decision.shouldExit)
         {
          campaignExitTriggered=true;
-         PrintFormat("FLIPDEMON CAMPAIGN EXIT TRIGGERED: reason=%d direction=%s trigger_ticket=%I64u; liquidating all %d campaign positions.",
+         exitSymbol=live.symbol;
+         exitCampaignId=saved.state.campaignId;
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT TRIGGERED: reason=%d direction=%s trigger_ticket=%I64u symbol=%s campaign=%s; liquidating that campaign only.",
                      (int)decision.reason,live.direction==AX_DIR_BUY?"BUY":"SELL",
-                     live.ticket,g_hedgingPositionManager.Count());
+                     live.ticket,live.symbol,exitCampaignId);
          break;
         }
      }
    if(!campaignExitTriggered) return(true);
 
-   // Close from a stable snapshot, refreshing the broker set after each exact-ticket
-   // request. Never report completion while any managed ticket remains open.
-   while(g_hedgingPositionManager.Count()>0)
+   // Liquidate only the triggering symbol/campaign. Other symbols and independent
+   // campaigns retain their own lifecycle and are never swept by this signal.
+   while(true)
      {
+      bool matchingLegFound=false;
       SAxManagedPosition live;
-      if(!g_hedgingPositionManager.GetAt(0,live))
-         return(false);
+      for(int i=0;i<g_hedgingPositionManager.Count();i++)
+        {
+         SAxManagedPosition candidate;
+         SAxPositionLifecycleRecord candidateState;
+         if(!g_hedgingPositionManager.GetAt(i,candidate))
+            return(false);
+         if(candidate.symbol!=exitSymbol)
+            continue;
+         if(!g_positionStateRegistry.FindByIdentifier(candidate.positionIdentifier,candidateState) ||
+            !candidateState.state.active || candidateState.symbol!=candidate.symbol ||
+            candidateState.ticket!=candidate.ticket || candidateState.state.campaignId!=exitCampaignId)
+           {
+            g_recoveryReady=false;
+            g_hedgingLifecycleLock=true;
+            g_engineState=AX_ENGINE_PAUSED;
+            PrintFormat("FLIPDEMON CAMPAIGN EXIT: matching campaign leg %I64u has no exact durable state; liquidation paused.",
+                        candidate.positionIdentifier);
+            return(false);
+           }
+         live=candidate;
+         matchingLegFound=true;
+         break;
+        }
+      if(!matchingLegFound)
+         break;
+
       closeAttempted=true;
       if(!AxCloseHedgingPositionByTicket(live))
         {
          g_engineState=AX_ENGINE_PAUSED;
-         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: ticket=%I64u remains under recovery; opposite entries blocked.",live.ticket);
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: ticket=%I64u symbol=%s remains under recovery; opposite entries blocked.",
+                     live.ticket,live.symbol);
          return(false);
         }
       if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
@@ -6540,13 +6577,16 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          g_hedgingLifecycleLock=true;
          g_recoveryReady=false;
          g_engineState=AX_ENGINE_PAUSED;
-         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: broker still reports ticket=%I64u; no opposite campaign may start.",live.ticket);
+         PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: broker still reports ticket=%I64u; no new campaign may start.",
+                     live.ticket);
          return(false);
         }
      }
-   Print("FLIPDEMON CAMPAIGN EXIT COMPLETE: all managed positions are broker-confirmed closed at full volume.");
+   PrintFormat("FLIPDEMON CAMPAIGN EXIT COMPLETE: symbol=%s campaign=%s fully closed at full volume; other campaigns were not touched.",
+               exitSymbol,exitCampaignId);
    return(true);
   }
+
 // Forward declaration: the exact-ticket close implementation follows the
 // campaign-level signal and risk-shutdown controllers.
 bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live);
@@ -6579,7 +6619,7 @@ bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)
    if(!g_hedgingPositionManager.IsComplete() ||
       !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting() ||
-      live.ticket==0 || live.positionIdentifier==0 || live.symbol!=_Symbol ||
+      live.ticket==0 || live.positionIdentifier==0 || live.symbol=="" ||
       live.magic!=InpMagicNumber || !PositionSelectByTicket(live.ticket) ||
       (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=live.positionIdentifier ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=live.magic ||
