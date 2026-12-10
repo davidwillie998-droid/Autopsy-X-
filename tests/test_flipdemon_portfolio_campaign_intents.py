@@ -14,6 +14,8 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('m_journals[m_count].Init(magic,symbol)', REGISTRY)
         self.assertIn('FindSymbol(intent.symbol)', REGISTRY)
         self.assertIn('m_journals[index].CreateIntent(intent)', REGISTRY)
+        self.assertIn('m_journals[index].BuildBrokerComment(intentId,fullMargin)', REGISTRY)
+        self.assertIn('m_journals[index].BindOrder(intentId,orderTicket)', REGISTRY)
 
     def test_intent_journal_requires_prepared_record_and_exact_broker_binding(self):
         self.assertIn('WriteEvent(item,"PREPARE")', JOURNAL)
