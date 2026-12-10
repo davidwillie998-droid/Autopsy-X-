@@ -20,11 +20,11 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         cls.call_graph = build_function_call_graph(ROOT)
 
     def test_direct_include_graph_matches_reviewed_baseline(self):
-        self.assertEqual(98, self.graph["direct_autopsyx_include_count"])
+        self.assertEqual(99, self.graph["direct_autopsyx_include_count"])
         self.assertIn("SignalScore.mqh", self.graph["direct_autopsyx_includes"])
         self.assertIn("DistributedRiskCoordinator.mqh", self.graph["direct_autopsyx_includes"])
         dependencies = self.graph["transitive_include_graph"]
-        self.assertEqual(102, dependencies["node_count"])
+        self.assertEqual(103, dependencies["node_count"])
         self.assertGreater(dependencies["edge_count"], 0)
         self.assertIn("Trade/Trade.mqh", dependencies["platform_dependencies"])
         self.assertEqual([], dependencies["unresolved_dependencies"])
@@ -65,6 +65,17 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("string            Symbol(void)          const { return(m_symbol); }", market)
         self.assertEqual(risk.count("OrderCalcProfit(orderType,md.Symbol()"), 4)
         self.assertNotIn("OrderCalcProfit(orderType,_Symbol", risk)
+
+    def test_multi_symbol_risk_registry_owns_and_routes_symbol_sizing(self):
+        registry = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("CRiskEngine m_engines[];", registry)
+        self.assertIn("m_engines[m_count].Configure(", registry)
+        self.assertIn("market.Symbol()!=symbol", registry)
+        self.assertIn("m_engines[index].CalculateLotSizeFromMoney(", registry)
+        self.assertIn("g_multiSymbolRiskRegistry.Init(portfolioSymbols", self.ea)
+        self.assertIn("g_multiSymbolRiskRegistry.OnTickHousekeepingAll();", self.ea)
+        self.assertEqual(0, self.ea.count("g_risk.CalculateLotSizeFromMoney("))
+        self.assertEqual(3, self.ea.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
 
     def test_primary_scorer_uses_canonical_four_engine_contract(self):
         tick = extract_function(self.ea, "AxProcessTick")
