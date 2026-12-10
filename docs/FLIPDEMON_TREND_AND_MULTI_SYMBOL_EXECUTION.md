@@ -10,20 +10,28 @@ Every fresh entry route passes through `AxAttemptEntry`. Before sizing or broker
 - VWAP and composite-direction checks remain additional entry constraints. They cannot override the W1/D1/H4 direction authority.
 - A rejected countertrend score is not reversed into an opposite trade. The EA waits for a new aligned signal.
 
-## Independent symbols
+## One-chart portfolio scanning
 
-This EA instance is chart-symbol scoped. Its market data, indicators, signal score, entry quote and position manager operate on the chart's `_Symbol`. It is not a single-instance Market Watch scanner.
+A single EA instance can configure `InpPortfolioSymbols` as a comma-separated symbol list. Its portfolio context creates independent market-data, trend and scoring state for each configured symbol, then publishes symbol-specific snapshots. A symbol with unavailable history is not allowed to authorize an entry; other initialized symbol contexts continue updating.
 
-To trade several pairs concurrently, attach one instance to each desired pair chart and use the same strategy configuration and magic number where appropriate. Each chart instance evaluates its own symbol's tick stream and may submit an aligned entry while another symbol has an open campaign. An open campaign on EURUSD does not by itself set another chart's `g_haveOpenPosition` or block its GBPJPY signal.
+This scanner is currently an independent analysis and signal-scoring layer. The live `AxAttemptEntry` funnel, pending-entry state and core execution engines remain chart-symbol scoped. A BUY or SELL candidate on another configured symbol is not yet routed to a broker order. The EA must not call the chart-symbol entry funnel for another symbol or temporarily mutate `_Symbol`.
 
-Each instance still performs fresh account-wide exposure, adaptive survival-capacity, margin and broker checks. Those controls are shared constraints on aggregate account risk, not a queue that waits for another pair's campaign to close. If aggregate capacity is exhausted or cannot be verified, the new entry must be blocked. A valid signal is not permission to bypass account safety.
+The hedging broker snapshot now has an account-wide `RefreshAll(magic)` path. It records each matching position's own symbol, ticket, identifier, quote-protection status and volume. Signal-based exit evaluation still uses the chart symbol's score and ExitEngine, so it is restricted to that symbol and its own campaign. A chart-symbol exit must never liquidate another pair's independent campaign. Account-level risk shutdown remains account-wide.
 
-The durable position, virtual-exit and pyramid registries are initialized with the chart symbol and magic number. Do not manually copy or rename their files between symbols. Use distinct chart instances and allow each instance to initialize and reconcile its own symbol-scoped records.
+## Durable lifecycle boundary
 
-## Operational boundary
+Position-state, virtual-exit, pyramid-campaign and close-ledger persistence is still initialized with the chart symbol and magic number. That storage scope must be upgraded, with migration and restart tests, before cross-symbol order routing and full cross-symbol campaign management can be enabled. Until then, do not treat the account-wide broker snapshot as proof that all other-symbol campaigns have complete durable lifecycle coverage.
 
-This is multi-chart independent execution, not automatic one-chart scanning of every Market Watch symbol. Automatic multi-symbol scanning inside one chart would require separate per-symbol market-data handles, strategy-engine state, pending-entry state, lifecycle state and durable registry ownership. It must not be approximated by temporarily changing `_Symbol` or sharing the current chart's indicator objects.
+## Required next execution work
+
+Before enabling multi-symbol orders, the EA still needs:
+
+1. Durable registries shared or partitioned by symbol with explicit ownership, migration and restart recovery.
+2. A symbol-scoped entry context containing its own quotes, indicator engines, direction gate, pending-entry state, broker preflight and execution routing.
+3. Independent campaign exit evaluation for each symbol, with full-volume exits and no cross-symbol liquidation.
+4. Account-wide distributed-risk reservations that receive the correct symbol and stop/volume intent for every candidate.
+5. Regression coverage for simultaneous candidates, an open campaign on one pair while another enters, invalid symbol isolation, and multi-symbol restart recovery.
 
 ## Validation
 
-Static regression tests verify the hard trend gate is inside the central entry funnel and that the funnel does not use a global open-position flag to serialize different chart symbols. MetaEditor compilation, multi-chart Strategy Tester validation and demo broker execution remain separate required checks. No live-performance claim follows from static tests.
+Static regression tests verify the hard trend gate is inside the central entry funnel, that the portfolio scanner keeps independent symbol contexts, and that chart-symbol exit signals cannot liquidate unrelated symbol campaigns. MetaEditor compilation, multi-symbol Strategy Tester validation and demo broker execution remain separate required checks. No live-performance claim follows from static tests.
