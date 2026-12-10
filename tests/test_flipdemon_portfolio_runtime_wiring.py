@@ -69,3 +69,14 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+    def test_hedging_manager_can_snapshot_all_symbols_owned_by_magic(self):
+        manager = (ROOT / "MQL5/Include/AutopsyX/HedgingPositionManager.mqh").read_text(encoding="utf-8")
+        self.assertIn("bool RefreshAll(const ulong magic)", manager)
+        self.assertIn("RefreshInternal(\"\",magic,true)", manager)
+        self.assertIn("positionMagic!=magic || (!allSymbols && positionSymbol!=symbol)", manager)
+        self.assertIn("SymbolInfoTick(p.symbol,positionTick)", manager)
+
+    def test_portfolio_lifecycle_uses_account_wide_hedging_snapshots(self):
+        self.assertNotIn("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", EA)
+        self.assertGreaterEqual(EA.count("g_hedgingPositionManager.RefreshAll(InpMagicNumber)"), 9)
