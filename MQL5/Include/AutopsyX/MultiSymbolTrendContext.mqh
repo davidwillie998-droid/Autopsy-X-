@@ -18,6 +18,7 @@
 #include "Liquidity.mqh"
 #include "Regime.mqh"
 #include "SignalScore.mqh"
+#include "ExitEngine.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -211,6 +212,43 @@ public:
       return(m_score.action==direction &&
              m_score.confidence>=m_minConfidenceToEnter);
      }
+   // Build an executable entry plan exclusively from this symbol's own
+   // quote, regime ATR and broker-normalized market metadata.
+   bool BuildEntryPlan(const ENUM_AX_DIR direction,CExitEngine &exitEngine,
+                       double &entryPrice,double &stopLoss,double &takeProfit,
+                       double &spreadPoints) const
+     {
+      entryPrice=0.0;
+      stopLoss=0.0;
+      takeProfit=0.0;
+      spreadPoints=0.0;
+      if(!SignalAllowsDirection(direction))
+         return(false);
+
+      double bid=m_market.CurrentBid();
+      double ask=m_market.CurrentAsk();
+      double point=m_market.Point();
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         !MathIsValidNumber(point) || bid<=0.0 || ask<bid || point<=0.0)
+         return(false);
+
+      entryPrice=(direction==AX_DIR_BUY)?ask:bid;
+      spreadPoints=(ask-bid)/point;
+      double atr=m_regime.CurrentAtr();
+      if(!MathIsValidNumber(atr) || atr<=0.0)
+         return(false);
+
+      exitEngine.ComputeInitialStops(m_market,direction,entryPrice,atr,
+                                     stopLoss,takeProfit);
+      if(!MathIsValidNumber(stopLoss) || !MathIsValidNumber(takeProfit) ||
+         stopLoss<=0.0 || takeProfit<=0.0)
+         return(false);
+      if((direction==AX_DIR_BUY && (stopLoss>=entryPrice || takeProfit<=entryPrice)) ||
+         (direction==AX_DIR_SELL && (stopLoss<=entryPrice || takeProfit>=entryPrice)))
+         return(false);
+      return(true);
+     }
+
    string Symbol(void) const { return(m_symbol); }
    bool IsInitialized(void) const { return(m_initialized); }
    bool IsDirectionReady(void) const
