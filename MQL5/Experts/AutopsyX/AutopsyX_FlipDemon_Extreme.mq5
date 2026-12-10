@@ -2569,7 +2569,7 @@ bool AxRecoverLockedHedgingFullCloseActions(void)
 
    // Never infer completion from a durable action lock or an old request result.
    // Refresh broker truth before touching any actionCode=4 record.
-   if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
      {
       g_virtualExitReady=false;
       g_hedgingLifecycleLock=true;
@@ -6267,7 +6267,7 @@ int OnInit(void)
 
    // Establish the complete broker-owned position set before trusting single-position state.
    // Multiple hedging legs remain blocked from new entries until per-position exits are evaluated.
-   if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
      {
       g_hedgingLifecycleLock=true;
       g_pyramidReady=false;
@@ -6527,7 +6527,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          PrintFormat("FLIPDEMON CAMPAIGN EXIT INCOMPLETE: ticket=%I64u remains under recovery; opposite entries blocked.",live.ticket);
          return(false);
         }
-      if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+      if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
         {
          g_hedgingLifecycleLock=true;
          g_recoveryReady=false;
@@ -6555,7 +6555,7 @@ bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live);
 // The next tick refreshes the broker set and advances to the next leg.
 bool AxCloseOneHedgingPositionForRiskShutdown(void)
   {
-   if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
      {
       g_hedgingLifecycleLock=true;
       g_recoveryReady=false;
@@ -6638,7 +6638,7 @@ bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)
       return(false);
      }
 
-   if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
      {
       g_virtualExitReady=false;
       g_hedgingLifecycleLock=true;
@@ -6721,7 +6721,7 @@ bool AxManageHedgingVirtualExitTickets(void)
 
       // The close helper can return after a definitive broker rejection.
       // Verify the exact stable identifier before treating the leg as closed.
-      if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+      if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
          return(false);
       SAxManagedPosition stillLive;
       if(g_hedgingPositionManager.FindByIdentifier(live.positionIdentifier,stillLive))
@@ -7318,7 +7318,7 @@ void AxProcessTick(void)
 
    // Refresh broker tickets each valid tick. Never run the legacy single-position
    // exit manager against an arbitrary leg in a multi-position hedging campaign.
-   if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))
+   if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
      {
       g_pyramidReady=false;
       if(InpVerboseLogging)
@@ -7357,7 +7357,7 @@ void AxProcessTick(void)
          return;
       // Full-position policy: no scale-outs or partial reductions are permitted.
       // Ticket management proceeds directly to broker reconciliation and campaign audit.
-      if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
+      if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
          !AxReconcileVirtualExitTickets(false))
         {
          g_virtualExitReady=false;
@@ -8338,7 +8338,7 @@ void AxProcessTick(void)
                if(isBreakEvenMove) g_posState.breakEvenDone=true;
                g_posState.modifyFailCount=0;
                // Refresh the broker snapshot before another lifecycle action can be considered.
-               if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber) ||
+               if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
                   !AxReconcileVirtualExitTickets(false))
                  {
                   g_virtualExitReady=false;
