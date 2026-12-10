@@ -207,8 +207,18 @@ public:
       int index=FindSymbol(symbol);
       if(index<0)
         {
-         ZeroMemory(snapshot);
          snapshot.symbol=symbol;
+         snapshot.initialized=false;
+         snapshot.directionReady=false;
+         snapshot.trendAllowsBuy=false;
+         snapshot.trendAllowsSell=false;
+         snapshot.signalReady=false;
+         snapshot.allowsBuy=false;
+         snapshot.allowsSell=false;
+         ZeroMemory(snapshot.score);
+         snapshot.bid=0.0;
+         snapshot.ask=0.0;
+         snapshot.spreadPoints=0.0;
          snapshot.failureReason="SYMBOL_NOT_IN_CONFIGURED_PORTFOLIO";
          return(false);
         }
