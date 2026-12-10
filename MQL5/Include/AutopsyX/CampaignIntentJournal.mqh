@@ -259,7 +259,11 @@ public:
       if(Find(intentId)<0) return("");
       string token=BrokerToken(intentId);
       // Keep the established AXFDX prefix for existing transaction observers.
-      return(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);
+      string comment=(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);
+      // MT5 broker comments are limited; never submit a token that could be truncated.
+      if(StringLen(comment)>31)
+         return("");
+      return(comment);
      }
 
    // Recover the crash window between broker acceptance and durable order-ticket binding.
