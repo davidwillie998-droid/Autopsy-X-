@@ -95,6 +95,7 @@
 #include <AutopsyX/TradeReconciliation.mqh>
 #include <AutopsyX/RestartRecovery.mqh>
 #include <AutopsyX/VirtualExitRegistry.mqh>
+#include <AutopsyX/MultiSymbolVirtualExitRegistry.mqh>
 #include <AutopsyX/HedgingPartialCloseLedger.mqh>
 #include <AutopsyX/HedgingFullCloseLedger.mqh>
 #include <AutopsyX/PyramidEngine.mqh>
@@ -616,7 +617,7 @@ CAccuracyEngine       g_accuracy;
 CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
 CRestartRecovery       g_restartRecovery;
-CVirtualExitRegistry   g_virtualExitRegistry;
+CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
 CHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
 CHedgingFullCloseLedger g_hedgingFullCloseLedger;
@@ -6224,7 +6225,7 @@ int OnInit(void)
       PrintFormat("FLIPDEMON POSITION STATE: loaded %d durable position records.",
                   g_positionStateRegistry.Count());
 
-   g_virtualExitInitialized=g_virtualExitRegistry.Init("FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+   g_virtualExitInitialized=g_virtualExitRegistry.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    if(!g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting())
      {
       g_virtualExitReady=false;
