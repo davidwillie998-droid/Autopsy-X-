@@ -422,6 +422,14 @@ public:
       return(true);
      }
 
+   bool FindByIntentId(const string intentId,SAxCampaignIntent &item) const
+     {
+      int index=Find(intentId);
+      if(index<0) return(false);
+      item=m_items[index];
+      return(true);
+     }
+
    bool FindByOrderTicket(const ulong orderTicket,SAxCampaignIntent &item) const
      {
       if(orderTicket==0) return(false);
