@@ -40,6 +40,8 @@ private:
    SAxFullCloseLedgerRecord m_records[];
    int m_count;
    bool m_persistOk;
+   string m_symbol;
+   ulong m_magic;
 
    int FindIndex(const ulong positionIdentifier) const
      {
@@ -64,7 +66,7 @@ private:
          !MathIsValidNumber(r.partialClosedVolume) ||
          !MathIsValidNumber(r.grossProfit) || !MathIsValidNumber(r.commission) ||
          !MathIsValidNumber(r.swap) || !MathIsValidNumber(r.fees) ||
-         !MathIsValidNumber(r.netProfit))
+         !MathIsValidNumber(r.netProfit) || r.symbol!=m_symbol || r.magic!=m_magic)
          return(false);
       if(r.partialClosedVolume>r.totalClosedVolume+0.00000001 ||
          r.totalClosedVolume+0.00000001<r.entryVolume)
