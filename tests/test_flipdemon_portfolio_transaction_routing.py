@@ -36,6 +36,16 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)", EA)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
+    def test_non_chart_pending_order_is_quarantined_before_fill(self):
+        handler = EA[EA.index("void OnTradeTransaction("):]
+        order_branch = handler[handler.index("TRADE_TRANSACTION_ORDER_ADD"):handler.index("TRADE_TRANSACTION_HISTORY_ADD")]
+        self.assertIn("TRADE_TRANSACTION_ORDER_UPDATE", order_branch)
+        self.assertIn("OrderSelect(trans.order)", order_branch)
+        self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", order_branch)
+        self.assertIn("g_recoveryReady=false", order_branch)
+        self.assertIn("g_accountRiskIntegrityLock=true", order_branch)
+        self.assertIn("New execution locked before any fill", order_branch)
+
     def test_confirmed_non_chart_portfolio_fill_is_quarantined(self):
         handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(", EA.index("void OnTradeTransaction("))]
         quarantine = handler[handler.index("bool unmanagedPortfolioFill"):handler.index("// Entry deals dirty the campaign ledger")]
