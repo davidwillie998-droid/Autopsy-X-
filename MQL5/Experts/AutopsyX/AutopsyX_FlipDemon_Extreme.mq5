@@ -9035,31 +9035,6 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    state.active=true;
    if(state.originalSlPrice<=0.0)
       return(false);
-   state.bestFavorablePrice=entryPrice;
-   state.entryReason="PORTFOLIO_CONFIRMED_FILL";
-   state.setupId=intent.intentId;
-   state.campaignId=intent.campaignId;
-   state.entryModel="PORTFOLIO_SELECTED_OPPORTUNITY";
-   state.entryDealId=firstEntryDeal;
-   state.vwapStateAtEntry="NOT_CAPTURED";
-   state.vpMacdStateAtEntry="NOT_CAPTURED";
-   state.orderFlowStateAtEntry="NOT_CAPTURED";
-   state.structureStateAtEntry="NOT_CAPTURED";
-   state.liquidityStateAtEntry="NOT_CAPTURED";
-   state.newsStateAtEntry="NOT_CAPTURED";
-   state.sessionAtEntry="NOT_CAPTURED";
-   state.active=true;
-   state.partialTaken=false;
-   state.lastAccountedDealTicket=0;
-   state.vwapAlignedAtEntry=false;
-   state.afeCapitalState=(ENUM_AX_CAPITAL_STATE)0;
-
-   SAxPositionLifecycleRecord positionRecord;
-   positionRecord.positionIdentifier=positionId;
-   positionRecord.ticket=liveTicket;
-   positionRecord.symbol=symbol;
-   positionRecord.magic=magic;
-   positionRecord.state=state;
    if(!g_positionStateRegistry.Upsert(positionId,liveTicket,symbol,magic,state) ||
       !g_positionStateRegistry.IsPersisting())
      {
@@ -9071,7 +9046,12 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
      }
 
    SAxOpenSetupRecord savedSetup;
-   if(!g_restartRecovery.FindByPositionIdentifier(positionId,savedSetup) &&
+   bool haveSetup=g_restartRecovery.FindByPositionIdentifier(positionId,savedSetup);
+   if(haveSetup &&
+      (savedSetup.symbol!=symbol || savedSetup.setupId!=intent.intentId ||
+       savedSetup.campaignId!=intent.campaignId || savedSetup.dir!=direction))
+      return(false);
+   if(!haveSetup &&
       !g_restartRecovery.RecordOpenSetup(liveTicket,positionId,intent.intentId,
           intent.campaignId,symbol,direction,entryTime,0.0,0.0,0.0,0.0,0.0,0.0,
           state.entryModel))
@@ -9084,7 +9064,14 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
      }
 
    SAxVirtualExitRecord exitRecord;
-   if(!g_virtualExitRegistry.Find(positionId,exitRecord))
+   bool haveExit=g_virtualExitRegistry.Find(positionId,exitRecord);
+   if(haveExit &&
+      (exitRecord.symbol!=symbol || exitRecord.dir!=direction ||
+       exitRecord.initialSlPrice<=0.0 ||
+       MathAbs(exitRecord.initialSlPrice-originalStop)>tickSize*0.51 ||
+       MathAbs(exitRecord.emergencySlPrice-brokerStop)>tickSize*0.51))
+      return(false);
+   if(!haveExit)
      {
       ZeroMemory(exitRecord);
       exitRecord.ticket=liveTicket;
