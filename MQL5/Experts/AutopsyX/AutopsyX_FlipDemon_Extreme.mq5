@@ -111,6 +111,7 @@
 #include <AutopsyX/HedgingPyramidLegRegistrar.mqh>
 #include <AutopsyX/PositionStateRegistry.mqh>
 #include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
+#include <AutopsyX/MultiSymbolCampaignIntentRegistry.mqh>
 #include <AutopsyX/AdvancedSessionORBEngine.mqh>
 #include <AutopsyX/Dashboard.mqh>
 
@@ -625,6 +626,8 @@ CAccuracyEngine       g_accuracy;
 CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
 CMultiSymbolRestartRecovery g_restartRecovery;
+CMultiSymbolCampaignIntentRegistry g_multiSymbolCampaignIntentRegistry;
+bool g_multiSymbolCampaignIntentReady=false;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
 CMultiSymbolHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
@@ -5909,6 +5912,29 @@ int OnInit(void)
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);
      }
+
+   // Every configured symbol receives its own durable pre-order intent journal.
+   // An order must never be submitted unless its PREPARE record can be flushed
+   // and later reconciled against exact broker order/deal history.
+   g_multiSymbolCampaignIntentReady=
+      g_multiSymbolCampaignIntentRegistry.Init(portfolioSymbols,InpMagicNumber);
+   if(!g_multiSymbolCampaignIntentReady)
+      PrintFormat("FLIPDEMON CAMPAIGN INTENT ERROR: portfolio intent journals unavailable (%s); execution must remain locked.",
+                  g_multiSymbolCampaignIntentRegistry.FailureReason());
+   else
+     {
+      int intentBound=0,intentRejected=0,intentAmbiguous=0;
+      if(!g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+            0,intentBound,intentRejected,intentAmbiguous))
+         g_multiSymbolCampaignIntentReady=false;
+      PrintFormat("FLIPDEMON PORTFOLIO INTENT RECOVERY: ready=%s bound=%d rejected=%d ambiguous=%d unresolved=%d reason=%s",
+                  g_multiSymbolCampaignIntentReady?"YES":"NO",
+                  intentBound,intentRejected,intentAmbiguous,
+                  g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
+                  g_multiSymbolCampaignIntentRegistry.FailureReason());
+      if(g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
+         g_multiSymbolCampaignIntentReady=false;
+     }
    // Prepare an isolated broker adapter for every configured symbol. This does not
    // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
    // must also be symbol-scoped before the execution-mode guard can be removed.
@@ -6292,6 +6318,8 @@ int OnInit(void)
       // closed-while-offline position against its exact broker deal history.
       g_restartRecovery.ReconcileAll(InpMagicNumber,recoveryMatched,recoveryUntracked,recoveryStale,false);
       g_recoveryReady = g_restartRecovery.IsPersisting() && recoveryUntracked==0;
+      if(!g_multiSymbolCampaignIntentReady)
+         g_recoveryReady=false;
       PrintFormat("FLIPDEMON RECOVERY: matched=%d untracked=%d stale_removed=%d persistence=%s entries=%s",
                   recoveryMatched,recoveryUntracked,recoveryStale,
                   g_restartRecovery.IsPersisting()?"OK":"FAILED",
@@ -6501,6 +6529,7 @@ int OnInit(void)
 
 void OnDeinit(const int reason)
   {
+   g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPortfolio.Release();
    datetime gapSummaryTime=TimeTradeServer();
    if(gapSummaryTime<=0) gapSummaryTime=TimeCurrent();
@@ -8750,6 +8779,22 @@ void OnTick(void)
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   if(g_multiSymbolCampaignIntentReady &&
+      g_multiSymbolCampaignIntentRegistry.PreparedIntentCount()>0)
+     {
+      int intentBound=0,intentRejected=0,intentAmbiguous=0;
+      if(!g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+            0,intentBound,intentRejected,intentAmbiguous) ||
+         g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
+        {
+         g_multiSymbolCampaignIntentReady=false;
+         g_recoveryReady=false;
+         PrintFormat("FLIPDEMON CAMPAIGN INTENT LOCK: unresolved broker order attribution bound=%d rejected=%d ambiguous=%d unresolved=%d reason=%s. No new entries.",
+                     intentBound,intentRejected,intentAmbiguous,
+                     g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
+                     g_multiSymbolCampaignIntentRegistry.FailureReason());
+        }
+     }
    datetime portfolioNow=TimeCurrent();
    if(InpVerboseLogging &&
       (g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60))
