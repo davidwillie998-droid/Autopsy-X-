@@ -233,7 +233,9 @@ require("g_accountRiskCoordinator.TryAcquire()" in pyramid_execution
         and "locked final margin recheck failed" in pyramid_execution,
         "pyramid margin is recalculated from a fresh quote while the account-risk mutex is held")
 require("g_accountRisk.EvaluateMonetaryWithReservations(" in pyramid_execution
-        and "g_risk.CalculateLotSizeFromMoney(" in pyramid_execution
+        and "g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(" in pyramid_execution
+        and "bool symbolSizingReady=false;" in ea
+        and "else if(!symbolSizingReady)" in ea
         and "g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot" in pyramid_execution
         and "g_distributedRiskCoordinator.Settle(reservationId,instanceId,postFill" in pyramid_execution,
         "pyramid additions require adaptive monetary approval, distributed reservation and post-fill settlement")
@@ -241,7 +243,7 @@ require(bool(re.search(r"InpEnablePyramidExecution\s*=\s*false", ea))
         and "InpExecutionMode!=AX_EXEC_LIVE" in pyramid_execution,
         "pyramid order execution remains opt-in and cannot run in ANALYSIS_ONLY or PAPER_EXECUTION")
 
-require("g_risk.CalculateLotSizeFromMoney(" in ea
+require("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(" in ea
         and "g_accountRisk.EvaluateMonetaryWithReservations(" in ea
         and "projectedRiskPct > g_risk.RiskPercent()+0.0001" not in ea,
         "initial entries use adaptive monetary sizing and final monetary approval without a legacy percentage gate")
