@@ -8779,6 +8779,21 @@ void OnTimer(void)
                      symbolSnapshot.score.buyScore,symbolSnapshot.score.sellScore,
                      symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
         }
+
+      // Rank the strongest fresh, independently authorized opportunity across
+      // the configured universe. This is intelligence/selection telemetry only:
+      // it deliberately does not bypass the multi-symbol execution safety guard.
+      SAxAIOpportunity selectedOpportunity;
+      if(g_multiSymbolPortfolio.SelectBestOpportunity(selectedOpportunity,120))
+         PrintFormat("FLIPDEMON AI OPPORTUNITY SELECTED symbol=%s direction=%s intelligence=%.1f confidence=%.1f directional=%.1f signal_time=%s action=OBSERVATION_ONLY",
+                     selectedOpportunity.symbol,
+                     selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
+                     selectedOpportunity.intelligenceScore,
+                     selectedOpportunity.confidence,
+                     selectedOpportunity.directionalScore,
+                     TimeToString(selectedOpportunity.signalTime,TIME_DATE|TIME_SECONDS));
+      else
+         Print("FLIPDEMON AI OPPORTUNITY SELECTOR: no fresh, fully authorized symbol opportunity.");
      }
    AxObserveGapHour();
    if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
