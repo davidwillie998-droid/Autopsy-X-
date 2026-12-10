@@ -36,6 +36,16 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)", EA)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
+    def test_confirmed_non_chart_portfolio_fill_is_quarantined(self):
+        handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(", EA.index("void OnTradeTransaction("))]
+        quarantine = handler[handler.index("bool unmanagedPortfolioFill"):handler.index("// Entry deals dirty the campaign ledger")]
+        self.assertIn("magic==InpMagicNumber && symbol!=_Symbol", quarantine)
+        self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", quarantine)
+        self.assertIn("g_recoveryReady=false", quarantine)
+        self.assertIn("g_hedgingLifecycleLock=true", quarantine)
+        self.assertIn("g_accountRiskIntegrityLock=true", quarantine)
+        self.assertIn("position_identifier=%I64u", quarantine)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
