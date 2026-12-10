@@ -39,7 +39,10 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
     def test_unmanaged_pending_orders_are_cancelled_outside_transaction_callback(self):
         self.assertIn("void AxQueueUnmanagedPortfolioOrder(const ulong ticket)", EA)
         self.assertIn("void AxCancelUnmanagedPortfolioOrders(void)", EA)
+        self.assertIn("void AxQueueUnmanagedPortfolioOrdersFromBroker(void)", EA)
+        self.assertIn("OrdersTotal()-1", EA)
         self.assertIn("cancelRequest.action=TRADE_ACTION_REMOVE", EA)
+        self.assertIn("cancelResult.retcode==TRADE_RETCODE_DONE", EA)
         self.assertIn("OrderSelect(ticket)", EA)
         self.assertIn("AxCancelUnmanagedPortfolioOrders();", EA[EA.index("void OnTick(void)"):EA.index("void OnTimer(void)")])
         self.assertIn("AxQueueUnmanagedPortfolioOrder(trans.order)", EA[EA.index("void OnTradeTransaction("):])
