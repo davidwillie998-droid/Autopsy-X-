@@ -7,6 +7,7 @@
 #define AX_MULTISYMBOL_PORTFOLIO_CONTEXT_MQH
 
 #include "MultiSymbolTrendContext.mqh"
+#include "MultiSymbolAIOpportunitySelector.mqh"
 
 // Read-only scan result. `allowsBuy`/`allowsSell` require both a local score action
 // and that symbol's own W1/D1/H4/M15 authority; trend-only permissions remain separate.
@@ -242,6 +243,29 @@ public:
          return(false);
         }
       return(GetSnapshotAt(index,snapshot));
+     }
+
+   // Select the strongest currently eligible symbol opportunity. This ranks
+   // candidates only; it does not authorize or submit a broker order.
+   bool SelectBestOpportunity(SAxAIOpportunity &opportunity,
+                              const int maximumSignalAgeSeconds=120) const
+     {
+      CMultiSymbolAIOpportunitySelector selector;
+      selector.Reset();
+      datetime now=TimeCurrent();
+      for(int i=0;i<m_count;i++)
+        {
+         SAxPortfolioSymbolSnapshot snapshot;
+         if(!GetSnapshotAt(i,snapshot))
+            continue;
+         selector.Consider(snapshot.symbol,snapshot.score,
+                           snapshot.initialized,snapshot.directionReady,
+                           snapshot.signalReady,snapshot.allowsBuy,
+                           snapshot.allowsSell,snapshot.trendAllowsBuy,
+                           snapshot.trendAllowsSell,now,
+                           maximumSignalAgeSeconds);
+        }
+      return(selector.GetBest(opportunity));
      }
 
    bool ContainsSymbol(const string symbol) const { return(FindSymbol(symbol)>=0); }
