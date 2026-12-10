@@ -83,7 +83,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry.Init(portfolioSymbols", self.ea)
         self.assertIn("g_multiSymbolRiskRegistry.OnTickHousekeepingAll();", self.ea)
         self.assertEqual(0, self.ea.count("g_risk.CalculateLotSizeFromMoney("))
-        self.assertEqual(3, self.ea.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertEqual(4, self.ea.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
 
     def test_primary_scorer_uses_canonical_four_engine_contract(self):
         tick = extract_function(self.ea, "AxProcessTick")
