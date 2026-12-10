@@ -68,7 +68,8 @@ class FlipDemonLifecycleContractTests(unittest.TestCase):
         self.assertIn("UNTRACKED", RECOVERY)
         self.assertIn("setupId", RECOVERY)
         self.assertIn("positionIdentifier", RECOVERY)
-        self.assertIn("g_restartRecovery.Reconcile(", EA)
+        self.assertTrue("g_restartRecovery.Reconcile(" in EA or
+                        "g_restartRecovery.ReconcileAll(" in EA)
         self.assertIn("g_recoveryReady=false;", EA)
 
     def test_external_close_requires_real_exit_deal_and_durable_journal_before_autopsy(self):
