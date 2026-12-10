@@ -531,7 +531,7 @@ require("POSITION_STOP_CROSSED_OR_INVALID" in account_risk
         and "stop>=tick.bid" in account_risk and "stop<=tick.ask" in account_risk,
         "removed, crossed or invalid live stops make account exposure unknown and block new entries")
 require("g_exec.ModifyStopsByTicket(_Symbol,managed.ticket,managed.positionIdentifier" in ea
-        and "g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)" in ea
+        and "g_hedgingPositionManager.RefreshAll(InpMagicNumber)" in ea
         and "AxReconcileVirtualExitTickets(false)" in ea,
         "stop modifications target the stable broker position and require a fresh post-modification snapshot")
 require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
