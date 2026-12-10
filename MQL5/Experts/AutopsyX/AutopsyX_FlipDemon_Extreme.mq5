@@ -103,6 +103,7 @@
 #include <AutopsyX/HedgingCampaignLifecycle.mqh>
 #include <AutopsyX/HedgingPyramidLegRegistrar.mqh>
 #include <AutopsyX/PositionStateRegistry.mqh>
+#include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
 #include <AutopsyX/AdvancedSessionORBEngine.mqh>
 #include <AutopsyX/Dashboard.mqh>
 
@@ -625,7 +626,7 @@ CPyramidCampaignRegistry g_pyramidCampaignRegistry; // durable campaign state; e
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
 CHedgingPyramidLegRegistrar g_hedgingPyramidLegRegistrar;
-CPositionStateRegistry g_positionStateRegistry; // durable state keyed by broker POSITION_IDENTIFIER
+CMultiSymbolPositionStateRegistry g_positionStateRegistry; // portfolio-owned symbol-partitioned durable state keyed by broker POSITION_IDENTIFIER
 bool g_positionStateRegistryReady=false;
 bool g_hedgingLifecycleLock=false; // sticky fail-closed lock after multiple live legs are detected
 bool                   g_virtualExitInitialized = false;
@@ -6212,7 +6213,7 @@ int OnInit(void)
       Print("FLIPDEMON RECOVERY ERROR: registry initialization failed. Existing positions will still be managed; new entries are blocked.");
      }
 
-   g_positionStateRegistryReady=g_positionStateRegistry.Init("FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+   g_positionStateRegistryReady=g_positionStateRegistry.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    if(!g_positionStateRegistryReady || !g_positionStateRegistry.IsPersisting())
      {
       g_recoveryReady=false;
