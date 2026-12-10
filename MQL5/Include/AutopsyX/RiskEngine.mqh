@@ -189,7 +189,7 @@ public:
 
       double oneLotProfit=0.0;
       ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+      if(!OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit))
         { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
         { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
@@ -209,7 +209,7 @@ public:
         { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_BROKER_VOLUME_INVALID"; return(0.0); }
 
       double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+      if(!OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
         { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
@@ -255,7 +255,7 @@ public:
 
       ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
       double oneLotProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+      if(!OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit))
         { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
         { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
@@ -274,7 +274,7 @@ public:
         { decision.rejectionReason="MIN_LOT_EXCEEDS_MONETARY_ALLOWANCE_OR_INVALID_VOLUME"; return(0.0); }
 
       double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+      if(!OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
         { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
