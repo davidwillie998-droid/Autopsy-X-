@@ -3763,6 +3763,17 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                      AxDirToString(dir));
       return(false);
      }
+   // The portfolio-owned context is a second, symbol-keyed authority. Require
+   // the chart symbol to exist in that registry and agree on direction before
+   // any shared chart-bound entry engine can submit an order.
+   if(!g_multiSymbolPortfolio.IsInitialized() ||
+      !g_multiSymbolPortfolio.AllowsDirection(_Symbol,dir))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO DIRECTION BLOCK: %s is not permitted by its own configured symbol context.",
+                     AxDirToString(dir));
+      return(false);
+     }
    if(AxHasForeignPositionOnSymbol(gateReason))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
