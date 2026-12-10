@@ -231,7 +231,8 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         method = self.expert[start:end]
         self.assertIn("double stop=PositionGetDouble(POSITION_SL);", method)
         self.assertIn("g_accountRisk.EvaluateMonetaryWithReservations(", method)
-        self.assertIn("g_risk.CalculateLotSizeFromMoney(", method)
+        self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", method)
+        self.assertNotIn("g_risk.CalculateLotSizeFromMoney(", method)
         self.assertLess(method.index("g_accountRisk.Evaluate"),
                         method.index("g_distributedRiskCoordinator.Reserve"))
         self.assertIn("g_accountRisk.Scan(reserveSnapshot)", method)
