@@ -27,6 +27,26 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('ORDER_SL', JOURNAL)
         self.assertIn('tokenMatches!=1', JOURNAL)
 
+    def test_order_submission_is_bracketed_by_prepare_and_broker_binding(self):
+        prepare = EA.index("g_multiSymbolCampaignIntentRegistry.CreateIntent(preparedCampaignIntent)")
+        submit = EA.index("g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,brokerIntentComment")
+        bind = EA.index("g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(", submit)
+        self.assertLess(prepare, submit)
+        self.assertLess(submit, bind)
+        self.assertIn('preparedCampaignIntent.status="PREPARED";', EA)
+        self.assertIn("preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;", EA)
+
+    def test_uncertain_submission_retains_intent_and_definitive_failure_rejects_it(self):
+        self.assertIn("if(entryOutcomeUncertain)", EA)
+        self.assertIn("g_campaignIntentRecoveryBlocked=true;", EA)
+        self.assertIn('RejectIntent(_Symbol,lifecycleSetupId)', EA)
+
+    def test_broker_comment_keeps_legacy_prefix_and_contains_bounded_token(self):
+        self.assertIn('return(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);', JOURNAL)
+        self.assertIn("CommentContainsToken(brokerComment,token)", JOURNAL)
+        self.assertIn("bool leftBoundary=", JOURNAL)
+        self.assertIn("bool rightBoundary=", JOURNAL)
+
     def test_ea_initializes_and_retries_unresolved_portfolio_intents(self):
         self.assertIn('g_multiSymbolCampaignIntentRegistry.Init(portfolioSymbols,InpMagicNumber)', EA)
         self.assertIn('g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(', EA)
