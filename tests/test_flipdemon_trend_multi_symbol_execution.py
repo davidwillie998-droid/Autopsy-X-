@@ -46,7 +46,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertIn("independent analysis and signal-scoring layer", DOC)
         self.assertIn("live `AxAttemptEntry` funnel", DOC)
         self.assertIn("not yet routed to a broker order", DOC)
-        self.assertIn("account-wide distributed-risk reservations", DOC)
+        self.assertIn("Account-wide distributed-risk reservations", DOC)
 
     def test_chart_symbol_exit_cannot_liquidate_another_symbols_campaign(self):
         exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
