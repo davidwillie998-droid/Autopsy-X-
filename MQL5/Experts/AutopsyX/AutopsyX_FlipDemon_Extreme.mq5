@@ -9189,6 +9189,14 @@ bool AxProcessOffChartPositionLifecycle(void)
      }
    if(!hasOffChartPosition)
       return(true);
+   // Account-level shutdowns must not wait for another chart-symbol tick.
+   // Close one exact position per timer cycle and reconcile before advancing.
+   if(g_risk.IsKilled() || g_risk.DailyLossLimitBreached())
+     {
+      if(!AxCloseOneHedgingPositionForRiskShutdown())
+         return(false);
+      return(true);
+     }
    if(!g_positionStateRegistryReady || !g_positionStateRegistry.IsPersisting() ||
       !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
