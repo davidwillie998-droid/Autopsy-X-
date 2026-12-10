@@ -20,11 +20,11 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         cls.call_graph = build_function_call_graph(ROOT)
 
     def test_direct_include_graph_matches_reviewed_baseline(self):
-        self.assertEqual(99, self.graph["direct_autopsyx_include_count"])
+        self.assertEqual(100, self.graph["direct_autopsyx_include_count"])
         self.assertIn("SignalScore.mqh", self.graph["direct_autopsyx_includes"])
         self.assertIn("DistributedRiskCoordinator.mqh", self.graph["direct_autopsyx_includes"])
         dependencies = self.graph["transitive_include_graph"]
-        self.assertEqual(104, dependencies["node_count"])
+        self.assertEqual(106, dependencies["node_count"])
         self.assertIn("MQL5/Include/AutopsyX/MultiSymbolAIOpportunitySelector.mqh", dependencies["nodes"])
         self.assertGreater(dependencies["edge_count"], 0)
         self.assertIn("Trade/Trade.mqh", dependencies["platform_dependencies"])
