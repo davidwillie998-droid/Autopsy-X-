@@ -4,6 +4,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+TREND = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
+PORTFOLIO = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
 
 
 class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
@@ -25,6 +27,34 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", plan)
         self.assertIn("selectedOpportunity.symbol,candidateEntry,candidateStop", plan)
         self.assertIn("action=PLAN_ONLY", plan)
+
+    def test_held_positions_use_symbol_owned_w1_d1_h4_exit_authority(self):
+        start = TREND.index("bool EvaluateHoldingExit(")
+        end = TREND.index("string Symbol(void)", start)
+        evaluator = TREND[start:end]
+        self.assertIn("m_w1Ready || !m_d1Ready || !m_h4Ready", evaluator)
+        self.assertIn("m_w1.AllowsDirection(state.dir)", evaluator)
+        self.assertIn("m_d1.AllowsDirection(state.dir)", evaluator)
+        self.assertIn("m_h4.AllowsDirection(state.dir)", evaluator)
+        self.assertIn("iClose(m_symbol,m_regimeTimeframe,1)", evaluator)
+        self.assertIn("exitEngine.Evaluate(state,m_market,m_momentum,m_microstructure,m_score", evaluator)
+        self.assertIn("AX_VWAP_EXIT_OFF", evaluator)
+
+    def test_portfolio_routes_exit_evaluation_to_matching_symbol_context(self):
+        self.assertIn("m_contexts[index].EvaluateHoldingExit(state,exitEngine", PORTFOLIO)
+        start = EA.index("bool AxManageHedgingSignalExitTickets")
+        end = EA.index("bool AxManageHedgingVirtualExitTickets", start)
+        manager = EA[start:end]
+        self.assertNotIn("if(live.symbol!=_Symbol)", manager)
+        self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", manager)
+        self.assertIn("live.symbol,saved.state,g_exit", manager)
+
+    def test_off_chart_campaign_full_close_uses_symbol_execution_router(self):
+        start = EA.index("bool AxCloseHedgingPositionByTicket")
+        end = EA.index("bool AxManageHedgingVirtualExitTickets", start)
+        close = EA[start:end]
+        self.assertIn("g_multiSymbolExecutionRouter.ClosePosition(", close)
+        self.assertIn("g_multiSymbolExecutionRouter.Contains(live.symbol)", close)
 
     def test_planning_path_does_not_claim_to_submit_orders(self):
         timer = EA[EA.index("void OnTimer(void)"):]
