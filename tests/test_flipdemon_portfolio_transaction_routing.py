@@ -56,7 +56,7 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", order_branch)
         self.assertIn("g_recoveryReady=false", order_branch)
         self.assertIn("g_accountRiskIntegrityLock=true", order_branch)
-        self.assertIn("New execution locked before any fill", order_branch)
+        self.assertIn("new execution locked.", order_branch)
 
     def test_confirmed_non_chart_portfolio_fill_is_quarantined(self):
         handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(", EA.index("void OnTradeTransaction("))]
