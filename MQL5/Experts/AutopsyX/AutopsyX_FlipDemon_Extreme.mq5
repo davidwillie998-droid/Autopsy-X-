@@ -4577,10 +4577,22 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                                     0,intentBoundAfterFill,intentRejectedAfterFill,
                                     intentAmbiguousAfterFill);
    SAxCampaignIntent confirmedCampaignIntent;
+   double intentVolumeStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double intentTickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(intentVolumeStep<=0.0) intentVolumeStep=0.00000001;
+   if(intentTickSize<=0.0) intentTickSize=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    bool exactIntentBound=(g_multiSymbolCampaignIntentRegistry.FindByIntentId(
                              _Symbol,lifecycleSetupId,confirmedCampaignIntent) &&
                           confirmedCampaignIntent.status=="BOUND" &&
-                          confirmedCampaignIntent.orderTicket>0);
+                          confirmedCampaignIntent.orderTicket>0 &&
+                          confirmedCampaignIntent.campaignId==lifecycleSetupId &&
+                          confirmedCampaignIntent.symbol==_Symbol &&
+                          confirmedCampaignIntent.direction==((dir==AX_DIR_BUY)?"BUY":"SELL") &&
+                          MathAbs(confirmedCampaignIntent.requestedVolume-lots)<=
+                             MathMax(intentVolumeStep*0.51,0.00000001) &&
+                          intentTickSize>0.0 &&
+                          MathAbs(confirmedCampaignIntent.intendedStop-slPrice)<=
+                             MathMax(intentTickSize*0.51,0.00000001));
    bool unresolvedCampaignIntent=g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent();
    bool intentBoundConfirmed=(intentReconciledAfterFill && exactIntentBound &&
                               !unresolvedCampaignIntent);
