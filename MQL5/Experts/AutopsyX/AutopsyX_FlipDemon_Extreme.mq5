@@ -3767,10 +3767,10 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // the chart symbol to exist in that registry and agree on direction before
    // any shared chart-bound entry engine can submit an order.
    if(!g_multiSymbolPortfolio.IsInitialized() ||
-      !g_multiSymbolPortfolio.AllowsDirection(_Symbol,dir))
+      !g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir))
      {
       if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON PORTFOLIO DIRECTION BLOCK: %s is not permitted by its own configured symbol context.",
+         PrintFormat("FLIPDEMON PORTFOLIO SIGNAL BLOCK: %s is not approved by its own configured symbol signal, trend and confidence context.",
                      AxDirToString(dir));
       return(false);
      }
