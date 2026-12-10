@@ -319,10 +319,12 @@ require("bool               RemoveOpenSetup(" in recovery
         "failed record removal is reported to the caller")
 
 require("#include <AutopsyX/RestartRecovery.mqh>" in ea
-        and "CRestartRecovery       g_restartRecovery;" in ea,
+        and ("CRestartRecovery       g_restartRecovery;" in ea or
+         "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
 require("g_restartRecovery.Init(" in ea
-        and "g_restartRecovery.Reconcile(" in ea
+        and ("g_restartRecovery.Reconcile(" in ea or
+             "g_restartRecovery.ReconcileAll(" in ea)
         and "g_restartRecovery.IsPersisting()" in ea,
         "EA initializes the recovery registry and reconciles it against broker positions")
 require("if(!g_recoveryReady)" in ea
