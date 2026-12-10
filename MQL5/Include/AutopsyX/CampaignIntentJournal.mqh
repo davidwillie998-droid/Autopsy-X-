@@ -72,6 +72,18 @@ private:
       return("AXI"+StringFormat("%u",HashText(intentId)));
      }
 
+   bool CommentContainsToken(const string comment,const string token) const
+     {
+      int offset=StringFind(comment,token);
+      if(offset<0) return(false);
+      bool leftBoundary=(offset==0 ||
+                         StringGetCharacter(comment,offset-1)=='|');
+      int tokenEnd=offset+StringLen(token);
+      bool rightBoundary=(tokenEnd>=StringLen(comment) ||
+                          StringGetCharacter(comment,tokenEnd)=='|');
+      return(leftBoundary && rightBoundary);
+     }
+
    int CountTokenOwners(const string token) const
      {
       int count=0;
@@ -246,7 +258,8 @@ public:
      {
       if(Find(intentId)<0) return("");
       string token=BrokerToken(intentId);
-      return(fullMargin ? token+"|FM" : token);
+      // Keep the established AXFDX prefix for existing transaction observers.
+      return(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);
      }
 
    // Recover the crash window between broker acceptance and durable order-ticket binding.
@@ -297,8 +310,8 @@ public:
            {
             ulong orderTicket=HistoryOrderGetTicket(n);
             if(orderTicket==0) continue;
-            if(HistoryOrderGetString(orderTicket,ORDER_COMMENT)!=token &&
-               StringFind(HistoryOrderGetString(orderTicket,ORDER_COMMENT),token+"|")!=0)
+            string brokerComment=HistoryOrderGetString(orderTicket,ORDER_COMMENT);
+            if(!CommentContainsToken(brokerComment,token))
                continue;
             tokenMatches++;
             long magic=HistoryOrderGetInteger(orderTicket,ORDER_MAGIC);
