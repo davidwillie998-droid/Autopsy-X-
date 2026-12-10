@@ -57,10 +57,15 @@ public:
                  const bool initialized,const bool directionReady,
                  const bool signalReady,const bool allowsBuy,
                  const bool allowsSell,const bool trendAllowsBuy,
-                 const bool trendAllowsSell,const datetime now,
-                 const int maximumSignalAgeSeconds)
+                 const bool trendAllowsSell,const double bid,const double ask,
+                 const datetime now,const int maximumSignalAgeSeconds)
      {
-      if(StringLen(symbol)==0 || !initialized || !directionReady || !signalReady)
+      // A directional score without a current executable quote is not an
+      // opportunity. Reject missing, crossed or otherwise invalid markets here,
+      // before this symbol can win portfolio ranking.
+      if(StringLen(symbol)==0 || !initialized || !directionReady || !signalReady ||
+         !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         bid<=0.0 || ask<=0.0 || ask<bid)
          return(false);
       if(maximumSignalAgeSeconds<=0 || score.time<=0 || now<score.time)
          return(false);
@@ -100,7 +105,11 @@ public:
                     confidence>m_best.confidence) ||
                    (intelligenceScore==m_best.intelligenceScore &&
                     confidence==m_best.confidence &&
-                    directionalScore>m_best.directionalScore));
+                    directionalScore>m_best.directionalScore) ||
+                   (intelligenceScore==m_best.intelligenceScore &&
+                    confidence==m_best.confidence &&
+                    directionalScore==m_best.directionalScore &&
+                    StringCompare(symbol,m_best.symbol)<0));
       if(!better)
          return(false);
 
