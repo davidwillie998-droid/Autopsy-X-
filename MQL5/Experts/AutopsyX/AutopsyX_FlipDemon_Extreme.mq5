@@ -94,6 +94,7 @@
 #include <AutopsyX/EmergencyControls.mqh>
 #include <AutopsyX/TradeReconciliation.mqh>
 #include <AutopsyX/RestartRecovery.mqh>
+#include <AutopsyX/MultiSymbolRestartRecovery.mqh>
 #include <AutopsyX/VirtualExitRegistry.mqh>
 #include <AutopsyX/MultiSymbolVirtualExitRegistry.mqh>
 #include <AutopsyX/HedgingPartialCloseLedger.mqh>
@@ -619,7 +620,7 @@ CStatistics           g_stats;
 CAccuracyEngine       g_accuracy;
 CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
-CRestartRecovery       g_restartRecovery;
+CMultiSymbolRestartRecovery g_restartRecovery;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
 CMultiSymbolHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
@@ -6199,12 +6200,12 @@ int OnInit(void)
    // new entries disabled. An untracked live position is managed defensively, never assigned
    // a fabricated historical setup thesis.
    int recoveryMatched=0, recoveryUntracked=0, recoveryStale=0;
-   g_recoveryInitialized = g_restartRecovery.Init("FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+   g_recoveryInitialized = g_restartRecovery.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    if(g_recoveryInitialized)
      {
       // Keep stale setup rows until the virtual-exit ledger has reconciled any
       // closed-while-offline position against its exact broker deal history.
-      g_restartRecovery.Reconcile(_Symbol,InpMagicNumber,recoveryMatched,recoveryUntracked,recoveryStale,false);
+      g_restartRecovery.ReconcileAll(InpMagicNumber,recoveryMatched,recoveryUntracked,recoveryStale,false);
       g_recoveryReady = g_restartRecovery.IsPersisting() && recoveryUntracked==0;
       PrintFormat("FLIPDEMON RECOVERY: matched=%d untracked=%d stale_removed=%d persistence=%s entries=%s",
                   recoveryMatched,recoveryUntracked,recoveryStale,
