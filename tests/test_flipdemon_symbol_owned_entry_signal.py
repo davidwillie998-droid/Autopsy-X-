@@ -32,7 +32,7 @@ class SymbolOwnedEntrySignalTests(unittest.TestCase):
 
     def test_no_trend_opposite_direction_or_missing_context_permission(self):
         start = EA.index("bool AxAttemptEntry(")
-        end = EA.index("bool AxAttemptPyramidAdd(", start)
+        end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
         self.assertIn("if(!AxHtfConfluenceOk(dir))", entry)
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
