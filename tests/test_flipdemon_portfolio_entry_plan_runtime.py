@@ -56,6 +56,8 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         timer = EA[EA.index("void OnTimer(void)"):]
         self.assertIn("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", timer_manager)
         self.assertIn("AxManageHedgingVirtualExitTickets()", timer_manager)
+        self.assertIn("g_risk.IsKilled() || g_risk.DailyLossLimitBreached()", timer_manager)
+        self.assertIn("AxCloseOneHedgingPositionForRiskShutdown()", timer_manager)
         self.assertIn("AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,true)", timer_manager)
         self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", EA)
         self.assertIn("if(!AxProcessOffChartPositionLifecycle())", timer)
