@@ -49,6 +49,16 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", manager)
         self.assertIn("live.symbol,saved.state,g_exit", manager)
 
+    def test_single_off_chart_position_enters_portfolio_lifecycle_not_chart_legacy_path(self):
+        start = EA.index("void AxProcessTick(void)")
+        end = EA.index("//--- MANAGE / FLIP / EXIT ---", start)
+        tick = EA[start:end]
+        self.assertIn("bool portfolioPositionLifecycleRequired=g_hedgingPositionManager.HasMultiplePositions();", tick)
+        self.assertIn("if(portfolioPosition.symbol!=_Symbol)", tick)
+        self.assertIn("AxManageHedgingVirtualExitTickets()", tick)
+        self.assertIn("if(portfolioPositionLifecycleRequired)", tick)
+        self.assertIn("if(g_hedgingPositionManager.Count()==1 && !portfolioPositionLifecycleRequired)", tick)
+
     def test_off_chart_campaign_full_close_uses_symbol_execution_router(self):
         start = EA.index("bool AxCloseHedgingPositionByTicket")
         end = EA.index("bool AxManageHedgingVirtualExitTickets", start)
