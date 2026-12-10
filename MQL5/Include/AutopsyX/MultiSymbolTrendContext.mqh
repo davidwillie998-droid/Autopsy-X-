@@ -249,6 +249,42 @@ public:
       return(true);
      }
 
+   // Evaluate a held position against this symbol's own closed-bar W1/D1/H4
+   // structure. Missing history is unavailable evidence, never a reversal signal.
+   bool EvaluateHoldingExit(const SAxPositionState &state,CExitEngine &exitEngine,
+                            const double maxSpreadPoints,
+                            SAxExitDecision &decision) const
+     {
+      decision.shouldExit=false;
+      decision.reason=AX_EXIT_NONE;
+      if(!m_initialized || !m_w1Ready || !m_d1Ready || !m_h4Ready ||
+         state.ticket==0 || !state.active ||
+         (state.dir!=AX_DIR_BUY && state.dir!=AX_DIR_SELL))
+         return(false);
+
+      double bid=m_market.CurrentBid();
+      double ask=m_market.CurrentAsk();
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         bid<=0.0 || ask<bid || ask<=0.0)
+         return(false);
+      double lastClosedBarClose=iClose(m_symbol,m_regimeTimeframe,1);
+      if(!MathIsValidNumber(lastClosedBarClose) || lastClosedBarClose<=0.0)
+         return(false);
+
+      // Holding authority requires all three independent higher-timeframe
+      // structure readers to reject the held direction on their own symbol.
+      bool structureConfirmsReversal=
+         (!m_w1.AllowsDirection(state.dir) &&
+          !m_d1.AllowsDirection(state.dir) &&
+          !m_h4.AllowsDirection(state.dir));
+      double currentPrice=(state.dir==AX_DIR_BUY)?bid:ask;
+      decision=exitEngine.Evaluate(state,m_market,m_momentum,m_microstructure,m_score,
+                                   maxSpreadPoints,AX_VWAP_EXIT_OFF,false,0.0,
+                                   lastClosedBarClose,currentPrice,
+                                   structureConfirmsReversal);
+      return(true);
+     }
+
    string Symbol(void) const { return(m_symbol); }
    bool IsInitialized(void) const { return(m_initialized); }
    bool IsDirectionReady(void) const
