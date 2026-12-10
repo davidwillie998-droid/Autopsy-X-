@@ -53,6 +53,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("CommentContainsToken(brokerComment,token)", JOURNAL)
         self.assertIn("bool leftBoundary=", JOURNAL)
         self.assertIn("bool rightBoundary=", JOURNAL)
+        self.assertIn("StringFind(comment,token,offset+StringLen(token))>=0", JOURNAL)
         self.assertIn("if(StringLen(comment)>31)", JOURNAL)
 
     def test_ea_initializes_and_retries_unresolved_portfolio_intents(self):
