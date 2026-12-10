@@ -342,7 +342,7 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
          "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
 require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)" in ea
-        and "cross-symbol order and exit routing is not yet integrated" in ea,
+        and "independent per-symbol decision, risk, campaign and exit routing is not yet integrated" in ea,
         "multi-symbol PAPER/LIVE modes fail closed until independent per-symbol order and exit routing is integrated")
 
 partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
