@@ -66,6 +66,13 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertEqual(risk.count("OrderCalcProfit(orderType,md.Symbol()"), 4)
         self.assertNotIn("OrderCalcProfit(orderType,_Symbol", risk)
 
+    def test_portfolio_context_exposes_symbol_keyed_decision_snapshots(self):
+        portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("bool GetSnapshot(const string symbol,SAxPortfolioSymbolSnapshot &snapshot) const", portfolio)
+        self.assertIn("int index=FindSymbol(symbol);", portfolio)
+        self.assertIn("return(GetSnapshotAt(index,snapshot));", portfolio)
+        self.assertIn("SYMBOL_NOT_IN_CONFIGURED_PORTFOLIO", portfolio)
+
     def test_multi_symbol_risk_registry_owns_and_routes_symbol_sizing(self):
         registry = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("CRiskEngine m_engines[];", registry)
