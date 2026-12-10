@@ -111,6 +111,15 @@ public:
       return(true);
      }
 
+   string BuildBrokerComment(const string symbol,const string intentId,
+                              const bool fullMargin=false) const
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0)
+         return("");
+      return(m_journals[index].BuildBrokerComment(intentId,fullMargin));
+     }
+
    bool BindOrder(const string symbol,const string intentId,const ulong orderTicket)
      {
       int index=FindSymbol(symbol);
