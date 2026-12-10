@@ -3697,6 +3697,18 @@ bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reas
    return(true);
   }
 
+// Resolve the opaque broker comment token only from the journal that owns
+// this symbol. The token is an attribution key, never proof of a broker fill.
+string AxBuildPortfolioIntentComment(const string symbol,const string intentId,
+                                     const bool fullMargin=false)
+  {
+   if(!g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady())
+      return("");
+   return(g_multiSymbolCampaignIntentRegistry.BuildBrokerComment(
+             symbol,intentId,fullMargin));
+  }
+
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
 // Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
