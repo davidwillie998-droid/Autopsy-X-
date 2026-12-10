@@ -4361,6 +4361,49 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
 
+   // Persist the exact approved order intent before any broker submission.
+   // The broker comment carries its opaque token so a restart can bind an accepted
+   // order even if the terminal dies before the result ticket is persisted.
+   if(!g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady() ||
+      lifecycleSetupId=="")
+     {
+      g_campaignIntentRecoveryBlocked=true;
+      Print("FLIPDEMON CAMPAIGN INTENT: order blocked; durable symbol intent journal or setup identity is unavailable.");
+      return(false);
+     }
+   SAxCampaignIntent preparedCampaignIntent;
+   preparedCampaignIntent.intentId=lifecycleSetupId;
+   preparedCampaignIntent.campaignId=lifecycleSetupId;
+   preparedCampaignIntent.signalKey=lifecycleSetupId;
+   preparedCampaignIntent.symbol=_Symbol;
+   preparedCampaignIntent.direction=(dir==AX_DIR_BUY)?"BUY":"SELL";
+   preparedCampaignIntent.requestedVolume=lots;
+   preparedCampaignIntent.intendedStop=slPrice;
+   preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;
+   preparedCampaignIntent.createdAt=TimeCurrent();
+   preparedCampaignIntent.orderTicket=0;
+   preparedCampaignIntent.status="PREPARED";
+   if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(preparedCampaignIntent))
+     {
+      g_multiSymbolCampaignIntentReady=false;
+      g_campaignIntentRecoveryBlocked=true;
+      PrintFormat("FLIPDEMON CAMPAIGN INTENT: order blocked; PREPARE record was not persisted (%s).",
+                  g_multiSymbolCampaignIntentRegistry.FailureReason());
+      return(false);
+     }
+   string brokerIntentComment=AxBuildPortfolioIntentComment(_Symbol,lifecycleSetupId,false);
+   if(brokerIntentComment=="")
+     {
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
+        {
+         g_campaignIntentRecoveryBlocked=true;
+         g_recoveryReady=false;
+        }
+      Print("FLIPDEMON CAMPAIGN INTENT: order blocked; broker attribution token could not be built.");
+      return(false);
+     }
+
    string distributedReservationId="";
    string distributedInstanceId=g_distributedRiskCoordinator.InstanceId();
    bool distributedReservationActive=false;
@@ -4374,6 +4417,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                                                 distributedInstanceId,distributedReservationId,
                                                 reservationError))
         {
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            g_recoveryReady=false;
+           }
          g_accountRiskIntegrityLock=true;
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: order blocked; central reservation was not confirmed (%s).",
@@ -4391,6 +4439,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
            {
             g_accountRiskIntegrityLock=true;
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+           }
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            g_recoveryReady=false;
            }
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; execution journal could not be armed (%s).",reservationError);
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -4434,7 +4487,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          Print("FLIPDEMON IQ200 WARNING: route event was not accepted by telemetry queue.");
      }
    ulong orderCallStartUs=GetMicrosecondCount();
-   if(!g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,"AXFDX",newTicket,fillPrice,execErr,fillLatencyMs,actualLots,entryOutcomeUncertain,g_iq200Telemetry,lifecycleSetupId))
+   if(!g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,brokerIntentComment,newTicket,fillPrice,execErr,fillLatencyMs,actualLots,entryOutcomeUncertain,g_iq200Telemetry,lifecycleSetupId))
      {
       g_executionLatency.RecordOrderCall(GetMicrosecondCount()-orderCallStartUs);
       if(!entryOutcomeUncertain && g_tradeLifecycle.State()==AX_LIFECYCLE_ORDER_SUBMITTED)
@@ -4448,6 +4501,19 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                                           // (spec section 18) - a distinct counter/threshold from
                                           // g_consecutiveExecFailures above, which existed before this
                                           // phase for its own purposes; both now track every failure
+      if(entryOutcomeUncertain)
+        {
+         // Preserve PREPARED intent. A timeout or accepted-but-not-visible request
+         // is not a rejection; timer/startup history reconciliation owns resolution.
+         g_campaignIntentRecoveryBlocked=true;
+        }
+      else if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
+        {
+         g_campaignIntentRecoveryBlocked=true;
+         g_recoveryReady=false;
+         Print("FLIPDEMON CAMPAIGN INTENT ERROR: definitive failed order could not be durably rejected; new entries remain locked.");
+        }
+
       if(distributedReservationActive && entryOutcomeUncertain)
         {
          // Timeout, connection loss, or accepted-but-not-visible state is not a
@@ -4506,6 +4572,20 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
    g_executionLatency.RecordOrderCall(GetMicrosecondCount()-orderCallStartUs);
+   int intentBoundAfterFill=0,intentRejectedAfterFill=0,intentAmbiguousAfterFill=0;
+   bool intentBoundConfirmed=g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+                                0,intentBoundAfterFill,intentRejectedAfterFill,
+                                intentAmbiguousAfterFill);
+   bool unresolvedCampaignIntent=g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent();
+   g_campaignIntentRecoveryBlocked=(!intentBoundConfirmed || unresolvedCampaignIntent);
+   if(g_campaignIntentRecoveryBlocked)
+     {
+      g_recoveryReady=false;
+      PrintFormat("FLIPDEMON CAMPAIGN INTENT ERROR: broker fill is confirmed but order-to-intent binding is unresolved. bound=%d rejected=%d ambiguous=%d unresolved=%d. Position management continues; new entries blocked.",
+                  intentBoundAfterFill,intentRejectedAfterFill,
+                  intentAmbiguousAfterFill,
+                  g_multiSymbolCampaignIntentRegistry.PreparedIntentCount());
+     }
    g_consecutiveExecFailures = 0;
    g_risk.RegisterExecutionSuccess();
    // OpenMarket returns true only after broker-position confirmation, never on request acceptance.
