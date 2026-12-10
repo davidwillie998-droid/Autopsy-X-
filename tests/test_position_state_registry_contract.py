@@ -33,6 +33,16 @@ class PositionStateRegistryContractTests(unittest.TestCase):
         self.assertIn('POSITION_IDENTITY_OWNERSHIP_CONFLICT', REGISTRY)
         self.assertIn('INVALID_POSITION_STATE_RECORD', REGISTRY)
 
+    def test_registry_identity_is_configured_and_validated(self):
+        self.assertIn("string m_symbol;", REGISTRY)
+        self.assertIn("ulong m_magic;", REGISTRY)
+        self.assertIn("record.symbol!=m_symbol || record.magic!=m_magic", REGISTRY)
+        self.assertIn("candidate.symbol!=m_symbol || candidate.magic!=m_magic", REGISTRY)
+        self.assertIn("POSITION_STATE_REGISTRY_IDENTITY_MISMATCH", REGISTRY)
+
+    def test_registry_rejects_invalid_initialization_identity(self):
+        self.assertIn("POSITION_STATE_INVALID_REGISTRY_IDENTITY", REGISTRY)
+        self.assertIn("accountLogin<=0", REGISTRY)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
