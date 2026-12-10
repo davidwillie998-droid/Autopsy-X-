@@ -36,10 +36,10 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertNotIn("PositionsTotal()", entry)
         self.assertIn("AxHasForeignPositionOnSymbol(gateReason)", entry)
 
-    def test_symbol_context_is_chart_scoped_and_multi_chart_path_is_documented(self):
+    def test_market_context_is_chart_scoped_and_position_snapshot_is_account_wide(self):
         tick = function_body(EA, "void AxProcessTick(void)", "void OnTick(void)")
         self.assertIn("g_md.OnTickUpdate()", tick)
-        self.assertIn("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", tick)
+        self.assertIn("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", tick)
         self.assertIn("chart-symbol scoped", DOC)
         self.assertIn("attach one instance to each desired pair chart", DOC)
         self.assertIn("not automatic one-chart scanning", DOC)
