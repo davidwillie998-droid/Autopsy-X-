@@ -4599,7 +4599,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    g_campaignIntentRecoveryBlocked=!intentBoundConfirmed;
    if(g_campaignIntentRecoveryBlocked)
      {
-      g_recoveryReady=false;
+      // Keep the campaign-intent latch separate from the broader restart latch.
+      // Timer history replay may resolve this binding without requiring a restart.
       PrintFormat("FLIPDEMON CAMPAIGN INTENT ERROR: broker fill is confirmed but order-to-intent binding is unresolved. bound=%d rejected=%d ambiguous=%d unresolved=%d. Position management continues; new entries blocked.",
                   intentBoundAfterFill,intentRejectedAfterFill,
                   intentAmbiguousAfterFill,
