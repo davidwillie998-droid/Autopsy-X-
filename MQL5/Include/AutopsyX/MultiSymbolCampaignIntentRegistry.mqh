@@ -146,6 +146,15 @@ public:
       return(true);
      }
 
+   bool FindByIntentId(const string symbol,const string intentId,
+                        SAxCampaignIntent &out) const
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0 || intentId=="")
+         return(false);
+      return(m_journals[index].FindByIntentId(intentId,out));
+     }
+
    bool FindByOrderTicket(const ulong orderTicket,SAxCampaignIntent &out) const
      {
       if(!IsReady() || orderTicket==0)
