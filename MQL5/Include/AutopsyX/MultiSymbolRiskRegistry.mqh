@@ -1,0 +1,177 @@
+//+------------------------------------------------------------------+
+//| MultiSymbolRiskRegistry.mqh                                      |
+//| Owns independent risk-engine state for each portfolio symbol.    |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_MULTISYMBOL_RISK_REGISTRY_MQH
+#define AX_MULTISYMBOL_RISK_REGISTRY_MQH
+
+#include "RiskEngine.mqh"
+
+class CMultiSymbolRiskRegistry
+  {
+private:
+   CRiskEngine m_engines[];
+   string      m_symbols[];
+   int         m_count;
+   bool        m_ready;
+   string      m_failureReason;
+
+   int FindSymbol(const string symbol) const
+     {
+      for(int i=0;i<m_count;i++)
+         if(m_symbols[i]==symbol) return(i);
+      return(-1);
+     }
+
+public:
+                     CMultiSymbolRiskRegistry(void)
+     {
+      m_count=0;
+      m_ready=false;
+      m_failureReason="NOT_INITIALIZED";
+     }
+
+   void Release(void)
+     {
+      ArrayResize(m_engines,0);
+      ArrayResize(m_symbols,0);
+      m_count=0;
+      m_ready=false;
+      m_failureReason="RELEASED";
+     }
+
+   bool Init(const string csvSymbols,
+             const double riskPercent,const double dailyLossLimitPercent,
+             const int maxConsecutiveLosses,const int maxFlipsPerDay,
+             const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
+             const double maxSpreadPts,const double maxSlippagePts,
+             const double minFreeMarginPercent,
+             const double weeklyLossLimitPercent,const int maxExecutionFailures)
+     {
+      Release();
+      if(StringLen(csvSymbols)==0)
+        {
+         m_failureReason="EMPTY_RISK_SYMBOL_UNIVERSE";
+         return(false);
+        }
+      string tokens[];
+      ushort separator=StringGetCharacter(",",0);
+      int tokenCount=StringSplit(csvSymbols,separator,tokens);
+      if(tokenCount<=0)
+        {
+         m_failureReason="INVALID_RISK_SYMBOL_UNIVERSE";
+         return(false);
+        }
+      for(int token=0;token<tokenCount;token++)
+        {
+         string symbol=tokens[token];
+         StringTrimLeft(symbol);
+         StringTrimRight(symbol);
+         if(StringLen(symbol)==0 || FindSymbol(symbol)>=0)
+            continue;
+         int next=m_count+1;
+         if(ArrayResize(m_engines,next)!=next || ArrayResize(m_symbols,next)!=next)
+           {
+            m_failureReason="RISK_REGISTRY_ALLOCATION_FAILED";
+            Release();
+            m_failureReason="RISK_REGISTRY_ALLOCATION_FAILED";
+            return(false);
+           }
+         m_symbols[m_count]=symbol;
+         m_engines[m_count].Configure(riskPercent,dailyLossLimitPercent,
+                                      maxConsecutiveLosses,maxFlipsPerDay,
+                                      maxTradesPerRollingPeriod,rollingPeriodSec,
+                                      maxSpreadPts,maxSlippagePts,minFreeMarginPercent,
+                                      weeklyLossLimitPercent,maxExecutionFailures);
+         m_engines[m_count].OnTickHousekeeping();
+         m_count++;
+        }
+      if(m_count<=0)
+        {
+         m_failureReason="NO_SYMBOL_RISK_ENGINES";
+         return(false);
+        }
+      m_ready=true;
+      m_failureReason="";
+      return(true);
+     }
+
+   void OnTickHousekeepingAll(void)
+     {
+      if(!m_ready) return;
+      for(int i=0;i<m_count;i++)
+         m_engines[i].OnTickHousekeeping();
+     }
+
+   bool CalculateLotSizeFromMoney(const string symbol,const CMarketData &market,
+                                  const double entryPrice,const double stopPrice,
+                                  const ENUM_AX_DIR direction,const double allowanceMoney,
+                                  SAxRiskSizingDecision &decision,double &lotsOut) const
+     {
+      lotsOut=0.0;
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || market.Symbol()!=symbol)
+        {
+         decision.rejectionReason="SYMBOL_RISK_CONTEXT_MISMATCH_OR_NOT_READY";
+         return(false);
+        }
+      lotsOut=m_engines[index].CalculateLotSizeFromMoney(market,entryPrice,stopPrice,
+                                                          direction,allowanceMoney,decision);
+      return(lotsOut>0.0);
+     }
+
+   bool PreTradeAllowed(const string symbol,const double spreadPts,string &reason)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0)
+        {
+         reason="SYMBOL_RISK_CONTEXT_NOT_READY";
+         return(false);
+        }
+      return(m_engines[index].PreTradeAllowed(spreadPts,reason));
+     }
+
+   void RegisterExecutionFailure(const string symbol)
+     {
+      int index=FindSymbol(symbol);
+      if(m_ready && index>=0) m_engines[index].RegisterExecutionFailure();
+     }
+
+   void RegisterExecutionSuccess(const string symbol)
+     {
+      int index=FindSymbol(symbol);
+      if(m_ready && index>=0) m_engines[index].RegisterExecutionSuccess();
+     }
+
+   void RegisterTradeClosed(const string symbol,const double netProfit)
+     {
+      int index=FindSymbol(symbol);
+      if(m_ready && index>=0) m_engines[index].RegisterTradeClosed(netProfit);
+     }
+
+   void RegisterFlip(const string symbol)
+     {
+      int index=FindSymbol(symbol);
+      if(m_ready && index>=0) m_engines[index].RegisterFlip();
+     }
+
+   bool IsKilled(const string symbol) const
+     {
+      int index=FindSymbol(symbol);
+      return(m_ready && index>=0 && m_engines[index].IsKilled());
+     }
+
+   void ActivateKillSwitch(const string symbol,const string reason)
+     {
+      int index=FindSymbol(symbol);
+      if(m_ready && index>=0) m_engines[index].ActivateKillSwitch(reason);
+     }
+
+   int SymbolCount(void) const { return(m_count); }
+   bool IsReady(void) const { return(m_ready); }
+   bool Contains(const string symbol) const { return(FindSymbol(symbol)>=0); }
+   string FailureReason(void) const { return(m_failureReason); }
+  };
+
+#endif // AX_MULTISYMBOL_RISK_REGISTRY_MQH
