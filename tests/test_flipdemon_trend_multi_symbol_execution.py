@@ -48,13 +48,15 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertIn("not yet routed to a broker order", DOC)
         self.assertIn("Account-wide distributed-risk reservations", DOC)
 
-    def test_chart_symbol_exit_cannot_liquidate_another_symbols_campaign(self):
+    def test_each_symbol_uses_its_own_exit_authority_and_campaign_scope(self):
         exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
-        self.assertIn("if(live.symbol!=_Symbol)", exit_manager)
+        self.assertIn("if(live.symbol==_Symbol)", exit_manager)
+        self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", exit_manager)
         self.assertIn("exitCampaignId=saved.state.campaignId;", exit_manager)
         self.assertIn("candidate.symbol!=exitSymbol", exit_manager)
         self.assertIn("candidateState.state.campaignId!=exitCampaignId", exit_manager)
         close_helper = function_body(EA, "bool AxCloseHedgingPositionByTicket(", "bool AxManageHedgingBreakEvenTickets(")
+        self.assertIn("g_multiSymbolExecutionRouter.ClosePosition(", close_helper)
         self.assertNotIn("live.symbol!=_Symbol", close_helper)
 
     def test_countertrend_signal_is_blocked_not_flipped(self):
