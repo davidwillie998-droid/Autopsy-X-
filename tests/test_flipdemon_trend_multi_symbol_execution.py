@@ -36,14 +36,26 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertNotIn("PositionsTotal()", entry)
         self.assertIn("AxHasForeignPositionOnSymbol(gateReason)", entry)
 
-    def test_market_context_is_chart_scoped_and_position_snapshot_is_account_wide(self):
+    def test_one_chart_scans_independent_symbols_but_live_entry_is_still_chart_scoped(self):
         tick = function_body(EA, "void AxProcessTick(void)", "void OnTick(void)")
+        portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
         self.assertIn("g_md.OnTickUpdate()", tick)
         self.assertIn("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", tick)
-        self.assertIn("chart-symbol scoped", DOC)
-        self.assertIn("attach one instance to each desired pair chart", DOC)
-        self.assertIn("not automatic one-chart scanning", DOC)
-        self.assertIn("account-wide exposure", DOC)
+        self.assertIn("InpPortfolioSymbols", EA)
+        self.assertIn("GetSnapshotAt", portfolio)
+        self.assertIn("independent analysis and signal-scoring layer", DOC)
+        self.assertIn("live `AxAttemptEntry` funnel", DOC)
+        self.assertIn("not yet routed to a broker order", DOC)
+        self.assertIn("account-wide distributed-risk reservations", DOC)
+
+    def test_chart_symbol_exit_cannot_liquidate_another_symbols_campaign(self):
+        exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
+        self.assertIn("if(live.symbol!=_Symbol)", exit_manager)
+        self.assertIn("exitCampaignId=saved.state.campaignId;", exit_manager)
+        self.assertIn("candidate.symbol!=exitSymbol", exit_manager)
+        self.assertIn("candidateState.state.campaignId!=exitCampaignId", exit_manager)
+        close_helper = function_body(EA, "bool AxCloseHedgingPositionByTicket(", "bool AxManageHedgingBreakEvenTickets(")
+        self.assertNotIn("live.symbol!=_Symbol", close_helper)
 
     def test_countertrend_signal_is_blocked_not_flipped(self):
         entry = function_body(EA, "bool AxAttemptEntry(", "bool AxAttemptPyramidNettingAdd(")
