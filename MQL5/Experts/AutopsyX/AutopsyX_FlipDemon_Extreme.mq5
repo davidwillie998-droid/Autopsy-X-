@@ -5872,6 +5872,14 @@ int OnInit(void)
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);
      }
+   // This build scans every configured symbol but its order/exit pipeline is still chart-symbol bound.
+   // Fail closed in PAPER/LIVE modes rather than silently trading only the chart symbol.
+   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)
+     {
+      Print("FLIPDEMON MULTI-SYMBOL EXECUTION BLOCKED: cross-symbol order and exit routing is not yet integrated. Use ANALYSIS_ONLY until per-symbol execution contexts are complete.");
+      g_multiSymbolPortfolio.Release();
+      return(INIT_FAILED);
+     }
    PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: contexts=%d direction_ready=%d symbols=%s. Signal observation only; cross-symbol order routing is not enabled.",
                g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
