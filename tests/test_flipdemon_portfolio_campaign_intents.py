@@ -49,7 +49,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('RejectIntent(_Symbol,lifecycleSetupId)', EA)
 
     def test_broker_comment_keeps_legacy_prefix_and_contains_bounded_token(self):
-        self.assertIn('return(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);', JOURNAL)
+        self.assertIn('string comment=(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);', JOURNAL)
         self.assertIn("CommentContainsToken(brokerComment,token)", JOURNAL)
         self.assertIn("bool leftBoundary=", JOURNAL)
         self.assertIn("bool rightBoundary=", JOURNAL)
