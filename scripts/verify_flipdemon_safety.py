@@ -13,6 +13,7 @@ EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
 MULTI_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh"
+MULTI_RISK = ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
 VIRTUAL_EXIT = ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh"
 PYRAMID = ROOT / "MQL5/Include/AutopsyX/PyramidEngine.mqh"
@@ -30,13 +31,14 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, MULTI_EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
+for path in (EA, RISK, EXEC, MULTI_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
 multi_execution = MULTI_EXEC.read_text(encoding="utf-8")
+multi_risk = MULTI_RISK.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
 virtual_exit = VIRTUAL_EXIT.read_text(encoding="utf-8")
 pyramid = PYRAMID.read_text(encoding="utf-8")
@@ -464,9 +466,19 @@ require('rec.entryReason="RESTART_RECOVERED | ENTRY_THESIS_UNAVAILABLE"' in ea
 require("struct SAxRiskSizingDecision" in risk
         and "rejectionReason" in risk and "projectedRiskPercent" in risk,
         "risk engine exposes an auditable sizing decision and explicit rejection reason")
-require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
-        and "OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk,
+require("OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit)" in risk
+        and "OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit)" in risk,
         "one-lot and normalized-volume stop risk use broker-aware profit calculations")
+require("class CMultiSymbolRiskRegistry" in multi_risk
+        and "CRiskEngine m_engines[]" in multi_risk
+        and "m_engines[m_count].Configure(" in multi_risk
+        and "market.Symbol()!=symbol" in multi_risk
+        and "m_engines[index].CalculateLotSizeFromMoney(" in multi_risk,
+        "per-symbol risk registry owns separate configured risk engines and validates market-data ownership")
+require("g_multiSymbolRiskRegistry.Init(portfolioSymbols" in ea
+        and "g_multiSymbolRiskRegistry.OnTickHousekeepingAll();" in ea
+        and "g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(" in ea,
+        "EA initializes and uses symbol-owned risk contexts for entry and pyramid monetary sizing")
 require("CalculateLotSizeFromMoney(" in ea
         and "sizingDecision.rejectionReason" in ea,
         "EA logs the adaptive monetary risk sizing decision at the entry evaluation point")
