@@ -33,6 +33,9 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         bind = EA.index("g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(", submit)
         self.assertLess(prepare, submit)
         self.assertLess(submit, bind)
+        self.assertIn("FindByIntentId(", EA)
+        self.assertIn('confirmedCampaignIntent.status=="BOUND"', EA)
+        self.assertIn("confirmedCampaignIntent.orderTicket>0", EA)
         self.assertIn('preparedCampaignIntent.status="PREPARED";', EA)
         self.assertIn("preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;", EA)
 
