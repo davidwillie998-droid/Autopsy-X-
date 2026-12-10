@@ -23,10 +23,10 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
 
     def test_volume_is_derived_from_real_stop_loss_money(self):
         method = monetary_method()
-        self.assertIn("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)", method)
+        self.assertIn("OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit)", method)
         self.assertIn("availableRiskMoney/decision.oneLotStopLossMoney", method)
         self.assertIn("md.NormalizeVolume(decision.rawLots)", method)
-        self.assertIn("OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)", method)
+        self.assertIn("OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit)", method)
 
     def test_invalid_allowance_and_oversized_broker_minimum_are_rejected(self):
         method = monetary_method()
