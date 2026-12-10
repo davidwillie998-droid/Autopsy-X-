@@ -195,6 +195,20 @@ public:
                                                takeProfit,spreadPoints));
      }
 
+   // Route holding-exit evaluation to the context that owns the position symbol.
+   bool EvaluateHoldingExit(const string symbol,const SAxPositionState &state,
+                            CExitEngine &exitEngine,const double maxSpreadPoints,
+                            SAxExitDecision &decision) const
+     {
+      decision.shouldExit=false;
+      decision.reason=AX_EXIT_NONE;
+      int index=FindSymbol(symbol);
+      if(index<0 || !m_initialized)
+         return(false);
+      return(m_contexts[index].EvaluateHoldingExit(state,exitEngine,
+                                                     maxSpreadPoints,decision));
+     }
+
    bool IsSymbolReady(const string symbol) const
      {
       int index=FindSymbol(symbol);
