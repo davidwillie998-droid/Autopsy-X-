@@ -36,6 +36,15 @@ class MultiSymbolPortfolioContextTests(unittest.TestCase):
         self.assertIn("m_count++", init)
         self.assertNotIn("if(!ready)\n            return(false)", init)
 
+    def test_failed_context_initialization_is_excluded_from_active_count(self):
+        init = PORTFOLIO[PORTFOLIO.index("bool Init("):PORTFOLIO.index("int UpdateAll(")]
+        self.assertIn("bool contextInitialized=m_contexts[m_count].IsInitialized()", init)
+        self.assertIn("if(!contextInitialized)", init)
+        self.assertIn("m_contexts[m_count].Release()", init)
+        self.assertIn("m_symbols[m_count]=\"\"", init)
+        self.assertIn("continue;", init)
+        self.assertIn("m_count++", init)
+
     def test_symbol_snapshot_exposes_independent_direction_and_quote_state(self):
         self.assertIn("struct SAxPortfolioSymbolSnapshot", PORTFOLIO)
         self.assertIn("bool GetSnapshotAt(", PORTFOLIO)
