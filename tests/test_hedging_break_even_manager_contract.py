@@ -48,7 +48,7 @@ class HedgingBreakEvenManagerContractTests(unittest.TestCase):
     def test_multi_leg_manager_runs_before_lifecycle_audit(self):
         call = EA.index("AxManageHedgingBreakEvenTickets()")
         audit = EA.index("g_hedgingCampaignLifecycle.Evaluate", call)
-        refresh = EA.index("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", call)
+        refresh = EA.index("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", call)
         self.assertLess(call, refresh)
         self.assertLess(refresh, audit)
 
