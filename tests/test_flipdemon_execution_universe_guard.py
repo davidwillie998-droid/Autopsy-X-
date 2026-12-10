@@ -27,11 +27,11 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
 
     def test_entry_requires_symbol_owned_direction_authority(self):
         start = EA.index("bool AxAttemptEntry(")
-        end = EA.index("bool AxProcessTick(", start)
+        end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
         self.assertIn("g_multiSymbolPortfolio.IsInitialized()", entry)
         self.assertIn("g_multiSymbolPortfolio.AllowsDirection(_Symbol,dir)", entry)
-        self.assertIn("FLIPDEMON PORTFOLIO DIRECTION BLOCK", entry)
+        self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
 
     def test_existing_multi_symbol_execution_guard_remains(self):
         self.assertIn(
