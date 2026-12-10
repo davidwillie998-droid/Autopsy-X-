@@ -99,6 +99,8 @@ on:
       - 'tests/test_flipdemon_multi_symbol_virtual_exit_registry.py'
       - 'tests/test_flipdemon_multi_symbol_pyramid_campaign_registry.py'
       - 'tests/test_flipdemon_multi_symbol_hedging_close_ledgers.py'
+      - 'tests/test_flipdemon_multi_symbol_restart_recovery.py'
+      - 'MQL5/Include/AutopsyX/MultiSymbolRestartRecovery.mqh'
       - 'MQL5/Include/AutopsyX/MultiSymbolHedgingFullCloseLedger.mqh'
       - 'MQL5/Include/AutopsyX/MultiSymbolHedgingPartialCloseLedger.mqh'
       - 'MQL5/Include/AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh'
