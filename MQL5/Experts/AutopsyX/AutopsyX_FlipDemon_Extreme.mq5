@@ -646,7 +646,9 @@ bool                   g_nettingReversalQuarantined = false; // broker reversed 
 bool                   g_accountRiskIntegrityLock = false; // post-fill breach/unknown exposure; cleared only by a clean broker rescan
 bool                   g_distributedRecoveryPending = false;
 bool                   g_distributedRejectedCallbackPending = false; // matching definitive request rejection waits for timer-side broker snapshot // unresolved terminal reservation or startup snapshot; timer retries while all new entries stay blocked
-bool                   g_accountRiskReconciliationPending = false; // any broker transaction dirties the account-wide exposure snapshot
+bool                   g_accountRiskReconciliationPending = false;
+ulong                  g_unmanagedPortfolioOrderTickets[]; // deferred broker cancellation queue, never a fixed position cap
+ // any broker transaction dirties the account-wide exposure snapshot
 bool                   g_pyramidReady = false; // broker history and durable campaign registry must reconcile before any future scale-in path
 bool                   g_pyramidReconcilePending = false; // a confirmed entry deal waits for live-position and protective-stop reconciliation
 datetime               g_lastPyramidDecisionBar = 0; // one evaluation per completed H1 bar, never one per tick
@@ -8637,9 +8639,82 @@ void AxProcessTick(void)
 
 // Native event wrapper records the complete handler duration even when the
 // processing function exits early. No logging, sorting or file I/O occurs here.
+// Queue an unmanaged portfolio pending order for cancellation outside the
+// transaction callback. The callback must stay short and must not send requests.
+void AxQueueUnmanagedPortfolioOrder(const ulong ticket)
+  {
+   if(ticket==0) return;
+   int count=ArraySize(g_unmanagedPortfolioOrderTickets);
+   for(int i=0;i<count;i++)
+      if(g_unmanagedPortfolioOrderTickets[i]==ticket) return;
+   if(ArrayResize(g_unmanagedPortfolioOrderTickets,count+1)!=count+1)
+     {
+      g_recoveryReady=false;
+      g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE ERROR: unable to queue pending order=%I64u for cancellation. New execution remains locked.",ticket);
+      return;
+     }
+   g_unmanagedPortfolioOrderTickets[count]=ticket;
+  }
+
+// Cancel only a still-live pending order after rechecking its broker identity.
+// If the broker outcome is ambiguous, retain the ticket and inspect it again on
+// the next tick. Never treat a request callback as proof that the order is gone.
+void AxCancelUnmanagedPortfolioOrders(void)
+  {
+   int index=0;
+   while(index<ArraySize(g_unmanagedPortfolioOrderTickets))
+     {
+      ulong ticket=g_unmanagedPortfolioOrderTickets[index];
+      if(ticket==0 || !OrderSelect(ticket))
+        {
+         int last=ArraySize(g_unmanagedPortfolioOrderTickets)-1;
+         if(index!=last) g_unmanagedPortfolioOrderTickets[index]=g_unmanagedPortfolioOrderTickets[last];
+         ArrayResize(g_unmanagedPortfolioOrderTickets,last);
+         continue;
+        }
+
+      string symbol=OrderGetString(ORDER_SYMBOL);
+      ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+      ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      bool pendingType=(orderType>=ORDER_TYPE_BUY_LIMIT &&
+                        orderType<=ORDER_TYPE_SELL_STOP_LIMIT);
+      if(magic!=InpMagicNumber || symbol==_Symbol ||
+         !g_multiSymbolPortfolio.ContainsSymbol(symbol) || !pendingType)
+        {
+         int last=ArraySize(g_unmanagedPortfolioOrderTickets)-1;
+         if(index!=last) g_unmanagedPortfolioOrderTickets[index]=g_unmanagedPortfolioOrderTickets[last];
+         ArrayResize(g_unmanagedPortfolioOrderTickets,last);
+         continue;
+        }
+
+      MqlTradeRequest cancelRequest;
+      MqlTradeResult cancelResult;
+      ZeroMemory(cancelRequest);
+      ZeroMemory(cancelResult);
+      cancelRequest.action=TRADE_ACTION_REMOVE;
+      cancelRequest.order=ticket;
+      cancelRequest.symbol=symbol;
+      cancelRequest.magic=InpMagicNumber;
+      bool sent=OrderSend(cancelRequest,cancelResult);
+      if(sent && (cancelResult.retcode==TRADE_RETCODE_DONE ||
+                  cancelResult.retcode==TRADE_RETCODE_ORDER_CHANGED))
+        {
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: cancellation accepted for unmanaged pending order=%I64u symbol=%s retcode=%u. Broker disappearance will be confirmed on a later tick.",ticket,symbol,cancelResult.retcode);
+        }
+      else if(InpVerboseLogging)
+        {
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending-order cancellation remains unresolved order=%I64u symbol=%s sent=%s retcode=%u. Ticket retained for broker-state retry.",ticket,symbol,sent?"true":"false",cancelResult.retcode);
+        }
+      // Keep the queue entry until OrderSelect confirms the order has disappeared.
+      index++;
+     }
+  }
+
 void OnTick(void)
   {
    ulong tickStartUs=GetMicrosecondCount();
+   AxCancelUnmanagedPortfolioOrders();
    g_multiSymbolPortfolio.UpdateAll(false);
    AxProcessTick();
    g_executionLatency.RecordTick(GetMicrosecondCount()-tickStartUs);
@@ -9046,7 +9121,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          g_recoveryReady=false;
          g_accountRiskIntegrityLock=true;
          g_accountRiskReconciliationPending=true;
-         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending order=%I64u symbol=%s state=%d has no independent campaign owner. New execution locked before any fill.",
+         AxQueueUnmanagedPortfolioOrder(trans.order);
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending order=%I64u symbol=%s state=%d has no independent campaign owner. Cancellation queued; new execution locked.",
                      trans.order,symbol,(int)OrderGetInteger(ORDER_STATE));
         }
      }
