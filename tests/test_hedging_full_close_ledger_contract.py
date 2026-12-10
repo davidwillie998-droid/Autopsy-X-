@@ -65,6 +65,10 @@ class HedgingFullCloseLedgerTests(unittest.TestCase):
         self.assertIn("g_hedgingFullCloseLedgerReady=false", EA)
         self.assertIn("multi-position full-close lifecycle remains quarantined", EA)
 
+    def test_full_close_ledger_enforces_configured_symbol_and_magic(self):
+        self.assertIn("string m_symbol;", LEDGER)
+        self.assertIn("ulong m_magic;", LEDGER)
+        self.assertIn("r.symbol!=m_symbol || r.magic!=m_magic", LEDGER)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
