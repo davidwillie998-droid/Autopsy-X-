@@ -9030,6 +9030,26 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
            }
         }
      }
+   else if((trans.type==TRADE_TRANSACTION_ORDER_ADD ||
+            trans.type==TRADE_TRANSACTION_ORDER_UPDATE) &&
+           trans.order>0 && OrderSelect(trans.order))
+     {
+      // A pending order can become live exposure without another user action.
+      // Quarantine it when its owner is this EA but its symbol has no campaign runtime.
+      symbol=OrderGetString(ORDER_SYMBOL);
+      magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+      relevant=(symbol==_Symbol && magic==InpMagicNumber);
+      bool unmanagedPortfolioOrder=(magic==InpMagicNumber && symbol!=_Symbol &&
+                                    g_multiSymbolPortfolio.ContainsSymbol(symbol));
+      if(unmanagedPortfolioOrder)
+        {
+         g_recoveryReady=false;
+         g_accountRiskIntegrityLock=true;
+         g_accountRiskReconciliationPending=true;
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending order=%I64u symbol=%s state=%d has no independent campaign owner. New execution locked before any fill.",
+                     trans.order,symbol,(int)OrderGetInteger(ORDER_STATE));
+        }
+     }
    else if(trans.type==TRADE_TRANSACTION_HISTORY_ADD &&
            trans.order>0 && HistoryOrderSelect(trans.order))
      {
