@@ -76,6 +76,10 @@ private:
      {
       int offset=StringFind(comment,token);
       if(offset<0) return(false);
+      // A duplicated token inside one broker comment is ambiguous, even if the
+      // surrounding order metadata happens to match.
+      if(StringFind(comment,token,offset+StringLen(token))>=0)
+         return(false);
       bool leftBoundary=(offset==0 ||
                          StringGetCharacter(comment,offset-1)=='|');
       int tokenEnd=offset+StringLen(token);
