@@ -5933,7 +5933,7 @@ int OnInit(void)
                   g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
                   g_multiSymbolCampaignIntentRegistry.FailureReason());
       if(g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
-         g_multiSymbolCampaignIntentReady=false;
+         g_recoveryReady=false;
      }
    // Prepare an isolated broker adapter for every configured symbol. This does not
    // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
@@ -8783,11 +8783,12 @@ void OnTimer(void)
       g_multiSymbolCampaignIntentRegistry.PreparedIntentCount()>0)
      {
       int intentBound=0,intentRejected=0,intentAmbiguous=0;
-      if(!g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
-            0,intentBound,intentRejected,intentAmbiguous) ||
-         g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
-        {
+      bool intentReconciled=g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+                               0,intentBound,intentRejected,intentAmbiguous);
+      if(!intentReconciled)
          g_multiSymbolCampaignIntentReady=false;
+      if(!intentReconciled || g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
+        {
          g_recoveryReady=false;
          PrintFormat("FLIPDEMON CAMPAIGN INTENT LOCK: unresolved broker order attribution bound=%d rejected=%d ambiguous=%d unresolved=%d reason=%s. No new entries.",
                      intentBound,intentRejected,intentAmbiguous,
