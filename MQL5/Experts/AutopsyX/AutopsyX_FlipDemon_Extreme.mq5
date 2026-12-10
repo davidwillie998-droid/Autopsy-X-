@@ -3744,11 +3744,14 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) Print("FLIPDEMON RECOVERY: new entry blocked; registry is not verified and persisted.");
       return(false);
      }
-   if(g_campaignIntentRecoveryBlocked)
+   if(!g_multiSymbolCampaignIntentReady || g_campaignIntentRecoveryBlocked ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady())
      {
       if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON CAMPAIGN INTENT: new entry blocked; unresolved pre-order intent count=%d.",
-                     g_multiSymbolCampaignIntentRegistry.PreparedIntentCount());
+         PrintFormat("FLIPDEMON CAMPAIGN INTENT: new entry blocked; journal_ready=%s unresolved=%d reason=%s.",
+                     g_multiSymbolCampaignIntentReady?"YES":"NO",
+                     g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
+                     g_multiSymbolCampaignIntentRegistry.FailureReason());
       return(false);
      }
    if(!g_virtualExitReady || !g_virtualExitRegistry.IsPersisting())
