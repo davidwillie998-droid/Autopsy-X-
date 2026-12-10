@@ -58,7 +58,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("AxManageHedgingVirtualExitTickets()", timer_manager)
         self.assertIn("AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,true)", timer_manager)
         self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", EA)
-        self.assertIn("AxProcessOffChartPositionLifecycle();", timer)
+        self.assertIn("if(!AxProcessOffChartPositionLifecycle())", timer)
         self.assertIn("if(offChartOnly && live.symbol==_Symbol)", EA)
 
     def test_single_off_chart_position_enters_portfolio_lifecycle_not_chart_legacy_path(self):
