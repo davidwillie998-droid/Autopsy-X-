@@ -7640,31 +7640,40 @@ void AxProcessTick(void)
    if(!AxReconcileVirtualExitTickets(false)) return;
    if(!AxReconcilePyramidCampaignTickets(false)) return;
 
-   // Every hedging leg receives its own durable, ticket-specific break-even
-   // evaluation before the multi-position quarantine blocks further execution.
-   if(g_hedgingPositionManager.HasMultiplePositions())
+   // A single off-chart position is already a portfolio lifecycle, not a
+   // legacy chart-symbol position. Detect it before any chart-only manager runs.
+   bool portfolioPositionLifecycleRequired=g_hedgingPositionManager.HasMultiplePositions();
+   for(int positionIndex=0;positionIndex<g_hedgingPositionManager.Count();positionIndex++)
      {
-      // Persisted virtual SL/TP is checked before managers requiring a broker-side stop.
-       // A missing broker stop remains explicitly unprotected, but virtual exits still run.
-       if(!AxManageHedgingVirtualExitTickets())
+      SAxManagedPosition portfolioPosition;
+      if(!g_hedgingPositionManager.GetAt(positionIndex,portfolioPosition))
+         return;
+      if(portfolioPosition.symbol!=_Symbol)
+         portfolioPositionLifecycleRequired=true;
+     }
+
+   // Persisted virtual SL/TP is symbol/ticket scoped and protects even one
+   // off-chart position. Break-even remains in the existing multi-leg path.
+   if(portfolioPositionLifecycleRequired)
+     {
+      if(!AxManageHedgingVirtualExitTickets())
         {
          g_virtualExitReady=false;
          g_hedgingLifecycleLock=true;
          g_engineState=AX_ENGINE_PAUSED;
-         Print("FLIPDEMON HEDGING VIRTUAL EXIT: ticket-specific full-close orchestration failed; campaign quarantined.");
+         Print("FLIPDEMON PORTFOLIO VIRTUAL EXIT: ticket-specific full-close orchestration failed; campaign quarantined.");
          return;
         }
-       if(!AxManageHedgingBreakEvenTickets())
+      if(g_hedgingPositionManager.HasMultiplePositions() &&
+         !AxManageHedgingBreakEvenTickets())
          return;
-      // Full-position policy: no scale-outs or partial reductions are permitted.
-      // Ticket management proceeds directly to broker reconciliation and campaign audit.
       if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
          !AxReconcileVirtualExitTickets(false))
         {
          g_virtualExitReady=false;
          g_hedgingLifecycleLock=true;
          g_engineState=AX_ENGINE_PAUSED;
-         Print("FLIPDEMON HEDGING LIFECYCLE: post-management broker reconciliation failed; campaign quarantined.");
+         Print("FLIPDEMON PORTFOLIO LIFECYCLE: post-management broker reconciliation failed; campaign quarantined.");
          return;
         }
      }
@@ -7686,27 +7695,21 @@ void AxProcessTick(void)
                   hedgingSnapshot.failureReason);
       return;
      }
-   if(g_hedgingPositionManager.HasMultiplePositions())
+   if(portfolioPositionLifecycleRequired)
      {
-      // A verified multi-leg snapshot is an operating condition, not a state
-      // corruption event. Ticket-specific managers above continue to protect
-      // every leg; fresh entries and legacy single-position orchestration remain
-      // blocked until the account returns to one or zero managed positions.
-      // Do not set the sticky integrity lock here, or the EA would remain paused
-      // permanently after the final extra leg had been closed.
+      // A verified multi-symbol or multi-leg snapshot is an operating condition,
+      // not a state corruption event. The portfolio controller owns its exits.
       g_pyramidReady=false;
       g_engineState=AX_ENGINE_PAUSED;
       if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON HEDGING MULTI-LEG MANAGEMENT: %d live legs reconciled; per-ticket protective exits remain active; fresh entries are blocked pending same-tick signal evaluation.",
+         PrintFormat("FLIPDEMON PORTFOLIO POSITION MANAGEMENT: %d live legs reconciled; symbol-owned exits remain active; fresh entries stay blocked pending campaign evaluation.",
                      g_hedgingPositionManager.Count());
-      // Defer the return until this tick's blended score is available. The
-      // per-position controller evaluates each durable leg against that snapshot.
       multiPositionLifecycleActive=true;
      }
    // Rehydrate the legacy single-position controller when a managed multi-leg
    // campaign has reduced to one remaining position. The registry is authoritative;
    // never reuse the state of a leg that has already closed.
-   if(g_hedgingPositionManager.Count()==1)
+   if(g_hedgingPositionManager.Count()==1 && !portfolioPositionLifecycleRequired)
      {
       SAxManagedPosition remainingPosition;
       SAxPositionLifecycleRecord remainingState;
