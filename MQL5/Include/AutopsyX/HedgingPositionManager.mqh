@@ -56,13 +56,12 @@ public:
       m_failureReason="";
      }
 
-   // Enumerate every position owned by this EA on the requested symbol.
-   // PositionGetTicket selects the row; PositionSelectByTicket refreshes it
-   // before any properties are trusted. No request-side data is accepted.
-   bool Refresh(const string symbol,const ulong magic)
+   // Build a complete broker snapshot. An empty symbol is accepted only by
+   // RefreshAll, which intentionally includes every symbol owned by this magic.
+   bool RefreshInternal(const string symbol,const ulong magic,const bool allSymbols)
      {
       Reset();
-      if(StringLen(symbol)==0 || magic==0)
+      if(magic==0 || (!allSymbols && StringLen(symbol)==0))
         {
          m_failureReason="INVALID_SYMBOL_OR_MAGIC";
          return(false);
@@ -83,15 +82,16 @@ public:
             return(false);
            }
 
-         if(PositionGetString(POSITION_SYMBOL)!=symbol ||
-            (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+         string positionSymbol=PositionGetString(POSITION_SYMBOL);
+         ulong positionMagic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(positionMagic!=magic || (!allSymbols && positionSymbol!=symbol))
             continue;
 
          SAxManagedPosition p;
          p.ticket=(ulong)PositionGetInteger(POSITION_TICKET);
          p.positionIdentifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-         p.symbol=PositionGetString(POSITION_SYMBOL);
-         p.magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         p.symbol=positionSymbol;
+         p.magic=positionMagic;
          long type=PositionGetInteger(POSITION_TYPE);
          p.direction=(type==POSITION_TYPE_BUY)?AX_DIR_BUY:
                      (type==POSITION_TYPE_SELL)?AX_DIR_SELL:AX_DIR_NONE;
@@ -103,8 +103,8 @@ public:
                           PositionGetDouble(POSITION_SWAP);
          p.openTime=(datetime)PositionGetInteger(POSITION_TIME);
 
-         if(p.ticket==0 || p.positionIdentifier==0 || p.direction==AX_DIR_NONE ||
-            !ValidNumber(p.volume) || p.volume<=0.0 ||
+         if(p.ticket==0 || p.positionIdentifier==0 || p.symbol=="" ||
+            p.direction==AX_DIR_NONE || !ValidNumber(p.volume) || p.volume<=0.0 ||
             !ValidNumber(p.openPrice) || p.openPrice<=0.0 ||
             !ValidNumber(p.floatingProfit) || p.openTime<=0)
            {
@@ -112,9 +112,7 @@ public:
             return(false);
            }
 
-         // A protective stop remains valid after break-even or trailing has
-         // moved it beyond entry. Validate against the current executable side,
-         // not the historical entry price.
+         // Protective-stop validation always uses the position's own quote.
          MqlTick positionTick;
          bool quoteValid=SymbolInfoTick(p.symbol,positionTick) &&
                          positionTick.bid>0.0 && positionTick.ask>=positionTick.bid;
@@ -145,6 +143,20 @@ public:
       if(!m_allProtected && m_failureReason=="")
          m_failureReason="ONE_OR_MORE_POSITIONS_LACK_VALID_BROKER_STOP";
       return(true);
+     }
+
+   // Preserve the existing chart/symbol-scoped API for callers that explicitly
+   // need a single-symbol snapshot.
+   bool Refresh(const string symbol,const ulong magic)
+     {
+      return(RefreshInternal(symbol,magic,false));
+     }
+
+   // Account-wide EA snapshot used by portfolio lifecycle management. The magic
+   // filter is applied before rows are accepted; each row retains its own symbol.
+   bool RefreshAll(const ulong magic)
+     {
+      return(RefreshInternal("",magic,true));
      }
 
    int Count(void) const { return(m_count); }
