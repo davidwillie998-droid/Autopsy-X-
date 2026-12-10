@@ -755,7 +755,7 @@ class HedgingCampaignLifecycleHygieneTests(unittest.TestCase):
 
     def test_campaign_audit_failure_pauses_engine_and_blocks_new_execution(self):
         start = self.ea.index("if(!g_hedgingCampaignLifecycle.Evaluate(")
-        end = self.ea.index("if(g_hedgingPositionManager.HasMultiplePositions())", start)
+        end = self.ea.index("if(portfolioPositionLifecycleRequired)", start)
         failure_path = self.ea[start:end]
         for token in (
             "g_hedgingLifecycleLock=true;",
