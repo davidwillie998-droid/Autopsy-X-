@@ -80,6 +80,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         helper = EA[EA.index("bool AxPersistConfirmedPortfolioPosition"):
                     EA.index("void OnTimer(void)")]
         self.assertIn("openingOrder!=dealOrder", helper)
+        self.assertIn("dealEntry==DEAL_ENTRY_INOUT", helper)
         self.assertIn("brokerStop<=0.0", helper)
         self.assertIn("intent.intendedStop", helper)
         self.assertIn("entryVolume>intent.requestedVolume", helper)
