@@ -235,6 +235,7 @@ public:
       return(GetSnapshotAt(index,snapshot));
      }
 
+   bool ContainsSymbol(const string symbol) const { return(FindSymbol(symbol)>=0); }
    int SymbolCount(void) const { return(m_count); }
    int ReadyCount(void) const { return(m_readyCount); }
    bool IsInitialized(void) const { return(m_initialized); }
