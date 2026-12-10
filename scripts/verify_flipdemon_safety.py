@@ -588,7 +588,8 @@ require("g_accountRiskReconciliationPending=false" in ea
 # Persistent virtual-exit state is deliberately a preparation phase. Broker emergency
 # stops remain active; no virtual exit is allowed to replace broker protection yet.
 require('#include <AutopsyX/VirtualExitRegistry.mqh>' in ea
-        and "CVirtualExitRegistry   g_virtualExitRegistry;" in ea,
+        and ("CVirtualExitRegistry   g_virtualExitRegistry;" in ea
+             or "CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;" in ea),
         "virtual-exit registry is included and instantiated by the EA")
 require("AX_VIRTUAL_EXIT_FIELD_COUNT 23" in virtual_exit
         and "AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT 12" in virtual_exit
