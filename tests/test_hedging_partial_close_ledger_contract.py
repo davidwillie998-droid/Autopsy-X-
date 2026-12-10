@@ -190,6 +190,8 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertIn("string m_symbol;", LEDGER)
         self.assertIn("ulong m_magic;", LEDGER)
         self.assertIn("r.symbol!=m_symbol || r.magic!=m_magic", LEDGER)
+        self.assertIn("m_symbol=symbol;", LEDGER)
+        self.assertIn("m_magic=magic;", LEDGER)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
