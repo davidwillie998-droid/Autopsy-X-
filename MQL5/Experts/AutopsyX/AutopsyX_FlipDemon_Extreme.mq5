@@ -6716,8 +6716,8 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
       return(false);
 
-   // The score and ExitEngine supplied here belong to the chart symbol only.
-   // Never apply that signal to another symbol's campaign.
+   // Chart-symbol exits retain their existing VWAP-aware evaluation.
+   // Off-chart positions use their own W1/D1/H4 context below.
    bool campaignExitTriggered=false;
    string exitSymbol="";
    string exitCampaignId="";
@@ -6726,9 +6726,6 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       SAxManagedPosition live;
       if(!g_hedgingPositionManager.GetAt(i,live))
          return(false);
-      if(live.symbol!=_Symbol)
-         continue;
-
       SAxPositionLifecycleRecord saved;
       double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
       if(!g_positionStateRegistry.FindByIdentifier(live.positionIdentifier,saved) ||
@@ -6747,12 +6744,24 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          return(false);
         }
 
-      const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
-      const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
-         InpUseVWAPExit?g_effectiveVwapExitMode:AX_VWAP_EXIT_OFF;
-      SAxExitDecision decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
-         InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
-         g_lastClosedBarClose,currentPrice,AxHoldingThesisInvalidated(live.direction));
+      SAxExitDecision decision;
+      if(live.symbol==_Symbol)
+        {
+         const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
+         const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
+            InpUseVWAPExit?g_effectiveVwapExitMode:AX_VWAP_EXIT_OFF;
+         decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
+            InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
+            g_lastClosedBarClose,currentPrice,AxHoldingThesisInvalidated(live.direction));
+        }
+      else if(!g_multiSymbolPortfolio.EvaluateHoldingExit(
+                 live.symbol,saved.state,g_exit,InpMaxSpreadPoints,decision))
+        {
+         g_recoveryReady=false;
+         PrintFormat("FLIPDEMON PORTFOLIO EXIT: symbol-owned W1/D1/H4 context unavailable for %s position=%I64u; broker protection retained and new entries blocked.",
+                     live.symbol,live.positionIdentifier);
+         return(false);
+        }
       if(decision.shouldExit)
         {
          campaignExitTriggered=true;
