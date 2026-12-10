@@ -5881,10 +5881,12 @@ int OnInit(void)
       !g_multiSymbolExecutionRouter.Init(portfolioSymbols,InpMagicNumber,
                                           InpDeviationPoints,InpMaxExecRetries))
      {
-      PrintFormat("FLIPDEMON MULTI-SYMBOL EXECUTION ADAPTER INIT FAILED: %s",
-                  g_multiSymbolExecutionRouter.FailureReason());
-      g_multiSymbolPortfolio.Release();
-      return(INIT_FAILED);
+      string adapterFailure=g_multiSymbolExecutionRouter.FailureReason();
+      PrintFormat("FLIPDEMON MULTI-SYMBOL EXECUTION ADAPTER UNAVAILABLE: %s",
+                  adapterFailure);
+      g_multiSymbolExecutionRouter.Release();
+      // ANALYSIS_ONLY must still be able to scan symbols whose broker execution
+      // policy is unavailable. PAPER/LIVE remain blocked by the portfolio guard.
      }
    // Broker adapters are now isolated by symbol, but decision/risk/campaign and
    // exit orchestration remains chart-symbol bound. Fail closed in PAPER/LIVE.
