@@ -692,7 +692,8 @@ require("CTrade" not in pyramid and "PositionOpen" not in pyramid
 # Persistent pyramid campaign state is groundwork only. Broker deal history remains
 # the source of truth for tier fills; this registry stores stable campaign checkpoints.
 require('#include <AutopsyX/PyramidCampaignRegistry.mqh>' in ea
-        and "CPyramidCampaignRegistry g_pyramidCampaignRegistry;" in ea,
+        and ("CPyramidCampaignRegistry g_pyramidCampaignRegistry;" in ea
+             or "CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry;" in ea),
         "persistent campaign registry is compiled into the EA but not yet activated")
 require("AX_PYRAMID_CAMPAIGN_FIELD_COUNT 17" in pyramid_campaign
         and "record.tierCount<1" in pyramid_campaign
