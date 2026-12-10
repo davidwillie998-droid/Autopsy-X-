@@ -8898,6 +8898,216 @@ void OnTick(void)
 //====================================================================
 // TIMER: dashboard redraw only - never in the hot tick path
 //====================================================================
+// Rebuild a portfolio position's durable lifecycle records only from a broker
+// position whose opening deal order is bound to an exact persisted campaign intent.
+// This runs on the timer, never inside OnTradeTransaction.
+bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
+  {
+   if(positionTicket==0 || !PositionSelectByTicket(positionTicket))
+      return(false);
+   string symbol=PositionGetString(POSITION_SYMBOL);
+   ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+   ulong positionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+   if(magic!=InpMagicNumber || positionId==0 ||
+      !g_multiSymbolPortfolio.ContainsSymbol(symbol) ||
+      !g_positionStateRegistryReady || !g_positionStateRegistry.IsPersisting() ||
+      !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
+      !g_recoveryInitialized || !g_restartRecovery.IsPersisting() ||
+      !g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady())
+      return(false);
+
+   // A previously persisted state is authoritative. Do not overwrite its
+   // original risk or entry thesis with a later broker snapshot.
+   SAxPositionLifecycleRecord existingState;
+   bool haveState=g_positionStateRegistry.FindByIdentifier(positionId,existingState);
+   if(haveState)
+      return(existingState.ticket==(ulong)PositionGetInteger(POSITION_TICKET) &&
+             existingState.symbol==symbol && existingState.magic==magic &&
+             existingState.state.active);
+
+   if(!HistorySelectByPosition(positionId))
+      return(false);
+   int deals=HistoryDealsTotal();
+   ulong openingOrder=0,firstEntryDeal=0;
+   double entryVolume=0.0;
+   datetime entryTime=0;
+   ENUM_AX_DIR direction=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY)
+                         ?AX_DIR_BUY:AX_DIR_SELL;
+   long expectedDealType=(direction==AX_DIR_BUY)?DEAL_TYPE_BUY:DEAL_TYPE_SELL;
+   for(int i=0;i<deals;i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)
+         continue;
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
+         HistoryDealGetInteger(deal,DEAL_TYPE)!=expectedDealType)
+         return(false);
+      ulong dealOrder=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      if(dealOrder==0 || (openingOrder>0 && openingOrder!=dealOrder))
+         return(false); // Netting position contains more than one campaign/order.
+      openingOrder=dealOrder;
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(!MathIsValidNumber(volume) || volume<=0.0)
+         return(false);
+      entryVolume+=volume;
+      if(firstEntryDeal==0 || HistoryDealGetInteger(deal,DEAL_TIME_MSC)<
+                              HistoryDealGetInteger(firstEntryDeal,DEAL_TIME_MSC))
+        {
+         firstEntryDeal=deal;
+         entryTime=(datetime)HistoryDealGetInteger(deal,DEAL_TIME);
+        }
+     }
+   if(openingOrder==0 || firstEntryDeal==0 || entryTime<=0)
+      return(false);
+
+   SAxCampaignIntent intent;
+   if(!g_multiSymbolCampaignIntentRegistry.FindByOrderTicket(openingOrder,intent) ||
+      intent.status!="BOUND" || intent.orderTicket!=openingOrder ||
+      intent.symbol!=symbol || intent.campaignId=="" ||
+      intent.intentId=="" ||
+      intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL"))
+      return(false);
+
+   ulong liveTicket=(ulong)PositionGetInteger(POSITION_TICKET);
+   double entryPrice=PositionGetDouble(POSITION_PRICE_OPEN);
+   double liveVolume=PositionGetDouble(POSITION_VOLUME);
+   double brokerStop=PositionGetDouble(POSITION_SL);
+   double brokerTarget=PositionGetDouble(POSITION_TP);
+   double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+   double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   if(volumeStep<=0.0) volumeStep=0.00000001;
+   if(tickSize<=0.0 || liveTicket==0 || entryPrice<=0.0 ||
+      brokerStop<=0.0 || liveVolume<=0.0 ||
+      MathAbs(liveVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
+      entryVolume>intent.requestedVolume+MathMax(volumeStep*0.51,0.00000001) ||
+      MathAbs(brokerStop-intent.intendedStop)>tickSize*0.51)
+      return(false);
+   bool stopOnLossSide=(direction==AX_DIR_BUY)
+                       ?brokerStop<entryPrice-tickSize*0.5
+                       :brokerStop>entryPrice+tickSize*0.5;
+   if(!stopOnLossSide)
+      return(false);
+
+   SAxPositionState state;
+   ZeroMemory(state);
+   state.ticket=liveTicket;
+   state.entryTime=entryTime;
+   state.entryPrice=entryPrice;
+   state.dir=direction;
+   state.lots=liveVolume;
+   state.initialSlPrice=brokerStop;
+   state.initialTpPrice=brokerTarget;
+   state.originalSlPrice=intent.intendedStop;
+   state.bestFavorablePrice=entryPrice;
+   state.entryReason="PORTFOLIO_CONFIRMED_FILL";
+   state.setupId=intent.intentId;
+   state.campaignId=intent.campaignId;
+   state.entryModel="PORTFOLIO_SELECTED_OPPORTUNITY";
+   state.entryDealId=firstEntryDeal;
+   state.vwapStateAtEntry="NOT_CAPTURED";
+   state.vpMacdStateAtEntry="NOT_CAPTURED";
+   state.orderFlowStateAtEntry="NOT_CAPTURED";
+   state.structureStateAtEntry="NOT_CAPTURED";
+   state.liquidityStateAtEntry="NOT_CAPTURED";
+   state.newsStateAtEntry="NOT_CAPTURED";
+   state.sessionAtEntry="NOT_CAPTURED";
+   state.active=true;
+   state.partialTaken=false;
+   state.lastAccountedDealTicket=0;
+   state.vwapAlignedAtEntry=false;
+   state.afeCapitalState=(ENUM_AX_CAPITAL_STATE)0;
+
+   SAxPositionLifecycleRecord positionRecord;
+   positionRecord.positionIdentifier=positionId;
+   positionRecord.ticket=liveTicket;
+   positionRecord.symbol=symbol;
+   positionRecord.magic=magic;
+   positionRecord.state=state;
+   if(!g_positionStateRegistry.Upsert(positionId,liveTicket,symbol,magic,state) ||
+      !g_positionStateRegistry.IsPersisting())
+     {
+      g_recoveryReady=false;
+      g_hedgingLifecycleLock=true;
+      PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: position-state persistence failed for %s id=%I64u.",
+                  symbol,positionId);
+      return(false);
+     }
+
+   SAxOpenSetupRecord savedSetup;
+   if(!g_restartRecovery.FindByPositionIdentifier(positionId,savedSetup) &&
+      !g_restartRecovery.RecordOpenSetup(liveTicket,positionId,intent.intentId,
+          intent.campaignId,symbol,direction,entryTime,0.0,0.0,0.0,0.0,0.0,0.0,
+          state.entryModel))
+     {
+      g_recoveryReady=false;
+      g_hedgingLifecycleLock=true;
+      PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: restart record persistence failed for %s id=%I64u.",
+                  symbol,positionId);
+      return(false);
+     }
+
+   SAxVirtualExitRecord exitRecord;
+   if(!g_virtualExitRegistry.Find(positionId,exitRecord))
+     {
+      ZeroMemory(exitRecord);
+      exitRecord.ticket=liveTicket;
+      exitRecord.positionIdentifier=positionId;
+      exitRecord.symbol=symbol;
+      exitRecord.dir=direction;
+      exitRecord.initialSlPrice=intent.intendedStop;
+      exitRecord.emergencySlPrice=brokerStop;
+      exitRecord.virtualSlPrice=brokerStop;
+      exitRecord.virtualTpPrice=brokerTarget;
+      exitRecord.originalRiskDistance=MathAbs(entryPrice-intent.intendedStop);
+      exitRecord.entryTime=entryTime;
+      exitRecord.updatedAt=TimeCurrent();
+      exitRecord.entryPrice=entryPrice;
+      exitRecord.entryVolume=liveVolume;
+      if(!g_virtualExitRegistry.Save(exitRecord) ||
+         !g_virtualExitRegistry.IsPersisting())
+        {
+         g_recoveryReady=false;
+         g_hedgingLifecycleLock=true;
+         PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: virtual-exit persistence failed for %s id=%I64u.",
+                     symbol,positionId);
+         return(false);
+        }
+     }
+
+   PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERED: symbol=%s ticket=%I64u identifier=%I64u campaign=%s deal=%I64u. Durable position, setup and protection records confirmed.",
+               symbol,liveTicket,positionId,intent.campaignId,firstEntryDeal);
+   return(true);
+  }
+
+void AxReconcileConfirmedPortfolioFills(void)
+  {
+   if(!g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady() ||
+      !g_positionStateRegistryReady ||
+      !g_virtualExitInitialized ||
+      !g_recoveryInitialized)
+      return;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket))
+         continue;
+      string symbol=PositionGetString(POSITION_SYMBOL);
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
+         !g_multiSymbolPortfolio.ContainsSymbol(symbol))
+         continue;
+      ulong positionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      SAxPositionLifecycleRecord state;
+      if(positionId>0 && g_positionStateRegistry.FindByIdentifier(positionId,state))
+         continue;
+      if(!AxPersistConfirmedPortfolioPosition(ticket))
+         PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until exact intent and all durable lifecycle records can be verified.",
+                     symbol,ticket);
+     }
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
@@ -9034,6 +9244,10 @@ void OnTimer(void)
       else if(g_haveOpenPosition)
          AxUpdateMacroHoldingAssessment(g_posState.dir);
      }
+   // Bind broker-confirmed fills to symbol-owned durable lifecycle records.
+   // The transaction callback only marks broker truth; all history/file work stays here.
+   AxReconcileConfirmedPortfolioFills();
+
    // Checkpoint only the legacy single-position snapshot outside the tick path.
    // Hedging legs persist through their identifier-keyed state, exit and close ledgers;
    // this timer must never checkpoint a multi-position campaign through g_posState.
