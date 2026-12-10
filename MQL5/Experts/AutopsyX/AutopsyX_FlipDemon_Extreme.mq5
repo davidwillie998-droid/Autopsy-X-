@@ -8802,10 +8802,48 @@ void OnTimer(void)
          if(g_multiSymbolPortfolio.BuildEntryPlan(
                selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,
                candidateEntry,candidateStop,candidateTarget,candidateSpread))
+           {
             PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN READY symbol=%s direction=%s entry=%.10f sl=%.10f tp=%.10f spread=%.1f action=PLAN_ONLY",
                         selectedOpportunity.symbol,
                         selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
                         candidateEntry,candidateStop,candidateTarget,candidateSpread);
+
+            string symbolRiskGateReason="";
+            if(!g_multiSymbolRiskRegistry.PreTradeAllowed(
+                  selectedOpportunity.symbol,candidateSpread,symbolRiskGateReason))
+               PrintFormat("FLIPDEMON SYMBOL RISK GATE BLOCKED symbol=%s reason=%s",
+                           selectedOpportunity.symbol,symbolRiskGateReason);
+            else
+              {
+               double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0;
+               string capacityReason="";
+               bool requireReservations=(InpExecutionMode==AX_EXEC_LIVE);
+               int capacityAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+               if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+                     g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+                     requireReservations,capacityAge,grossCapacity,
+                     remainingCapacity,reservedCapacity,capacityReason))
+                  PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
+                              selectedOpportunity.symbol,capacityReason);
+               else
+                 {
+                  SAxRiskSizingDecision symbolSizing;
+                  double candidateLots=0.0;
+                  if(g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+                        selectedOpportunity.symbol,candidateEntry,candidateStop,
+                        selectedOpportunity.direction,remainingCapacity,
+                        symbolSizing,candidateLots))
+                     PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f reason=%s action=PLAN_ONLY",
+                                 selectedOpportunity.symbol,candidateLots,
+                                 symbolSizing.projectedRiskMoney,
+                                 symbolSizing.projectedRiskPercent,
+                                 symbolSizing.rejectionReason);
+                  else
+                     PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
+                                 selectedOpportunity.symbol,symbolSizing.rejectionReason);
+                 }
+              }
+           }
          else
             PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN BLOCKED symbol=%s direction=%s reason=SYMBOL_OWNED_QUOTE_ATR_OR_STOP_VALIDATION_FAILED",
                         selectedOpportunity.symbol,
