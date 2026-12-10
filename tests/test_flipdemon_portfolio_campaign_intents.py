@@ -64,6 +64,36 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("StringFind(comment,token,offset+StringLen(token))>=0", JOURNAL)
         self.assertIn("if(StringLen(comment)>31)", JOURNAL)
 
+    def test_timer_hydrates_confirmed_fills_into_all_symbol_owned_ledgers(self):
+        helper = EA[EA.index("bool AxPersistConfirmedPortfolioPosition"):
+                    EA.index("void OnTimer(void)")]
+        timer = EA[EA.index("void OnTimer(void)"):]
+        self.assertIn("HistorySelectByPosition(positionId)", helper)
+        self.assertIn("FindByOrderTicket(openingOrder,intent)", helper)
+        self.assertIn('intent.status!="BOUND"', helper)
+        self.assertIn("g_positionStateRegistry.Upsert(positionId,liveTicket,symbol,magic,state)", helper)
+        self.assertIn("g_restartRecovery.RecordOpenSetup(", helper)
+        self.assertIn("g_virtualExitRegistry.Save(exitRecord)", helper)
+        self.assertIn("AxReconcileConfirmedPortfolioFills();", timer)
+
+    def test_fill_hydration_rejects_ambiguous_netting_campaigns_and_unprotected_positions(self):
+        helper = EA[EA.index("bool AxPersistConfirmedPortfolioPosition"):
+                    EA.index("void OnTimer(void)")]
+        self.assertIn("openingOrder!=dealOrder", helper)
+        self.assertIn("brokerStop<=0.0", helper)
+        self.assertIn("intent.intendedStop", helper)
+        self.assertIn("entryVolume>intent.requestedVolume", helper)
+        self.assertIn("MathAbs(brokerStop-intent.intendedStop)", helper)
+
+    def test_fill_hydration_is_idempotent_and_preserves_existing_thesis(self):
+        helper = EA[EA.index("bool AxPersistConfirmedPortfolioPosition"):
+                    EA.index("void OnTimer(void)")]
+        self.assertIn("Continue through all three ledgers", helper)
+        self.assertIn("state=existingState.state;", helper)
+        self.assertIn("bool haveSetup=", helper)
+        self.assertIn("bool haveExit=", helper)
+        self.assertIn("exitRecord.initialSlPrice-originalStop", helper)
+
     def test_ea_initializes_and_retries_unresolved_portfolio_intents(self):
         self.assertIn('g_multiSymbolCampaignIntentRegistry.Init(portfolioSymbols,InpMagicNumber)', EA)
         self.assertIn('g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(', EA)
