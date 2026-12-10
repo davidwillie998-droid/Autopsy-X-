@@ -53,13 +53,13 @@ def test_ticket_lifecycle_is_observation_only_and_does_not_authorize_multi_leg_e
 
 def test_verified_multi_leg_state_does_not_latch_the_integrity_quarantine():
     audit = EA.index("// Audit every leg against its durable exit", EA.index("void AxProcessTick(void)"))
-    start = EA.index("if(g_hedgingPositionManager.HasMultiplePositions())", audit)
+    start = EA.index("if(portfolioPositionLifecycleRequired)", audit)
     end = EA.index("// Rehydrate the legacy single-position controller", start)
     block = EA[start:end]
     assert "g_hedgingLifecycleLock=true" not in block
     assert "g_engineState=AX_ENGINE_PAUSED;" in block
     assert "AxManageHedgingVirtualExitTickets()" in EA
-    assert "fresh entries and legacy single-position orchestration remain" in block
+    assert "portfolio controller owns its exits" in block
 
 
 def test_startup_multi_leg_detection_does_not_latch_sticky_lock():
