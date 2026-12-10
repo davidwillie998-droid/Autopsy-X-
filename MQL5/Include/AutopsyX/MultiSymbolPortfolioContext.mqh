@@ -107,15 +107,25 @@ public:
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
                                               precisionCloseLocation);
-         // Init can return false when higher-timeframe history is not ready even
-         // though the symbol-bound context itself was created successfully and can
-         // recover on later updates. Count ownership, not immediate signal readiness.
-         if(m_contexts[m_count].IsInitialized())
+         // Init can return false while history is still loading even though the
+         // symbol-owned context is valid and can recover on later updates. Keep
+         // those contexts. Do not retain a context whose own initialization failed:
+         // it cannot update, yet would inflate SymbolCount and misstate the universe.
+         bool contextInitialized=m_contexts[m_count].IsInitialized();
+         if(contextInitialized)
             viableContextCount++;
          if(!ready)
             PrintFormat("FLIPDEMON MULTI-SYMBOL CONTEXT NOT READY symbol=%s initialized=%s reason=%s",
-                        symbol,m_contexts[m_count].IsInitialized()?"yes":"no",
+                        symbol,contextInitialized?"yes":"no",
                         m_contexts[m_count].FailureReason());
+         if(!contextInitialized)
+           {
+            m_contexts[m_count].Release();
+            m_symbols[m_count]="";
+            PrintFormat("FLIPDEMON MULTI-SYMBOL CONTEXT EXCLUDED: symbol=%s could not initialize; it will not be counted as an active portfolio context.",
+                        symbol);
+            continue;
+           }
          m_count++;
         }
 
