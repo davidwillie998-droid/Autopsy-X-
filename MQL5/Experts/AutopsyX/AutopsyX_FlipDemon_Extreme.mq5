@@ -1498,6 +1498,12 @@ bool AxCommitPartialClose(const double volumeClosed,const double closePrice,cons
 
 void AxExecutePartialClose(const double volumeToClose)
   {
+   // Hard enforcement of the full-volume campaign policy. Keep this guard inside
+   // the broker-action function so an accidental future caller cannot submit
+   // an EA-initiated scale-out while partial-profit exits are disabled.
+   if(!AX_ENABLE_PARTIAL_PROFIT_EXITS)
+      return;
+
    if(g_partialClosePending)
      {
       if(InpVerboseLogging) Print("FLIPDEMON: partial close reconciliation pending; refusing another scale-out.");
