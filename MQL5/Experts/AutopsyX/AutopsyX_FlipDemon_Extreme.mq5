@@ -8785,6 +8785,7 @@ void OnTimer(void)
       // it deliberately does not bypass the multi-symbol execution safety guard.
       SAxAIOpportunity selectedOpportunity;
       if(g_multiSymbolPortfolio.SelectBestOpportunity(selectedOpportunity,120))
+        {
          PrintFormat("FLIPDEMON AI OPPORTUNITY SELECTED symbol=%s direction=%s intelligence=%.1f confidence=%.1f directional=%.1f signal_time=%s action=OBSERVATION_ONLY",
                      selectedOpportunity.symbol,
                      selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
@@ -8792,6 +8793,24 @@ void OnTimer(void)
                      selectedOpportunity.confidence,
                      selectedOpportunity.directionalScore,
                      TimeToString(selectedOpportunity.signalTime,TIME_DATE|TIME_SECONDS));
+
+         // Resolve the selected symbol's own executable quote, ATR and protective
+         // stop geometry. This is a planning check only; it cannot submit an order
+         // or bypass the independent campaign/risk lifecycle execution guard.
+         double candidateEntry=0.0,candidateStop=0.0,candidateTarget=0.0;
+         double candidateSpread=0.0;
+         if(g_multiSymbolPortfolio.BuildEntryPlan(
+               selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,
+               candidateEntry,candidateStop,candidateTarget,candidateSpread))
+            PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN READY symbol=%s direction=%s entry=%.10f sl=%.10f tp=%.10f spread=%.1f action=PLAN_ONLY",
+                        selectedOpportunity.symbol,
+                        selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
+                        candidateEntry,candidateStop,candidateTarget,candidateSpread);
+         else
+            PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN BLOCKED symbol=%s direction=%s reason=SYMBOL_OWNED_QUOTE_ATR_OR_STOP_VALIDATION_FAILED",
+                        selectedOpportunity.symbol,
+                        selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL");
+        }
       else
          Print("FLIPDEMON AI OPPORTUNITY SELECTOR: no fresh, fully authorized symbol opportunity.");
      }
