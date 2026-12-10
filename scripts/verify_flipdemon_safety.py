@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
+MULTI_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
 VIRTUAL_EXIT = ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh"
 PYRAMID = ROOT / "MQL5/Include/AutopsyX/PyramidEngine.mqh"
@@ -29,12 +30,13 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
+for path in (EA, RISK, EXEC, MULTI_EXEC, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
+multi_execution = MULTI_EXEC.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
 virtual_exit = VIRTUAL_EXIT.read_text(encoding="utf-8")
 pyramid = PYRAMID.read_text(encoding="utf-8")
@@ -62,6 +64,23 @@ require("return(ScanExposure(snapshot));" in account_risk
         and "ScanWithBudget(0.0,snapshot)" in account_risk,
         "compatibility scans observe broker exposure without manufacturing an account-risk budget")
 require("#property strict" in ea, "MQL5 strict mode is enabled")
+require("#include <AutopsyX/MultiSymbolExecutionRouter.mqh>" in ea
+        and "CMultiSymbolExecutionRouter g_multiSymbolExecutionRouter;" in ea,
+        "EA owns the portfolio execution-adapter registry")
+require("class CMultiSymbolExecutionRouter" in multi_execution
+        and "CExecutionEngine m_engines[]" in multi_execution
+        and "FindSymbol(const string symbol)" in multi_execution,
+        "multi-symbol execution router owns an isolated execution engine for each symbol")
+require("m_engines[m_count].Init(symbol,magic,deviationPoints,legacyRetries)" in multi_execution
+        and "m_engines[index].OpenMarket(symbol,direction" in multi_execution
+        and "m_engines[index].ClosePosition(symbol,ticket" in multi_execution
+        and "m_engines[index].ModifyStopsByTicket(symbol,ticket" in multi_execution,
+        "symbol-specific market entry, full close and ticket protection route through the matching adapter")
+require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
+        and "g_multiSymbolExecutionRouter.Release();" in ea
+        and "independent per-symbol decision, risk, campaign and exit routing is not yet integrated" in ea,
+        "adapter initialization is wired while incomplete portfolio trade orchestration remains fail-closed")
+
 require("class CHybridLotSizeIntelligence" in hybrid
         and "struct SAxHybridLotRequest" in hybrid
         and "struct SAxHybridLotDecision" in hybrid,
