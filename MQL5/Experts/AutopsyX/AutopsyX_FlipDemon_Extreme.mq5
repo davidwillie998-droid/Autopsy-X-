@@ -97,7 +97,9 @@
 #include <AutopsyX/VirtualExitRegistry.mqh>
 #include <AutopsyX/MultiSymbolVirtualExitRegistry.mqh>
 #include <AutopsyX/HedgingPartialCloseLedger.mqh>
+#include <AutopsyX/MultiSymbolHedgingPartialCloseLedger.mqh>
 #include <AutopsyX/HedgingFullCloseLedger.mqh>
+#include <AutopsyX/MultiSymbolHedgingFullCloseLedger.mqh>
 #include <AutopsyX/PyramidEngine.mqh>
 #include <AutopsyX/PyramidCampaignRegistry.mqh>
 #include <AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh>
@@ -619,9 +621,9 @@ CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
 CRestartRecovery       g_restartRecovery;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
-CHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
+CMultiSymbolHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
-CHedgingFullCloseLedger g_hedgingFullCloseLedger;
+CMultiSymbolHedgingFullCloseLedger g_hedgingFullCloseLedger;
 bool g_hedgingFullCloseLedgerReady=false;
 CPyramidEngine         g_pyramidEngine; // calculation engine; campaign execution remains disabled until lifecycle integration
 CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry; // portfolio-owned symbol-partitioned durable campaign state
@@ -6241,7 +6243,7 @@ int OnInit(void)
    // This ledger is independent of the legacy single-position trade journal.
    // It is required before ticket-specific hedging partial-close accounting can run.
    g_hedgingPartialLedgerReady=g_hedgingPartialCloseLedger.Init(
-                                  "FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+                                  "FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    if(!g_hedgingPartialLedgerReady || !g_hedgingPartialCloseLedger.IsPersisting())
      {
       g_hedgingPartialLedgerReady=false;
@@ -6255,7 +6257,7 @@ int OnInit(void)
    // legacy single-position journal. Full-close recovery remains quarantined
    // until this account-scoped ledger is available and reconciled.
    g_hedgingFullCloseLedgerReady=g_hedgingFullCloseLedger.Init(
-                                    "FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+                                    "FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    if(!g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
      {
       g_hedgingFullCloseLedgerReady=false;
