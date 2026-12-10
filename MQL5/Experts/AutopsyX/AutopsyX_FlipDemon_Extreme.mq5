@@ -8950,8 +8950,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                                    g_multiSymbolPortfolio.ContainsSymbol(symbol));
       if(unmanagedPortfolioFill)
         {
+         // Keep existing chart-symbol position management running. The recovery and
+         // account-integrity locks block new exposure without pausing the exit lifecycle.
          g_recoveryReady=false;
-         g_hedgingLifecycleLock=true;
          g_accountRiskIntegrityLock=true;
          g_accountRiskReconciliationPending=true;
          PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: confirmed EA deal=%I64u symbol=%s position_identifier=%I64u has no independent campaign owner. New execution locked pending broker reconciliation.",
