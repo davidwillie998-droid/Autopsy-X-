@@ -96,6 +96,8 @@ on:
       - 'tests/test_flipdemon_multi_symbol_context.py'
       - 'tests/test_flipdemon_multi_symbol_portfolio_context.py'
       - 'tests/test_flipdemon_multi_symbol_position_state_registry.py'
+      - 'tests/test_flipdemon_multi_symbol_virtual_exit_registry.py'
+      - 'MQL5/Include/AutopsyX/MultiSymbolVirtualExitRegistry.mqh'
       - 'MQL5/Include/AutopsyX/MultiSymbolPositionStateRegistry.mqh'
       - 'tests/test_flipdemon_portfolio_runtime_wiring.py'
       - 'MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5'
