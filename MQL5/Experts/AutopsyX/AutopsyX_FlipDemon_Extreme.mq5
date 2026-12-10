@@ -9000,6 +9000,13 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       MathAbs(liveVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
       entryVolume>intent.requestedVolume+MathMax(volumeStep*0.51,0.00000001))
       return(false);
+   if(haveState &&
+      (existingState.state.dir!=direction ||
+       existingState.state.setupId!=intent.intentId ||
+       existingState.state.campaignId!=intent.campaignId ||
+       existingState.state.entryPrice<=0.0 ||
+       MathAbs(existingState.state.entryPrice-entryPrice)>tickSize*2.0))
+      return(false);
    double originalStop=haveState?existingState.state.originalSlPrice:intent.intendedStop;
    bool originalStopOnLossSide=(direction==AX_DIR_BUY)
                                ?originalStop<entryPrice-tickSize*0.5
@@ -9084,6 +9091,8 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       (exitRecord.symbol!=symbol || exitRecord.dir!=direction ||
        exitRecord.initialSlPrice<=0.0 ||
        MathAbs(exitRecord.initialSlPrice-originalStop)>tickSize*0.51 ||
+       MathAbs(exitRecord.entryPrice-entryPrice)>tickSize*2.0 ||
+       MathAbs(exitRecord.entryVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
        MathAbs(exitRecord.emergencySlPrice-brokerStop)>tickSize*0.51))
       return(false);
    if(!haveExit)
