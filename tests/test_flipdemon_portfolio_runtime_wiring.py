@@ -42,13 +42,16 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
     def test_portfolio_fails_closed_when_no_symbol_context_was_created(self):
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
         self.assertIn("int viableContextCount=0;", portfolio)
-        self.assertIn("if(m_contexts[m_count].IsInitialized())", portfolio)
+        self.assertIn("bool contextInitialized=m_contexts[m_count].IsInitialized();", portfolio)
+        self.assertIn("if(contextInitialized)", portfolio)
         self.assertIn('m_lastError="NO_INITIALIZED_SYMBOL_CONTEXTS";', portfolio)
         self.assertIn("if(viableContextCount<=0)", portfolio)
 
     def test_unready_history_context_can_recover_without_disabling_other_symbols(self):
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
-        self.assertIn("Count ownership, not immediate signal readiness.", portfolio)
+        self.assertIn("bool contextInitialized=m_contexts[m_count].IsInitialized();", portfolio)
+        self.assertIn("if(!ready)", portfolio)
+        self.assertIn("m_contexts[i].Update(force)", portfolio)
         self.assertIn("if(m_contexts[i].Update(force))", portfolio)
         self.assertIn("m_readyCount++;", portfolio)
 
