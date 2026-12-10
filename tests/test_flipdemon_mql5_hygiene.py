@@ -742,7 +742,7 @@ class HedgingCampaignLifecycleHygieneTests(unittest.TestCase):
             self.assertIn(token, self.lifecycle)
 
     def test_main_tick_runs_campaign_audit_after_broker_and_registry_reconciliation(self):
-        refresh = self.ea.index("if(!g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber))",
+        refresh = self.ea.index("if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))",
                                 self.ea.index("// Refresh broker tickets each valid tick."))
         virtual_reconcile = self.ea.index("if(!AxReconcileVirtualExitTickets(false))", refresh)
         pyramid_reconcile = self.ea.index("if(!AxReconcilePyramidCampaignTickets(false))", virtual_reconcile)
