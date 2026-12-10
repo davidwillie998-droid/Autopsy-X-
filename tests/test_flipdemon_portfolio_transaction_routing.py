@@ -29,6 +29,9 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("g_iq200Telemetry.NewEvent(telemetryEvent,fillEventType,symbol,magic);", handler)
         self.assertIn("g_iq200Telemetry.NewEvent(telemetryEvent,AX_IQ200_POSITION_CLOSED,symbol,magic);", handler)
 
+    def test_shared_iq200_file_is_named_for_the_portfolio_stream(self):
+        self.assertIn('g_iq200Telemetry.Init("PORTFOLIO",InpMagicNumber)', EA)
+
     def test_multi_symbol_execution_guard_is_not_removed(self):
         self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)", EA)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
