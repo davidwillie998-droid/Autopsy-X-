@@ -103,6 +103,10 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("bool haveSetup=", helper)
         self.assertIn("bool haveExit=", helper)
         self.assertIn("exitRecord.initialSlPrice-originalStop", helper)
+        self.assertIn("existingState.state.campaignId!=intent.campaignId", helper)
+        self.assertIn("exitRecord.entryVolume-entryVolume", helper)
+        self.assertIn("exitRecord.breakEvenDone=state.breakEvenDone;", helper)
+        self.assertIn("exitRecord.trailingActive=false;", helper)
 
     def test_ea_initializes_and_retries_unresolved_portfolio_intents(self):
         self.assertIn('g_multiSymbolCampaignIntentRegistry.Init(portfolioSymbols,InpMagicNumber)', EA)
