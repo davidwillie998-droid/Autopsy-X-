@@ -166,6 +166,15 @@ public:
       return(m_contexts[index].AllowsDirection(direction));
      }
 
+   // Entry authority includes this symbol's own signal action and confidence,
+   // not merely its higher-timeframe trend permission.
+   bool SignalAllowsDirection(const string symbol,const ENUM_AX_DIR direction) const
+     {
+      int index=FindSymbol(symbol);
+      if(index<0) return(false);
+      return(m_contexts[index].SignalAllowsDirection(direction));
+     }
+
    bool IsSymbolReady(const string symbol) const
      {
       int index=FindSymbol(symbol);
