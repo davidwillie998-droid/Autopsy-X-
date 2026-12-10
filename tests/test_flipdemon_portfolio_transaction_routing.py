@@ -36,6 +36,15 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)", EA)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
+    def test_unmanaged_pending_orders_are_cancelled_outside_transaction_callback(self):
+        self.assertIn("void AxQueueUnmanagedPortfolioOrder(const ulong ticket)", EA)
+        self.assertIn("void AxCancelUnmanagedPortfolioOrders(void)", EA)
+        self.assertIn("cancelRequest.action=TRADE_ACTION_REMOVE", EA)
+        self.assertIn("OrderSelect(ticket)", EA)
+        self.assertIn("AxCancelUnmanagedPortfolioOrders();", EA[EA.index("void OnTick(void)"):EA.index("void OnTimer(void)")])
+        self.assertIn("AxQueueUnmanagedPortfolioOrder(trans.order)", EA[EA.index("void OnTradeTransaction("):])
+        self.assertIn("Ticket retained for broker-state retry", EA)
+
     def test_non_chart_pending_order_is_quarantined_before_fill(self):
         handler = EA[EA.index("void OnTradeTransaction("):]
         order_branch = handler[handler.index("TRADE_TRANSACTION_ORDER_ADD"):handler.index("TRADE_TRANSACTION_HISTORY_ADD")]
