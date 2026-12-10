@@ -41,12 +41,15 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertNotIn("grossLot", method)
         self.assertIn("ADAPTIVE_MONETARY_SIZE_APPROVED", method)
 
-    def test_initial_and_pyramid_routes_use_monetary_sizing_and_approval(self):
-        self.assertEqual(3, EA.count("g_risk.CalculateLotSizeFromMoney("))
+    def test_initial_and_pyramid_routes_use_symbol_scoped_monetary_sizing_and_approval(self):
+        self.assertEqual(3, EA.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertEqual(0, EA.count("g_risk.CalculateLotSizeFromMoney("))
         self.assertEqual(3, EA.count("g_accountRisk.EvaluateMonetaryWithReservations("))
         self.assertNotIn("g_accountRisk.Evaluate(", EA)
         self.assertIn("approvedLots=MathMin(requestedLots,survivalAllowedLots);", EA)
         self.assertIn("campaign.positionIdentifier,approvedLots,InpMagicNumber,", EA)
+        self.assertIn("symbolSizingReady", EA)
+        self.assertIn("else if(!symbolSizingReady)", EA)
 
 
 
