@@ -176,6 +176,25 @@ public:
       return(m_contexts[index].SignalAllowsDirection(direction));
      }
 
+   // Resolve a symbol-owned quote, ATR and protective stop plan through
+   // the registered context. No chart-symbol market data is consulted.
+   bool BuildEntryPlan(const string symbol,const ENUM_AX_DIR direction,
+                       CExitEngine &exitEngine,double &entryPrice,
+                       double &stopLoss,double &takeProfit,
+                       double &spreadPoints) const
+     {
+      entryPrice=0.0;
+      stopLoss=0.0;
+      takeProfit=0.0;
+      spreadPoints=0.0;
+      int index=FindSymbol(symbol);
+      if(index<0 || !m_initialized)
+         return(false);
+      return(m_contexts[index].BuildEntryPlan(direction,exitEngine,
+                                               entryPrice,stopLoss,
+                                               takeProfit,spreadPoints));
+     }
+
    bool IsSymbolReady(const string symbol) const
      {
       int index=FindSymbol(symbol);
