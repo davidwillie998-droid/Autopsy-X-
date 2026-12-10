@@ -184,6 +184,8 @@ public:
      {
       m_count=0;
       m_persistOk=false;
+      m_symbol="";
+      m_magic=0;
      }
 
    bool Init(const string eaName,const string symbol,const ulong magic)
@@ -191,6 +193,8 @@ public:
       long accountLogin=AccountInfoInteger(ACCOUNT_LOGIN);
       if(StringLen(eaName)==0 || StringLen(symbol)==0 || magic==0 || accountLogin<=0)
          return(false);
+      m_symbol=symbol;
+      m_magic=magic;
       m_fileName=StringFormat("%s_%s_%I64d_%I64u_HedgingFullCloses_v1.csv",
                               eaName,symbol,accountLogin,magic);
       m_count=0;
