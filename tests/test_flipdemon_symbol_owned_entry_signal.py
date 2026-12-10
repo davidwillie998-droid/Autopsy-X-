@@ -23,7 +23,7 @@ class SymbolOwnedEntrySignalTests(unittest.TestCase):
 
     def test_entry_funnel_requires_symbol_owned_signal_before_order_preflight(self):
         start = EA.index("bool AxAttemptEntry(")
-        end = EA.index("bool AxAttemptPyramidAdd(", start)
+        end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
         gate = entry.index("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)")
         order_sizing = entry.index("CalculateLotSizeFromMoney")
