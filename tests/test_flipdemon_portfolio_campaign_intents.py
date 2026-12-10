@@ -43,6 +43,14 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('preparedCampaignIntent.status="PREPARED";', EA)
         self.assertIn("preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;", EA)
 
+    def test_transient_post_fill_binding_failure_can_clear_without_restart(self):
+        start = EA.index("bool intentBoundConfirmed=")
+        end = EA.index("g_consecutiveExecFailures = 0;", start)
+        post_fill = EA[start:end]
+        self.assertIn("g_campaignIntentRecoveryBlocked=!intentBoundConfirmed;", post_fill)
+        self.assertNotIn("g_recoveryReady=false;", post_fill)
+        self.assertIn("g_campaignIntentRecoveryBlocked=(!intentReconciled || unresolvedIntent);", EA)
+
     def test_uncertain_submission_retains_intent_and_definitive_failure_rejects_it(self):
         self.assertIn("if(entryOutcomeUncertain)", EA)
         self.assertIn("g_campaignIntentRecoveryBlocked=true;", EA)
