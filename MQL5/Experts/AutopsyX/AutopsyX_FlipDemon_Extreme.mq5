@@ -3915,8 +3915,15 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   survivalCapacityReason);
       return(false);
      }
-   double lots = g_risk.CalculateLotSizeFromMoney(
-      g_md,intendedPrice,slPrice,dir,remainingNewRiskMoney,sizingDecision);
+   double lots=0.0;
+   if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+         _Symbol,g_md,intendedPrice,slPrice,dir,remainingNewRiskMoney,
+         sizingDecision,lots))
+     {
+      PrintFormat("FLIPDEMON SYMBOL RISK SIZING BLOCK: %s",
+                  sizingDecision.rejectionReason);
+      return(false);
+     }
    int executionStressMinimumSamples=(int)MathMax(5,MathMin(512,InpSpreadCostMinSamples));
    double entryExecutionStressCostMoney=EMPTY_VALUE;
    SAxExecutionStressEstimate entryExecutionStress;
@@ -4814,10 +4821,17 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
    SAxRiskSizingDecision pyramidSizingDecision;
-   double survivalAllowedLots=g_risk.CalculateLotSizeFromMoney(
-      g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
-      stop,campaign.dir,remainingNewRiskMoney,
-      pyramidSizingDecision);
+   double survivalAllowedLots=0.0;
+   if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+         _Symbol,g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
+         stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
+         survivalAllowedLots))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON SYMBOL RISK PYRAMID SIZING BLOCKED: %s",
+                  pyramidSizingDecision.rejectionReason);
+      return(false);
+     }
    approvedLots=MathMin(requestedLots,survivalAllowedLots);
    double brokerStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    if(brokerStep<=0.0 || approvedLots<=0.0)
@@ -8230,9 +8244,10 @@ void AxProcessTick(void)
                SAxRiskSizingDecision pyramidSizingDecision;
                double survivalAllowedLots=0.0;
                if(survivalCapacityReady)
-                  survivalAllowedLots=g_risk.CalculateLotSizeFromMoney(
-                     g_md,(campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
-                     stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision);
+                  g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+                     _Symbol,g_md,(campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
+                     stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
+                     survivalAllowedLots);
                if(!survivalCapacityReady)
                   pyramidRiskReason="MONETARY_SURVIVAL_CAPACITY_UNAVAILABLE: "+pyramidRiskReason;
                else if(survivalAllowedLots<=0.0)
