@@ -262,8 +262,8 @@ public:
                            snapshot.initialized,snapshot.directionReady,
                            snapshot.signalReady,snapshot.allowsBuy,
                            snapshot.allowsSell,snapshot.trendAllowsBuy,
-                           snapshot.trendAllowsSell,now,
-                           maximumSignalAgeSeconds);
+                           snapshot.trendAllowsSell,snapshot.bid,
+                           snapshot.ask,now,maximumSignalAgeSeconds);
         }
       return(selector.GetBest(opportunity));
      }
