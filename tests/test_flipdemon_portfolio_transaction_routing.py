@@ -42,8 +42,11 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("magic==InpMagicNumber && symbol!=_Symbol", quarantine)
         self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", quarantine)
         self.assertIn("g_recoveryReady=false", quarantine)
-        self.assertIn("g_hedgingLifecycleLock=true", quarantine)
+        self.assertNotIn("g_hedgingLifecycleLock=true", quarantine)
         self.assertIn("g_accountRiskIntegrityLock=true", quarantine)
+        tick = EA[EA.index("void AxProcessTick(void)"):EA.index("void OnTick(void)")]
+        self.assertIn("if(g_hedgingLifecycleLock)", tick)
+        self.assertIn("if(!g_recoveryReady)", EA[EA.index("bool AxAttemptEntry("):EA.index("void AxProcessTick(void)")])
         self.assertIn("position_identifier=%I64u", quarantine)
 
 
