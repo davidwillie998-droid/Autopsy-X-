@@ -58,6 +58,7 @@
 #include <AutopsyX/FlipEngine.mqh>
 #include <AutopsyX/AntiChop.mqh>
 #include <AutopsyX/RiskEngine.mqh>
+#include <AutopsyX/MultiSymbolRiskRegistry.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
 #include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
 #include <AutopsyX/MarginGuard.mqh>
@@ -562,6 +563,7 @@ CSignalScorer         g_scorer;
 CFlipEngine           g_flip;
 CAntiChopEngine       g_chop;
 CRiskEngine           g_risk;
+CMultiSymbolRiskRegistry g_multiSymbolRiskRegistry;
 CMarginGuard           g_marginGuard;
 CAccountRiskCalculator g_accountRisk;
 CAccountRiskCoordinator g_accountRiskCoordinator;
@@ -6139,6 +6141,18 @@ int OnInit(void)
                      InpRollingPeriodSeconds,InpMaxSpreadPoints,InpMaxSlippagePoints,
                      InpMinFreeMarginPercent,InpWeeklyLossLimitPercent,
                      InpMaxExecutionFailures);
+   if(!g_multiSymbolRiskRegistry.Init(portfolioSymbols,AxRiskPercentForMode(),
+                                             InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
+                                             InpMaxFlipsPerDay,InpMaxTradesPerRollingPeriod,
+                                             InpRollingPeriodSeconds,InpMaxSpreadPoints,
+                                             InpMaxSlippagePoints,InpMinFreeMarginPercent,
+                                             InpWeeklyLossLimitPercent,InpMaxExecutionFailures))
+     {
+      PrintFormat("FLIPDEMON MULTI-SYMBOL RISK REGISTRY INIT FAILED: %s",
+                  g_multiSymbolRiskRegistry.FailureReason());
+      return(INIT_FAILED);
+     }
+
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
    //--- IMMEDIATE and CONFIRMED_CROSS_PLUS_STRUCTURE VWAP exit modes need live-price and structure-
@@ -6294,6 +6308,7 @@ int OnInit(void)
                   g_hedgingFullCloseLedger.Count());
 
    g_risk.OnTickHousekeeping();
+   g_multiSymbolRiskRegistry.OnTickHousekeepingAll();
    AxReconcileExistingPosition();
 
    // Establish the complete broker-owned position set before trusting single-position state.
