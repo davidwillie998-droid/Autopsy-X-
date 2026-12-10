@@ -22,7 +22,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         plan = timer[start:end]
         self.assertNotIn("OpenMarket(", plan)
         self.assertIn("action=PLAN_ONLY", plan)
-        self.assertIn("execution safety guard", plan)
+        self.assertIn("execution guard", plan)
 
 
 if __name__ == "__main__":
