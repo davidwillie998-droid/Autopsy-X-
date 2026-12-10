@@ -5981,7 +5981,9 @@ int OnInit(void)
       Print("FLIPDEMON EXECUTION JOURNAL WARNING: durable execution telemetry unavailable; trading decisions are unchanged.");
    else
       PrintFormat("FLIPDEMON EXECUTION JOURNAL: ready file=%s",g_executionQualityJournal.FileName());
-   g_iq200TelemetryReady=g_iq200Telemetry.Init(_Symbol,InpMagicNumber);
+   // This event stream records every configured portfolio symbol, not just
+   // the chart symbol. Give the shared CSV an explicit portfolio identity.
+   g_iq200TelemetryReady=g_iq200Telemetry.Init("PORTFOLIO",InpMagicNumber);
    if(!g_iq200TelemetryReady)
       Print("AX IQ200 TELEMETRY WARNING: event stream unavailable; execution and risk decisions are unchanged.");
    else
