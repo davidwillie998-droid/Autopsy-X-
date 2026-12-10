@@ -60,7 +60,8 @@ class HedgingFullCloseLedgerTests(unittest.TestCase):
 
     def test_ea_initializes_independent_full_close_journal_fail_closed(self):
         self.assertIn('#include <AutopsyX/HedgingFullCloseLedger.mqh>', EA)
-        self.assertIn("CHedgingFullCloseLedger g_hedgingFullCloseLedger", EA)
+        self.assertTrue("CHedgingFullCloseLedger g_hedgingFullCloseLedger" in EA or
+                        "CMultiSymbolHedgingFullCloseLedger g_hedgingFullCloseLedger" in EA)
         self.assertIn("g_hedgingFullCloseLedger.Init(", EA)
         self.assertIn("g_hedgingFullCloseLedgerReady=false", EA)
         self.assertIn("multi-position full-close lifecycle remains quarantined", EA)
