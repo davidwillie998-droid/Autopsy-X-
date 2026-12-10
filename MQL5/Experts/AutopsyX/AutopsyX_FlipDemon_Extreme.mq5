@@ -100,6 +100,7 @@
 #include <AutopsyX/HedgingFullCloseLedger.mqh>
 #include <AutopsyX/PyramidEngine.mqh>
 #include <AutopsyX/PyramidCampaignRegistry.mqh>
+#include <AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh>
 #include <AutopsyX/HedgingPositionManager.mqh>
 #include <AutopsyX/HedgingCampaignLifecycle.mqh>
 #include <AutopsyX/HedgingPyramidLegRegistrar.mqh>
@@ -623,7 +624,7 @@ bool g_hedgingPartialLedgerReady=false;
 CHedgingFullCloseLedger g_hedgingFullCloseLedger;
 bool g_hedgingFullCloseLedgerReady=false;
 CPyramidEngine         g_pyramidEngine; // calculation engine; campaign execution remains disabled until lifecycle integration
-CPyramidCampaignRegistry g_pyramidCampaignRegistry; // durable campaign state; execution integration is not active yet
+CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry; // portfolio-owned symbol-partitioned durable campaign state
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
 CHedgingPyramidLegRegistrar g_hedgingPyramidLegRegistrar;
@@ -6357,7 +6358,7 @@ int OnInit(void)
 
    // Recover campaign tiers only from broker-confirmed position deals. This
    // prepares the durable ledger; scale-in execution remains separately gated.
-   bool pyramidRegistryReady=g_pyramidCampaignRegistry.Init("FlipDemon_Extreme_HFT",_Symbol,InpMagicNumber);
+   bool pyramidRegistryReady=g_pyramidCampaignRegistry.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    bool pyramidEngineReady=g_pyramidEngine.Init(_Symbol,PERIOD_H1,MODE_EMA,100);
    g_precisionEntryReady=g_precisionEntry.Init(_Symbol,InpPrecisionTimeframe,20,50,14,
                                                 InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
@@ -6365,14 +6366,13 @@ int OnInit(void)
    if(!g_precisionEntryReady)
       Print("FLIPDEMON PRECISION: M15 confirmation data unavailable; fresh entries and pyramid adds remain blocked.");
    int pyramidPositions=0,pyramidRecovered=0,pyramidUnresolved=0;
-   if(pyramidRegistryReady && pyramidEngineReady)
+   if(pyramidRegistryReady)
      {
       for(int p=0;p<PositionsTotal();p++)
         {
          ulong positionTicket=PositionGetTicket(p);
          if(positionTicket==0) continue;
-         if(PositionGetString(POSITION_SYMBOL)!=_Symbol ||
-            (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+         if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
             continue;
          pyramidPositions++;
          bool recovered=false;
