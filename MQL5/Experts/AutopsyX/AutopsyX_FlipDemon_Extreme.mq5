@@ -8943,6 +8943,22 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
 
+      // A confirmed fill on another configured portfolio symbol currently has no
+      // independent campaign owner. Never silently leave that exposure unmanaged.
+      // Quarantine new execution until symbol-keyed campaign routing is integrated.
+      bool unmanagedPortfolioFill=(magic==InpMagicNumber && symbol!=_Symbol &&
+                                   g_multiSymbolPortfolio.ContainsSymbol(symbol));
+      if(unmanagedPortfolioFill)
+        {
+         g_recoveryReady=false;
+         g_hedgingLifecycleLock=true;
+         g_accountRiskIntegrityLock=true;
+         g_accountRiskReconciliationPending=true;
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: confirmed EA deal=%I64u symbol=%s position_identifier=%I64u has no independent campaign owner. New execution locked pending broker reconciliation.",
+                     trans.deal,symbol,
+                     (ulong)HistoryDealGetInteger(trans.deal,DEAL_POSITION_ID));
+        }
+
       // Entry deals dirty the campaign ledger. Do not register from request/result data:
       // defer until OnTick can read the actual broker position and validate its protective SL.
       if(relevant && HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN)
