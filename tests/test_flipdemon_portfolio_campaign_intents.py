@@ -86,6 +86,15 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("entryVolume>intent.requestedVolume", helper)
         self.assertIn("MathAbs(brokerStop-intent.intendedStop)", helper)
 
+    def test_off_chart_full_close_uses_the_matching_symbol_execution_adapter(self):
+        start = EA.index("bool AxCloseHedgingPositionByTicket")
+        close = EA.index("bool AxManageHedgingVirtualExitTickets", start)
+        block = EA[start:close]
+        self.assertIn("if(live.symbol==_Symbol)", block)
+        self.assertIn("g_multiSymbolExecutionRouter.Contains(live.symbol)", block)
+        self.assertIn("g_multiSymbolExecutionRouter.ClosePosition(", block)
+        self.assertIn("SYMBOL_SPECIFIC_EXECUTION_ADAPTER_NOT_READY", block)
+
     def test_fill_hydration_is_idempotent_and_preserves_existing_thesis(self):
         helper = EA[EA.index("bool AxPersistConfirmedPortfolioPosition"):
                     EA.index("void OnTimer(void)")]
