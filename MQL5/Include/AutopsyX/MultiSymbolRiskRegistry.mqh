@@ -121,6 +121,46 @@ public:
       return(lotsOut>0.0);
      }
 
+   // Symbol-owned overload for portfolio execution. The caller supplies only
+   // the candidate symbol and prices; broker volume metadata is loaded for that
+   // exact symbol instead of borrowing the chart EA's CMarketData instance.
+   // The short-lived adapter is sufficient here because monetary sizing uses
+   // live symbol properties, OrderCalcProfit and broker volume normalization.
+   bool CalculateLotSizeFromMoney(const string symbol,const double entryPrice,
+                                  const double stopPrice,const ENUM_AX_DIR direction,
+                                  const double allowanceMoney,
+                                  SAxRiskSizingDecision &decision,double &lotsOut) const
+     {
+      lotsOut=0.0;
+      decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      decision.baseRiskPercent=0.0;
+      decision.riskBudgetMoney=allowanceMoney;
+      decision.oneLotStopLossMoney=0.0;
+      decision.rawLots=0.0;
+      decision.normalizedLots=0.0;
+      decision.projectedRiskMoney=0.0;
+      decision.projectedRiskPercent=0.0;
+      decision.rejectionReason="SYMBOL_MARKET_DATA_NOT_INITIALIZED";
+
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || StringLen(symbol)==0)
+        {
+         decision.rejectionReason="SYMBOL_RISK_CONTEXT_MISMATCH_OR_NOT_READY";
+         return(false);
+        }
+
+      CMarketData symbolMarket;
+      if(!symbolMarket.Init(symbol) || symbolMarket.Symbol()!=symbol)
+        {
+         decision.rejectionReason="SYMBOL_MARKET_DATA_NOT_INITIALIZED";
+         return(false);
+        }
+
+      lotsOut=m_engines[index].CalculateLotSizeFromMoney(
+         symbolMarket,entryPrice,stopPrice,direction,allowanceMoney,decision);
+      return(lotsOut>0.0);
+     }
+
    bool PreTradeAllowed(const string symbol,const double spreadPts,string &reason)
      {
       int index=FindSymbol(symbol);
