@@ -59,6 +59,13 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("AxProcessTick();", on_tick)
         self.assertTrue(self.graph["events"]["AxProcessTick"]["present"])
 
+    def test_monetary_lot_sizing_uses_the_supplied_symbol_market_context(self):
+        risk = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
+        market = (ROOT / "MQL5/Include/AutopsyX/MarketData.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("string            Symbol(void)          const { return(m_symbol); }", market)
+        self.assertEqual(risk.count("OrderCalcProfit(orderType,md.Symbol()"), 4)
+        self.assertNotIn("OrderCalcProfit(orderType,_Symbol", risk)
+
     def test_primary_scorer_uses_canonical_four_engine_contract(self):
         tick = extract_function(self.ea, "AxProcessTick")
         self.assertIn(
