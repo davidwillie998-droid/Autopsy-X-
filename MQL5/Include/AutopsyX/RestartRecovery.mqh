@@ -69,6 +69,8 @@ class CRestartRecovery
   {
 private:
    string             m_fileName;
+   string             m_symbol;
+   ulong              m_magic;
    SAxOpenSetupRecord m_records[AX_RECOVERY_MAX_ENTRIES];
    int                m_count;
    bool               m_persistOk; // false if the last write attempt failed - exposed so the caller
@@ -142,10 +144,17 @@ private:
      }
 
 public:
-                      CRestartRecovery(void) { m_count=0; m_persistOk=false; }
+                      CRestartRecovery(void) { m_count=0; m_persistOk=false; m_symbol=""; m_magic=0; }
 
    bool               Init(const string eaName,const string symbol,const ulong magic)
      {
+      if(StringLen(eaName)==0 || StringLen(symbol)==0 || magic==0 || AccountInfoInteger(ACCOUNT_LOGIN)<=0)
+        {
+         m_persistOk=false;
+         return(false);
+        }
+      m_symbol=symbol;
+      m_magic=magic;
       // Open-setup recovery must use the same account boundary as the other
       // durable lifecycle registries. The previous v2 filename omitted login.
       // Keep this namespace aligned with PositionStateRegistry and VirtualExitRegistry.
@@ -228,7 +237,7 @@ public:
          long positionIdLong = StringToInteger(fields[1]);
          long dirLong = StringToInteger(fields[4+offset]);
          datetime entryTime = StringToTime(fields[5+offset]);
-         if(ticketLong<=0 || positionIdLong<=0 || StringLen(fields[2])==0 || StringLen(fields[3+offset])==0 ||
+         if(ticketLong<=0 || positionIdLong<=0 || StringLen(fields[2])==0 || StringLen(fields[3+offset])==0 || fields[3+offset]!=m_symbol ||
             (dirLong!=(long)AX_DIR_BUY && dirLong!=(long)AX_DIR_SELL) || entryTime<=0)
            {
             PrintFormat("FLIPDEMON RECOVERY ERROR: invalid registry record; refusing to rewrite %s.",m_fileName);
@@ -311,7 +320,7 @@ public:
                                        const double overnightBull,const double overnightBear,
                                        const double twinBull,const double twinBear,const string entryModel)
      {
-      if(ticket==0 || positionIdentifier==0 || StringLen(setupId)==0 || StringLen(campaignId)==0 || StringLen(symbol)==0 || entryTime<=0 ||
+      if(ticket==0 || positionIdentifier==0 || StringLen(setupId)==0 || StringLen(campaignId)==0 || StringLen(symbol)==0 || symbol!=m_symbol || entryTime<=0 ||
          (dir!=AX_DIR_BUY && dir!=AX_DIR_SELL) ||
          !MathIsValidNumber(vwapBull) || !MathIsValidNumber(vwapBear) ||
          !MathIsValidNumber(overnightBull) || !MathIsValidNumber(overnightBear) ||
@@ -442,6 +451,12 @@ public:
                                  const bool removeStaleRecords=true)
      {
       matchedOut=0; untrackedOut=0; staleRemovedOut=0;
+      if(symbol!=m_symbol || magic!=m_magic)
+        {
+         m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: reconciliation identity does not match this symbol ledger.");
+         return;
+        }
 
       //--- pass 1: every REAL open position under this symbol/magic - matched or untracked ---
       int posTotal = PositionsTotal();
