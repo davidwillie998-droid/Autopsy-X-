@@ -14,7 +14,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
 
     def test_non_analysis_execution_requires_chart_symbol_in_universe(self):
         guard = EA[EA.index("A single configured symbol that differs from the chart symbol"):
-                   EA.index("Broker adapters are now isolated by symbol")]
+                   EA.index("// Prepare an isolated broker adapter for every configured symbol.")]
         self.assertIn("InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY", guard)
         self.assertIn("!g_multiSymbolPortfolio.ContainsSymbol(_Symbol)", guard)
         self.assertIn("return(INIT_FAILED)", guard)
@@ -33,12 +33,18 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
         self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
 
-    def test_existing_multi_symbol_execution_guard_remains(self):
+    def test_live_portfolio_execution_is_enabled_but_paper_remains_fail_closed(self):
         self.assertIn(
-            "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)",
+            "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)",
             EA,
         )
         self.assertIn(
+            "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&",
+            EA,
+        )
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", EA)
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
+        self.assertNotIn(
             "independent per-symbol decision, risk, campaign and exit routing is not yet integrated",
             EA,
         )
