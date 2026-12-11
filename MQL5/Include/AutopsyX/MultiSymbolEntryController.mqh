@@ -1,0 +1,168 @@
+//+------------------------------------------------------------------+
+//| MultiSymbolEntryController.mqh                                   |
+//| Single-shot, journal-first portfolio entry transaction.         |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_MULTISYMBOL_ENTRY_CONTROLLER_MQH
+#define AX_MULTISYMBOL_ENTRY_CONTROLLER_MQH
+
+#include "MultiSymbolCampaignIntentRegistry.mqh"
+#include "MultiSymbolExecutionRouter.mqh"
+
+enum ENUM_AX_PORTFOLIO_ENTRY_STATE
+  {
+   AX_PORTFOLIO_ENTRY_NOT_STARTED=0,
+   AX_PORTFOLIO_ENTRY_REJECTED,
+   AX_PORTFOLIO_ENTRY_UNCERTAIN,
+   AX_PORTFOLIO_ENTRY_CONFIRMED
+  };
+
+struct SAxPortfolioEntryResult
+  {
+   ENUM_AX_PORTFOLIO_ENTRY_STATE state;
+   string symbol;
+   string intentId;
+   ulong orderTicket;
+   ulong positionTicket;
+   double fillPrice;
+   double actualLots;
+   int latencyMs;
+   string reason;
+  };
+
+class CMultiSymbolEntryController
+  {
+private:
+   bool m_ready;
+   string m_failureReason;
+
+public:
+                     CMultiSymbolEntryController(void)
+     {
+      m_ready=true;
+      m_failureReason="";
+     }
+
+   bool Execute(CMultiSymbolCampaignIntentRegistry &journal,
+                CMultiSymbolExecutionRouter &router,
+                const SAxCampaignIntent &intent,
+                const ENUM_AX_DIR direction,
+                const double lots,const double stopLoss,const double takeProfit,
+                CAxIQ200Telemetry &telemetry,const string decisionId,
+                SAxPortfolioEntryResult &result)
+     {
+      ZeroMemory(result);
+      result.state=AX_PORTFOLIO_ENTRY_NOT_STARTED;
+      result.symbol=intent.symbol;
+      result.intentId=intent.intentId;
+      if(!m_ready || !journal.IsReady() || !router.IsReady())
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="PORTFOLIO_ENTRY_DEPENDENCY_NOT_READY";
+         m_failureReason=result.reason;
+         return(false);
+        }
+      if(intent.status!="PREPARED" || intent.symbol=="" ||
+         intent.intentId=="" || intent.campaignId=="" ||
+         intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL") ||
+         intent.requestedVolume<=0.0 ||
+         MathAbs(intent.requestedVolume-lots)>0.00000001 ||
+         intent.intendedStop<=0.0 ||
+         MathAbs(intent.intendedStop-stopLoss)>0.00000001 ||
+         intent.riskBudgetMoney<=0.0 || intent.createdAt<=0 ||
+         intent.orderTicket!=0 || lots<=0.0 ||
+         !MathIsValidNumber(lots) || !MathIsValidNumber(stopLoss) ||
+         !MathIsValidNumber(takeProfit) ||
+         (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
+         !router.Contains(intent.symbol))
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="PORTFOLIO_ENTRY_INTENT_OR_SYMBOL_VALIDATION_FAILED";
+         m_failureReason=result.reason;
+         return(false);
+        }
+      // Serialize broker submission, not open positions. Existing campaigns remain
+      // independently managed; only an unresolved send blocks another new request.
+      if(journal.HasUnresolvedIntent())
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="UNRESOLVED_BROKER_INTENT_BLOCKS_NEW_SUBMISSION";
+         m_failureReason=result.reason;
+         return(false);
+        }
+      if(!journal.CreateIntent(intent))
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="DURABLE_PREPARE_WRITE_FAILED:"+journal.FailureReason();
+         m_failureReason=result.reason;
+         return(false);
+        }
+      string brokerComment=journal.BuildBrokerComment(intent.symbol,intent.intentId,false);
+      if(brokerComment=="")
+        {
+         if(!journal.RejectIntent(intent.symbol,intent.intentId))
+           {
+            result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+            result.reason="BROKER_COMMENT_INVALID_AND_PREPARE_REJECTION_NOT_PERSISTED";
+           }
+         else
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason="BROKER_INTENT_COMMENT_COULD_NOT_BE_BUILT";
+           }
+         m_failureReason=result.reason;
+         return(false);
+        }
+
+      bool outcomeUncertain=false;
+      string executionReason="";
+      bool confirmed=router.OpenMarketWithOrderTicket(
+         intent.symbol,direction,lots,stopLoss,takeProfit,brokerComment,
+         result.orderTicket,result.positionTicket,result.fillPrice,
+         executionReason,result.latencyMs,result.actualLots,outcomeUncertain,
+         telemetry,decisionId);
+      if(!confirmed)
+        {
+         if(outcomeUncertain)
+           {
+            result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+            result.reason="BROKER_OUTCOME_REQUIRES_RECONCILIATION:"+executionReason;
+           }
+         else if(!journal.RejectIntent(intent.symbol,intent.intentId))
+           {
+            result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+            result.reason="DEFINITIVE_REJECTION_BUT_JOURNAL_REJECTION_WRITE_FAILED:"+executionReason;
+           }
+         else
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason=executionReason;
+           }
+         m_failureReason=result.reason;
+         return(false);
+        }
+      if(result.orderTicket==0 || result.positionTicket==0 ||
+         result.actualLots<=0.0 || result.fillPrice<=0.0)
+        {
+         result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+         result.reason="BROKER_CONFIRMED_ENTRY_RETURNED_INCOMPLETE_IDENTIFIERS";
+         m_failureReason=result.reason;
+         return(false);
+        }
+      if(!journal.BindOrder(intent.symbol,intent.intentId,result.orderTicket))
+        {
+         result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+         result.reason="FILL_CONFIRMED_BUT_DURABLE_ORDER_BIND_FAILED:"+journal.FailureReason();
+         m_failureReason=result.reason;
+         return(false);
+        }
+      result.state=AX_PORTFOLIO_ENTRY_CONFIRMED;
+      result.reason="BROKER_FILL_AND_DURABLE_ORDER_BIND_CONFIRMED";
+      m_failureReason="";
+      return(true);
+     }
+
+   string FailureReason(void) const { return(m_failureReason); }
+  };
+
+#endif // AX_MULTISYMBOL_ENTRY_CONTROLLER_MQH
