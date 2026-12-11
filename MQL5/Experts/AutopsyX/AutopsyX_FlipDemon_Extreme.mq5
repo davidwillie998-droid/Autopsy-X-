@@ -9608,6 +9608,24 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=request.symbol;
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+      // Attribute definitive off-chart execution failures to the risk engine
+      // that owns the requested symbol. Accepted or ambiguous responses are
+      // left for exact broker order/deal reconciliation, never counted as failure.
+      bool portfolioExecutionRequest=(magic==InpMagicNumber &&
+                                      symbol!=_Symbol &&
+                                      g_multiSymbolRiskRegistry.Contains(symbol) &&
+                                      request.action==TRADE_ACTION_DEAL);
+      if(portfolioExecutionRequest)
+        {
+         bool requestAccepted=(result.retcode==TRADE_RETCODE_DONE ||
+                               result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                               result.retcode==TRADE_RETCODE_PLACED);
+         bool requestAmbiguous=(result.retcode==TRADE_RETCODE_TIMEOUT ||
+                                result.retcode==TRADE_RETCODE_CONNECTION ||
+                                result.retcode==0);
+         if(!requestAccepted && !requestAmbiguous)
+            g_multiSymbolRiskRegistry.RegisterExecutionFailure(symbol);
+        }
       if(relevant)
         {
          bool newlyQuarantined=g_executionAnomalyMonitor.ObserveRequest(
@@ -9622,6 +9640,14 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL);
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+
+      // A broker-confirmed entry deal is the only success signal for an
+      // off-chart symbol's execution-failure streak. The request callback alone
+      // cannot prove that a position was opened.
+      if(symbol!=_Symbol && magic==InpMagicNumber &&
+         g_multiSymbolRiskRegistry.Contains(symbol) &&
+         HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN)
+         g_multiSymbolRiskRegistry.RegisterExecutionSuccess(symbol);
 
       // A confirmed fill on another configured portfolio symbol currently has no
       // independent campaign owner. Never silently leave that exposure unmanaged.
