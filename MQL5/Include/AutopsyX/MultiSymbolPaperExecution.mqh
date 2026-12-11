@@ -373,7 +373,7 @@ public:
      }
 
    bool Manage(const string &signalSymbols[],const int &signalDirections[],
-               const double commissionPerLot)
+               const int &trendDirections[],const double commissionPerLot)
      {
       if(!m_ready || !m_persisting) return(false);
       for(int i=ArraySize(m_campaigns)-1;i>=0;i--)
@@ -388,10 +388,21 @@ public:
             return(false);
            }
          bool reversed=false;
-         for(int s=0;s<ArraySize(signalSymbols) && s<ArraySize(signalDirections);s++)
-            if(signalSymbols[s]==m_campaigns[i].symbol &&
+         bool trendInvalidated=false;
+         for(int s=0;s<ArraySize(signalSymbols);s++)
+           {
+            if(signalSymbols[s]!=m_campaigns[i].symbol)
+               continue;
+            if(s<ArraySize(signalDirections) &&
                signalDirections[s]==-m_campaigns[i].direction)
                reversed=true;
+            // A ready symbol context that no longer authorizes the campaign's
+            // direction is a full-campaign exit, even when it has not reversed.
+            if(s<ArraySize(trendDirections) &&
+               trendDirections[s]!=m_campaigns[i].direction)
+               trendInvalidated=true;
+            break;
+           }
          double exitPrice=(m_campaigns[i].direction>0)?tick.bid:tick.ask;
          string exitReason="";
          if(m_campaigns[i].direction>0 && tick.bid<=m_campaigns[i].stopLoss)
@@ -404,6 +415,8 @@ public:
             exitReason="TAKE_PROFIT";
          else if(reversed)
             exitReason="CONFIRMED_SIGNAL_REVERSAL";
+         else if(trendInvalidated)
+            exitReason="HIGHER_TIMEFRAME_TREND_INVALIDATED";
          if(exitReason!="" && !Close(m_campaigns[i].id,exitPrice,exitReason,commissionPerLot))
             return(false);
         }
