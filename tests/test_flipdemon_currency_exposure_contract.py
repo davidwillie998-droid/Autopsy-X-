@@ -47,8 +47,11 @@ class CurrencyExposureContractTests(unittest.TestCase):
         self.assertIn("CFDs, metals, crypto, indices and synthetic products",
                       self.symbol_aggregate)
         self.assertIn("currencyMappingComplete=false", self.symbol_aggregate)
-        self.assertNotIn("AccumulateCurrencyExposure(currencyRows", 
-                         self.symbol_aggregate[self.symbol_aggregate.index("else"):])
+        non_forex = self.symbol_aggregate.split(
+            "// CFDs, metals, crypto, indices and synthetic products", 1
+        )[1]
+        self.assertIn("currencyMappingComplete=false", non_forex)
+        self.assertNotIn("AccumulateCurrencyExposure(currencyRows", non_forex)
 
     def test_portfolio_scan_propagates_mapping_completeness_and_counts_broker_rows(self):
         self.assertIn("currencyMappingComplete=true", self.scan)
@@ -60,9 +63,13 @@ class CurrencyExposureContractTests(unittest.TestCase):
         self.assertIn("SYMBOL_RELATIONSHIP_METADATA_UNKNOWN", self.scan)
 
     def test_currency_metadata_is_not_guessed_from_symbol_names(self):
-        self.assertIn("SYMBOL_CURRENCY_BASE", self.symbol_aggregate)
-        self.assertIn("SYMBOL_CURRENCY_PROFIT", self.symbol_aggregate)
-        self.assertIn("Blank currency fields are retained as unknown", SOURCE)
+        profile_start = SOURCE.index("bool LoadSymbolProfile(")
+        profile_end = SOURCE.index("bool ", profile_start + 5)
+        profile = SOURCE[profile_start:profile_end]
+        self.assertIn("SYMBOL_CURRENCY_BASE", profile)
+        self.assertIn("SYMBOL_CURRENCY_PROFIT", profile)
+        self.assertIn("SYMBOL_CURRENCY_MARGIN", profile)
+        self.assertIn("Blank currency fields are retained as unknown", profile)
 
 
 if __name__ == "__main__":
