@@ -1304,9 +1304,11 @@ public:
          return(false);
         }
 
+      // Preserve the complete signed chart identity. MathAbs() would map
+      // distinct positive and negative chart IDs to the same owner token.
       long chart=ChartID();
-      m_ownerToken=MathAbs((double)chart)+1.0;
-      if(!MathIsValidNumber(m_ownerToken) || m_ownerToken<=0.0)
+      m_ownerToken=(double)chart;
+      if(!MathIsValidNumber(m_ownerToken) || m_ownerToken==0.0)
          return(false);
 
       m_initialized=true;
