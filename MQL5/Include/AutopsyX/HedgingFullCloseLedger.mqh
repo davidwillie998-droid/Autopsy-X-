@@ -262,6 +262,13 @@ public:
       return(true);
      }
 
+   bool GetAt(const int index,SAxFullCloseLedgerRecord &recordOut) const
+     {
+      if(index<0 || index>=m_count) return(false);
+      recordOut=m_records[index];
+      return(true);
+     }
+
    int Count(void) const { return(m_count); }
    bool IsPersisting(void) const { return(m_persistOk); }
   };
