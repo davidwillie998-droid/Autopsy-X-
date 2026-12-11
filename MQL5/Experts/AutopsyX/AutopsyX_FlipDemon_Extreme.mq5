@@ -9299,7 +9299,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
       !g_recoveryReady || g_hedgingLifecycleLock ||
       g_engineState!=AX_ENGINE_ACTIVE || !g_autopsy.IsPersisting() ||
-      !g_multiSymbolPortfolio.IsReady() || !g_multiSymbolRiskRegistry.IsReady() ||
+      !g_multiSymbolPortfolio.IsInitialized() || !g_multiSymbolRiskRegistry.IsReady() ||
       !g_multiSymbolExecutionRouter.IsReady() ||
       !g_multiSymbolCampaignIntentReady ||
       !g_multiSymbolCampaignIntentRegistry.IsReady() ||
