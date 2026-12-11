@@ -279,8 +279,46 @@ public:
       return(GetSnapshotAt(index,snapshot));
      }
 
-   // Select the strongest currently eligible symbol opportunity. This ranks
-   // candidates only; it does not authorize or submit a broker order.
+   // Return every currently eligible symbol in deterministic AI rank order.
+   // This is ranking only; each candidate still needs independent risk and broker preflight.
+   int GetRankedOpportunities(SAxAIOpportunity &opportunities[],
+                              const int maximumSignalAgeSeconds=120) const
+     {
+      CMultiSymbolAIOpportunitySelector selector;
+      selector.Reset();
+      datetime now=TimeCurrent();
+      for(int i=0;i<m_count;i++)
+        {
+         SAxPortfolioSymbolSnapshot snapshot;
+         if(!GetSnapshotAt(i,snapshot))
+            continue;
+         selector.Consider(snapshot.symbol,snapshot.score,
+                           snapshot.initialized,snapshot.directionReady,
+                           snapshot.signalReady,snapshot.allowsBuy,
+                           snapshot.allowsSell,snapshot.trendAllowsBuy,
+                           snapshot.trendAllowsSell,snapshot.bid,
+                           snapshot.ask,now,maximumSignalAgeSeconds);
+        }
+
+      int candidateCount=selector.Count();
+      if(candidateCount<=0)
+        {
+         if(ArrayResize(opportunities,0)<0)
+            Print("FLIPDEMON AI SELECTOR: could not clear an empty ranked opportunity result.");
+         return(0);
+        }
+      if(ArrayResize(opportunities,candidateCount)!=candidateCount)
+         return(0);
+      for(int rank=0;rank<candidateCount;rank++)
+         if(!selector.GetAt(rank,opportunities[rank]))
+           {
+            ArrayResize(opportunities,0);
+            return(0);
+           }
+      return(candidateCount);
+     }
+
+   // Compatibility accessor for callers that only need the top-ranked signal.
    bool SelectBestOpportunity(SAxAIOpportunity &opportunity,
                               const int maximumSignalAgeSeconds=120) const
      {
