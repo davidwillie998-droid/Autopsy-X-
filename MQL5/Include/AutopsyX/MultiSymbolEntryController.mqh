@@ -49,7 +49,8 @@ public:
                 const ENUM_AX_DIR direction,
                 const double lots,const double stopLoss,const double takeProfit,
                 CAxIQ200Telemetry &telemetry,const string decisionId,
-                SAxPortfolioEntryResult &result)
+                SAxPortfolioEntryResult &result,
+                const bool intentAlreadyPrepared=false)
      {
       ZeroMemory(result);
       result.state=AX_PORTFOLIO_ENTRY_NOT_STARTED;
@@ -81,21 +82,45 @@ public:
          m_failureReason=result.reason;
          return(false);
         }
-      // Serialize broker submission, not open positions. Existing campaigns remain
-      // independently managed; only an unresolved send blocks another new request.
-      if(journal.HasUnresolvedIntent())
+      // Persist PREPARED before the distributed reservation is requested.
+      // This ordering leaves a durable local intent if the reservation call or
+      // terminal is interrupted. The already-prepared path is used only after
+      // the caller has acquired the account mutex and checked for older intents.
+      if(intentAlreadyPrepared)
         {
-         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
-         result.reason="UNRESOLVED_BROKER_INTENT_BLOCKS_NEW_SUBMISSION";
-         m_failureReason=result.reason;
-         return(false);
+         SAxCampaignIntent persistedIntent;
+         if(!journal.FindByIntentId(intent.symbol,intent.intentId,persistedIntent) ||
+            persistedIntent.status!="PREPARED" || persistedIntent.orderTicket!=0 ||
+            persistedIntent.symbol!=intent.symbol ||
+            persistedIntent.campaignId!=intent.campaignId ||
+            persistedIntent.direction!=intent.direction ||
+            MathAbs(persistedIntent.requestedVolume-intent.requestedVolume)>0.00000001 ||
+            MathAbs(persistedIntent.intendedStop-intent.intendedStop)>0.00000001)
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason="PREPARED_INTENT_NOT_FOUND_OR_IDENTITY_MISMATCH";
+            m_failureReason=result.reason;
+            return(false);
+           }
         }
-      if(!journal.CreateIntent(intent))
+      else
         {
-         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
-         result.reason="DURABLE_PREPARE_WRITE_FAILED:"+journal.FailureReason();
-         m_failureReason=result.reason;
-         return(false);
+         // Serialize broker submission, not open positions. Existing campaigns
+         // remain independently managed; unresolved sends alone block new sends.
+         if(journal.HasUnresolvedIntent())
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason="UNRESOLVED_BROKER_INTENT_BLOCKS_NEW_SUBMISSION";
+            m_failureReason=result.reason;
+            return(false);
+           }
+         if(!journal.CreateIntent(intent))
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason="DURABLE_PREPARE_WRITE_FAILED:"+journal.FailureReason();
+            m_failureReason=result.reason;
+            return(false);
+           }
         }
       string brokerComment=journal.BuildBrokerComment(intent.symbol,intent.intentId,false);
       if(brokerComment=="")
