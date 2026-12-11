@@ -10149,6 +10149,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    string symbol=trans.symbol;
    ulong magic=0;
    bool relevant=false;
+   bool portfolioExecutionRequest=false;
+   bool portfolioIntentHistoryOrder=false;
 
    if(trans.type==TRADE_TRANSACTION_REQUEST)
      {
@@ -10158,10 +10160,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       // Attribute definitive off-chart execution failures to the risk engine
       // that owns the requested symbol. Accepted or ambiguous responses are
       // left for exact broker order/deal reconciliation, never counted as failure.
-      bool portfolioExecutionRequest=(magic==InpMagicNumber &&
-                                      g_multiSymbolPortfolio.SymbolCount()>1 &&
-                                      g_multiSymbolRiskRegistry.Contains(symbol) &&
-                                      request.action==TRADE_ACTION_DEAL);
+      portfolioExecutionRequest=(magic==InpMagicNumber &&
+                                  g_multiSymbolPortfolio.SymbolCount()>1 &&
+                                  g_multiSymbolRiskRegistry.Contains(symbol) &&
+                                  request.action==TRADE_ACTION_DEAL);
       if(portfolioExecutionRequest)
         {
          bool requestAccepted=(result.retcode==TRADE_RETCODE_DONE ||
@@ -10339,7 +10341,16 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       bool terminalWithoutFill=(orderState==ORDER_STATE_CANCELED ||
                                 orderState==ORDER_STATE_REJECTED ||
                                 orderState==ORDER_STATE_EXPIRED);
-      if(relevant && StringFind(orderComment,"AXFDX")==0 && terminalWithoutFill &&
+      SAxCampaignIntent historyIntent;
+      if(magic==InpMagicNumber && symbol!=_Symbol &&
+         g_multiSymbolPortfolio.ContainsSymbol(symbol) &&
+         g_multiSymbolCampaignIntentRegistry.FindByBrokerComment(
+            symbol,orderComment,historyIntent))
+         portfolioIntentHistoryOrder=
+            (historyIntent.status=="PREPARED" && historyIntent.orderTicket==0) ||
+            (historyIntent.status=="BOUND" && historyIntent.orderTicket==trans.order);
+      if((relevant || portfolioIntentHistoryOrder) &&
+         StringFind(orderComment,"AXFDX")==0 && terminalWithoutFill &&
          g_distributedRecoveryPending && g_distributedRiskCoordinator.HasPendingJournal())
         {
          g_distributedRejectedCallbackPending=true;
@@ -10352,7 +10363,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    // can resolve an ambiguous reservation. Accepted/partial/placed and transport-
    // ambiguous responses are deliberately excluded. No HTTP or file I/O occurs
    // inside this callback; OnTimer performs the fresh snapshot and release.
-   if(trans.type==TRADE_TRANSACTION_REQUEST && relevant &&
+   if(trans.type==TRADE_TRANSACTION_REQUEST &&
+      (relevant || portfolioExecutionRequest) &&
       request.action==TRADE_ACTION_DEAL && StringFind(request.comment,"AXFDX")==0 &&
       g_distributedRiskCoordinator.HasPendingJournal())
      {
