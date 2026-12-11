@@ -75,7 +75,7 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn("g_accountRisk.EvaluatePortfolioCorrelation(", EA)
         self.assertIn("correlationMatrix[matrixIndex]", EA)
         self.assertIn("policy=OBSERVATION_ONLY", EA)
-        self.assertIn("if(reportPortfolioScan)\\n      AxObservePortfolioCorrelation();", EA)
+        self.assertIn("if(reportPortfolioScan)\n      AxObservePortfolioCorrelation();", EA)
         # Correlation is logged as evidence only. It must not silently alter
         # the opportunity score or introduce an uncalibrated monetary haircut.
         self.assertNotIn("correlationRiskPenalty", EA)
