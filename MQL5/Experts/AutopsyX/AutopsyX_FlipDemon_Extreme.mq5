@@ -121,7 +121,7 @@
 // INPUTS
 //====================================================================
 input group "=== MODE ===";
-input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. LIVE routes through symbol-owned portfolio execution.
+input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
