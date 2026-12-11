@@ -9396,30 +9396,53 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       failureReason="FRESH_SYMBOL_ENTRY_PLAN_FAILED";
    else if(!g_multiSymbolRiskRegistry.PreTradeAllowed(symbol,spreadPoints,failureReason))
       failureReason="SYMBOL_RISK_GATE:"+failureReason;
-   else if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
-              g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
-              requireReservations,capacityAge,grossCapacity,remainingCapacity,
-              reservedCapacity,failureReason))
-      failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
-   else if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
-              g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
-              remainingCapacity,sizing,lots))
-      failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
    else
      {
-      deviationPoints=(int)MathMax(InpDeviationPoints,
-                        MathRound(spreadPoints*InpDeviationSpreadMultiplier));
-      string accountReason="";
-      if(!g_accountRisk.EvaluateMonetaryWithReservations(
-            symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
-            reservedCapacity,accountDecision,accountReason))
-         failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
+      // A symbol campaign cannot carry simultaneous opposing directions.
+      // Same-direction hedging legs remain permitted; there is no position-count cap.
+      for(int positionIndex=PositionsTotal()-1;positionIndex>=0;positionIndex--)
+        {
+         ulong existingTicket=PositionGetTicket(positionIndex);
+         if(existingTicket==0 || !PositionSelectByTicket(existingTicket) ||
+            PositionGetString(POSITION_SYMBOL)!=symbol ||
+            (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+            continue;
+         long existingType=PositionGetInteger(POSITION_TYPE);
+         if((direction==AX_DIR_BUY && existingType==POSITION_TYPE_SELL) ||
+            (direction==AX_DIR_SELL && existingType==POSITION_TYPE_BUY))
+           {
+            failureReason="MIXED_DIRECTION_CAMPAIGN_BLOCKED";
+            break;
+           }
+        }
+     }
+   if(failureReason=="")
+     {
+      if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+              g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+                 requireReservations,capacityAge,grossCapacity,remainingCapacity,
+                 reservedCapacity,failureReason))
+         failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
+      else if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                 g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
+                 remainingCapacity,sizing,lots))
+         failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
       else
         {
-         string brokerReason="";
-         if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
-               symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
-            failureReason="BROKER_PREFLIGHT:"+brokerReason;
+         deviationPoints=(int)MathMax(InpDeviationPoints,
+                           MathRound(spreadPoints*InpDeviationSpreadMultiplier));
+         string accountReason="";
+         if(!g_accountRisk.EvaluateMonetaryWithReservations(
+               symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
+               reservedCapacity,accountDecision,accountReason))
+            failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
+         else
+           {
+            string brokerReason="";
+            if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+                  symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
+               failureReason="BROKER_PREFLIGHT:"+brokerReason;
+           }
         }
      }
 
