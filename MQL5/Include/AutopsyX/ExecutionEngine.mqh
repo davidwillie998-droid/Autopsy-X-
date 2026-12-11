@@ -17,6 +17,7 @@ private:
    CTrade            m_trade;
    string            m_symbol;
    ulong             m_magic;
+   ulong             m_lastConfirmedOrderTicket;
 
    bool              RetryableRetcode(const uint code) const
      {
@@ -115,7 +116,7 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_magic=0; }
+                     CExecutionEngine(void) { m_magic=0; m_lastConfirmedOrderTicket=0; }
 
    // maxRetries remains for input compatibility. Broker requests are single-shot.
    // A later fresh tick may re-evaluate a definitive rejection after full preflight.
@@ -433,6 +434,7 @@ public:
       actualLotsOut=0.0;
       ticketOut=0;
       fillPriceOut=0.0;
+      m_lastConfirmedOrderTicket=0;
       outcomeUncertain=false;
       if((dir!=AX_DIR_BUY && dir!=AX_DIR_SELL) || lots<=0.0 ||
          !MathIsValidNumber(lots))
@@ -530,10 +532,9 @@ public:
       return(false);
      }
 
-   // Market entry variant that also returns the exact broker order identity.
-   // The position ticket returned by OpenMarket is not the order ticket required
-   // by the durable campaign-intent journal. Derive that identity from confirmed
-   // entry deals belonging to the exact resulting POSITION_IDENTIFIER.
+   // Market entry variant returns the exact order ticket captured from
+   // CTrade.ResultOrder() for the same request whose fill and protection were
+   // confirmed by OpenMarket. Never reconstruct identity from broad history.
    bool              OpenMarketWithOrderTicket(const string symbol,const ENUM_AX_DIR dir,
                                   const double lots,const double slPrice,const double tpPrice,
                                   const string comment,ulong &orderTicketOut,
@@ -547,71 +548,19 @@ public:
                      fillPriceOut,errorReason,latencyMsOut,actualLotsOut,
                      outcomeUncertain,telemetry,decisionId))
          return(false);
-
-      if(ticketOut==0 || !PositionSelectByTicket(ticketOut))
+      if(m_lastConfirmedOrderTicket==0)
         {
          outcomeUncertain=true;
-         errorReason="CONFIRMED_ENTRY_POSITION_NOT_SELECTABLE_FOR_ORDER_ATTRIBUTION";
+         errorReason="CONFIRMED_ENTRY_ORDER_TICKET_NOT_CAPTURED";
          return(false);
         }
-      ulong positionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-      if(positionId==0 || PositionGetString(POSITION_SYMBOL)!=symbol ||
-         (ulong)PositionGetInteger(POSITION_MAGIC)!=m_magic)
-        {
-         outcomeUncertain=true;
-         errorReason="CONFIRMED_ENTRY_POSITION_IDENTITY_MISMATCH_DURING_ORDER_ATTRIBUTION";
-         return(false);
-        }
-      if(!HistorySelectByPosition((long)positionId))
-        {
-         outcomeUncertain=true;
-         errorReason="CONFIRMED_ENTRY_HISTORY_UNAVAILABLE_FOR_ORDER_ATTRIBUTION";
-         return(false);
-        }
-
-      long expectedType=(dir==AX_DIR_BUY)?DEAL_TYPE_BUY:DEAL_TYPE_SELL;
-      ulong matchedOrder=0;
-      for(int i=0;i<HistoryDealsTotal();i++)
-        {
-         ulong deal=HistoryDealGetTicket(i);
-         if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)
-            continue;
-         if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
-            (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=m_magic ||
-            HistoryDealGetInteger(deal,DEAL_TYPE)!=expectedType ||
-            (ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=positionId)
-           {
-            outcomeUncertain=true;
-            errorReason="CONFIRMED_ENTRY_CONTAINS_UNATTRIBUTABLE_DEAL";
-            return(false);
-           }
-         ulong dealOrder=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
-         if(dealOrder==0 || (matchedOrder>0 && matchedOrder!=dealOrder))
-           {
-            outcomeUncertain=true;
-            errorReason="CONFIRMED_ENTRY_SPANS_MULTIPLE_BROKER_ORDERS";
-            return(false);
-           }
-         matchedOrder=dealOrder;
-        }
-
-      double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
-      double volumeTolerance=MathMax(volumeStep*0.51,0.00000001);
-      if(matchedOrder==0 || !HistoryOrderSelect(matchedOrder) ||
-         HistoryOrderGetString(matchedOrder,ORDER_SYMBOL)!=symbol ||
-         (ulong)HistoryOrderGetInteger(matchedOrder,ORDER_MAGIC)!=m_magic ||
-         (ENUM_ORDER_TYPE)HistoryOrderGetInteger(matchedOrder,ORDER_TYPE)!=
-            ((dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL) ||
-         volumeStep<=0.0 ||
-         MathAbs(HistoryOrderGetDouble(matchedOrder,ORDER_VOLUME_INITIAL)-lots)>volumeTolerance)
-        {
-         outcomeUncertain=true;
-         errorReason="CONFIRMED_ENTRY_ORDER_METADATA_NOT_VERIFIED";
-         return(false);
-        }
-      orderTicketOut=matchedOrder;
-      errorReason="";
+      orderTicketOut=m_lastConfirmedOrderTicket;
       return(true);
+     }
+
+   ulong LastConfirmedOrderTicket(void) const
+     {
+      return(m_lastConfirmedOrderTicket);
      }
 
    //--- add to an existing NETTING position without using OpenMarket's fresh-entry
