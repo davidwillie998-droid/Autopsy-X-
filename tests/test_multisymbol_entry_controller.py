@@ -35,15 +35,18 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("CMultiSymbolEntryController g_multiSymbolEntryController;", MAIN)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", MAIN)
 
-    def test_portfolio_candidate_scan_is_not_disabled_by_verbose_logging(self):
+    def test_portfolio_candidate_scan_runs_each_timer_event(self):
         timer = MAIN[MAIN.index("void OnTimer(void)"):MAIN.index("void OnDeinit(")]
         scan = timer[timer.index("datetime portfolioNow=TimeCurrent();"):timer.index("AxObserveGapHour();")]
-        self.assertIn("if(g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60)", scan)
+        self.assertIn("bool reportPortfolioScan=(g_multiSymbolLastScanReport==0", scan)
+        self.assertIn("portfolioNow-g_multiSymbolLastScanReport>=60", scan)
         self.assertNotIn("if(InpVerboseLogging &&", scan)
+        self.assertIn("OnTimer is armed at one-second resolution.", scan)
+        self.assertIn("EventSetTimer(1)", MAIN)
         selector = scan.index("g_multiSymbolPortfolio.SelectBestOpportunity(")
-        diagnostic_gate = scan.index("if(InpVerboseLogging)")
-        self.assertLess(diagnostic_gate, selector)
-        self.assertIn("// Candidate evaluation must run on its own cadence.", scan)
+        diagnostic_close = scan.index("   // OnTimer is armed at one-second resolution.")
+        self.assertLess(diagnostic_close, selector)
+        self.assertIn("reportPortfolioScan && InpVerboseLogging", scan)
 
 
 if __name__ == "__main__":
