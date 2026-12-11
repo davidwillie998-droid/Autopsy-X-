@@ -9395,14 +9395,28 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       failureReason="SYMBOL_RISK_GATE:"+failureReason;
    else
      {
-      // A symbol campaign cannot carry simultaneous opposing directions.
-      // Same-direction hedging legs remain permitted; there is no position-count cap.
+      long marginMode=AccountInfoInteger(ACCOUNT_MARGIN_MODE);
+      bool nettingAccount=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_NETTING ||
+                           marginMode==ACCOUNT_MARGIN_MODE_EXCHANGE);
+      // Netting brokers merge every order on a symbol into one position. Until
+      // multiple campaign intents can share one broker POSITION_IDENTIFIER
+      // without corrupting attribution, require that symbol to be flat.
+      // Hedging accounts retain independent same-direction tickets with no EA cap.
       for(int positionIndex=PositionsTotal()-1;positionIndex>=0;positionIndex--)
         {
          ulong existingTicket=PositionGetTicket(positionIndex);
          if(existingTicket==0 || !PositionSelectByTicket(existingTicket) ||
-            PositionGetString(POSITION_SYMBOL)!=symbol ||
-            (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+            PositionGetString(POSITION_SYMBOL)!=symbol)
+            continue;
+         ulong existingMagic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(nettingAccount)
+           {
+            failureReason=(existingMagic==InpMagicNumber)
+                          ?"NETTING_SYMBOL_ALREADY_HAS_ACTIVE_PORTFOLIO_CAMPAIGN"
+                          :"NETTING_SYMBOL_HAS_FOREIGN_POSITION";
+            break;
+           }
+         if(existingMagic!=InpMagicNumber)
             continue;
          long existingType=PositionGetInteger(POSITION_TYPE);
          if((direction==AX_DIR_BUY && existingType==POSITION_TYPE_SELL) ||
