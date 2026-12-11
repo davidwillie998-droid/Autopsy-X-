@@ -94,8 +94,11 @@ public:
             persistedIntent.symbol!=intent.symbol ||
             persistedIntent.campaignId!=intent.campaignId ||
             persistedIntent.direction!=intent.direction ||
+            persistedIntent.signalKey!=intent.signalKey ||
+            persistedIntent.createdAt!=intent.createdAt ||
             MathAbs(persistedIntent.requestedVolume-intent.requestedVolume)>0.00000001 ||
-            MathAbs(persistedIntent.intendedStop-intent.intendedStop)>0.00000001)
+            MathAbs(persistedIntent.intendedStop-intent.intendedStop)>0.00000001 ||
+            MathAbs(persistedIntent.riskBudgetMoney-intent.riskBudgetMoney)>0.01)
            {
             result.state=AX_PORTFOLIO_ENTRY_REJECTED;
             result.reason="PREPARED_INTENT_NOT_FOUND_OR_IDENTITY_MISMATCH";
