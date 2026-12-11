@@ -69,6 +69,7 @@
 #include <AutopsyX/ExecutionEngine.mqh>
 #include <AutopsyX/MultiSymbolExecutionRouter.mqh>
 #include <AutopsyX/MultiSymbolEntryController.mqh>
+#include <AutopsyX/MultiSymbolBrokerPreflight.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
 #include <AutopsyX/ExecutionQualityJournal.mqh>
 #include <AutopsyX/ExecutionMarkout.mqh> // Broker-confirmed fill markouts; observational only
@@ -629,6 +630,7 @@ CTradeReconciler       g_tradeReconciler;
 CMultiSymbolRestartRecovery g_restartRecovery;
 CMultiSymbolCampaignIntentRegistry g_multiSymbolCampaignIntentRegistry;
 CMultiSymbolEntryController g_multiSymbolEntryController;
+CMultiSymbolBrokerPreflight g_multiSymbolBrokerPreflight;
 bool g_multiSymbolCampaignIntentReady=false;
 bool g_campaignIntentRecoveryBlocked=true;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
@@ -9405,12 +9407,29 @@ void OnTimer(void)
                                     selectedOpportunity.symbol,candidateLots,
                                     portfolioAccountReason);
                     }
-                  else if(reportPortfolioScan && InpVerboseLogging)
-                     PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f account_risk=%s action=PLAN_ONLY",
-                                 selectedOpportunity.symbol,candidateLots,
-                                 symbolSizing.projectedRiskMoney,
-                                 symbolSizing.projectedRiskPercent,
-                                 portfolioAccountReason);
+                  else
+                    {
+                     // A monetary approval is not a broker-ready order. Validate
+                     // this symbol's live quote, permissions, volume grid, stop
+                     // geometry and margin before presenting a usable entry plan.
+                     string brokerPreflightReason="";
+                     if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+                           selectedOpportunity.symbol,selectedOpportunity.direction,
+                           candidateLots,candidateStop,candidateTarget,
+                           candidateDeviationPoints,5,brokerPreflightReason))
+                       {
+                        if(reportPortfolioScan && InpVerboseLogging)
+                           PrintFormat("FLIPDEMON PORTFOLIO BROKER PREFLIGHT BLOCKED symbol=%s lots=%.8f reason=%s action=PLAN_ONLY",
+                                       selectedOpportunity.symbol,candidateLots,
+                                       brokerPreflightReason);
+                       }
+                     else if(reportPortfolioScan && InpVerboseLogging)
+                        PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f account_risk=%s broker=%s action=PLAN_ONLY_UNRESERVED",
+                                    selectedOpportunity.symbol,candidateLots,
+                                    symbolSizing.projectedRiskMoney,
+                                    symbolSizing.projectedRiskPercent,
+                                    portfolioAccountReason,brokerPreflightReason);
+                    }
                  }
                else if(reportPortfolioScan && InpVerboseLogging)
                   PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
