@@ -290,9 +290,13 @@ public:
          return(false);
         }
       double stopRisk=0.0;
+      if(!CalculateStopRisk(record,stopRisk))
+        {
+         reason="PAPER_STOP_RISK_CALCULATION_FAILED";
+         return(false);
+        }
       double allInStopRisk=stopRisk+MathMax(0.0,commissionPerLot)*lots;
-      if(!CalculateStopRisk(record,stopRisk) ||
-         allInStopRisk>availableRiskMoney+0.01)
+      if(allInStopRisk>availableRiskMoney+0.01)
         {
          reason="PAPER_CAMPAIGN_EXCEEDS_REMAINING_MONETARY_CAPACITY";
          return(false);
