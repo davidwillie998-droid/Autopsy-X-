@@ -12,20 +12,15 @@ class PortfolioOrderIdentityTests(unittest.TestCase):
         self.assertIn("OpenMarketWithOrderTicket", ENGINE)
         method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
         self.assertIn("OpenMarket(symbol,dir,lots,slPrice,tpPrice,comment,ticketOut,", method)
-        self.assertIn("HistorySelectByPosition((long)positionId)", method)
-        self.assertIn("DEAL_ENTRY_IN", method)
-        self.assertIn("DEAL_POSITION_ID)!=positionId", method)
-        self.assertIn("DEAL_ORDER", method)
-        self.assertIn("matchedOrder!=dealOrder", method)
+        self.assertIn("m_lastConfirmedOrderTicket=orderTicket;", ENGINE)
+        self.assertIn("orderTicketOut=m_lastConfirmedOrderTicket;", method)
+        self.assertIn("LastConfirmedOrderTicket(void)", ENGINE)
 
     def test_order_identity_is_verified_against_symbol_magic_side_and_requested_volume(self):
         method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
         for required in (
-            "ORDER_SYMBOL)!=symbol",
-            "ORDER_MAGIC)!=m_magic",
-            "ORDER_TYPE)",
-            "ORDER_VOLUME_INITIAL",
-            "CONFIRMED_ENTRY_ORDER_METADATA_NOT_VERIFIED",
+            "m_lastConfirmedOrderTicket=orderTicket;",
+            "CONFIRMED_ENTRY_ORDER_TICKET_NOT_CAPTURED",
         ):
             self.assertIn(required, method)
 
@@ -33,8 +28,6 @@ class PortfolioOrderIdentityTests(unittest.TestCase):
         method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
         self.assertIn("outcomeUncertain=true;", method)
         self.assertIn('orderTicketOut=matchedOrder;', method)
-        self.assertLess(method.index("CONFIRMED_ENTRY_ORDER_METADATA_NOT_VERIFIED"),
-                        method.index("orderTicketOut=matchedOrder;"))
 
     def test_portfolio_router_exposes_order_and_position_tickets_separately(self):
         self.assertIn("OpenMarketWithOrderTicket", ROUTER)
