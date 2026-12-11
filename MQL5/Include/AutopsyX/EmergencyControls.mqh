@@ -106,6 +106,28 @@ public:
       return(true);
      }
 
+   // PAPER has its own virtual execution engine. This gate shares the
+   // operator's direction and emergency controls but can only be called by
+   // that isolated simulator, never by a broker-order adapter.
+   bool              CanEnterPaperDirection(const ENUM_AX_DIR dir,string &reasonOut) const
+     {
+      if(m_emergencyStopActive)
+        { reasonOut="Emergency stop active: "+m_emergencyStopReason; return(false); }
+      if(!m_enableTrading)
+        { reasonOut="Trading disabled (EnableTrading=false)"; return(false); }
+      if(dir==AX_DIR_BUY && !m_enableLong)
+        { reasonOut="Long entries disabled (EnableLong=false)"; return(false); }
+      if(dir==AX_DIR_SELL && !m_enableShort)
+        { reasonOut="Short entries disabled (EnableShort=false)"; return(false); }
+      if(m_executionMode!=AX_EXEC_PAPER)
+        {
+         reasonOut="Paper entry requested outside PAPER_EXECUTION mode";
+         return(false);
+        }
+      reasonOut="";
+      return(true);
+     }
+
    bool              EnableTrading(void) const { return(m_enableTrading); }
    bool              EnableLong(void)    const { return(m_enableLong); }
    bool              EnableShort(void)   const { return(m_enableShort); }
