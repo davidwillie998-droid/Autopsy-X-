@@ -10266,8 +10266,10 @@ void OnTimer(void)
          if(InpExecutionMode==AX_EXEC_PAPER &&
             g_multiSymbolPortfolio.SymbolCount()>1)
            {
-            if(AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
-                   candidateStop,candidateTarget,candidateLots,remainingCapacity))
+            bool paperExecutionCompleted=
+               AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
+                  candidateStop,candidateTarget,candidateLots,remainingCapacity);
+            if(paperExecutionCompleted)
                break;
             // A failed append or in-memory journal update invalidates the
             // virtual-fill ledger. Do not attempt another campaign until it
@@ -10280,7 +10282,9 @@ void OnTimer(void)
          if(InpExecutionMode==AX_EXEC_LIVE &&
             g_multiSymbolPortfolio.SymbolCount()>1)
            {
-            if(AxExecutePortfolioOpportunity(selectedOpportunity))
+            bool liveExecutionCompleted=
+               AxExecutePortfolioOpportunity(selectedOpportunity);
+            if(liveExecutionCompleted)
                break;
             // A definitive no-send/rejection can safely yield to the next
             // candidate. An uncertain broker outcome, unresolved intent,
