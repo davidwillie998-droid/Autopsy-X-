@@ -9207,6 +9207,12 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
         }
      }
 
+   if(!g_multiSymbolRiskRegistry.RegisterExecutionSuccessOnce(symbol,positionId))
+     {
+      PrintFormat("FLIPDEMON PORTFOLIO FILL RISK ACCOUNTING PENDING: symbol=%s identifier=%I64u; entry counters were not updated.",
+                  symbol,positionId);
+      return(false);
+     }
    PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERED: symbol=%s ticket=%I64u identifier=%I64u campaign=%s deal=%I64u. Durable position, setup and protection records confirmed.",
                symbol,liveTicket,positionId,intent.campaignId,firstEntryDeal);
    return(true);
@@ -10132,7 +10138,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       // that owns the requested symbol. Accepted or ambiguous responses are
       // left for exact broker order/deal reconciliation, never counted as failure.
       bool portfolioExecutionRequest=(magic==InpMagicNumber &&
-                                      symbol!=_Symbol &&
+                                      g_multiSymbolPortfolio.SymbolCount()>1 &&
                                       g_multiSymbolRiskRegistry.Contains(symbol) &&
                                       request.action==TRADE_ACTION_DEAL);
       if(portfolioExecutionRequest)
@@ -10161,13 +10167,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
 
-      // A broker-confirmed entry deal is the only success signal for an
-      // off-chart symbol's execution-failure streak. The request callback alone
-      // cannot prove that a position was opened.
-      if(symbol!=_Symbol && magic==InpMagicNumber &&
-         g_multiSymbolRiskRegistry.Contains(symbol) &&
-         HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN)
-         g_multiSymbolRiskRegistry.RegisterExecutionSuccess(symbol);
+      // Portfolio success accounting is applied once by the durable position
+      // handover, keyed by POSITION_IDENTIFIER. This callback only dirties risk.
 
       // Off-chart fills are handed to the timer-side exact-intent reconciler.
       // The controller binds the broker order after OrderSend returns. If the
