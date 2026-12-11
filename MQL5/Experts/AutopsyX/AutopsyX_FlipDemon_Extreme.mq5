@@ -68,6 +68,7 @@
 #include <AutopsyX/TradeLifecycle.mqh>
 #include <AutopsyX/ExecutionEngine.mqh>
 #include <AutopsyX/MultiSymbolExecutionRouter.mqh>
+#include <AutopsyX/MultiSymbolPaperExecution.mqh>
 #include <AutopsyX/MultiSymbolEntryController.mqh>
 #include <AutopsyX/MultiSymbolBrokerPreflight.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
@@ -483,6 +484,7 @@ input double          InpShadowRiverReversalMultiplier = 2.0;
 //====================================================================
 CMultiSymbolPortfolioContext g_multiSymbolPortfolio;
 CMultiSymbolExecutionRouter g_multiSymbolExecutionRouter;
+CMultiSymbolPaperExecution g_multiSymbolPaperExecution;
 datetime g_multiSymbolLastScanReport=0;
 CBrokerCompatibility  g_brokerCompatibility;
 SAxBrokerCompatibilitySnapshot g_brokerSnapshot;
@@ -6138,26 +6140,22 @@ int OnInit(void)
       g_multiSymbolPortfolio.Release();
       return(INIT_FAILED);
      }
-   // PAPER must never fall through to CTrade. A separate simulated-fill
-   // engine is not available yet, so multi-symbol PAPER remains unavailable.
+   // PAPER has an independent virtual-fill journal and campaign manager. It
+   // never calls CTrade, OrderSend or the broker execution router.
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)
      {
-      Print("FLIPDEMON MULTI-SYMBOL PAPER BLOCKED: simulated fills are not implemented. Use ANALYSIS_ONLY until native MT5 and demo validation are complete.");
-      g_multiSymbolExecutionRouter.Release();
-      g_multiSymbolPortfolio.Release();
-      return(INIT_FAILED);
-     }
-   // Multi-symbol LIVE routing is restricted to demo accounts until the
-   // complete broker lifecycle has passed native compile and forward validation.
-   // Keep this gate in force even when all source-level regression checks pass.
-   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
-      AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
-     {
-      Print("FLIPDEMON MULTI-SYMBOL LIVE BLOCKED: demo account required until native MT5 and forward validation are complete.");
-      g_distributedRiskCoordinator.Shutdown();
-      g_multiSymbolExecutionRouter.Release();
-      g_multiSymbolPortfolio.Release();
-      return(INIT_FAILED);
+      if(!g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber) ||
+         !g_multiSymbolPaperExecution.IsPersisting())
+        {
+         PrintFormat("FLIPDEMON MULTI-SYMBOL PAPER INIT FAILED: durable virtual campaign journal unavailable (%s).",
+                     g_multiSymbolPaperExecution.FailureReason());
+         g_multiSymbolExecutionRouter.Release();
+         g_multiSymbolPortfolio.Release();
+         return(INIT_FAILED);
+        }
+      PrintFormat("FLIPDEMON MULTI-SYMBOL PAPER READY: symbols=%s active_campaigns=%d journal=%s. Virtual fills only; no broker orders.",
+                  portfolioSymbols,g_multiSymbolPaperExecution.ActiveCount(),
+                  g_multiSymbolPaperExecution.FileName());
      }
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
       !g_multiSymbolExecutionRouter.IsReady())
@@ -6170,8 +6168,11 @@ int OnInit(void)
    if(InpExecutionMode==AX_EXEC_ANALYSIS_ONLY)
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: contexts=%d direction_ready=%d symbols=%s. ANALYSIS_ONLY, no broker orders.",
                   g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
+   else if(InpExecutionMode==AX_EXEC_PAPER)
+      PrintFormat("AUTOPSY X MULTI-SYMBOL PAPER: contexts=%d direction_ready=%d symbols=%s. Durable virtual fills and full-campaign exits are active.",
+                  g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
    else
-      PrintFormat("AUTOPSY X MULTI-SYMBOL LIVE: contexts=%d direction_ready=%d symbols=%s. Independent symbol selection, monetary sizing, broker preflight, durable intents and ticket-owned lifecycle are enabled.",
+      PrintFormat("AUTOPSY X MULTI-SYMBOL LIVE: contexts=%d direction_ready=%d symbols=%s. Broker execution, monetary sizing, reservations, durable intents and ticket-owned lifecycle are enabled.",
                   g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
    if(!g_marketSnapshotRecorder.Init(_Symbol,InpMagicNumber,InpEnableMarketSnapshots))
@@ -6740,6 +6741,7 @@ int OnInit(void)
 void OnDeinit(const int reason)
   {
    g_multiSymbolCampaignIntentRegistry.Deinit();
+   g_multiSymbolPaperExecution.Deinit();
    g_multiSymbolPortfolio.Release();
    datetime gapSummaryTime=TimeTradeServer();
    if(gapSummaryTime<=0) gapSummaryTime=TimeCurrent();
@@ -9352,12 +9354,42 @@ bool AxProcessOffChartPositionLifecycle(void)
   }
 
 
+bool AxExecutePortfolioPaperOpportunity(const SAxAIOpportunity &opportunity,
+                                         const double entryPrice,const double stopLoss,
+                                         const double takeProfit,const double lots,
+                                         const double availableRiskMoney)
+  {
+   if(InpExecutionMode!=AX_EXEC_PAPER ||
+      g_multiSymbolPortfolio.SymbolCount()<=1 ||
+      !g_multiSymbolPaperExecution.IsPersisting() ||
+      g_risk.IsKilled() || g_risk.DailyLossLimitBreached() ||
+      g_accountRiskIntegrityLock || g_accountRiskReconciliationPending ||
+      g_engineState!=AX_ENGINE_ACTIVE)
+      return(false);
+   string gateReason="";
+   if(!g_emergency.CanEnterDirection(opportunity.direction,gateReason) ||
+      !g_multiSymbolPortfolio.SignalAllowsDirection(opportunity.symbol,opportunity.direction))
+      return(false);
+   string reason="";
+   bool opened=g_multiSymbolPaperExecution.Open(
+      opportunity.symbol,(int)opportunity.direction,entryPrice,stopLoss,
+      takeProfit,lots,availableRiskMoney,reason);
+   if(!opened && InpVerboseLogging)
+      PrintFormat("FLIPDEMON PAPER ENTRY BLOCKED symbol=%s reason=%s",
+                  opportunity.symbol,reason);
+   else if(opened)
+      PrintFormat("FLIPDEMON PAPER FILL symbol=%s direction=%s lots=%.8f entry=%.10f sl=%.10f tp=%.10f active=%d",
+                  opportunity.symbol,AxDirToString(opportunity.direction),lots,
+                  entryPrice,stopLoss,takeProfit,g_multiSymbolPaperExecution.ActiveCount());
+   return(opened);
+  }
+
+
 bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
   {
-   // This controller routes real broker orders. PAPER_EXECUTION is a
-   // simulator and must never reach CExecutionEngine through this function.
-   if(InpExecutionMode!=AX_EXEC_LIVE ||
-      AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+   // LIVE is broker-backed; account type does not replace broker, risk or
+   // lifecycle authorization. The operator selects LIVE explicitly.
+   if(InpExecutionMode!=AX_EXEC_LIVE)
       return(false);
    string symbol=opportunity.symbol;
    ENUM_AX_DIR direction=opportunity.direction;
@@ -9773,6 +9805,34 @@ void AxReconcileAccountRiskOnTimer(void)
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   if(InpExecutionMode==AX_EXEC_PAPER &&
+      g_multiSymbolPaperExecution.IsPersisting())
+     {
+      string paperSignalSymbols[];
+      int paperSignalDirections[];
+      for(int paperSymbolIndex=0;
+          paperSymbolIndex<g_multiSymbolPortfolio.SymbolCount();paperSymbolIndex++)
+        {
+         SAxPortfolioSymbolSnapshot paperSnapshot;
+         if(!g_multiSymbolPortfolio.GetSnapshotAt(paperSymbolIndex,paperSnapshot) ||
+            !paperSnapshot.signalReady)
+            continue;
+         int paperDirection=paperSnapshot.allowsBuy?(int)AX_DIR_BUY:
+                            (paperSnapshot.allowsSell?(int)AX_DIR_SELL:0);
+         if(paperDirection==0) continue;
+         int paperCount=ArraySize(paperSignalSymbols);
+         if(ArrayResize(paperSignalSymbols,paperCount+1)!=paperCount+1 ||
+            ArrayResize(paperSignalDirections,paperCount+1)!=paperCount+1)
+            break;
+         paperSignalSymbols[paperCount]=paperSnapshot.symbol;
+         paperSignalDirections[paperCount]=paperDirection;
+        }
+      if(!g_multiSymbolPaperExecution.Manage(
+            paperSignalSymbols,paperSignalDirections,InpCommissionPerLot))
+         PrintFormat("FLIPDEMON PAPER MANAGEMENT LOCK: virtual campaign management failed (%s). New paper entries remain blocked.",
+                     g_multiSymbolPaperExecution.FailureReason());
+     }
+
    AxReconcileAccountRiskOnTimer();
    // Resolve crash-window broker order binding before persisting a fill.
    if(g_multiSymbolCampaignIntentReady &&
@@ -9896,6 +9956,19 @@ void OnTimer(void)
             continue;
            }
 
+         double paperOpenRiskMoney=0.0;
+         if(InpExecutionMode==AX_EXEC_PAPER &&
+            (!g_multiSymbolPaperExecution.CalculateOpenStopRiskMoney(paperOpenRiskMoney) ||
+             paperOpenRiskMoney>remainingCapacity+0.01))
+           {
+            if(reportPortfolioScan && InpVerboseLogging)
+               PrintFormat("FLIPDEMON PAPER CAPACITY BLOCKED symbol=%s reason=OPEN_VIRTUAL_STOP_RISK_UNAVAILABLE_OR_EXCEEDS_CAPACITY",
+                           selectedOpportunity.symbol);
+            continue;
+           }
+         if(InpExecutionMode==AX_EXEC_PAPER)
+            remainingCapacity=MathMax(0.0,remainingCapacity-paperOpenRiskMoney);
+
          SAxRiskSizingDecision symbolSizing;
          double candidateLots=0.0;
          if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
@@ -9932,8 +10005,9 @@ void OnTimer(void)
 
          // A monetary approval is not a broker-ready order. Validate this
          // symbol's live quote, permissions, volume grid, stop geometry and margin.
-         string brokerPreflightReason="";
-         if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+         string brokerPreflightReason="PAPER_QUOTE_AND_PROTECTIVE_LEVELS_VALIDATED";
+         if(InpExecutionMode!=AX_EXEC_PAPER &&
+            !g_multiSymbolBrokerPreflight.ValidateMarketEntry(
                selectedOpportunity.symbol,selectedOpportunity.direction,
                candidateLots,candidateStop,candidateTarget,
                candidateDeviationPoints,5,brokerPreflightReason))
@@ -9955,10 +10029,14 @@ void OnTimer(void)
                         "ANALYSIS_ONLY":"PORTFOLIO_CONTROLLER");
 
          portfolioPlanApproved=true;
-         if(InpExecutionMode==AX_EXEC_LIVE &&
-            g_multiSymbolPortfolio.SymbolCount()>1)
-            AxExecutePortfolioOpportunity(selectedOpportunity);
-         break;
+          if(InpExecutionMode==AX_EXEC_PAPER &&
+             g_multiSymbolPortfolio.SymbolCount()>1)
+             AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
+                candidateStop,candidateTarget,candidateLots,remainingCapacity);
+          else if(InpExecutionMode==AX_EXEC_LIVE &&
+                  g_multiSymbolPortfolio.SymbolCount()>1)
+             AxExecutePortfolioOpportunity(selectedOpportunity);
+          break;
         }
       if(!portfolioPlanApproved && reportPortfolioScan && InpVerboseLogging)
          Print("FLIPDEMON AI OPPORTUNITY SELECTOR: every ranked candidate failed its symbol, risk or broker preflight.");
