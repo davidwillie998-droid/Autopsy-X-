@@ -88,7 +88,8 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         start = EA.index("void AxProcessTick(void)")
         end = EA.index("//--- MANAGE / FLIP / EXIT ---", start)
         tick = EA[start:end]
-        self.assertIn("bool portfolioPositionLifecycleRequired=g_hedgingPositionManager.HasMultiplePositions();", tick)
+        self.assertIn("bool portfolioPositionLifecycleRequired=(g_multiSymbolPortfolio.SymbolCount()>1 ||", tick)
+        self.assertIn("g_hedgingPositionManager.HasMultiplePositions());", tick)
         self.assertIn("if(portfolioPosition.symbol!=_Symbol)", tick)
         self.assertIn("AxManageHedgingVirtualExitTickets()", tick)
         self.assertIn("if(portfolioPositionLifecycleRequired)", tick)
