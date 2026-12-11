@@ -80,8 +80,6 @@ def risk_sized_lots(equity: float, risk_pct: float, one_lot_stop_loss: float,
 class Campaign:
     current_risk_pct: float
     proposed_add_risk_pct: float
-    entries: int
-    max_entries: int = 10
     campaign_limit_pct: float = DEFAULT_MAX_STOP_RISK_PCT
     fresh_signal: bool = True
     campaign_profitable: bool = True
@@ -89,9 +87,7 @@ class Campaign:
 
 
 def allow_add(c: Campaign) -> bool:
-    if c.entries < 0 or c.max_entries <= 0:
-        return False
-    if c.entries >= c.max_entries or not c.fresh_signal:
+    if not c.fresh_signal:
         return False
     if not c.campaign_profitable or not c.protected:
         return False
@@ -139,16 +135,19 @@ class SizingPolicyTests(unittest.TestCase):
         self.assertEqual(effective_risk_pct(1.0, 30, 0.0), 0.0)
 
     def test_add_respects_aggregate_campaign_risk(self):
-        self.assertTrue(allow_add(Campaign(1.0, 0.5, 2, campaign_limit_pct=2.0)))
-        self.assertFalse(allow_add(Campaign(1.7, 0.5, 2, campaign_limit_pct=2.0)))
+        self.assertTrue(allow_add(Campaign(1.0, 0.5, campaign_limit_pct=2.0)))
+        self.assertFalse(allow_add(Campaign(1.7, 0.5, campaign_limit_pct=2.0)))
 
     def test_add_requires_fresh_signal_profit_and_protection(self):
-        self.assertFalse(allow_add(Campaign(0.5, 0.25, 2, fresh_signal=False)))
-        self.assertFalse(allow_add(Campaign(0.5, 0.25, 2, campaign_profitable=False)))
-        self.assertFalse(allow_add(Campaign(0.5, 0.25, 2, protected=False)))
+        self.assertFalse(allow_add(Campaign(0.5, 0.25, fresh_signal=False)))
+        self.assertFalse(allow_add(Campaign(0.5, 0.25, campaign_profitable=False)))
+        self.assertFalse(allow_add(Campaign(0.5, 0.25, protected=False)))
 
-    def test_campaign_entry_limit_is_ceiling_not_target(self):
-        self.assertFalse(allow_add(Campaign(0.5, 0.25, 10, max_entries=10)))
+    def test_add_has_no_artificial_position_count_ceiling(self):
+        campaign = Campaign(0.5, 0.25, campaign_limit_pct=10.0)
+        self.assertTrue(allow_add(campaign))
+        self.assertFalse(hasattr(campaign, "entries"))
+        self.assertFalse(hasattr(campaign, "max_entries"))
 
     def test_leverage_is_not_an_input_to_risk_sizing(self):
         # Same equity, stop loss and risk budget produce the same result;
