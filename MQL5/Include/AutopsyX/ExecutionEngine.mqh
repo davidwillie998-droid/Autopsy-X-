@@ -57,11 +57,16 @@ private:
       MqlTick quote;
       if(!SymbolInfoTick(symbol,quote) || quote.bid<=0.0 || quote.ask<=0.0 || quote.ask<quote.bid)
         { reason="BROKER_PROTECTION_QUOTE_INVALID"; return(false); }
-      bool roundUp=(dir==AX_DIR_BUY);
+      // Round each protection level away from the market. A BUY stop rounds
+      // down and its target rounds up; a SELL stop rounds up and its target
+      // rounds down. Using one direction for both levels can tighten the stop
+      // beyond the approved risk distance after broker tick-size normalization.
+      bool stopRoundsUp=(dir==AX_DIR_SELL);
+      bool targetRoundsUp=(dir==AX_DIR_BUY);
       if(sl>0.0)
-         sl=NormalizeDouble((roundUp ? MathCeil(sl/tickSize-1e-10) : MathFloor(sl/tickSize+1e-10))*tickSize,(int)digits);
+         sl=NormalizeDouble((stopRoundsUp ? MathCeil(sl/tickSize-1e-10) : MathFloor(sl/tickSize+1e-10))*tickSize,(int)digits);
       if(tp>0.0)
-         tp=NormalizeDouble((roundUp ? MathCeil(tp/tickSize-1e-10) : MathFloor(tp/tickSize+1e-10))*tickSize,(int)digits);
+         tp=NormalizeDouble((targetRoundsUp ? MathCeil(tp/tickSize-1e-10) : MathFloor(tp/tickSize+1e-10))*tickSize,(int)digits);
       double reference=(dir==AX_DIR_BUY)?quote.bid:quote.ask;
       // Conservative initial protection distance includes both broker limits
       // and the live spread. Freeze checks for modifications remain ticket/price
