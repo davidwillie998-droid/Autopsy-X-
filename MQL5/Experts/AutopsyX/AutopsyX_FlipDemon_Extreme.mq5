@@ -2539,6 +2539,30 @@ bool AxBuildHedgingFullCloseRecord(const SAxVirtualExitRecord &saved,
           recordOut.weightedClosePrice>0.0);
   }
 
+// Rebuild each symbol's consecutive-outcome state from immutable, broker-confirmed
+// campaign records. Each symbol ledger preserves its own close order. The risk
+// registry receipt key makes repeated recovery calls idempotent within this run.
+bool AxReplayPortfolioClosedCampaignOutcomes(void)
+  {
+   if(!g_multiSymbolRiskRegistry.IsReady() ||
+      !g_hedgingFullCloseLedgerReady ||
+      !g_hedgingFullCloseLedger.IsPersisting())
+      return(false);
+   for(int i=0;i<g_hedgingFullCloseLedger.Count();i++)
+     {
+      SAxFullCloseLedgerRecord record;
+      if(!g_hedgingFullCloseLedger.GetAt(i,record) ||
+         record.positionIdentifier==0 || record.symbol=="" ||
+         !g_multiSymbolRiskRegistry.RegisterTradeClosedOnce(
+            record.symbol,record.positionIdentifier,record.netProfit))
+        {
+         PrintFormat("FLIPDEMON PORTFOLIO RISK RECOVERY FAILED: full-close record index=%d could not be applied.",i);
+         return(false);
+        }
+     }
+   return(true);
+  }
+
 // The final journal is written before the virtual-exit row is removed. Replaying
 // after a crash is idempotent because the ledger accepts only an identical row.
 bool AxFinalizeHedgingFullClose(const SAxVirtualExitRecord &saved)
@@ -2553,6 +2577,11 @@ bool AxFinalizeHedgingFullClose(const SAxVirtualExitRecord &saved)
       verified.finalDealTicket!=finalRecord.finalDealTicket ||
       MathAbs(verified.totalClosedVolume-finalRecord.totalClosedVolume)>0.0000001 ||
       MathAbs(verified.netProfit-finalRecord.netProfit)>0.0000001)
+      return(false);
+   // Apply the broker-confirmed campaign outcome after verifying the immutable
+   // liquidation record. Startup replay and close retries share this position key.
+   if(!g_multiSymbolRiskRegistry.RegisterTradeClosedOnce(
+         verified.symbol,verified.positionIdentifier,verified.netProfit))
       return(false);
    // The open-setup registry is a third durable lifecycle index. Remove it
    // by POSITION_IDENTIFIER only after the immutable full-close record is
@@ -6500,8 +6529,18 @@ int OnInit(void)
       Print("FLIPDEMON HEDGING FULL-CLOSE LEDGER ERROR: durable final-liquidation journal unavailable; multi-position full-close lifecycle remains quarantined.");
      }
    else
+     {
       PrintFormat("FLIPDEMON HEDGING FULL-CLOSE LEDGER: loaded %d final position records.",
                   g_hedgingFullCloseLedger.Count());
+      if(!AxReplayPortfolioClosedCampaignOutcomes())
+        {
+         g_recoveryReady=false;
+         g_hedgingLifecycleLock=true;
+         g_engineState=AX_ENGINE_PAUSED;
+         Print("FLIPDEMON PORTFOLIO RISK RECOVERY FAILED: new entries remain blocked until every durable campaign outcome is applied.");
+         return(INIT_FAILED);
+        }
+     }
 
    g_risk.OnTickHousekeeping();
    g_multiSymbolRiskRegistry.OnTickHousekeepingAll();
