@@ -121,7 +121,7 @@
 // INPUTS
 //====================================================================
 input group "=== MODE ===";
-input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Context scanning only until execution routing is validated.
+input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. LIVE routes through symbol-owned portfolio execution.
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
@@ -638,7 +638,7 @@ CMultiSymbolHedgingPartialCloseLedger g_hedgingPartialCloseLedger;
 bool g_hedgingPartialLedgerReady=false;
 CMultiSymbolHedgingFullCloseLedger g_hedgingFullCloseLedger;
 bool g_hedgingFullCloseLedgerReady=false;
-CPyramidEngine         g_pyramidEngine; // calculation engine; campaign execution remains disabled until lifecycle integration
+CPyramidEngine         g_pyramidEngine; // calculation engine; pyramid add execution remains separately opt-in and disabled by default
 CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry; // portfolio-owned symbol-partitioned durable campaign state
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
@@ -10375,10 +10375,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
         }
      }
 
-   // Campaign state above remains chart-symbol scoped until the independent
-   // per-symbol lifecycle is integrated. Telemetry can safely observe every
-   // configured portfolio symbol because each event carries its own symbol,
-   // magic, order, deal and POSITION_IDENTIFIER.
+   // Legacy chart-symbol finalization remains in this callback. Portfolio
+   // fill ownership is reconciled by the timer against symbol-partitioned
+   // intent, position, restart and exit ledgers. Telemetry records every
+   // configured symbol with its own magic, order, deal and POSITION_IDENTIFIER.
    SAxPortfolioSymbolSnapshot telemetrySnapshot;
    bool portfolioRelevant=(magic==InpMagicNumber && StringLen(symbol)>0 &&
                            g_multiSymbolPortfolio.GetSnapshot(symbol,telemetrySnapshot));
