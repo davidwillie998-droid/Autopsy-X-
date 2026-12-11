@@ -325,9 +325,16 @@ public:
          reason="PAPER_CAMPAIGN_EXCEEDS_REMAINING_MONETARY_CAPACITY";
          return(false);
         }
-      if(!AppendEvent("OPEN",record) || !ApplyEvent("OPEN",record))
+      if(!AppendEvent("OPEN",record))
         {
          reason=m_failureReason==""?"PAPER_OPEN_PERSISTENCE_FAILED":m_failureReason;
+         return(false);
+        }
+      if(!ApplyEvent("OPEN",record))
+        {
+         m_persisting=false;
+         m_failureReason="PAPER_OPEN_COMMITTED_BUT_MEMORY_REGISTRY_UPDATE_FAILED";
+         reason=m_failureReason;
          return(false);
         }
       return(true);
@@ -347,7 +354,8 @@ public:
                           closed.entryPrice,exitPrice,gross) ||
          !MathIsValidNumber(gross))
         {
-         m_failureReason="PAPER_CLOSE_PROFIT_CALCULATION_FAILED";
+         m_persisting=false;
+         m_failureReason="PAPER_CLOSE_PROFIT_CALCULATION_FAILED_RESTART_REQUIRED";
          return(false);
         }
       closed.exitTime=TimeCurrent();
@@ -355,7 +363,13 @@ public:
       closed.netProfit=gross-MathMax(0.0,commissionPerLot)*closed.lots;
       closed.exitReason=reason;
       if(!AppendEvent("CLOSE",closed)) return(false);
-      return(ApplyEvent("CLOSE",closed));
+      if(!ApplyEvent("CLOSE",closed))
+        {
+         m_persisting=false;
+         m_failureReason="PAPER_CLOSE_COMMITTED_BUT_MEMORY_REGISTRY_UPDATE_FAILED";
+         return(false);
+        }
+      return(true);
      }
 
    bool Manage(const string &signalSymbols[],const int &signalDirections[],
@@ -369,7 +383,8 @@ public:
          if(!SymbolInfoTick(m_campaigns[i].symbol,tick) ||
             tick.bid<=0.0 || tick.ask<tick.bid)
            {
-            m_failureReason="PAPER_MANAGEMENT_QUOTE_UNAVAILABLE";
+            m_persisting=false;
+            m_failureReason="PAPER_MANAGEMENT_QUOTE_UNAVAILABLE_RESTART_REQUIRED";
             return(false);
            }
          bool reversed=false;
