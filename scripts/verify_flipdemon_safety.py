@@ -399,9 +399,9 @@ partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)"
 partial_manager_end = ea.index("bool AxManageHedgingBreakEvenTickets(void)", partial_manager_start)
 partial_manager = ea[partial_manager_start:partial_manager_end]
 require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false" in ea
-        and partial_manager.index("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);")
-            < partial_manager.index("g_exec.ClosePartial("),
-        "EA-initiated partial-profit exits remain disabled before any broker partial-close request")
+        and "return(true);" in partial_manager
+        and "ClosePartial(" not in partial_manager,
+        "hedging partial-close manager is inert and cannot submit broker scale-out requests")
 
 require("g_restartRecovery.Init(" in ea
         and ("g_restartRecovery.Reconcile(" in ea or
