@@ -16,7 +16,7 @@ Confirmed positions are keyed by broker position identifier and stored in symbol
 
 ## Position and risk policy
 
-There is no fixed account-wide 2% risk ceiling and no arbitrary open-position count limit. Lot size is calculated from the current symbol's broker metadata, stop distance, costs and the adaptive monetary capacity available after existing exposure and reservations. Monetary exposure, margin, broker constraints, durable state and unresolved order intents can still reject an entry.
+There is no fixed account-wide 2% risk ceiling and no arbitrary EA open-position count limit. Hedging accounts can hold independently managed same-direction tickets as broker metadata, monetary exposure, margin and durable capacity permit. On netting/exchange accounts, a symbol must be flat before a new portfolio campaign is opened, because the broker merges same-symbol orders into one position identifier and the current campaign journal requires unambiguous order ownership. This is a broker-model constraint, not an EA-wide position cap. Lot size is calculated from the current symbol's broker metadata, stop distance, costs and the adaptive monetary capacity available after existing exposure and reservations. Monetary exposure, margin, broker constraints, durable state and unresolved order intents can still reject an entry.
 
 Positions are managed as complete campaigns. Partial profit exits and trailing-stop execution remain disabled. A campaign is closed through its full-close lifecycle when its exit authority is triggered, with exact deal history and fees reconciled before its realized result is applied to the correct symbol and campaign.
 
