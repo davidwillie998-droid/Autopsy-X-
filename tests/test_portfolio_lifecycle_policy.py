@@ -37,6 +37,12 @@ class PortfolioLifecyclePolicyContract(unittest.TestCase):
         self.assertNotIn("saved.symbol!=_Symbol", self.partial_recovery)
         self.assertIn("SymbolInfoDouble(saved.symbol,SYMBOL_VOLUME_STEP)", self.partial_recovery)
 
+    def test_partial_recovery_revalidates_exact_symbol_magic_and_direction(self):
+        self.assertIn("PositionGetString(POSITION_SYMBOL)!=saved.symbol", self.partial_recovery)
+        self.assertIn("POSITION_IDENTIFIER)!=saved.positionIdentifier", self.partial_recovery)
+        self.assertIn("POSITION_MAGIC)!=InpMagicNumber", self.partial_recovery)
+        self.assertIn("PositionGetInteger(POSITION_TYPE)", self.partial_recovery)
+
     def test_new_hedging_partial_closes_are_disabled(self):
         self.assertIn("return(true);", self.partial_manager)
         self.assertNotIn("ClosePartial(", self.partial_manager)
