@@ -80,8 +80,13 @@ require("m_engines[m_count].Init(symbol,magic,deviationPoints,legacyRetries)" in
         "symbol-specific market entry, full close and ticket protection route through the matching adapter")
 require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
         and "g_multiSymbolExecutionRouter.Release();" in ea
-        and "independent per-symbol decision, risk, campaign and exit routing is not yet integrated" in ea,
-        "adapter initialization is wired while incomplete portfolio trade orchestration remains fail-closed")
+        and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
+        and "g_multiSymbolEntryController.Execute(" in ea
+        and "if(InpExecutionMode!=AX_EXEC_LIVE) return(false);" in ea
+        and "g_emergency.CanEnterDirection(direction,entryGateReason)" in ea
+        and "g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)" in ea
+        and "MULTI-SYMBOL PAPER BLOCKED" in ea,
+        "multi-symbol LIVE uses guarded per-symbol execution while PAPER remains fail-closed")
 
 require("class CHybridLotSizeIntelligence" in hybrid
         and "struct SAxHybridLotRequest" in hybrid
