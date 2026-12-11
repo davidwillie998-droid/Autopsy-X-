@@ -9159,8 +9159,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
           intent.campaignId,symbol,direction,entryTime,0.0,0.0,0.0,0.0,0.0,0.0,
           state.entryModel))
      {
-      g_recoveryReady=false;
-      g_hedgingLifecycleLock=true;
+      g_portfolioFillReconciliationBlocked=true;
       PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: restart record persistence failed for %s id=%I64u.",
                   symbol,positionId);
       return(false);
@@ -9211,16 +9210,6 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
                   symbol,positionId);
       return(false);
      }
-   if(!g_multiSymbolRiskRegistry.RegisterExecutionSuccessOnce(symbol,positionId))
-     {
-      g_recoveryReady=false;
-      g_hedgingLifecycleLock=true;
-      g_accountRiskIntegrityLock=true;
-      PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: symbol risk success receipt failed for %s id=%I64u.",
-                  symbol,positionId);
-      return(false);
-     }
-
    PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERED: symbol=%s ticket=%I64u identifier=%I64u campaign=%s deal=%I64u. Durable position, setup, protection and symbol-risk records confirmed.",
                symbol,liveTicket,positionId,intent.campaignId,firstEntryDeal);
    return(true);
