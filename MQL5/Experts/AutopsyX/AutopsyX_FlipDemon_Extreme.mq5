@@ -7149,24 +7149,6 @@ bool AxManageHedgingVirtualExitTickets(void)
          positionState.state.dir!=live.direction)
          return(false);
 
-      // Every leg may belong to a different instrument. Never calculate
-      // point distances, tick rounding or broker stop/freeze limits from _Symbol.
-      double point=SymbolInfoDouble(live.symbol,SYMBOL_POINT);
-      double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
-      long digits=SymbolInfoInteger(live.symbol,SYMBOL_DIGITS);
-      long stopsLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_STOPS_LEVEL);
-      long freezeLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_FREEZE_LEVEL);
-      if(point<=0.0 || tickSize<=0.0 || digits<0 ||
-         stopsLevel<0 || freezeLevel<0)
-        {
-         g_virtualExitReady=false;
-         g_hedgingLifecycleLock=true;
-         g_engineState=AX_ENGINE_PAUSED;
-         PrintFormat("FLIPDEMON HEDGING BREAK-EVEN: invalid broker metadata for %s ticket=%I64u; campaign quarantined.",
-                     live.symbol,live.ticket);
-         return(false);
-        }
-
       SAxVirtualExitRecord saved;
       if(!g_virtualExitRegistry.Find(live.positionIdentifier,saved) ||
          saved.actionLocked || saved.ticket!=live.ticket ||
@@ -7534,6 +7516,23 @@ bool AxManageHedgingBreakEvenTickets(void)
          g_hedgingLifecycleLock=true;
          g_engineState=AX_ENGINE_PAUSED;
          PrintFormat("FLIPDEMON HEDGING BREAK-EVEN: broker snapshot row %d unavailable; campaign quarantined.",i);
+         return(false);
+        }
+
+      // Contract metadata must come from this ticket's own instrument.
+      double point=SymbolInfoDouble(live.symbol,SYMBOL_POINT);
+      double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
+      long digits=SymbolInfoInteger(live.symbol,SYMBOL_DIGITS);
+      long stopsLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+      long freezeLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+      if(point<=0.0 || tickSize<=0.0 || digits<0 ||
+         stopsLevel<0 || freezeLevel<0)
+        {
+         g_virtualExitReady=false;
+         g_hedgingLifecycleLock=true;
+         g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON HEDGING BREAK-EVEN: invalid broker metadata for %s ticket=%I64u; campaign quarantined.",
+                     live.symbol,live.ticket);
          return(false);
         }
 
