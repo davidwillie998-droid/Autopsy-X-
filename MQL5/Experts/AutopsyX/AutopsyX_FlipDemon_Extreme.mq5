@@ -6149,6 +6149,7 @@ int OnInit(void)
      }
    // Multi-symbol LIVE routing is restricted to demo accounts until the
    // complete broker lifecycle has passed native compile and forward validation.
+   // Keep this gate in force even when all source-level regression checks pass.
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
       AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
      {
