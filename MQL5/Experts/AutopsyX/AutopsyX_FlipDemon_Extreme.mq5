@@ -9332,10 +9332,10 @@ void OnTimer(void)
                  {
                   SAxRiskSizingDecision symbolSizing;
                   double candidateLots=0.0;
-                  if(g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-                        selectedOpportunity.symbol,candidateEntry,candidateStop,
-                        selectedOpportunity.direction,remainingCapacity,
-                        symbolSizing,candidateLots))
+                  if(g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                        g_multiSymbolRiskRegistry,selectedOpportunity.symbol,
+                        candidateEntry,candidateStop,selectedOpportunity.direction,
+                        remainingCapacity,symbolSizing,candidateLots))
                      PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f reason=%s action=PLAN_ONLY",
                                  selectedOpportunity.symbol,candidateLots,
                                  symbolSizing.projectedRiskMoney,
