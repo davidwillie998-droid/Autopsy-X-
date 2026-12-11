@@ -9719,6 +9719,31 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             MathAbs(dispatchPrice-entryPrice)>
                maxDriftPoints*dispatchPoint+dispatchTickSize*0.5)
             failureReason="PORTFOLIO_EXECUTABLE_PRICE_MOVED_BEYOND_APPROVED_DEVIATION";
+         else
+           {
+            // Revalue the exact requested volume at the executable quote using
+            // MT5's account-currency profit model. Tick value and contract-size
+            // shortcuts are not portable across FX, metals, indices and CFDs.
+            ENUM_ORDER_TYPE dispatchOrderType=(direction==AX_DIR_BUY)
+                                               ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+            double dispatchStopProfit=0.0;
+            if(!OrderCalcProfit(dispatchOrderType,symbol,lots,dispatchPrice,
+                                stopLoss,dispatchStopProfit) ||
+               !MathIsValidNumber(dispatchStopProfit) || dispatchStopProfit>=0.0)
+               failureReason="PORTFOLIO_DISPATCH_STOP_RISK_CANNOT_BE_VALUED";
+            else
+              {
+               double dispatchStopRisk=MathAbs(dispatchStopProfit);
+               double riskTolerance=MathMax(0.01,accountDecision.proposedRiskMoney*0.000001);
+               if(!MathIsValidNumber(dispatchStopRisk) ||
+                  dispatchStopRisk>remainingCapacity+0.01)
+                  failureReason="PORTFOLIO_DISPATCH_RISK_EXCEEDS_REMAINING_MONETARY_CAPACITY";
+               else if(!MathIsValidNumber(accountDecision.proposedRiskMoney) ||
+                       accountDecision.proposedRiskMoney<=0.0 ||
+                       dispatchStopRisk>accountDecision.proposedRiskMoney+riskTolerance)
+                  failureReason="PORTFOLIO_DISPATCH_RISK_EXCEEDS_APPROVED_RESERVATION";
+              }
+           }
         }
      }
 
