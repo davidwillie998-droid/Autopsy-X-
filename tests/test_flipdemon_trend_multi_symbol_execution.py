@@ -36,17 +36,18 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertNotIn("PositionsTotal()", entry)
         self.assertIn("AxHasForeignPositionOnSymbol(gateReason)", entry)
 
-    def test_one_chart_scans_independent_symbols_but_live_entry_is_still_chart_scoped(self):
+    def test_one_chart_scans_and_executes_selected_symbols_through_portfolio_controller(self):
         tick = function_body(EA, "void AxProcessTick(void)", "void OnTick(void)")
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+        timer = function_body(EA, "void OnTimer(void)", "void OnDeinit(")
         self.assertIn("g_md.OnTickUpdate()", tick)
         self.assertIn("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", tick)
         self.assertIn("InpPortfolioSymbols", EA)
         self.assertIn("GetSnapshotAt", portfolio)
-        self.assertIn("independent analysis and signal-scoring layer", DOC)
-        self.assertIn("live `AxAttemptEntry` funnel", DOC)
-        self.assertIn("not yet routed to a broker order", DOC)
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", timer)
+        self.assertIn("g_multiSymbolEntryController.Execute(", EA)
         self.assertIn("Account-wide distributed-risk reservations", DOC)
+        self.assertIn("symbol-owned exit and restart recovery", DOC)
 
     def test_each_symbol_uses_its_own_exit_authority_and_campaign_scope(self):
         exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
