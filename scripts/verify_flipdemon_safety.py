@@ -379,7 +379,7 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
         and ("CRestartRecovery       g_restartRecovery;" in ea or
          "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
-require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)" in ea
+require("if(InpExecutionMode==AX_EXEC_PAPER)" in ea
         and "g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)" in ea
         and "AxExecutePortfolioPaperOpportunity(selectedOpportunity" in ea
         and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
