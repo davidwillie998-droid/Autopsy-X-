@@ -9295,9 +9295,9 @@ void OnTimer(void)
                      intentBound,intentRejected);
      }
    datetime portfolioNow=TimeCurrent();
-   // Candidate evaluation must run on its own cadence. Verbose logging is
-   // diagnostic output and must never decide whether the portfolio is scanned.
-   if(g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60)
+   bool reportPortfolioScan=(g_multiSymbolLastScanReport==0 ||
+                             portfolioNow-g_multiSymbolLastScanReport>=60);
+   if(reportPortfolioScan)
      {
       g_multiSymbolLastScanReport=portfolioNow;
       if(InpVerboseLogging)
@@ -9310,7 +9310,6 @@ void OnTimer(void)
             string candidate="NONE";
             if(symbolSnapshot.score.action==AX_DIR_BUY) candidate="BUY";
             else if(symbolSnapshot.score.action==AX_DIR_SELL) candidate="SELL";
-            // This is a signal/trend observation only. It is not broker-order authorization.
             string signalGate="BLOCKED";
             if(symbolSnapshot.allowsBuy) signalGate="BUY_SIGNAL_GATE_PASS";
             else if(symbolSnapshot.allowsSell) signalGate="SELL_SIGNAL_GATE_PASS";
@@ -9327,13 +9326,14 @@ void OnTimer(void)
                         symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
            }
         }
+     }
 
-      // Rank the strongest fresh, independently authorized opportunity across
-      // the configured universe. This is intelligence/selection telemetry only:
-      // it deliberately does not bypass the multi-symbol execution safety guard.
-      SAxAIOpportunity selectedOpportunity;
-      if(g_multiSymbolPortfolio.SelectBestOpportunity(selectedOpportunity,120))
-        {
+   // OnTimer is armed at one-second resolution. Re-evaluate the strongest
+   // eligible opportunity on every timer event; throttle diagnostics separately.
+   SAxAIOpportunity selectedOpportunity;
+   if(g_multiSymbolPortfolio.SelectBestOpportunity(selectedOpportunity,120))
+     {
+      if(reportPortfolioScan && InpVerboseLogging)
          PrintFormat("FLIPDEMON AI OPPORTUNITY SELECTED symbol=%s direction=%s intelligence=%.1f confidence=%.1f directional=%.1f signal_time=%s action=OBSERVATION_ONLY",
                      selectedOpportunity.symbol,
                      selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
@@ -9342,64 +9342,70 @@ void OnTimer(void)
                      selectedOpportunity.directionalScore,
                      TimeToString(selectedOpportunity.signalTime,TIME_DATE|TIME_SECONDS));
 
-         // Resolve the selected symbol's own executable quote, ATR and protective
-         // stop geometry. This is a planning check only; it cannot submit an order
-         // or bypass the independent campaign/risk lifecycle execution guard.
-         double candidateEntry=0.0,candidateStop=0.0,candidateTarget=0.0;
-         double candidateSpread=0.0;
-         if(g_multiSymbolPortfolio.BuildEntryPlan(
-               selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,
-               candidateEntry,candidateStop,candidateTarget,candidateSpread))
-           {
+      double candidateEntry=0.0,candidateStop=0.0,candidateTarget=0.0;
+      double candidateSpread=0.0;
+      if(g_multiSymbolPortfolio.BuildEntryPlan(
+            selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,
+            candidateEntry,candidateStop,candidateTarget,candidateSpread))
+        {
+         if(reportPortfolioScan && InpVerboseLogging)
             PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN READY symbol=%s direction=%s entry=%.10f sl=%.10f tp=%.10f spread=%.1f action=PLAN_ONLY",
                         selectedOpportunity.symbol,
                         selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
                         candidateEntry,candidateStop,candidateTarget,candidateSpread);
 
-            string symbolRiskGateReason="";
-            if(!g_multiSymbolRiskRegistry.PreTradeAllowed(
-                  selectedOpportunity.symbol,candidateSpread,symbolRiskGateReason))
+         string symbolRiskGateReason="";
+         if(!g_multiSymbolRiskRegistry.PreTradeAllowed(
+               selectedOpportunity.symbol,candidateSpread,symbolRiskGateReason))
+           {
+            if(reportPortfolioScan && InpVerboseLogging)
                PrintFormat("FLIPDEMON SYMBOL RISK GATE BLOCKED symbol=%s reason=%s",
                            selectedOpportunity.symbol,symbolRiskGateReason);
-            else
+           }
+         else
+           {
+            double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0;
+            string capacityReason="";
+            bool requireReservations=(InpExecutionMode==AX_EXEC_LIVE);
+            int capacityAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+            if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+                  g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+                  requireReservations,capacityAge,grossCapacity,
+                  remainingCapacity,reservedCapacity,capacityReason))
               {
-               double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0;
-               string capacityReason="";
-               bool requireReservations=(InpExecutionMode==AX_EXEC_LIVE);
-               int capacityAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
-               if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
-                     g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
-                     requireReservations,capacityAge,grossCapacity,
-                     remainingCapacity,reservedCapacity,capacityReason))
+               if(reportPortfolioScan && InpVerboseLogging)
                   PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
                               selectedOpportunity.symbol,capacityReason);
-               else
+              }
+            else
+              {
+               SAxRiskSizingDecision symbolSizing;
+               double candidateLots=0.0;
+               if(g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                     g_multiSymbolRiskRegistry,selectedOpportunity.symbol,
+                     candidateEntry,candidateStop,selectedOpportunity.direction,
+                     remainingCapacity,symbolSizing,candidateLots))
                  {
-                  SAxRiskSizingDecision symbolSizing;
-                  double candidateLots=0.0;
-                  if(g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
-                        g_multiSymbolRiskRegistry,selectedOpportunity.symbol,
-                        candidateEntry,candidateStop,selectedOpportunity.direction,
-                        remainingCapacity,symbolSizing,candidateLots))
+                  if(reportPortfolioScan && InpVerboseLogging)
                      PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f reason=%s action=PLAN_ONLY",
                                  selectedOpportunity.symbol,candidateLots,
                                  symbolSizing.projectedRiskMoney,
                                  symbolSizing.projectedRiskPercent,
                                  symbolSizing.rejectionReason);
-                  else
-                     PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
-                                 selectedOpportunity.symbol,symbolSizing.rejectionReason);
                  }
+               else if(reportPortfolioScan && InpVerboseLogging)
+                  PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
+                              selectedOpportunity.symbol,symbolSizing.rejectionReason);
               }
            }
-         else
-            PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN BLOCKED symbol=%s direction=%s reason=SYMBOL_OWNED_QUOTE_ATR_OR_STOP_VALIDATION_FAILED",
-                        selectedOpportunity.symbol,
-                        selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL");
         }
-      else
-         Print("FLIPDEMON AI OPPORTUNITY SELECTOR: no fresh, fully authorized symbol opportunity.");
+      else if(reportPortfolioScan && InpVerboseLogging)
+         PrintFormat("FLIPDEMON SYMBOL ENTRY PLAN BLOCKED symbol=%s direction=%s reason=SYMBOL_OWNED_QUOTE_ATR_OR_STOP_VALIDATION_FAILED",
+                     selectedOpportunity.symbol,
+                     selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL");
      }
+   else if(reportPortfolioScan && InpVerboseLogging)
+      Print("FLIPDEMON AI OPPORTUNITY SELECTOR: no fresh, fully authorized symbol opportunity.");
    AxObserveGapHour();
    if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
       InpMacroRefreshSeconds>0 &&
