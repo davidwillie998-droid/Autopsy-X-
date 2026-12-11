@@ -6795,6 +6795,7 @@ int OnInit(void)
 
 void OnDeinit(const int reason)
   {
+   g_multiSymbolMacroHolding.Release();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
    g_multiSymbolPortfolio.Release();
