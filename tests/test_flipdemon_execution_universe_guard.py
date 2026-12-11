@@ -12,15 +12,16 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("bool ContainsSymbol(const string symbol) const", PORTFOLIO)
         self.assertIn("FindSymbol(symbol)>=0", PORTFOLIO)
 
-    def test_non_analysis_execution_requires_chart_symbol_in_universe(self):
-        guard_start = EA.index("if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&")
+    def test_single_symbol_execution_requires_chart_symbol_in_universe(self):
+        guard_start = EA.index("if(g_multiSymbolPortfolio.SymbolCount()==1 &&")
         guard_end = EA.index("// PAPER must never fall through to CTrade", guard_start)
         guard = EA[guard_start:guard_end]
         self.assertIn("!g_multiSymbolPortfolio.ContainsSymbol(_Symbol)", guard)
         self.assertIn("return(INIT_FAILED)", guard)
 
     def test_off_chart_scan_remains_available_in_analysis_only(self):
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&", EA)
+        self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()==1 &&", EA)
+        self.assertIn("InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY", EA)
         self.assertIn("ANALYSIS_ONLY for off-chart scanning", EA)
 
     def test_entry_requires_symbol_owned_direction_authority(self):
