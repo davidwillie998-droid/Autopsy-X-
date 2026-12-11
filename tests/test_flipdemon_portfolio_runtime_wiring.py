@@ -63,11 +63,13 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("RegisterExecutionSuccessOnce(symbol,positionId)", persist)
         self.assertIn("RegisterTradeClosedOnce(", EA)
 
-    def test_live_portfolio_execution_is_wired_and_paper_remains_blocked(self):
+    def test_live_and_paper_portfolio_execution_are_wired_separately(self):
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
         router = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh").read_text(encoding="utf-8")
         self.assertIn("OpenMarketWithOrderTicket(", router)
-        self.assertIn("MULTI-SYMBOL PAPER BLOCKED", EA)
+        self.assertIn("AxExecutePortfolioPaperOpportunity(selectedOpportunity", EA)
+        self.assertIn("g_multiSymbolPaperExecution.Manage(", EA)
+        self.assertIn("MULTI-SYMBOL PAPER READY", EA)
         self.assertIn("MULTI-SYMBOL LIVE:", EA)
 
     def test_portfolio_fails_closed_when_no_symbol_context_was_created(self):
