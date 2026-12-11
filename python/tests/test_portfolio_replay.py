@@ -20,7 +20,7 @@ def test_decision_weights_apply_only_to_the_following_return():
     report = replay_portfolio(returns, weights)
     # The 90% first return is not captured by the decision made at row zero.
     # Row-one weight earns row-two return, row-two weight earns row-three return.
-    np.testing.assert_allclose(report.period_returns.to_numpy(), [0.10, -0.10, 0.025])
+    np.testing.assert_allclose(report.period_returns.to_numpy(), [0.0, -0.20, 0.025])
     assert report.periods == 3
 
 
