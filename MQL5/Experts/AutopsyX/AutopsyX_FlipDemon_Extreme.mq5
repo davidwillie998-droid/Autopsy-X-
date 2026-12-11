@@ -9142,8 +9142,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    if(!g_positionStateRegistry.Upsert(positionId,liveTicket,symbol,magic,state) ||
       !g_positionStateRegistry.IsPersisting())
      {
-      g_recoveryReady=false;
-      g_hedgingLifecycleLock=true;
+      g_portfolioFillReconciliationBlocked=true;
       PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: position-state persistence failed for %s id=%I64u.",
                   symbol,positionId);
       return(false);
@@ -9199,8 +9198,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       if(!g_virtualExitRegistry.Save(exitRecord) ||
          !g_virtualExitRegistry.IsPersisting())
         {
-         g_recoveryReady=false;
-         g_hedgingLifecycleLock=true;
+         g_portfolioFillReconciliationBlocked=true;
          PrintFormat("FLIPDEMON PORTFOLIO FILL RECOVERY: virtual-exit persistence failed for %s id=%I64u.",
                      symbol,positionId);
          return(false);
@@ -9575,8 +9573,6 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          if(!lifecyclePersisted)
            {
             g_portfolioFillReconciliationBlocked=true;
-            g_recoveryReady=false;
-            g_hedgingLifecycleLock=true;
             g_accountRiskIntegrityLock=true;
             failureReason="CONFIRMED_FILL_LIFECYCLE_PERSISTENCE_PENDING";
            }
