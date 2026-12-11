@@ -9575,6 +9575,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          if(!lifecyclePersisted)
            {
             g_portfolioFillReconciliationBlocked=true;
+            g_recoveryReady=false;
+            g_hedgingLifecycleLock=true;
+            g_accountRiskIntegrityLock=true;
             failureReason="CONFIRMED_FILL_LIFECYCLE_PERSISTENCE_PENDING";
            }
          if(reservationActive)
