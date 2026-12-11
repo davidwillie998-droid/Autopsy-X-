@@ -888,6 +888,114 @@ public:
       return(true);
      }
 
+   // Measures whether a proposed direction would add to or offset the
+   // stop-risk-weighted direction of the broker-confirmed open portfolio.
+   // This is a signed diagnostic, not a score haircut or entry veto.
+   bool              EvaluateCandidateDirectionalCorrelation(
+                                      const string candidateSymbol,
+                                      const ENUM_AX_DIR candidateDirection,
+                                      const ENUM_TIMEFRAMES timeframe,
+                                      const int lookbackBars,
+                                      const int minimumSamples,
+                                      double &directionalAlignment,
+                                      double &grossExistingStopRisk,
+                                      string &reason) const
+     {
+      directionalAlignment=0.0;
+      grossExistingStopRisk=0.0;
+      reason="UNSET";
+      if(StringLen(candidateSymbol)==0 ||
+         (candidateDirection!=AX_DIR_BUY && candidateDirection!=AX_DIR_SELL))
+        {
+         reason="INVALID_CANDIDATE_SYMBOL_OR_DIRECTION";
+         return(false);
+        }
+
+      SAxSymbolExposure rows[];
+      SAxCurrencyExposure currencyRows[];
+      bool currencyMappingComplete=true;
+      if(!ScanPortfolioExposure(rows,currencyRows,currencyMappingComplete,reason))
+         return(false);
+
+      int candidateIndex=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+         if(rows[i].symbol==candidateSymbol)
+           {
+            candidateIndex=i;
+            break;
+           }
+      if(candidateIndex<0)
+        {
+         int count=ArraySize(rows);
+         if(ArrayResize(rows,count+1)!=count+1)
+           {
+            reason="CANDIDATE_CORRELATION_UNIVERSE_ALLOCATION_FAILED";
+            return(false);
+           }
+         string profileError="";
+         if(!LoadSymbolProfile(candidateSymbol,rows[count],profileError))
+           {
+            ArrayResize(rows,count);
+            reason=profileError;
+            return(false);
+           }
+         rows[count].buyStopRiskMoney=0.0;
+         rows[count].sellStopRiskMoney=0.0;
+         rows[count].buyPositionCount=0;
+         rows[count].sellPositionCount=0;
+         rows[count].buyPendingCount=0;
+         rows[count].sellPendingCount=0;
+         candidateIndex=count;
+        }
+
+      string symbols[];
+      double matrix[];
+      SAxPortfolioCorrelationSnapshot snapshot;
+      if(!EvaluatePortfolioCorrelation(rows,timeframe,lookbackBars,minimumSamples,
+                                      symbols,matrix,snapshot))
+        {
+         reason=StringFormat("CANDIDATE_CORRELATION_UNKNOWN: %s",snapshot.reason);
+         return(false);
+        }
+
+      double candidateSign=(candidateDirection==AX_DIR_BUY)?1.0:-1.0;
+      double weightedAlignment=0.0;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         double buyRisk=rows[i].buyStopRiskMoney;
+         double sellRisk=rows[i].sellStopRiskMoney;
+         double grossRisk=buyRisk+sellRisk;
+         double netRisk=buyRisk-sellRisk;
+         if(!ValidNumber(grossRisk) || !ValidNumber(netRisk) ||
+            grossRisk<0.0)
+           {
+            reason=StringFormat("CANDIDATE_CORRELATION_EXPOSURE_INVALID symbol=%s",rows[i].symbol);
+            return(false);
+           }
+         grossExistingStopRisk+=grossRisk;
+         if(grossRisk<=0.0)
+            continue;
+         int matrixIndex=candidateIndex*ArraySize(rows)+i;
+         if(matrixIndex<0 || matrixIndex>=ArraySize(matrix))
+           {
+            reason="CANDIDATE_CORRELATION_MATRIX_INDEX_INVALID";
+            return(false);
+           }
+         weightedAlignment+=matrix[matrixIndex]*candidateSign*netRisk;
+        }
+      if(!ValidNumber(grossExistingStopRisk) ||
+         !ValidNumber(weightedAlignment))
+        {
+         reason="CANDIDATE_CORRELATION_AGGREGATE_NONFINITE";
+         return(false);
+        }
+      if(grossExistingStopRisk>0.0)
+         directionalAlignment=weightedAlignment/grossExistingStopRisk;
+      directionalAlignment=MathMax(-1.0,MathMin(1.0,directionalAlignment));
+      reason=(grossExistingStopRisk>0.0)?"MEASURED":"NO_EXISTING_STOP_RISK_EXPOSURE";
+      return(true);
+     }
+
    bool              ScanWithBudget(const double hardRiskBudgetMoney,
                                      SAxAccountRiskSnapshot &snapshot) const
      {
