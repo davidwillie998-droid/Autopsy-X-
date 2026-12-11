@@ -38,6 +38,36 @@ class ProtectionTickRoundingTests(unittest.TestCase):
         self.assertNotIn("liveSpread", block)
         self.assertIn("if(modifying && freezeDistance>0.0)", SOURCE)
 
+    def test_post_fill_check_is_bound_to_exact_position_identity(self):
+        start = SOURCE.index("bool              EnsurePostFillProtection(")
+        end = SOURCE.index("//--- confirm a fresh entry", start)
+        block = SOURCE[start:end]
+        self.assertIn("PositionSelectByTicket(positionTicket)", block)
+        self.assertIn("POSITION_IDENTIFIER", block)
+        self.assertIn("POSITION_MAGIC", block)
+        self.assertIn('PositionGetString(POSITION_SYMBOL)!=symbol', block)
+        self.assertIn("MathAbs(verifiedSl-repairSl)<=tolerance", block)
+        self.assertIn("MathAbs(verifiedTp-repairTp)<=tolerance", block)
+
+    def test_partial_fill_confirmation_aggregates_only_exact_order_and_position(self):
+        start = SOURCE.index("bool              ConfirmMarketOrder(")
+        end = SOURCE.index("bool              HasOpenPosition", start)
+        block = SOURCE[start:end]
+        self.assertIn("DEAL_ORDER)!=orderTicket", block)
+        self.assertIn("DEAL_POSITION_ID)!=positionId", block)
+        self.assertIn("dealVolume+=volume;", block)
+        self.assertIn("MathAbs(liveVolume-dealVolume)>tolerance", block)
+        self.assertIn("DEAL_ENTRY)!=DEAL_ENTRY_IN", block)
+
+    def test_broker_filling_policy_is_selected_per_symbol_capability(self):
+        start = SOURCE.index("bool              DetectFillingMode(")
+        end = SOURCE.index("public:", start)
+        block = SOURCE[start:end]
+        self.assertIn("SYMBOL_FILLING_IOC", block)
+        self.assertIn("SYMBOL_FILLING_FOK", block)
+        self.assertIn("execution!=SYMBOL_TRADE_EXECUTION_MARKET", block)
+        self.assertIn("mode=ORDER_FILLING_RETURN", block)
+
     def test_stop_and_target_use_independent_rounding_directions(self):
         start = SOURCE.index("bool stopRoundsUp=(dir==AX_DIR_SELL);")
         end = SOURCE.index("double reference=", start)
