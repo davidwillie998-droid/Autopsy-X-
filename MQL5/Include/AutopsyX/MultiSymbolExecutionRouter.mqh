@@ -144,6 +144,33 @@ public:
                                          telemetry,decisionId));
      }
 
+   // Portfolio entry path returns both the live position ticket and the exact
+   // broker order ticket needed to bind the durable pre-order intent.
+   bool OpenMarketWithOrderTicket(const string symbol,const ENUM_AX_DIR direction,
+                   const double lots,const double stopLoss,const double takeProfit,
+                   const string comment,ulong &orderTicket,ulong &positionTicket,
+                   double &fillPrice,string &errorReason,int &latencyMs,
+                   double &actualLots,bool &outcomeUncertain,
+                   CAxIQ200Telemetry &telemetry,const string decisionId)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0)
+        {
+         errorReason="SYMBOL_EXECUTION_ADAPTER_NOT_READY";
+         outcomeUncertain=false;
+         orderTicket=0;
+         positionTicket=0;
+         fillPrice=0.0;
+         latencyMs=0;
+         actualLots=0.0;
+         return(false);
+        }
+      return(m_engines[index].OpenMarketWithOrderTicket(
+                symbol,direction,lots,stopLoss,takeProfit,comment,
+                orderTicket,positionTicket,fillPrice,errorReason,latencyMs,
+                actualLots,outcomeUncertain,telemetry,decisionId));
+     }
+
    bool ClosePosition(const string symbol,const ulong ticket,
                       const ulong positionIdentifier,const ulong expectedMagic,
                       string &errorReason,bool &outcomeUncertain)
