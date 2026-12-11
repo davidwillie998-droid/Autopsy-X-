@@ -26,6 +26,8 @@ class PortfolioCampaignOutcomeRecoveryTests(unittest.TestCase):
         self.assertIn("bool AxReplayPortfolioClosedCampaignOutcomes(void)", EA)
         self.assertIn("g_hedgingFullCloseLedger.GetAt(i,record)", EA)
         self.assertIn("record.symbol,record.positionIdentifier,record.netProfit", EA)
+        self.assertIn("RestoreTradeClosedOnce(", EA)
+        self.assertIn("RestoreTradeClosed(const double netProfit)", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
         init = EA[EA.index("int OnInit(void)"):]
         ledger_init = init.index("g_hedgingFullCloseLedger.Init(")
         replay = init.index("AxReplayPortfolioClosedCampaignOutcomes()")
