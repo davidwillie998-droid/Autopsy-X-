@@ -10269,9 +10269,12 @@ void OnTimer(void)
             if(AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
                    candidateStop,candidateTarget,candidateLots,remainingCapacity))
                break;
-            // A failed virtual open did not create exposure. Try the next
-            // ranked symbol instead of letting one stale or invalid candidate
-            // starve the rest of the portfolio.
+            // A failed append or in-memory journal update invalidates the
+            // virtual-fill ledger. Do not attempt another campaign until it
+            // has recovered. Ordinary symbol/quote/capacity rejection is safe
+            // to skip because no virtual exposure was committed.
+            if(!g_multiSymbolPaperExecution.IsPersisting())
+               break;
             continue;
            }
          if(InpExecutionMode==AX_EXEC_LIVE &&
