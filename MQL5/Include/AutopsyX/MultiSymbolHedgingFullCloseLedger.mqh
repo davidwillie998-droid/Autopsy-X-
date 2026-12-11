@@ -127,6 +127,20 @@ public:
       return(found);
      }
 
+   bool GetAt(const int index,SAxFullCloseLedgerRecord &recordOut) const
+     {
+      if(!m_ready || index<0) return(false);
+      int offset=index;
+      for(int i=0;i<m_count;i++)
+        {
+         int symbolCount=m_ledgers[i].Count();
+         if(offset<symbolCount)
+            return(m_ledgers[i].GetAt(offset,recordOut));
+         offset-=symbolCount;
+        }
+      return(false);
+     }
+
    int Count(void) const
      {
       int total=0;
