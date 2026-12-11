@@ -32,9 +32,13 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
     def test_shared_iq200_file_is_named_for_the_portfolio_stream(self):
         self.assertIn('g_iq200Telemetry.Init("PORTFOLIO",InpMagicNumber)', EA)
 
-    def test_multi_symbol_execution_guard_is_not_removed(self):
-        self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)", EA)
-        self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
+    def test_multi_symbol_live_routing_requires_exact_entry_gates(self):
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", EA)
+        self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", EA)
+        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", EA)
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
+        self.assertIn("MULTI-SYMBOL PAPER BLOCKED", EA)
+        self.assertNotIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
     def test_unmanaged_pending_orders_are_cancelled_outside_transaction_callback(self):
         self.assertIn("void AxQueueUnmanagedPortfolioOrder(const ulong ticket)", EA)
