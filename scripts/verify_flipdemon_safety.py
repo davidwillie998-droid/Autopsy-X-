@@ -1064,5 +1064,14 @@ require("Trading decisions remain unchanged" in EA_SOURCE
         and "g_regimeJournalReady=g_regimeJournal.IsPersisting();" in EA_SOURCE,
         "journal failure disables research persistence only and does not gate trading")
 
+NATIVE_VALIDATION = ROOT / "scripts/mt5_native_validation.ps1"
+require(NATIVE_VALIDATION.is_file(), "native MetaEditor validation runner exists")
+NATIVE_VALIDATION_SOURCE = NATIVE_VALIDATION.read_text(encoding="utf-8")
+require('metaeditor64.exe' in NATIVE_VALIDATION_SOURCE
+        and '/compile:' in NATIVE_VALIDATION_SOURCE
+        and 'native-mt5-build-summary.json' in NATIVE_VALIDATION_SOURCE
+        and '0 errors' not in NATIVE_VALIDATION_SOURCE,
+        "native validation runner invokes MetaEditor and persists compiler evidence")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
