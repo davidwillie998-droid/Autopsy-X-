@@ -41,7 +41,8 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
 
         timer = EA[EA.index("void OnTimer(void)"):]
         self.assertIn("for(int candidateIndex=0;candidateIndex<portfolioOpportunityCount;candidateIndex++)", timer)
-        self.assertIn("if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(", timer)
+        self.assertIn("!g_multiSymbolBrokerPreflight.ValidateMarketEntry(", timer)
+        self.assertIn("InpExecutionMode!=AX_EXEC_PAPER", timer)
         self.assertIn("continue;", timer)
         self.assertIn("portfolioPlanApproved=true;", timer)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", timer)
