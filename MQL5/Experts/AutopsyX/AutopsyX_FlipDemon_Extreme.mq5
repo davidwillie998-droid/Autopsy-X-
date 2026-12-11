@@ -10262,15 +10262,40 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=OrderGetString(ORDER_SYMBOL);
       magic=(ulong)OrderGetInteger(ORDER_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+      bool preparedPortfolioOrder=false;
+      SAxCampaignIntent orderIntent;
+      string brokerOrderComment=OrderGetString(ORDER_COMMENT);
+      if(magic==InpMagicNumber && symbol!=_Symbol &&
+         g_multiSymbolPortfolio.ContainsSymbol(symbol) &&
+         g_multiSymbolCampaignIntentRegistry.FindByBrokerComment(
+            symbol,brokerOrderComment,orderIntent))
+        {
+         ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+         double orderVolume=OrderGetDouble(ORDER_VOLUME_INITIAL);
+         double orderStop=OrderGetDouble(ORDER_SL);
+         double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+         double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+         if(volumeStep<=0.0) volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
+         if(tickSize<=0.0) tickSize=SymbolInfoDouble(symbol,SYMBOL_POINT);
+         bool sideMatches=(orderIntent.direction=="BUY" && orderType==ORDER_TYPE_BUY) ||
+                          (orderIntent.direction=="SELL" && orderType==ORDER_TYPE_SELL);
+         bool ticketMatches=(orderIntent.status=="PREPARED" && orderIntent.orderTicket==0) ||
+                            (orderIntent.status=="BOUND" && orderIntent.orderTicket==trans.order);
+         preparedPortfolioOrder=(volumeStep>0.0 && tickSize>0.0 && sideMatches &&
+            ticketMatches && orderIntent.symbol==symbol &&
+            MathAbs(orderVolume-orderIntent.requestedVolume)<=volumeStep*0.51 &&
+            MathAbs(orderStop-orderIntent.intendedStop)<=tickSize*0.51);
+        }
       bool unmanagedPortfolioOrder=(magic==InpMagicNumber && symbol!=_Symbol &&
-                                    g_multiSymbolPortfolio.ContainsSymbol(symbol));
+                                    g_multiSymbolPortfolio.ContainsSymbol(symbol) &&
+                                    !preparedPortfolioOrder);
       if(unmanagedPortfolioOrder)
         {
          g_recoveryReady=false;
          g_accountRiskIntegrityLock=true;
          g_accountRiskReconciliationPending=true;
          AxQueueUnmanagedPortfolioOrder(trans.order);
-         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending order=%I64u symbol=%s state=%d has no independent campaign owner. Cancellation queued; new execution locked.",
+         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: pending order=%I64u symbol=%s state=%d has no matching durable campaign intent. Cancellation queued; new execution locked.",
                      trans.order,symbol,(int)OrderGetInteger(ORDER_STATE));
         }
      }
