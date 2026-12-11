@@ -13,6 +13,7 @@ EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
 MULTI_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh"
+PAPER_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolPaperExecution.mqh"
 MULTI_RISK = ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
 VIRTUAL_EXIT = ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh"
@@ -31,13 +32,14 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, MULTI_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
+for path in (EA, RISK, EXEC, MULTI_EXEC, PAPER_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
 multi_execution = MULTI_EXEC.read_text(encoding="utf-8")
+paper_execution = PAPER_EXEC.read_text(encoding="utf-8")
 multi_risk = MULTI_RISK.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
 virtual_exit = VIRTUAL_EXIT.read_text(encoding="utf-8")
@@ -78,18 +80,37 @@ require("m_engines[m_count].Init(symbol,magic,deviationPoints,legacyRetries)" in
         and "m_engines[index].ClosePosition(symbol,ticket" in multi_execution
         and "m_engines[index].ModifyStopsByTicket(symbol,ticket" in multi_execution,
         "symbol-specific market entry, full close and ticket protection route through the matching adapter")
+require("#include <AutopsyX/MultiSymbolPaperExecution.mqh>" in ea
+        and "CMultiSymbolPaperExecution g_multiSymbolPaperExecution;" in ea
+        and "g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)" in ea
+        and "AxExecutePortfolioPaperOpportunity(selectedOpportunity" in ea
+        and "g_multiSymbolPaperExecution.Manage(" in ea,
+        "multi-symbol PAPER initializes, opens and manages its independent virtual campaign engine")
+require("class CMultiSymbolPaperExecution" in paper_execution
+        and "FileWrite(m_file,event,record.id,record.symbol" in paper_execution
+        and "FileFlush(m_file);" in paper_execution
+        and "ApplyEvent(event,record)" in paper_execution
+        and "CONFIRMED_SIGNAL_REVERSAL" in paper_execution
+        and "STOP_LOSS" in paper_execution and "TAKE_PROFIT" in paper_execution,
+        "paper fills, full exits and restart recovery use a flushed append-only campaign journal")
+require("OrderSend(" not in paper_execution
+        and "CTrade" not in paper_execution
+        and "PositionOpen(" not in paper_execution,
+        "paper execution has no broker-order capability")
+live_start = ea.index("bool AxExecutePortfolioOpportunity(")
+live_end = ea.index("\n\n", live_start)
+live_entry_gate = ea[live_start:live_end]
+require("if(InpExecutionMode!=AX_EXEC_LIVE)" in live_entry_gate
+        and "ACCOUNT_TRADE_MODE_DEMO" not in live_entry_gate
+        and "MULTI-SYMBOL LIVE BLOCKED: demo account required" not in ea,
+        "multi-symbol LIVE no longer has a demo-account-only gate")
 require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
-        and "g_multiSymbolExecutionRouter.Release();" in ea
-        and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
-        and "g_multiSymbolEntryController.Execute(" in ea
-        and "if(InpExecutionMode!=AX_EXEC_LIVE ||" in ea
+        and "g_multiSymbolExecutionRouter.IsReady()" in ea
         and "g_emergency.CanEnterDirection(direction,entryGateReason)" in ea
         and "g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)" in ea
-        and "MULTI-SYMBOL PAPER BLOCKED" in ea
-        and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in ea
-        and "demo account required until native MT5 and forward validation are complete" in ea
-        and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in ea,
-        "multi-symbol LIVE uses guarded per-symbol execution while PAPER remains fail-closed")
+        and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
+        and "g_multiSymbolEntryController.Execute(" in ea,
+        "multi-symbol LIVE retains per-symbol adapter, signal, emergency and lifecycle gates")
 
 require("class CHybridLotSizeIntelligence" in hybrid
         and "struct SAxHybridLotRequest" in hybrid
@@ -354,13 +375,13 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
          "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
 require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)" in ea
-        and "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&" in ea
-        and "if(InpExecutionMode!=AX_EXEC_LIVE ||" in ea
+        and "g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)" in ea
+        and "AxExecutePortfolioPaperOpportunity(selectedOpportunity" in ea
         and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
         and "g_multiSymbolEntryController.Execute(" in ea
         and "FindByBrokerComment(" in ea
-        and "MULTI-SYMBOL PAPER BLOCKED" in ea,
-        "multi-symbol LIVE uses symbol-owned execution and lifecycle while PAPER and unmatched orders remain fail-closed")
+        and "PAPER_CAMPAIGN_EXCEEDS_REMAINING_MONETARY_CAPACITY" in paper_execution,
+        "multi-symbol PAPER and LIVE each route through their own isolated execution lifecycle")
 
 partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
 partial_manager_end = ea.index("bool AxManageHedgingBreakEvenTickets(void)", partial_manager_start)
