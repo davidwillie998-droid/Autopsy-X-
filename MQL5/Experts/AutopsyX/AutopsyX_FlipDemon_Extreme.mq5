@@ -7149,6 +7149,24 @@ bool AxManageHedgingVirtualExitTickets(void)
          positionState.state.dir!=live.direction)
          return(false);
 
+      // Every leg may belong to a different instrument. Never calculate
+      // point distances, tick rounding or broker stop/freeze limits from _Symbol.
+      double point=SymbolInfoDouble(live.symbol,SYMBOL_POINT);
+      double tickSize=SymbolInfoDouble(live.symbol,SYMBOL_TRADE_TICK_SIZE);
+      long digits=SymbolInfoInteger(live.symbol,SYMBOL_DIGITS);
+      long stopsLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+      long freezeLevel=SymbolInfoInteger(live.symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+      if(point<=0.0 || tickSize<=0.0 || digits<0 ||
+         stopsLevel<0 || freezeLevel<0)
+        {
+         g_virtualExitReady=false;
+         g_hedgingLifecycleLock=true;
+         g_engineState=AX_ENGINE_PAUSED;
+         PrintFormat("FLIPDEMON HEDGING BREAK-EVEN: invalid broker metadata for %s ticket=%I64u; campaign quarantined.",
+                     live.symbol,live.ticket);
+         return(false);
+        }
+
       SAxVirtualExitRecord saved;
       if(!g_virtualExitRegistry.Find(live.positionIdentifier,saved) ||
          saved.actionLocked || saved.ticket!=live.ticket ||
@@ -7498,18 +7516,12 @@ bool AxManageHedgingBreakEvenTickets(void)
       !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting())
       return(false);
 
-   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-   double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
-   long digits=SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
-   long stopsLevel=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
-   long freezeLevel=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL);
-   if(point<=0.0 || tickSize<=0.0 || digits<0 || stopsLevel<0 || freezeLevel<0 ||
-      InpBreakEvenTriggerPoints<=0.0 || InpBreakEvenLockPoints<0.0)
+   if(InpBreakEvenTriggerPoints<=0.0 || InpBreakEvenLockPoints<0.0)
      {
       g_virtualExitReady=false;
       g_hedgingLifecycleLock=true;
       g_engineState=AX_ENGINE_PAUSED;
-      Print("FLIPDEMON HEDGING BREAK-EVEN: invalid symbol or trigger metadata; campaign quarantined.");
+      Print("FLIPDEMON HEDGING BREAK-EVEN: invalid trigger configuration; campaign quarantined.");
       return(false);
      }
 
