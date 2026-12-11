@@ -31,9 +31,7 @@ class PortfolioDispatchFreshnessTests(unittest.TestCase):
         cleanup = controller.index("if(failureReason!="" && !g_distributedRecoveryPending", submit)
         self.assertLess(guard, submit)
         self.assertLess(submit, cleanup)
-        self.assertIn('RejectIntent(symbol,intentId,', controller) if False else self.assertIn(
-            'RejectIntent(symbol,intentId)', controller
-        )
+        self.assertIn('RejectIntent(symbol,intentId)', controller)
 
 
 if __name__ == "__main__":
