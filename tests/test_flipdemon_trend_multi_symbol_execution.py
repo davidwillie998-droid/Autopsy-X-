@@ -51,7 +51,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
 
     def test_each_symbol_uses_its_own_exit_authority_and_campaign_scope(self):
         exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
-        self.assertIn("if(live.symbol==_Symbol)", exit_manager)
+        self.assertIn("if(live.symbol==_Symbol && g_multiSymbolPortfolio.SymbolCount()<=1)", exit_manager)
         self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", exit_manager)
         self.assertIn("exitCampaignId=saved.state.campaignId;", exit_manager)
         self.assertIn("candidate.symbol!=exitSymbol", exit_manager)
