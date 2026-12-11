@@ -47,7 +47,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", timer)
         self.assertIn("g_multiSymbolEntryController.Execute(", EA)
         self.assertIn("Account-wide distributed-risk reservations", DOC)
-        self.assertIn("symbol-owned exit and restart recovery", DOC)
+        self.assertIn("symbol-partitioned position, restart, virtual-exit, campaign and close ledgers", DOC)
 
     def test_each_symbol_uses_its_own_exit_authority_and_campaign_scope(self):
         exit_manager = function_body(EA, "bool AxManageHedgingSignalExitTickets(", "// Forward declaration: the exact-ticket close implementation follows")
