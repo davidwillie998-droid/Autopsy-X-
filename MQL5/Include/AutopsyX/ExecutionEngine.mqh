@@ -68,11 +68,11 @@ private:
       if(tp>0.0)
          tp=NormalizeDouble((targetRoundsUp ? MathCeil(tp/tickSize-1e-10) : MathFloor(tp/tickSize+1e-10))*tickSize,(int)digits);
       double reference=(dir==AX_DIR_BUY)?quote.bid:quote.ask;
-      // Conservative initial protection distance includes both broker limits
-      // and the live spread. Freeze checks for modifications remain ticket/price
-      // specific below, rather than disabling every modification when freeze>0.
-      double liveSpread=MathMax(0.0,quote.ask-quote.bid);
-      double stopDistance=(double)MathMax(stopsLevel,freezeLevel)*point+liveSpread;
+      // Stops level governs whether newly submitted SL/TP prices are valid.
+      // Freeze level governs modifications near the market, not initial entry
+      // protection. Adding spread here also double-counts distance because the
+      // side-correct bid/ask reference is used in the checks below.
+      double stopDistance=(double)stopsLevel*point;
       double freezeDistance=(double)freezeLevel*point;
       if(dir==AX_DIR_BUY)
         {
