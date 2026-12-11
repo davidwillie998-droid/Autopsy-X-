@@ -135,7 +135,7 @@ private:
          record.exitPrice=StringToDouble(FileReadString(handle));
          record.netProfit=StringToDouble(FileReadString(handle));
          record.exitReason=FileReadString(handle);
-         if(record.id=="" || FindSymbol(record.symbol)<0 ||
+         if(record.id=="" || record.symbol=="" ||
             (record.direction!=1 && record.direction!=-1) ||
             record.entryTime<=0 || record.entryPrice<=0.0 ||
             record.lots<=0.0 || !MathIsValidNumber(record.entryPrice) ||
@@ -148,6 +148,16 @@ private:
            }
         }
       FileClose(handle);
+      // A portfolio list may change between restarts. Retain and manage every
+      // still-open virtual campaign from the durable journal, even when its
+      // symbol is no longer eligible for new entries in the current universe.
+      for(int activeIndex=0;activeIndex<ArraySize(m_campaigns);activeIndex++)
+         if(m_campaigns[activeIndex].active &&
+            !SymbolSelect(m_campaigns[activeIndex].symbol,true))
+           {
+            m_failureReason="OPEN_PAPER_CAMPAIGN_SYMBOL_UNAVAILABLE_AFTER_RESTART";
+            return(false);
+           }
       return(true);
      }
 
@@ -197,9 +207,6 @@ public:
       string tokens[];
       ushort separator=StringGetCharacter(",",0);
       int tokenCount=StringSplit(csvSymbols,separator,tokens);
-      uint hash=2166136261;
-      for(int c=0;c<StringLen(csvSymbols);c++)
-         hash=(hash^(uint)StringGetCharacter(csvSymbols,c))*16777619;
       for(int i=0;i<tokenCount;i++)
         {
          string symbol=tokens[i];
@@ -221,9 +228,12 @@ public:
         }
       ulong accountLogin=(ulong)AccountInfoInteger(ACCOUNT_LOGIN);
       string accountServer=AccountInfoString(ACCOUNT_SERVER);
+      uint serverHash=2166136261;
       for(int serverChar=0;serverChar<StringLen(accountServer);serverChar++)
-         hash=(hash^(uint)StringGetCharacter(accountServer,serverChar))*16777619;
-      m_fileName=StringFormat("AutopsyX_Paper_%I64u_%I64u_%u.csv",accountLogin,m_magic,hash);
+         serverHash=(serverHash^(uint)StringGetCharacter(accountServer,serverChar))*16777619;
+      // Stable across portfolio-list edits so prior open campaigns cannot be orphaned.
+      m_fileName=StringFormat("AutopsyX_Paper_%I64u_%I64u_%u.csv",
+                              accountLogin,m_magic,serverHash);
       if(!Recover()) return(false);
       m_file=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
       if(m_file==INVALID_HANDLE)
