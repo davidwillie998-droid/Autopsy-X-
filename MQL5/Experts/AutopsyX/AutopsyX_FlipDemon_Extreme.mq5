@@ -5987,7 +5987,7 @@ int AxConfiguredPortfolioSymbolCount(void)
       if(ArrayResize(uniqueSymbols,next)!=next) return(1);
       uniqueSymbols[uniqueCount++]=symbol;
      }
-   return(MathMax(1,uniqueCount));
+   return(uniqueCount>0?uniqueCount:1);
   }
 
 
@@ -6059,7 +6059,9 @@ int OnInit(void)
      {
       string coordinatorInitError;
       if(!g_distributedRiskCoordinator.Init(InpRiskCoordinatorUrl,InpRiskCoordinatorKey,
-                                            InpRiskCoordinatorTimeoutMs,_Symbol,InpMagicNumber,
+                                            InpRiskCoordinatorTimeoutMs,
+                                            multiSymbolUniverseRequested?"PORTFOLIO":_Symbol,
+                                            InpMagicNumber,
                                             coordinatorInitError))
         {
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: LIVE mode refused (%s).",coordinatorInitError);
