@@ -9418,6 +9418,11 @@ bool AxExecutePortfolioPaperOpportunity(const SAxAIOpportunity &opportunity,
       !g_multiSymbolPaperExecution.IsPersisting() ||
       g_risk.IsKilled() || g_risk.DailyLossLimitBreached() ||
       g_accountRiskIntegrityLock || g_accountRiskReconciliationPending ||
+      g_distributedRecoveryPending || g_campaignIntentRecoveryBlocked ||
+      g_portfolioFillReconciliationBlocked || !g_recoveryReady ||
+      !g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady() ||
+      g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent() ||
       g_engineState!=AX_ENGINE_ACTIVE)
       return(false);
    string gateReason="";
