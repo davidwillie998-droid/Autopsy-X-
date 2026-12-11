@@ -33,7 +33,8 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn('g_iq200Telemetry.Init("PORTFOLIO",InpMagicNumber)', EA)
 
     def test_multi_symbol_live_routing_requires_exact_entry_gates(self):
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", EA)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", EA)
+        self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", EA)
         self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", EA)
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
