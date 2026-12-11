@@ -47,7 +47,7 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry,selectedOpportunity.symbol", timer)
         self.assertNotIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(\n                        selectedOpportunity.symbol", timer)
 
-    def test_off_chart_execution_feedback_is_attributed_only_to_its_symbol_risk_engine(self):
+    def test_off_chart_execution_feedback_is_attributed_to_symbol_risk_ledger(self):
         tx = EA[EA.index("void OnTradeTransaction("):]
         request = tx.index("bool portfolioExecutionRequest=")
         failure = tx.index("g_multiSymbolRiskRegistry.RegisterExecutionFailure(symbol);", request)
@@ -57,10 +57,11 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertLess(accepted, ambiguous)
         self.assertLess(ambiguous, failure)
         self.assertIn("request.action==TRADE_ACTION_DEAL", tx[request:failure])
-        fill = tx.index("g_multiSymbolRiskRegistry.RegisterExecutionSuccess(symbol);")
-        self.assertIn("HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN", tx[fill-350:fill])
-        self.assertIn("g_multiSymbolRiskRegistry.Contains(symbol)", tx[fill-250:fill])
-        self.assertIn("symbol!=_Symbol", tx[fill-250:fill])
+        persist_start = EA.index("bool AxPersistConfirmedPortfolioPosition(")
+        persist_end = EA.index("void AxReconcileConfirmedPortfolioFills(", persist_start)
+        persist = EA[persist_start:persist_end]
+        self.assertIn("RegisterExecutionSuccessOnce(symbol,positionId)", persist)
+        self.assertIn("RegisterTradeClosedOnce(", EA)
 
     def test_live_portfolio_execution_is_wired_and_paper_remains_blocked(self):
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
