@@ -27,7 +27,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.CalculateLotSizeFromMoney(", plan)
         self.assertIn("g_multiSymbolRiskRegistry,selectedOpportunity.symbol", plan)
         self.assertIn("riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,", TREND)
-        self.assertIn("selectedOpportunity.symbol,candidateEntry,candidateStop", plan)
+        self.assertIn("selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,", plan)
         self.assertIn("action=PLAN_ONLY", plan)
 
     def test_held_positions_use_symbol_owned_w1_d1_h4_exit_authority(self):
