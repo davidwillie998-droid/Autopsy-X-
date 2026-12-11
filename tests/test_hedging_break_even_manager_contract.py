@@ -29,8 +29,10 @@ class HedgingBreakEvenManagerContractTests(unittest.TestCase):
 
     def test_action_lock_precedes_exact_ticket_modification(self):
         lock = self.method.index("g_virtualExitRegistry.BeginAction(live.positionIdentifier,1)")
-        modify = self.method.index("g_exec.ModifyStopsByTicket(")
-        self.assertLess(lock, modify)
+        dispatch = self.method.index("bool modifySubmitted=false;")
+        self.assertLess(lock, dispatch)
+        self.assertIn("g_exec.ModifyStopsByTicket(", self.method)
+        self.assertIn("g_multiSymbolExecutionRouter.ModifyStopsByTicket(", self.method)
 
     def test_broker_identity_and_stop_are_verified_before_persistence(self):
         identity = self.method.index("PositionSelectByTicket(live.ticket)")
@@ -40,7 +42,7 @@ class HedgingBreakEvenManagerContractTests(unittest.TestCase):
         self.assertLess(persist, release)
 
     def test_uncertain_failure_retains_lock_and_quarantines_campaign(self):
-        failure = self.method.index("if(!g_exec.ModifyStopsByTicket(")
+        failure = self.method.index("if(!modifySubmitted)")
         block = self.method[failure:failure + 1100]
         self.assertIn("action lock retained", block)
         self.assertIn("g_hedgingLifecycleLock=true", block)
