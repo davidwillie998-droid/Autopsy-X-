@@ -30,10 +30,14 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertNotIn("PositionCount", CONTROLLER)
         self.assertNotIn("MaxPositions", CONTROLLER)
 
-    def test_controller_is_registered_but_execution_guard_remains_in_place(self):
+    def test_controller_is_registered_and_live_portfolio_route_is_wired(self):
         self.assertIn("#include <AutopsyX/MultiSymbolEntryController.mqh>", MAIN)
         self.assertIn("CMultiSymbolEntryController g_multiSymbolEntryController;", MAIN)
-        self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", MAIN)
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", MAIN)
+        self.assertIn("g_multiSymbolEntryController.Execute(", MAIN)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", MAIN)
+        self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", MAIN)
+        self.assertIn("InpExecutionMode==AX_EXEC_PAPER", MAIN)
 
     def test_portfolio_candidate_scan_runs_each_timer_event(self):
         timer = MAIN[MAIN.index("void OnTimer(void)"):MAIN.index("void OnDeinit(")]
