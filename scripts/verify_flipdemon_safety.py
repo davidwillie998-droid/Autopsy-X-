@@ -350,9 +350,14 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
         and ("CRestartRecovery       g_restartRecovery;" in ea or
          "CMultiSymbolRestartRecovery g_restartRecovery;" in ea),
         "restart-recovery component is included and instantiated by the EA")
-require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)" in ea
-        and "independent per-symbol decision, risk, campaign and exit routing is not yet integrated" in ea,
-        "multi-symbol PAPER/LIVE modes fail closed until independent per-symbol order and exit routing is integrated")
+require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)" in ea
+        and "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&" in ea
+        and "if(InpExecutionMode!=AX_EXEC_LIVE) return(false);" in ea
+        and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
+        and "g_multiSymbolEntryController.Execute(" in ea
+        and "FindByBrokerComment(" in ea
+        and "MULTI-SYMBOL PAPER BLOCKED" in ea,
+        "multi-symbol LIVE uses symbol-owned execution and lifecycle while PAPER and unmatched orders remain fail-closed")
 
 partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
 partial_manager_end = ea.index("bool AxManageHedgingBreakEvenTickets(void)", partial_manager_start)
