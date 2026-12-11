@@ -61,11 +61,9 @@ class PortfolioLifecyclePolicyContract(unittest.TestCase):
 
     def test_portfolio_break_even_runs_for_one_position_as_well_as_multiple(self):
         self.assertIn("if(!AxManageHedgingBreakEvenTickets())", self.source)
-        self.assertIn("if(multiSymbolMode && !AxManageHedgingBreakEvenTickets())", self.source)
-        self.assertNotIn(
-            "g_hedgingPositionManager.HasMultiplePositions() &&\n         !AxManageHedgingBreakEvenTickets()",
-            self.source,
-        )
+        self.assertIn("if((multiSymbolMode || hasOffChartPosition) &&", self.source)
+        self.assertIn("bool hasOffChartPosition=false;", self.source)
+        self.assertIn("live.symbol!=_Symbol", self.source)
 
     def test_partial_profit_exit_switch_remains_hard_disabled(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.source)
