@@ -53,6 +53,14 @@ class PortfolioLifecyclePolicyContract(unittest.TestCase):
         self.assertIn('modifyError="SYMBOL_SPECIFIC_EXECUTION_ADAPTER_NOT_READY"', self.break_even)
         self.assertIn("live.symbol,live.ticket,live.positionIdentifier,live.magic", self.break_even)
 
+    def test_portfolio_break_even_runs_for_one_position_as_well_as_multiple(self):
+        self.assertIn("if(!AxManageHedgingBreakEvenTickets())", self.source)
+        self.assertIn("if(multiSymbolMode && !AxManageHedgingBreakEvenTickets())", self.source)
+        self.assertNotIn(
+            "g_hedgingPositionManager.HasMultiplePositions() &&\n         !AxManageHedgingBreakEvenTickets()",
+            self.source,
+        )
+
     def test_partial_profit_exit_switch_remains_hard_disabled(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.source)
 
