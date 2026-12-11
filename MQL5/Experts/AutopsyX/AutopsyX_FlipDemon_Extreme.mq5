@@ -68,6 +68,7 @@
 #include <AutopsyX/TradeLifecycle.mqh>
 #include <AutopsyX/ExecutionEngine.mqh>
 #include <AutopsyX/MultiSymbolExecutionRouter.mqh>
+#include <AutopsyX/MultiSymbolEntryController.mqh>
 #include <AutopsyX/ExecutionLatencyProfiler.mqh>
 #include <AutopsyX/ExecutionQualityJournal.mqh>
 #include <AutopsyX/ExecutionMarkout.mqh> // Broker-confirmed fill markouts; observational only
