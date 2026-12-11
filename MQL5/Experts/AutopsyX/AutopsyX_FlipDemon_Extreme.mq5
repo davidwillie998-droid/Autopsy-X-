@@ -3763,6 +3763,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) Print("FLIPDEMON JOURNAL: new entry blocked; trade journal is not verified as persistent.");
       return(false);
      }
+   if(g_portfolioFillReconciliationBlocked)
+     {
+      if(InpVerboseLogging)
+         Print("FLIPDEMON PORTFOLIO FILL: fresh entry blocked until every confirmed position has durable state, restart and protection records.");
+      return(false);
+     }
 
    // A post-fill exposure breach latches entries until a fresh broker scan proves
    // A distributed reservation left by a prior terminal session is unresolved.
@@ -4861,6 +4867,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(InpExecutionMode!=AX_EXEC_LIVE || !InpEnablePyramidExecution ||
       !g_pyramidReady || g_pyramidReconcilePending ||
       g_accountRiskIntegrityLock || g_accountRiskReconciliationPending ||
+      g_portfolioFillReconciliationBlocked ||
       g_nettingReversalQuarantined || !g_recoveryReady ||
       !g_virtualExitReady || !g_virtualExitRegistry.IsPersisting())
       return(false);
