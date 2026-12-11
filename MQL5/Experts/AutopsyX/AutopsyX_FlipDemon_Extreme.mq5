@@ -9679,6 +9679,20 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
         }
      }
 
+   // Revalidate signal age at the actual dispatch boundary. Broker preflight,
+   // durable intent writes and distributed reservation can consume time after
+   // the opportunity was ranked. A signal valid at ranking must not be sent
+   // after its freshness window has expired.
+   if(failureReason=="")
+     {
+      datetime dispatchTime=TimeCurrent();
+      if(opportunity.signalTime<=0 || dispatchTime<opportunity.signalTime ||
+         (dispatchTime-opportunity.signalTime)>120)
+         failureReason="PORTFOLIO_SIGNAL_EXPIRED_BEFORE_ORDER_SUBMISSION";
+      else if(!g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction))
+         failureReason="PORTFOLIO_SIGNAL_AUTHORITY_INVALIDATED_BEFORE_ORDER_SUBMISSION";
+     }
+
    if(failureReason=="")
      {
       SAxPortfolioEntryResult entryResult;
