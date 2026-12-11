@@ -3747,6 +3747,14 @@ string AxBuildPortfolioIntentComment(const string symbol,const string intentId,
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
                     const bool gapHourRoute=false)
   {
+   // In multi-symbol mode the timer-side portfolio controller is the sole
+   // authority for fresh entries. Suppress the chart-bound legacy funnel.
+   if(g_multiSymbolPortfolio.SymbolCount()>1)
+     {
+      if(InpVerboseLogging)
+         Print("FLIPDEMON LEGACY ENTRY FUNNEL: chart entry suppressed; portfolio controller owns new multi-symbol entries.");
+      return(false);
+     }
    if(!g_autopsy.IsPersisting())
      {
       g_recoveryReady=false;
@@ -9204,13 +9212,17 @@ void AxReconcileConfirmedPortfolioFills(void)
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
          !g_multiSymbolPortfolio.ContainsSymbol(symbol))
          continue;
-      ulong positionId=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-      SAxPositionLifecycleRecord state;
-      if(positionId>0 && g_positionStateRegistry.FindByIdentifier(positionId,state))
-         continue;
+      // Re-run the idempotent handover for every position. A previous
+      // interruption may have persisted position state but not its restart or
+      // virtual-exit companion record.
       if(!AxPersistConfirmedPortfolioPosition(ticket))
-         PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until exact intent and all durable lifecycle records can be verified.",
+        {
+         g_recoveryReady=false;
+         g_hedgingLifecycleLock=true;
+         g_accountRiskIntegrityLock=true;
+         PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until every durable lifecycle record is verified.",
                      symbol,ticket);
+        }
      }
   }
 
@@ -9552,9 +9564,55 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
    return(entryCompleted);
   }
 
+
+void AxReconcileAccountRiskOnTimer(void)
+  {
+   if(!g_accountRiskReconciliationPending) return;
+   SAxAccountRiskSnapshot transactionRisk;
+   string budgetReason="";
+   if(!g_accountRisk.Scan(transactionRisk) || !transactionRisk.exposureKnown ||
+      !AxStampAdaptiveSurvivalBudget(transactionRisk,budgetReason))
+     {
+      g_accountRiskIntegrityLock=true;
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON TIMER RISK RECONCILIATION: exposure unknown; entries locked (%s).",
+                     transactionRisk.failureReason);
+      return;
+     }
+   bool distributedWithinCap=true;
+   string distributedError="";
+   bool distributedOk=(InpExecutionMode!=AX_EXEC_LIVE ||
+      g_distributedRiskCoordinator.Reconcile(transactionRisk,distributedWithinCap,distributedError));
+   if(!distributedOk)
+     {
+      g_accountRiskIntegrityLock=true;
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON TIMER DISTRIBUTED RISK: reconciliation failed; entries remain locked (%s).",
+                     distributedError);
+      return;
+     }
+   double capacityMoney=0.0;
+   string capacityReason="";
+   bool capacityOk=AxAdaptiveSurvivalBudgetWithinCapacity(capacityMoney,capacityReason);
+   g_accountRiskReconciliationPending=false;
+   if(!capacityOk || !distributedWithinCap)
+     {
+      g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON TIMER RISK RECONCILIATION: exposure=%.2f capacity=%.2f reason=%s centralWithinCap=%s; new entries locked.",
+                  transactionRisk.existingRiskMoney,capacityMoney,capacityReason,
+                  distributedWithinCap?"true":"false");
+     }
+   else if(g_accountRiskIntegrityLock && !g_distributedRecoveryPending)
+     {
+      g_accountRiskIntegrityLock=false;
+      Print("FLIPDEMON TIMER RISK RECONCILIATION: fresh broker and distributed snapshots are clean; account risk lock cleared.");
+     }
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   AxReconcileAccountRiskOnTimer();
    if(g_multiSymbolCampaignIntentReady &&
       g_multiSymbolCampaignIntentRegistry.PreparedIntentCount()>0)
      {
@@ -10024,19 +10082,15 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN)
          g_multiSymbolRiskRegistry.RegisterExecutionSuccess(symbol);
 
-      // A confirmed fill on another configured portfolio symbol currently has no
-      // independent campaign owner. Never silently leave that exposure unmanaged.
-      // Quarantine new execution until symbol-keyed campaign routing is integrated.
-      bool unmanagedPortfolioFill=(magic==InpMagicNumber && symbol!=_Symbol &&
-                                   g_multiSymbolPortfolio.ContainsSymbol(symbol));
-      if(unmanagedPortfolioFill)
+      // Off-chart fills are handed to the timer-side exact-intent reconciler.
+      // The controller binds the broker order after OrderSend returns. If the
+      // intent or any lifecycle ledger is missing, the timer applies the lock.
+      bool portfolioFill=(magic==InpMagicNumber && symbol!=_Symbol &&
+                         g_multiSymbolPortfolio.ContainsSymbol(symbol));
+      if(portfolioFill)
         {
-         // Keep existing chart-symbol position management running. The recovery and
-         // account-integrity locks block new exposure without pausing the exit lifecycle.
-         g_recoveryReady=false;
-         g_accountRiskIntegrityLock=true;
          g_accountRiskReconciliationPending=true;
-         PrintFormat("FLIPDEMON MULTI-SYMBOL QUARANTINE: confirmed EA deal=%I64u symbol=%s position_identifier=%I64u has no independent campaign owner. New execution locked pending broker reconciliation.",
+         PrintFormat("FLIPDEMON PORTFOLIO FILL OBSERVED: deal=%I64u symbol=%s position_identifier=%I64u queued for exact-intent and lifecycle reconciliation.",
                      trans.deal,symbol,
                      (ulong)HistoryDealGetInteger(trans.deal,DEAL_POSITION_ID));
         }
