@@ -5963,6 +5963,34 @@ void AxObserveGapHour(void)
 //====================================================================
 // LIFECYCLE
 //====================================================================
+int AxConfiguredPortfolioSymbolCount(void)
+  {
+   string configured=InpPortfolioSymbols;
+   if(StringLen(configured)==0) return(1);
+   string tokens[];
+   ushort separator=StringGetCharacter(",",0);
+   int tokenCount=StringSplit(configured,separator,tokens);
+   if(tokenCount<=0) return(1);
+   string uniqueSymbols[];
+   int uniqueCount=0;
+   for(int i=0;i<tokenCount;i++)
+     {
+      string symbol=tokens[i];
+      StringTrimLeft(symbol);
+      StringTrimRight(symbol);
+      if(symbol=="") continue;
+      bool duplicate=false;
+      for(int j=0;j<uniqueCount;j++)
+         if(uniqueSymbols[j]==symbol) duplicate=true;
+      if(duplicate) continue;
+      int next=uniqueCount+1;
+      if(ArrayResize(uniqueSymbols,next)!=next) return(1);
+      uniqueSymbols[uniqueCount++]=symbol;
+     }
+   return(MathMax(1,uniqueCount));
+  }
+
+
 int OnInit(void)
   {
    if(!MathIsValidNumber(InpExtremeRiskPercent) || InpExtremeRiskPercent<=0.0)
@@ -5980,20 +6008,35 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
-   // Capture account and symbol capabilities from live MT5 metadata. Account labels such as
-   // Pro/ECN/Raw/Cent are not inferred because MT5 does not expose a universal account-type field.
-   if(!g_brokerCompatibility.Capture(_Symbol,g_brokerSnapshot))
+   // Account-wide capability is separated from the chart symbol. A portfolio
+   // instance may be attached to any chart, so every configured market is
+   // validated by its own adapter and broker preflight instead of inheriting
+   // the chart symbol's metadata.
+   bool multiSymbolUniverseRequested=(AxConfiguredPortfolioSymbolCount()>1);
+   if(multiSymbolUniverseRequested)
      {
-      PrintFormat("FLIPDEMON UBCE: compatibility snapshot failed closed (%s).",
-                  g_brokerSnapshot.validationReason);
-      return(INIT_FAILED);
+      if(!g_brokerCompatibility.CaptureAccountOnly(g_brokerSnapshot))
+        {
+         PrintFormat("FLIPDEMON UBCE: account capability snapshot failed closed (%s).",
+                     g_brokerSnapshot.validationReason);
+         return(INIT_FAILED);
+        }
+      g_brokerCompatibility.Log(g_brokerSnapshot);
+      Print("FLIPDEMON UBCE: multi-symbol mode uses account-level capability capture; each portfolio symbol is validated independently.");
      }
-   g_brokerCompatibility.Log(g_brokerSnapshot);
-
-   // Retain detailed diagnostics and stricter symbol preflight. There is no broker-name allowlist:
-   // broker names are descriptive metadata, while actual capabilities decide compatibility.
-   if(!AxLogBrokerCompatibility())
-      return(INIT_FAILED);
+   else
+     {
+      if(!g_brokerCompatibility.Capture(_Symbol,g_brokerSnapshot))
+        {
+         PrintFormat("FLIPDEMON UBCE: compatibility snapshot failed closed (%s).",
+                     g_brokerSnapshot.validationReason);
+         return(INIT_FAILED);
+        }
+      g_brokerCompatibility.Log(g_brokerSnapshot);
+      // Retain detailed diagnostics and stricter single-symbol preflight.
+      if(!AxLogBrokerCompatibility())
+         return(INIT_FAILED);
+     }
 
    // Unsupported position-management models must block LIVE execution, not analysis.
    // ANALYSIS_ONLY sends no broker orders and must remain attachable for observation,
@@ -6449,11 +6492,14 @@ int OnInit(void)
    g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_executionEligibility.Configure(1.2,0.0);
    bool executionAdapterReady=g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
-   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE)
+   bool chartExecutionRequired=(g_multiSymbolPortfolio.SymbolCount()<=1);
+   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE && chartExecutionRequired)
      {
-      Print("FLIPDEMON INIT FAILED: LIVE execution requires a supported broker filling policy.");
+      Print("FLIPDEMON INIT FAILED: single-symbol LIVE execution requires a supported chart-symbol filling policy.");
       return(INIT_FAILED);
      }
+   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE && !chartExecutionRequired)
+      Print("FLIPDEMON: chart-symbol adapter unavailable; multi-symbol LIVE uses the independently initialized portfolio symbol adapters.");
    if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
       Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
    g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
