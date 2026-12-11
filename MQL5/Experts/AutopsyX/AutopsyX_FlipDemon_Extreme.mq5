@@ -9338,7 +9338,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
   {
    // This controller routes real broker orders. PAPER_EXECUTION is a
    // simulator and must never reach CExecutionEngine through this function.
-   if(InpExecutionMode!=AX_EXEC_LIVE) return(false);
+   if(InpExecutionMode!=AX_EXEC_LIVE ||
+      AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+      return(false);
    string symbol=opportunity.symbol;
    ENUM_AX_DIR direction=opportunity.direction;
    if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
