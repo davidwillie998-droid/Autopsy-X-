@@ -9693,6 +9693,35 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          failureReason="PORTFOLIO_SIGNAL_AUTHORITY_INVALIDATED_BEFORE_ORDER_SUBMISSION";
      }
 
+   // The entry plan and broker preflight used earlier quotes. Recheck the
+   // executable side immediately before dispatch and reject material drift
+   // rather than silently spending the original risk budget at a worse price.
+   if(failureReason=="")
+     {
+      MqlTick dispatchQuote;
+      datetime quoteClock=TimeTradeServer();
+      if(quoteClock<=0) quoteClock=TimeCurrent();
+      if(!SymbolInfoTick(symbol,dispatchQuote) ||
+         dispatchQuote.bid<=0.0 || dispatchQuote.ask<=0.0 ||
+         dispatchQuote.ask<dispatchQuote.bid || dispatchQuote.time<=0 ||
+         quoteClock<=0 || dispatchQuote.time>quoteClock ||
+         (quoteClock-dispatchQuote.time)>5)
+         failureReason="PORTFOLIO_DISPATCH_QUOTE_INVALID_OR_STALE";
+      else
+        {
+         double dispatchPrice=(direction==AX_DIR_BUY)?dispatchQuote.ask:dispatchQuote.bid;
+         double dispatchPoint=SymbolInfoDouble(symbol,SYMBOL_POINT);
+         double dispatchTickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+         double maxDriftPoints=(double)MathMax(1,deviationPoints);
+         if(dispatchPoint<=0.0 || dispatchTickSize<=0.0 ||
+            !MathIsValidNumber(dispatchPrice) || dispatchPrice<=0.0 ||
+            !MathIsValidNumber(entryPrice) || entryPrice<=0.0 ||
+            MathAbs(dispatchPrice-entryPrice)>
+               maxDriftPoints*dispatchPoint+dispatchTickSize*0.5)
+            failureReason="PORTFOLIO_EXECUTABLE_PRICE_MOVED_BEYOND_APPROVED_DEVIATION";
+        }
+     }
+
    if(failureReason=="")
      {
       SAxPortfolioEntryResult entryResult;
