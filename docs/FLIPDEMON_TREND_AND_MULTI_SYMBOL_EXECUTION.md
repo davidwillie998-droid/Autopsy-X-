@@ -11,8 +11,8 @@ Confirmed positions are keyed by broker position identifier and stored in symbol
 ## Execution modes
 
 - **ANALYSIS_ONLY:** scans and reports opportunities. It sends no broker orders and remains the default.
-- **PAPER_EXECUTION:** multi-symbol PAPER is refused because a complete simulated-fill and virtual lifecycle is not available. It must never fall through to the real broker adapter.
-- **LIVE_EXECUTION:** multi-symbol routing is available only when per-symbol adapters, durable registries, broker preflight, account-risk gates and recovery prerequisites are ready. Emergency direction controls and account risk shutdowns remain authoritative.
+- **PAPER_EXECUTION:** multi-symbol PAPER uses an independent virtual-fill engine. It records simulated entries and full exits in an append-only, flushed journal, replays open campaigns after restart, marks positions from each symbol's bid/ask, and closes the full campaign at its stop, target or a confirmed opposite signal. It has no broker-order API and never falls through to CTrade or OrderSend. Existing virtual stop-risk is deducted from the remaining monetary capacity before another paper lot is sized. Same-direction campaigns are not subject to an arbitrary EA position-count ceiling; opposing campaigns on one symbol are refused until the current direction has fully exited.
+- **LIVE_EXECUTION:** multi-symbol routing is available on accounts where the broker permits the requested operation, when per-symbol adapters, durable registries, broker preflight, account-risk gates and recovery prerequisites are ready. There is no demo-account-only gate. Selecting LIVE explicitly authorizes broker orders, so native compilation, Strategy Tester coverage and controlled broker validation remain mandatory before deployment. Emergency direction controls, broker permissions, account risk shutdowns and unresolved recovery locks remain authoritative.
 
 ## Position and risk policy
 
