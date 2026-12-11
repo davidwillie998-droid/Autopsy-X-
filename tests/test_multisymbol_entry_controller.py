@@ -48,6 +48,20 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertLess(diagnostic_close, selector)
         self.assertIn("reportPortfolioScan && InpVerboseLogging", scan)
 
+    def test_portfolio_lot_plan_passes_account_wide_monetary_gate(self):
+        timer = MAIN[MAIN.index("void OnTimer(void)"):MAIN.index("void OnDeinit(")]
+        scan = timer[timer.index("datetime portfolioNow=TimeCurrent();"):timer.index("AxObserveGapHour();")]
+        sizing = scan.index("g_multiSymbolPortfolio.CalculateLotSizeFromMoney(")
+        account_gate = scan.index("g_accountRisk.EvaluateMonetaryWithReservations(")
+        ready_log = scan.index("FLIPDEMON ADAPTIVE LOT PLAN READY")
+        self.assertLess(sizing, account_gate)
+        self.assertLess(account_gate, ready_log)
+        self.assertIn("selectedOpportunity.symbol,selectedOpportunity.direction", scan)
+        self.assertIn("candidateLots,candidateStop,candidateDeviationPoints", scan)
+        self.assertIn("grossCapacity,reservedCapacity", scan)
+        self.assertIn("FLIPDEMON PORTFOLIO ACCOUNT RISK BLOCKED", scan)
+        self.assertIn("action=PLAN_ONLY", scan)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
