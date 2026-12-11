@@ -121,5 +121,35 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("g_distributedNoSendPending", MAIN)
         self.assertIn("g_distributedRiskCoordinator.ResolveNoSend(", MAIN)
 
+
+    def test_fill_success_receipt_is_once_per_position_identity(self):
+        registry = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh").read_text(encoding="utf-8")
+        self.assertIn("RegisterExecutionSuccessOnce", registry)
+        self.assertIn("m_appliedOpenIdentifiers", registry)
+        self.assertIn("m_appliedOpenSymbols", registry)
+        persistence = MAIN[MAIN.index("bool AxPersistConfirmedPortfolioPosition"):MAIN.index("void AxReconcileConfirmedPortfolioFills")]
+        self.assertEqual(persistence.count("RegisterExecutionSuccessOnce("), 1)
+        self.assertNotIn("g_recoveryReady=false", persistence)
+        self.assertNotIn("g_hedgingLifecycleLock=true", persistence)
+
+    def test_portfolio_request_failures_are_attributed_for_chart_and_off_chart_symbols(self):
+        callback = MAIN[MAIN.index("void OnTradeTransaction"):MAIN.index("void OnDeinit(")]
+        request = callback[callback.index("bool portfolioExecutionRequest"):callback.index("if(relevant)")]
+        self.assertIn("g_multiSymbolPortfolio.SymbolCount()>1", request)
+        self.assertIn("RegisterExecutionFailure(symbol)", request)
+        self.assertNotIn("symbol!=_Symbol", request)
+        self.assertNotIn("RegisterExecutionSuccess(symbol)", callback)
+
+    def test_adaptive_deviation_and_order_latency_are_used_by_portfolio_router(self):
+        helper = MAIN[MAIN.index("bool AxExecutePortfolioOpportunity"):MAIN.index("void AxReconcileAccountRiskOnTimer")]
+        self.assertIn("g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints)", helper)
+        self.assertIn("g_executionLatency.RecordOrderCall(GetMicrosecondCount()-portfolioOrderCallStartUs)", helper)
+
+    def test_quote_freshness_rejects_future_and_stale_ticks(self):
+        preflight = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolBrokerPreflight.mqh").read_text(encoding="utf-8")
+        self.assertIn("tick.time>quoteClock", preflight)
+        self.assertIn("(quoteClock-tick.time)>maxQuoteAgeSeconds", preflight)
+        self.assertIn("SYMBOL_QUOTE_STALE_OR_FUTURE_DATED", preflight)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
