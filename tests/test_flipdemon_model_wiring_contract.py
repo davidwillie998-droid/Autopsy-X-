@@ -83,7 +83,12 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry.Init(portfolioSymbols", self.ea)
         self.assertIn("g_multiSymbolRiskRegistry.OnTickHousekeepingAll();", self.ea)
         self.assertEqual(0, self.ea.count("g_risk.CalculateLotSizeFromMoney("))
-        self.assertEqual(4, self.ea.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertEqual(3, self.ea.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertIn("g_multiSymbolPortfolio.CalculateLotSizeFromMoney(", self.ea)
+        portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8-sig")
+        trend = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("m_contexts[index].CalculateLotSizeFromMoney(", portfolio)
+        self.assertIn("riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,", trend)
 
     def test_primary_scorer_uses_canonical_four_engine_contract(self):
         tick = extract_function(self.ea, "AxProcessTick")
