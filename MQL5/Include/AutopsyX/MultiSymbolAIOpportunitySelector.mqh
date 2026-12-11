@@ -25,6 +25,8 @@ class CMultiSymbolAIOpportunitySelector
   {
 private:
    SAxAIOpportunity m_best;
+   SAxAIOpportunity m_candidates[];
+   int              m_count;
 
    void ClearCandidate(void)
      {
@@ -39,20 +41,39 @@ private:
       m_best.rejectionReason="NO_ELIGIBLE_OPPORTUNITY";
      }
 
+   bool IsBetter(const SAxAIOpportunity &left,
+                 const SAxAIOpportunity &right) const
+     {
+      if(left.intelligenceScore!=right.intelligenceScore)
+         return(left.intelligenceScore>right.intelligenceScore);
+      if(left.confidence!=right.confidence)
+         return(left.confidence>right.confidence);
+      if(left.directionalScore!=right.directionalScore)
+         return(left.directionalScore>right.directionalScore);
+      return(StringCompare(left.symbol,right.symbol)<0);
+     }
+
 public:
                      CMultiSymbolAIOpportunitySelector(void)
      {
+      m_count=0;
       ClearCandidate();
      }
 
    void Reset(void)
      {
+      m_count=0;
+      int resizeResult=ArrayResize(m_candidates,0);
+      if(resizeResult<0)
+         Print("FLIPDEMON AI SELECTOR: candidate array reset failed; ranked results remain empty.");
       ClearCandidate();
      }
 
    // This is a local, deterministic intelligence layer. It does not call an
    // external LLM, invent signals, or override symbol-specific entry authority.
    // Every candidate must already pass that symbol's own signal and trend gates.
+   // All eligible symbols are retained in deterministic rank order so a rejected
+   // top-ranked market cannot starve the next executable opportunity.
    bool Consider(const string symbol,const SAxScore &score,
                  const bool initialized,const bool directionReady,
                  const bool signalReady,const bool allowsBuy,
@@ -60,9 +81,6 @@ public:
                  const bool trendAllowsSell,const double bid,const double ask,
                  const datetime now,const int maximumSignalAgeSeconds)
      {
-      // A directional score without a current executable quote is not an
-      // opportunity. Reject missing, crossed or otherwise invalid markets here,
-      // before this symbol can win portfolio ranking.
       if(StringLen(symbol)==0 || !initialized || !directionReady || !signalReady ||
          !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
          bid<=0.0 || ask<=0.0 || ask<bid)
@@ -90,45 +108,68 @@ public:
       else
          return(false);
 
-      double confidence=AxClampD(score.confidence,0.0,100.0);
-      directionalScore=AxClampD(directionalScore,0.0,100.0);
-      // Confidence leads; directional strength confirms; trend agreement is
-      // mandatory above and receives a bounded contribution to the ranking.
-      double intelligenceScore=0.50*confidence+
-                               0.35*directionalScore+
-                               0.15*trendConfluence;
-      intelligenceScore=AxClampD(intelligenceScore,0.0,100.0);
+      SAxAIOpportunity candidate;
+      candidate.valid=true;
+      candidate.symbol=symbol;
+      candidate.direction=direction;
+      candidate.confidence=AxClampD(score.confidence,0.0,100.0);
+      candidate.directionalScore=AxClampD(directionalScore,0.0,100.0);
+      candidate.trendConfluence=trendConfluence;
+      candidate.intelligenceScore=AxClampD(
+         0.50*candidate.confidence+
+         0.35*candidate.directionalScore+
+         0.15*candidate.trendConfluence,0.0,100.0);
+      candidate.signalTime=score.time;
+      candidate.rejectionReason="";
 
-      bool better=(!m_best.valid ||
-                   intelligenceScore>m_best.intelligenceScore ||
-                   (intelligenceScore==m_best.intelligenceScore &&
-                    confidence>m_best.confidence) ||
-                   (intelligenceScore==m_best.intelligenceScore &&
-                    confidence==m_best.confidence &&
-                    directionalScore>m_best.directionalScore) ||
-                   (intelligenceScore==m_best.intelligenceScore &&
-                    confidence==m_best.confidence &&
-                    directionalScore==m_best.directionalScore &&
-                    StringCompare(symbol,m_best.symbol)<0));
-      if(!better)
+      bool becameBest=(m_count==0 || IsBetter(candidate,m_best));
+      int insertAt=m_count;
+      for(int i=0;i<m_count;i++)
+        {
+         if(IsBetter(candidate,m_candidates[i]))
+           {
+            insertAt=i;
+            break;
+           }
+        }
+
+      int next=m_count+1;
+      if(ArrayResize(m_candidates,next)!=next)
+        {
+         PrintFormat("FLIPDEMON AI SELECTOR: could not retain ranked candidate for %s.",symbol);
          return(false);
+        }
+      for(int move=m_count;move>insertAt;move--)
+         m_candidates[move]=m_candidates[move-1];
+      m_candidates[insertAt]=candidate;
+      m_count=next;
+      if(insertAt==0)
+         m_best=candidate;
+      return(becameBest);
+     }
 
-      m_best.valid=true;
-      m_best.symbol=symbol;
-      m_best.direction=direction;
-      m_best.intelligenceScore=intelligenceScore;
-      m_best.confidence=confidence;
-      m_best.directionalScore=directionalScore;
-      m_best.trendConfluence=trendConfluence;
-      m_best.signalTime=score.time;
-      m_best.rejectionReason="";
-      return(true);
+   bool GetAt(const int rank,SAxAIOpportunity &opportunity) const
+     {
+      if(rank<0 || rank>=m_count)
+         return(false);
+      opportunity=m_candidates[rank];
+      return(opportunity.valid);
+     }
+
+   int Count(void) const
+     {
+      return(m_count);
      }
 
    bool GetBest(SAxAIOpportunity &opportunity) const
      {
+      if(m_count>0)
+        {
+         opportunity=m_candidates[0];
+         return(opportunity.valid);
+        }
       opportunity=m_best;
-      return(m_best.valid);
+      return(false);
      }
   };
 
