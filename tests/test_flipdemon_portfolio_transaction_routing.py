@@ -76,6 +76,16 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         journal = (ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh").read_text(encoding="utf-8")
         self.assertIn("bool FindByBrokerComment(const string brokerComment", journal)
 
+    def test_transient_portfolio_fill_handover_does_not_set_restart_only_locks(self):
+        start = EA.index("bool AxExecutePortfolioOpportunity(")
+        end = EA.index("void AxReconcileAccountRiskOnTimer(", start)
+        controller = EA[start:end]
+        failure = controller[controller.index("if(!lifecyclePersisted)"):controller.index("if(reservationActive)", controller.index("if(!lifecyclePersisted)"))]
+        self.assertIn("g_portfolioFillReconciliationBlocked=true", failure)
+        self.assertIn("g_accountRiskIntegrityLock=true", failure)
+        self.assertNotIn("g_hedgingLifecycleLock=true", failure)
+        self.assertNotIn("g_recoveryReady=false", failure)
+
     def test_off_chart_definitive_rejection_resolves_its_distributed_reservation(self):
         handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(")]
         self.assertIn("bool portfolioExecutionRequest=false;", handler)
@@ -110,9 +120,15 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         start = EA.index("void AxReconcileConfirmedPortfolioFills(")
         reconcile = EA[start:EA.index("bool AxProcessOffChartPositionLifecycle(", start)]
         self.assertIn("AxPersistConfirmedPortfolioPosition(ticket)", reconcile)
-        self.assertIn("g_hedgingLifecycleLock=true", reconcile)
+        self.assertIn("g_portfolioFillReconciliationBlocked=true", reconcile)
         self.assertIn("g_accountRiskIntegrityLock=true", reconcile)
-        self.assertIn("every durable lifecycle record is verified", reconcile)
+        self.assertNotIn("g_hedgingLifecycleLock=true", reconcile)
+        self.assertNotIn("g_recoveryReady=false", reconcile)
+        self.assertIn("idempotent retry", reconcile)
+
+        timer = EA[EA.index("void OnTimer(void)"): ]
+        self.assertLess(timer.index("ReconcilePreparedOrders("),
+                        timer.index("AxReconcileConfirmedPortfolioFills();"))
 
 
 if __name__ == "__main__":
