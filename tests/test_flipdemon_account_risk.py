@@ -385,7 +385,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
     def test_portfolio_entry_acquires_mutex_before_final_risk_scan_and_releases(self):
         source = (Path(__file__).resolve().parents[1] /
                   "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
-        start = source.index("bool AxExecuteMultiSymbolPortfolioOpportunity(")
+        start = source.index("bool AxExecutePortfolioOpportunity(")
         end = source.index("void AxReconcileAccountRiskOnTimer()", start)
         block = source[start:end]
         acquire = block.index("g_accountRiskCoordinator.TryAcquire()")
