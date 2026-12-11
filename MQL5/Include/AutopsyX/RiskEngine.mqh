@@ -380,6 +380,14 @@ public:
       PushTradeTime(TimeCurrent());
      }
 
+   // Restore the durable loss streak at startup without pretending that old
+   // campaigns closed inside the current rolling trade-count window.
+   void              RestoreTradeClosed(const double netProfit)
+     {
+      if(netProfit<0) m_consecutiveLosses++;
+      else if(netProfit>0) m_consecutiveLosses=0;
+     }
+
    void              RegisterFlip(void) { m_flipsToday++; }
 
    int               TradesInRollingWindow(void) const
