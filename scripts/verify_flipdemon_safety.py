@@ -14,6 +14,7 @@ RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
 MULTI_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh"
 PAPER_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolPaperExecution.mqh"
+EMERGENCY = ROOT / "MQL5/Include/AutopsyX/EmergencyControls.mqh"
 MULTI_RISK = ROOT / "MQL5/Include/AutopsyX/MultiSymbolRiskRegistry.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
 VIRTUAL_EXIT = ROOT / "MQL5/Include/AutopsyX/VirtualExitRegistry.mqh"
@@ -40,6 +41,7 @@ risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
 multi_execution = MULTI_EXEC.read_text(encoding="utf-8")
 paper_execution = PAPER_EXEC.read_text(encoding="utf-8")
+emergency = EMERGENCY.read_text(encoding="utf-8")
 multi_risk = MULTI_RISK.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
 virtual_exit = VIRTUAL_EXIT.read_text(encoding="utf-8")
@@ -102,6 +104,11 @@ require("OrderSend(" not in paper_execution
         and "CTrade" not in paper_execution
         and "PositionOpen(" not in paper_execution,
         "paper execution has no broker-order capability")
+require("CanEnterPaperDirection(opportunity.direction,gateReason)" in ea
+        and "bool              CanEnterPaperDirection(" in emergency
+        and 'if(m_executionMode!=AX_EXEC_PAPER)' in emergency
+        and "if(m_executionMode!=AX_EXEC_LIVE)" in emergency,
+        "paper uses its own direction gate while real broker entry remains LIVE-only")
 live_start = ea.index("bool AxExecutePortfolioOpportunity(")
 live_end = ea.index("\n\n", live_start)
 live_entry_gate = ea[live_start:live_end]
