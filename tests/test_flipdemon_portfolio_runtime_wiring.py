@@ -36,6 +36,17 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("FLIPDEMON PORTFOLIO SCAN", timer)
         self.assertIn("portfolioNow-g_multiSymbolLastScanReport>=60", timer)
 
+    def test_portfolio_lot_sizing_uses_the_same_symbol_owned_market_context(self):
+        trend = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
+        portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+        timer = EA[EA.index("void OnTimer(void)"):]
+        self.assertIn('#include "MultiSymbolRiskRegistry.mqh"', trend)
+        self.assertIn("riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,", trend)
+        self.assertIn("m_contexts[index].CalculateLotSizeFromMoney(", portfolio)
+        self.assertIn("g_multiSymbolPortfolio.CalculateLotSizeFromMoney(", timer)
+        self.assertIn("g_multiSymbolRiskRegistry,selectedOpportunity.symbol", timer)
+        self.assertNotIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(\n                        selectedOpportunity.symbol", timer)
+
     def test_runtime_does_not_claim_cross_symbol_execution(self):
         self.assertIn('cross-symbol order routing is not enabled.', EA)
 
