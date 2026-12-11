@@ -9864,25 +9864,31 @@ void OnTimer(void)
      {
       string paperSignalSymbols[];
       int paperSignalDirections[];
+      int paperTrendDirections[];
       for(int paperSymbolIndex=0;
           paperSymbolIndex<g_multiSymbolPortfolio.SymbolCount();paperSymbolIndex++)
         {
          SAxPortfolioSymbolSnapshot paperSnapshot;
          if(!g_multiSymbolPortfolio.GetSnapshotAt(paperSymbolIndex,paperSnapshot) ||
-            !paperSnapshot.signalReady)
+            !paperSnapshot.initialized || !paperSnapshot.directionReady)
             continue;
-         int paperDirection=paperSnapshot.allowsBuy?(int)AX_DIR_BUY:
-                            (paperSnapshot.allowsSell?(int)AX_DIR_SELL:0);
-         if(paperDirection==0) continue;
+         int paperDirection=paperSnapshot.signalReady?
+            (paperSnapshot.allowsBuy?(int)AX_DIR_BUY:
+             (paperSnapshot.allowsSell?(int)AX_DIR_SELL:0)):0;
+         int paperTrendDirection=paperSnapshot.trendAllowsBuy?(int)AX_DIR_BUY:
+                                 (paperSnapshot.trendAllowsSell?(int)AX_DIR_SELL:0);
          int paperCount=ArraySize(paperSignalSymbols);
          if(ArrayResize(paperSignalSymbols,paperCount+1)!=paperCount+1 ||
-            ArrayResize(paperSignalDirections,paperCount+1)!=paperCount+1)
+            ArrayResize(paperSignalDirections,paperCount+1)!=paperCount+1 ||
+            ArrayResize(paperTrendDirections,paperCount+1)!=paperCount+1)
             break;
          paperSignalSymbols[paperCount]=paperSnapshot.symbol;
          paperSignalDirections[paperCount]=paperDirection;
+         paperTrendDirections[paperCount]=paperTrendDirection;
         }
       if(!g_multiSymbolPaperExecution.Manage(
-            paperSignalSymbols,paperSignalDirections,InpCommissionPerLot))
+            paperSignalSymbols,paperSignalDirections,paperTrendDirections,
+            InpCommissionPerLot))
          PrintFormat("FLIPDEMON PAPER MANAGEMENT LOCK: virtual campaign management failed (%s). New paper entries remain blocked.",
                      g_multiSymbolPaperExecution.FailureReason());
      }
