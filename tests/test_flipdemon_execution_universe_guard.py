@@ -32,6 +32,15 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
         self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
 
+    def test_multi_symbol_startup_is_not_bound_to_the_chart_symbol(self):
+        broker = (ROOT / "MQL5/Include/AutopsyX/BrokerCompatibility.mqh").read_text(encoding="utf-8")
+        self.assertIn("AxConfiguredPortfolioSymbolCount()>1", EA)
+        self.assertIn("g_brokerCompatibility.CaptureAccountOnly(g_brokerSnapshot)", EA)
+        self.assertIn("bool CaptureAccountOnly(SAxBrokerCompatibilitySnapshot &out) const", broker)
+        self.assertIn("HEDGING_TICKET_LIFECYCLE_ACTIVE", broker)
+        self.assertIn("out.positionManagementCapability=AX_CAPABILITY_SUPPORTED;", broker)
+        self.assertIn("bool chartExecutionRequired=(g_multiSymbolPortfolio.SymbolCount()<=1);", EA)
+
     def test_live_and_paper_portfolio_modes_have_separate_execution_routes(self):
         self.assertIn(
             "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)",
