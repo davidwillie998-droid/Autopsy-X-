@@ -82,14 +82,20 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("g_multiSymbolExecutionRouter.ClosePosition(", close)
         self.assertIn("g_multiSymbolExecutionRouter.Contains(live.symbol)", close)
 
-    def test_planning_path_does_not_claim_to_submit_orders(self):
+    def test_live_portfolio_controller_is_called_only_after_broker_preflight(self):
         timer = EA[EA.index("void OnTimer(void)"):]
         start = timer.index("g_multiSymbolPortfolio.BuildEntryPlan(")
         end = timer.index("AxObserveGapHour();", start)
         plan = timer[start:end]
+        preflight = plan.index("g_multiSymbolBrokerPreflight.ValidateMarketEntry(")
+        submit = plan.index("AxExecutePortfolioOpportunity(selectedOpportunity);")
+        self.assertLess(preflight, submit)
         self.assertNotIn("OpenMarket(", plan)
+        controller = EA[EA.index("bool AxExecutePortfolioOpportunity("):EA.index("void OnTimer(void)")]
+        self.assertIn("g_multiSymbolEntryController.Execute(", controller)
+        self.assertIn("AxPersistConfirmedPortfolioPosition(entryResult.positionTicket)", controller)
+        self.assertIn("g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent()", controller)
         self.assertIn("action=PLAN_ONLY", plan)
-        self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
 
 if __name__ == "__main__":
