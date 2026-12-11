@@ -9416,7 +9416,7 @@ bool AxExecutePortfolioPaperOpportunity(const SAxAIOpportunity &opportunity,
       g_engineState!=AX_ENGINE_ACTIVE)
       return(false);
    string gateReason="";
-   if(!g_emergency.CanEnterDirection(opportunity.direction,gateReason) ||
+   if(!g_emergency.CanEnterPaperDirection(opportunity.direction,gateReason) ||
       !g_multiSymbolPortfolio.SignalAllowsDirection(opportunity.symbol,opportunity.direction))
       return(false);
    string reason="";
