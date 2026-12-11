@@ -143,7 +143,6 @@ private:
             return(false);
            }
         }
-      FileClose(handle);
       // A portfolio list may change between restarts. Retain and manage every
       // still-open virtual campaign from the durable journal, even when its
       // symbol is no longer eligible for new entries in the current universe.
@@ -151,11 +150,10 @@ private:
          if(m_campaigns[activeIndex].active &&
             !SymbolSelect(m_campaigns[activeIndex].symbol,true))
            {
-            {
-             FileClose(handle);
-             m_failureReason="OPEN_PAPER_CAMPAIGN_SYMBOL_UNAVAILABLE_AFTER_RESTART";
-             return(false);
-            }
+            FileClose(handle);
+            m_failureReason="OPEN_PAPER_CAMPAIGN_SYMBOL_UNAVAILABLE_AFTER_RESTART";
+            return(false);
+           }
       FileSeek(handle,0,SEEK_END);
       m_file=handle;
       return(true);
