@@ -9312,6 +9312,29 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       opportunity.signalTime<=0 || TimeCurrent()<opportunity.signalTime ||
       (TimeCurrent()-opportunity.signalTime)>120) return(false);
 
+   string entryGateReason="";
+   if(!g_emergency.CanEnterDirection(direction,entryGateReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=%s",
+                     symbol,entryGateReason);
+      return(false);
+     }
+   if(g_risk.IsKilled() || g_risk.DailyLossLimitBreached())
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=GLOBAL_RISK_SHUTDOWN",
+                     symbol);
+      return(false);
+     }
+   if(!g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=SYMBOL_SIGNAL_AUTHORITY_REJECTED",
+                     symbol);
+      return(false);
+     }
+
    if(g_accountRiskIntegrityLock || g_distributedRecoveryPending ||
       g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
       g_portfolioFillReconciliationBlocked ||
