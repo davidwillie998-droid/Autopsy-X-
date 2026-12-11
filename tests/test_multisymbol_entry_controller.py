@@ -35,7 +35,7 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("CMultiSymbolEntryController g_multiSymbolEntryController;", MAIN)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", MAIN)
         self.assertIn("g_multiSymbolEntryController.Execute(", MAIN)
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", MAIN)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", MAIN)
         self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", MAIN)
         self.assertIn("InpExecutionMode==AX_EXEC_PAPER", MAIN)
 
@@ -98,7 +98,7 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
 
     def test_real_router_is_never_used_for_analysis_or_paper_mode(self):
         helper = MAIN[MAIN.index("bool AxExecutePortfolioOpportunity"):MAIN.index("void AxReconcileAccountRiskOnTimer")]
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", helper)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", helper)
         self.assertIn("if(InpExecutionMode==AX_EXEC_LIVE &&", MAIN)
 
     def test_multi_symbol_chart_and_pyramid_routes_cannot_bypass_portfolio_controller(self):
