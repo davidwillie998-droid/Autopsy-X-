@@ -98,5 +98,16 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("action=PLAN_ONLY", plan)
 
 
+    def test_netting_mode_preserves_symbol_ownership_without_hedging_position_cap(self):
+        controller = EA[EA.index("bool AxExecutePortfolioOpportunity("):EA.index("void AxReconcileAccountRiskOnTimer(")]
+        self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_NETTING", controller)
+        self.assertIn("ACCOUNT_MARGIN_MODE_EXCHANGE", controller)
+        self.assertIn("NETTING_SYMBOL_ALREADY_HAS_ACTIVE_PORTFOLIO_CAMPAIGN", controller)
+        self.assertIn("NETTING_SYMBOL_HAS_FOREIGN_POSITION", controller)
+        self.assertIn("Same-direction hedging legs remain permitted; there is no EA cap.", controller)
+        self.assertNotIn("InpMaxOpenPositions", EA)
+        self.assertNotIn("InpMaxPositionsPerSymbol", EA)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
