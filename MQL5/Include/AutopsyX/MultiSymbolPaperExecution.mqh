@@ -105,19 +105,15 @@ private:
 
    bool Recover(void)
      {
-      int handle=FileOpen(m_fileName,FILE_READ|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
+      // Open once for read/write. FILE_WRITE creates a missing journal while
+      // preserving an existing one, avoiding a destructive create fallback.
+      int handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
       if(handle==INVALID_HANDLE)
         {
-         handle=FileOpen(m_fileName,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
-         if(handle==INVALID_HANDLE)
-           {
-            m_failureReason="PAPER_JOURNAL_CREATE_FAILED";
-            return(false);
-           }
-         FileFlush(handle);
-         FileClose(handle);
-         return(true);
+         m_failureReason="PAPER_JOURNAL_OPEN_OR_CREATE_FAILED";
+         return(false);
         }
+      FileSeek(handle,0,SEEK_SET);
       while(!FileIsEnding(handle))
         {
          string event=FileReadString(handle);
@@ -155,9 +151,13 @@ private:
          if(m_campaigns[activeIndex].active &&
             !SymbolSelect(m_campaigns[activeIndex].symbol,true))
            {
-            m_failureReason="OPEN_PAPER_CAMPAIGN_SYMBOL_UNAVAILABLE_AFTER_RESTART";
-            return(false);
-           }
+            {
+             FileClose(handle);
+             m_failureReason="OPEN_PAPER_CAMPAIGN_SYMBOL_UNAVAILABLE_AFTER_RESTART";
+             return(false);
+            }
+      FileSeek(handle,0,SEEK_END);
+      m_file=handle;
       return(true);
      }
 
@@ -235,13 +235,11 @@ public:
       m_fileName=StringFormat("AutopsyX_Paper_%I64u_%I64u_%u.csv",
                               accountLogin,m_magic,serverHash);
       if(!Recover()) return(false);
-      m_file=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
       if(m_file==INVALID_HANDLE)
         {
-         m_failureReason="PAPER_JOURNAL_OPEN_FAILED";
+         m_failureReason="PAPER_JOURNAL_RECOVERY_HANDLE_MISSING";
          return(false);
         }
-      FileSeek(m_file,0,SEEK_END);
       m_persisting=true;
       m_ready=true;
       m_failureReason="";
