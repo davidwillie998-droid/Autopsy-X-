@@ -58,18 +58,30 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("g_accountRiskIntegrityLock=true", order_branch)
         self.assertIn("new execution locked.", order_branch)
 
-    def test_confirmed_non_chart_portfolio_fill_is_quarantined(self):
-        handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(", EA.index("void OnTradeTransaction("))]
-        quarantine = handler[handler.index("bool unmanagedPortfolioFill"):handler.index("// Entry deals dirty the campaign ledger")]
-        self.assertIn("magic==InpMagicNumber && symbol!=_Symbol", quarantine)
-        self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", quarantine)
-        self.assertIn("g_recoveryReady=false", quarantine)
-        self.assertNotIn("g_hedgingLifecycleLock=true", quarantine)
-        self.assertIn("g_accountRiskIntegrityLock=true", quarantine)
-        tick = EA[EA.index("void AxProcessTick(void)"):EA.index("void OnTick(void)")]
-        self.assertIn("if(g_hedgingLifecycleLock)", tick)
-        self.assertIn("if(!g_recoveryReady)", EA[EA.index("bool AxAttemptEntry("):EA.index("void AxProcessTick(void)")])
-        self.assertIn("position_identifier=%I64u", quarantine)
+    def test_confirmed_non_chart_portfolio_fill_queues_exact_intent_reconciliation(self):
+        start = EA.index("void OnTradeTransaction(")
+        handler = EA[start:EA.index("void OnChartEvent(", start)]
+        handover = handler[handler.index("bool portfolioFill"):handler.index("// Entry deals dirty the campaign ledger")]
+        self.assertIn("magic==InpMagicNumber && symbol!=_Symbol", handover)
+        self.assertIn("g_multiSymbolPortfolio.ContainsSymbol(symbol)", handover)
+        self.assertIn("g_accountRiskReconciliationPending=true", handover)
+        self.assertIn("position_identifier=%I64u", handover)
+        self.assertNotIn("g_recoveryReady=false", handover)
+        self.assertNotIn("g_accountRiskIntegrityLock=true", handover)
+
+        timer_start = EA.index("void AxReconcileAccountRiskOnTimer(")
+        timer = EA[timer_start:EA.index("void OnTimer(", timer_start)]
+        self.assertIn("g_accountRisk.Scan(transactionRisk)", timer)
+        self.assertIn("g_distributedRiskCoordinator.Reconcile(", timer)
+        self.assertIn("g_accountRiskIntegrityLock=true", timer)
+
+    def test_timer_retries_all_confirmed_portfolio_position_ledgers_idempotently(self):
+        start = EA.index("void AxReconcileConfirmedPortfolioFills(")
+        reconcile = EA[start:EA.index("bool AxProcessOffChartPositionLifecycle(", start)]
+        self.assertIn("AxPersistConfirmedPortfolioPosition(ticket)", reconcile)
+        self.assertIn("g_hedgingLifecycleLock=true", reconcile)
+        self.assertIn("g_accountRiskIntegrityLock=true", reconcile)
+        self.assertIn("every durable lifecycle record is verified", reconcile)
 
 
 if __name__ == "__main__":
