@@ -94,6 +94,8 @@ require("class CMultiSymbolPaperExecution" in paper_execution
         and "SymbolSelect(m_campaigns[activeIndex].symbol,true)" in paper_execution
         and "ApplyEvent(event,record)" in paper_execution
         and "CONFIRMED_SIGNAL_REVERSAL" in paper_execution
+        and "PAPER_CLOSE_COMMITTED_BUT_MEMORY_REGISTRY_UPDATE_FAILED" in paper_execution
+        and "PAPER_MANAGEMENT_QUOTE_UNAVAILABLE_RESTART_REQUIRED" in paper_execution
         and "STOP_LOSS" in paper_execution and "TAKE_PROFIT" in paper_execution,
         "paper fills, full exits and restart recovery use a flushed append-only campaign journal")
 require("OrderSend(" not in paper_execution
