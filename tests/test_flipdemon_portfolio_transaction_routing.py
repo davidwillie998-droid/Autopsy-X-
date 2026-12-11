@@ -76,6 +76,19 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         journal = (ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh").read_text(encoding="utf-8")
         self.assertIn("bool FindByBrokerComment(const string brokerComment", journal)
 
+    def test_off_chart_definitive_rejection_resolves_its_distributed_reservation(self):
+        handler = EA[EA.index("void OnTradeTransaction("):EA.index("void OnChartEvent(")]
+        self.assertIn("bool portfolioExecutionRequest=false;", handler)
+        self.assertIn("(relevant || portfolioExecutionRequest)", handler)
+        self.assertIn("request.action==TRADE_ACTION_DEAL", handler)
+        history_start = handler.index("TRADE_TRANSACTION_HISTORY_ADD")
+        history_end = handler.index("// Only a definitive response", history_start)
+        history = handler[history_start:history_end]
+        self.assertIn("FindByBrokerComment(", history)
+        self.assertIn("portfolioIntentHistoryOrder", history)
+        self.assertIn("(relevant || portfolioIntentHistoryOrder)", history)
+        self.assertIn("g_distributedRejectedCallbackPending=true", history)
+
     def test_confirmed_non_chart_portfolio_fill_queues_exact_intent_reconciliation(self):
         start = EA.index("void OnTradeTransaction(")
         handler = EA[start:EA.index("void OnChartEvent(", start)]
