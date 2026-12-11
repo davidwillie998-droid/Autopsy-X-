@@ -2553,7 +2553,7 @@ bool AxReplayPortfolioClosedCampaignOutcomes(void)
       SAxFullCloseLedgerRecord record;
       if(!g_hedgingFullCloseLedger.GetAt(i,record) ||
          record.positionIdentifier==0 || record.symbol=="" ||
-         !g_multiSymbolRiskRegistry.RegisterTradeClosedOnce(
+         !g_multiSymbolRiskRegistry.RestoreTradeClosedOnce(
             record.symbol,record.positionIdentifier,record.netProfit))
         {
          PrintFormat("FLIPDEMON PORTFOLIO RISK RECOVERY FAILED: full-close record index=%d could not be applied.",i);
