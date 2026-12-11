@@ -12,7 +12,8 @@ class FullPositionHoldingTests(unittest.TestCase):
         start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
         end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
         manager = EA[start:end]
-        self.assertIn("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);", manager)
+        self.assertIn("return(true);", manager)
+        self.assertNotIn("ClosePartial(", manager)
         self.assertNotIn("AxManageHedgingPartialCloseTickets();", EA)
         self.assertIn("AxRetryPendingPartialClose();", EA)
         self.assertIn("if(!AxManageHedgingSignalExitTickets(g_lastScore,isNewBarThisTick,", EA)
