@@ -48,6 +48,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         )
         self.assertIn("g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)", EA)
         self.assertIn("AxExecutePortfolioPaperOpportunity(selectedOpportunity", EA)
+        self.assertIn("CanEnterPaperDirection(opportunity.direction,gateReason)", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
         live_start = EA.index("bool AxExecutePortfolioOpportunity(")
         live_body = EA[live_start:EA.index("void AxReconcileAccountRiskOnTimer(", live_start)]
