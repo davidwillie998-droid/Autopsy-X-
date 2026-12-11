@@ -9295,33 +9295,37 @@ void OnTimer(void)
                      intentBound,intentRejected);
      }
    datetime portfolioNow=TimeCurrent();
-   if(InpVerboseLogging &&
-      (g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60))
+   // Candidate evaluation must run on its own cadence. Verbose logging is
+   // diagnostic output and must never decide whether the portfolio is scanned.
+   if(g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60)
      {
       g_multiSymbolLastScanReport=portfolioNow;
-      for(int symbolIndex=0;symbolIndex<g_multiSymbolPortfolio.SymbolCount();symbolIndex++)
+      if(InpVerboseLogging)
         {
-         SAxPortfolioSymbolSnapshot symbolSnapshot;
-         if(!g_multiSymbolPortfolio.GetSnapshotAt(symbolIndex,symbolSnapshot))
-            continue;
-         string candidate="NONE";
-         if(symbolSnapshot.score.action==AX_DIR_BUY) candidate="BUY";
-         else if(symbolSnapshot.score.action==AX_DIR_SELL) candidate="SELL";
-         // This is a signal/trend observation only. It is not broker-order authorization.
-         string signalGate="BLOCKED";
-         if(symbolSnapshot.allowsBuy) signalGate="BUY_SIGNAL_GATE_PASS";
-         else if(symbolSnapshot.allowsSell) signalGate="SELL_SIGNAL_GATE_PASS";
-         int symbolDigits=(int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS);
-         string bidText=DoubleToString(symbolSnapshot.bid,symbolDigits);
-         string askText=DoubleToString(symbolSnapshot.ask,symbolDigits);
-         PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%s ask=%s spread=%.1f signal_ready=%s direction_ready=%s candidate=%s signal_gate=%s execution=OBSERVATION_ONLY buy=%.1f sell=%.1f confidence=%.1f reason=%s",
-                     symbolSnapshot.symbol,bidText,askText,
-                     symbolSnapshot.spreadPoints,
-                     symbolSnapshot.signalReady?"YES":"NO",
-                     symbolSnapshot.directionReady?"YES":"NO",
-                     candidate,signalGate,
-                     symbolSnapshot.score.buyScore,symbolSnapshot.score.sellScore,
-                     symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
+         for(int symbolIndex=0;symbolIndex<g_multiSymbolPortfolio.SymbolCount();symbolIndex++)
+           {
+            SAxPortfolioSymbolSnapshot symbolSnapshot;
+            if(!g_multiSymbolPortfolio.GetSnapshotAt(symbolIndex,symbolSnapshot))
+               continue;
+            string candidate="NONE";
+            if(symbolSnapshot.score.action==AX_DIR_BUY) candidate="BUY";
+            else if(symbolSnapshot.score.action==AX_DIR_SELL) candidate="SELL";
+            // This is a signal/trend observation only. It is not broker-order authorization.
+            string signalGate="BLOCKED";
+            if(symbolSnapshot.allowsBuy) signalGate="BUY_SIGNAL_GATE_PASS";
+            else if(symbolSnapshot.allowsSell) signalGate="SELL_SIGNAL_GATE_PASS";
+            int symbolDigits=(int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS);
+            string bidText=DoubleToString(symbolSnapshot.bid,symbolDigits);
+            string askText=DoubleToString(symbolSnapshot.ask,symbolDigits);
+            PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%s ask=%s spread=%.1f signal_ready=%s direction_ready=%s candidate=%s signal_gate=%s execution=OBSERVATION_ONLY buy=%.1f sell=%.1f confidence=%.1f reason=%s",
+                        symbolSnapshot.symbol,bidText,askText,
+                        symbolSnapshot.spreadPoints,
+                        symbolSnapshot.signalReady?"YES":"NO",
+                        symbolSnapshot.directionReady?"YES":"NO",
+                        candidate,signalGate,
+                        symbolSnapshot.score.buyScore,symbolSnapshot.score.sellScore,
+                        symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
+           }
         }
 
       // Rank the strongest fresh, independently authorized opportunity across
