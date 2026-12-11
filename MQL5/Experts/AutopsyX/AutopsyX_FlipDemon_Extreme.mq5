@@ -6186,7 +6186,7 @@ int OnInit(void)
      }
    // PAPER has an independent virtual-fill journal and campaign manager. It
    // never calls CTrade, OrderSend or the broker execution router.
-   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)
+   if(InpExecutionMode==AX_EXEC_PAPER)
      {
       if(!g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber) ||
          !g_multiSymbolPaperExecution.IsPersisting())
