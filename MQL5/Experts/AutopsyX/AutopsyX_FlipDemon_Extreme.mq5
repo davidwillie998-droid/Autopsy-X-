@@ -653,6 +653,8 @@ bool                   g_recoveryReady = false; // false means new entries are b
 bool                   g_nettingReversalQuarantined = false; // broker reversed the net position; stale campaign state must never manage the new side
 bool                   g_accountRiskIntegrityLock = false; // post-fill breach/unknown exposure; cleared only by a clean broker rescan
 bool                   g_distributedRecoveryPending = false;
+bool                   g_distributedNoSendPending = false;
+bool                   g_portfolioFillReconciliationBlocked = false;
 bool                   g_distributedRejectedCallbackPending = false; // matching definitive request rejection waits for timer-side broker snapshot // unresolved terminal reservation or startup snapshot; timer retries while all new entries stay blocked
 bool                   g_accountRiskReconciliationPending = false;
 ulong                  g_unmanagedPortfolioOrderTickets[]; // deferred broker cancellation queue, never a fixed position cap
@@ -9202,7 +9204,11 @@ void AxReconcileConfirmedPortfolioFills(void)
       !g_positionStateRegistryReady ||
       !g_virtualExitInitialized ||
       !g_recoveryInitialized)
+     {
+      g_portfolioFillReconciliationBlocked=true;
       return;
+     }
+   bool allPortfolioFillsPersisted=true;
    for(int i=PositionsTotal()-1;i>=0;i--)
      {
       ulong ticket=PositionGetTicket(i);
@@ -9217,13 +9223,12 @@ void AxReconcileConfirmedPortfolioFills(void)
       // virtual-exit companion record.
       if(!AxPersistConfirmedPortfolioPosition(ticket))
         {
-         g_recoveryReady=false;
-         g_hedgingLifecycleLock=true;
-         g_accountRiskIntegrityLock=true;
+         allPortfolioFillsPersisted=false;
          PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until every durable lifecycle record is verified.",
                      symbol,ticket);
         }
      }
+   g_portfolioFillReconciliationBlocked=!allPortfolioFillsPersisted;
   }
 
 // Timer-side position controller for off-chart symbols. MT5 OnTick is tied
@@ -9297,6 +9302,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
 
    if(g_accountRiskIntegrityLock || g_distributedRecoveryPending ||
       g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
+      g_portfolioFillReconciliationBlocked ||
       !g_recoveryReady || g_hedgingLifecycleLock ||
       g_engineState!=AX_ENGINE_ACTIVE || !g_autopsy.IsPersisting() ||
       !g_multiSymbolPortfolio.IsInitialized() || !g_multiSymbolRiskRegistry.IsReady() ||
@@ -9437,6 +9443,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             string noSendError="";
             if(!g_distributedRiskCoordinator.MarkExecutionRejected(noSendError))
               {
+               g_distributedNoSendPending=true;
                g_distributedRecoveryPending=true;
                g_accountRiskIntegrityLock=true;
                EventSetTimer(1);
@@ -9490,9 +9497,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          lifecyclePersisted=AxPersistConfirmedPortfolioPosition(entryResult.positionTicket);
          if(!lifecyclePersisted)
            {
-            g_recoveryReady=false;
-            g_hedgingLifecycleLock=true;
-            g_accountRiskIntegrityLock=true;
+            g_portfolioFillReconciliationBlocked=true;
             failureReason="CONFIRMED_FILL_LIFECYCLE_PERSISTENCE_PENDING";
            }
          if(reservationActive)
