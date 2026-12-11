@@ -9274,6 +9274,284 @@ bool AxProcessOffChartPositionLifecycle(void)
    return(true);
   }
 
+
+bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
+  {
+   if(InpExecutionMode==AX_EXEC_ANALYSIS_ONLY) return(true);
+   string symbol=opportunity.symbol;
+   ENUM_AX_DIR direction=opportunity.direction;
+   if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
+      g_multiSymbolPortfolio.SymbolCount()<=1) return(false);
+
+   if(g_accountRiskIntegrityLock || g_distributedRecoveryPending ||
+      g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
+      !g_recoveryReady || g_hedgingLifecycleLock ||
+      g_engineState!=AX_ENGINE_ACTIVE || !g_autopsy.IsPersisting() ||
+      !g_multiSymbolPortfolio.IsReady() || !g_multiSymbolRiskRegistry.IsReady() ||
+      !g_multiSymbolExecutionRouter.IsReady() ||
+      !g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.IsReady() ||
+      g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent() ||
+      !g_positionStateRegistryReady || !g_positionStateRegistry.IsPersisting() ||
+      !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
+      !g_recoveryInitialized || !g_restartRecovery.IsPersisting() ||
+      !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=ACCOUNT_OR_LIFECYCLE_NOT_READY",symbol);
+      return(false);
+     }
+   if(!g_accountRiskCoordinator.TryAcquire())
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO ENTRY DEFERRED symbol=%s reason=ACCOUNT_MUTEX_BUSY",symbol);
+      return(false);
+     }
+
+   bool reservationActive=false,entryCompleted=false,lifecyclePersisted=false;
+   string reservationId="",failureReason="";
+   string instanceId=g_distributedRiskCoordinator.InstanceId();
+   double entryPrice=0.0,stopLoss=0.0,takeProfit=0.0,spreadPoints=0.0;
+   double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0,lots=0.0;
+   int deviationPoints=0;
+   SAxRiskSizingDecision sizing;
+   SAxAccountRiskDecision accountDecision;
+   bool requireReservations=(InpExecutionMode==AX_EXEC_LIVE);
+   int capacityAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+
+   if(!g_multiSymbolPortfolio.BuildEntryPlan(symbol,direction,g_exit,
+                                              entryPrice,stopLoss,takeProfit,spreadPoints))
+      failureReason="FRESH_SYMBOL_ENTRY_PLAN_FAILED";
+   else if(!g_multiSymbolRiskRegistry.PreTradeAllowed(symbol,spreadPoints,failureReason))
+      failureReason="SYMBOL_RISK_GATE:"+failureReason;
+   else if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+              g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+              requireReservations,capacityAge,grossCapacity,remainingCapacity,
+              reservedCapacity,failureReason))
+      failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
+   else if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+              g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
+              remainingCapacity,sizing,lots))
+      failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
+   else
+     {
+      deviationPoints=(int)MathMax(InpDeviationPoints,
+                        MathRound(spreadPoints*InpDeviationSpreadMultiplier));
+      string accountReason="";
+      if(!g_accountRisk.EvaluateMonetaryWithReservations(
+            symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
+            reservedCapacity,accountDecision,accountReason))
+         failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
+      else
+        {
+         string brokerReason="";
+         if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+               symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
+            failureReason="BROKER_PREFLIGHT:"+brokerReason;
+        }
+     }
+
+   string directionText=(direction==AX_DIR_BUY)?"BUY":"SELL";
+   string intentId=StringFormat("AXMS-%s-%I64d-%s",symbol,
+                                (long)opportunity.signalTime,directionText);
+   if(failureReason=="")
+     {
+      if(opportunity.signalTime<=0)
+         failureReason="PORTFOLIO_SIGNAL_TIMESTAMP_INVALID";
+      else
+        {
+         SAxCampaignIntent priorIntent;
+         if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,priorIntent))
+            failureReason="PORTFOLIO_SIGNAL_ALREADY_JOURNALED";
+        }
+     }
+
+   SAxCampaignIntent intent;
+   if(failureReason=="")
+     {
+      intent.intentId=intentId;
+      intent.campaignId=intentId;
+      intent.signalKey=StringFormat("%s:%I64d:%s",symbol,
+                                    (long)opportunity.signalTime,directionText);
+      intent.symbol=symbol;
+      intent.direction=directionText;
+      intent.requestedVolume=lots;
+      intent.intendedStop=stopLoss;
+      intent.riskBudgetMoney=accountDecision.proposedRiskMoney;
+      intent.createdAt=TimeCurrent();
+      intent.orderTicket=0;
+      intent.status="PREPARED";
+      if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(intent))
+         failureReason="DURABLE_PORTFOLIO_PREPARE_FAILED:"+
+                       g_multiSymbolCampaignIntentRegistry.FailureReason();
+     }
+
+   if(failureReason=="" && requireReservations)
+     {
+      SAxAccountRiskSnapshot reservationSnapshot;
+      string reservationError="";
+      if(!g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError) ||
+         !g_distributedRiskCoordinator.Reserve(accountDecision,reservationSnapshot,
+                                                instanceId,reservationId,reservationError))
+        {
+         failureReason="DISTRIBUTED_RISK_RESERVATION_FAILED:"+reservationError;
+         if(g_distributedRiskCoordinator.HasPendingJournal())
+           {
+            g_distributedRecoveryPending=true;
+            g_accountRiskIntegrityLock=true;
+            EventSetTimer(1);
+           }
+        }
+      else
+        {
+         reservationActive=true;
+         if(!g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
+           {
+            failureReason="DISTRIBUTED_RISK_EXECUTION_MARKER_FAILED:"+reservationError;
+            g_distributedRecoveryPending=true;
+            g_accountRiskIntegrityLock=true;
+            EventSetTimer(1);
+           }
+        }
+     }
+
+   if(failureReason=="")
+     {
+      SAxPortfolioEntryResult entryResult;
+      bool submitted=g_multiSymbolEntryController.Execute(
+         g_multiSymbolCampaignIntentRegistry,g_multiSymbolExecutionRouter,
+         intent,direction,lots,stopLoss,takeProfit,g_iq200Telemetry,intentId,
+         entryResult,true);
+      if(!submitted)
+        {
+         failureReason=entryResult.reason;
+         if(entryResult.state==AX_PORTFOLIO_ENTRY_UNCERTAIN)
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            if(requireReservations)
+              {
+               g_accountRiskIntegrityLock=true;
+               g_distributedRecoveryPending=true;
+               EventSetTimer(1);
+              }
+           }
+         else
+           {
+            SAxCampaignIntent prepared;
+            if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,prepared) &&
+               prepared.status=="PREPARED" && prepared.orderTicket==0)
+               if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(symbol,intentId))
+                 {
+                  g_campaignIntentRecoveryBlocked=true;
+                  g_recoveryReady=false;
+                 }
+           }
+        }
+      else if(entryResult.state==AX_PORTFOLIO_ENTRY_CONFIRMED)
+        {
+         lifecyclePersisted=AxPersistConfirmedPortfolioPosition(entryResult.positionTicket);
+         if(!lifecyclePersisted)
+           {
+            g_recoveryReady=false;
+            g_hedgingLifecycleLock=true;
+            g_accountRiskIntegrityLock=true;
+            failureReason="CONFIRMED_FILL_LIFECYCLE_PERSISTENCE_PENDING";
+           }
+         if(reservationActive)
+           {
+            SAxAccountRiskSnapshot settledSnapshot;
+            string settlementError="";
+            bool withinCap=false;
+            if(!g_accountRisk.Scan(settledSnapshot) || !settledSnapshot.exposureKnown ||
+               !AxStampAdaptiveSurvivalBudget(settledSnapshot,settlementError) ||
+               !g_distributedRiskCoordinator.Settle(reservationId,instanceId,
+                                                     settledSnapshot,withinCap,settlementError))
+              {
+               g_accountRiskIntegrityLock=true;
+               g_distributedRecoveryPending=true;
+               failureReason+=" DISTRIBUTED_SETTLEMENT_PENDING:"+settlementError;
+               EventSetTimer(1);
+              }
+            else
+              {
+               reservationActive=false;
+               if(!withinCap)
+                 {
+                  g_accountRiskIntegrityLock=true;
+                  failureReason+=" ACCOUNT_EXPOSURE_ABOVE_ADAPTIVE_CAPACITY";
+                 }
+              }
+           }
+         g_accountRiskReconciliationPending=true;
+         if(g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent())
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            failureReason+=" PORTFOLIO_INTENT_REMAINS_UNRESOLVED";
+           }
+         else
+            g_campaignIntentRecoveryBlocked=false;
+         entryCompleted=(lifecyclePersisted &&
+                         (!requireReservations || !reservationActive) &&
+                         !g_accountRiskIntegrityLock &&
+                         !g_campaignIntentRecoveryBlocked);
+         if(entryCompleted)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY CONFIRMED: symbol=%s direction=%s order=%I64u position=%I64u lots=%.8f latency_ms=%d.",
+                        symbol,directionText,entryResult.orderTicket,
+                        entryResult.positionTicket,entryResult.actualLots,
+                        entryResult.latencyMs);
+        }
+      else
+         failureReason="ENTRY_CONTROLLER_RETURNED_NONCONFIRMED_STATE:"+entryResult.reason;
+     }
+
+   // Do not discard an uncertain send. A prepared intent with no broker request
+   // can be rejected, but only when the distributed reservation is not unresolved.
+   if(failureReason!="" && !g_distributedRecoveryPending &&
+      !g_campaignIntentRecoveryBlocked)
+     {
+      SAxCampaignIntent stillPrepared;
+      if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,stillPrepared) &&
+         stillPrepared.status=="PREPARED" && stillPrepared.orderTicket==0)
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(symbol,intentId))
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            g_recoveryReady=false;
+           }
+     }
+
+   if(reservationActive && !g_distributedRecoveryPending &&
+      failureReason!="" && !g_campaignIntentRecoveryBlocked)
+     {
+      string releaseError="";
+      SAxAccountRiskSnapshot rejectionSnapshot;
+      if(!g_distributedRiskCoordinator.MarkExecutionRejected(releaseError) ||
+         !g_accountRisk.Scan(rejectionSnapshot) || !rejectionSnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(rejectionSnapshot,releaseError) ||
+         !g_distributedRiskCoordinator.Release(reservationId,instanceId,
+                                                rejectionSnapshot,releaseError))
+        {
+         g_accountRiskIntegrityLock=true;
+         g_distributedRecoveryPending=true;
+         failureReason+=" RESERVATION_RELEASE_PENDING:"+releaseError;
+         EventSetTimer(1);
+        }
+      else
+         reservationActive=false;
+     }
+
+   if(!g_accountRiskCoordinator.Release())
+     {
+      g_accountRiskIntegrityLock=true;
+      entryCompleted=false;
+      Print("FLIPDEMON PORTFOLIO ENTRY ERROR: account mutex release failed; new entries locked.");
+     }
+   if(failureReason!="" && InpVerboseLogging)
+      PrintFormat("FLIPDEMON PORTFOLIO ENTRY NOT COMPLETED: symbol=%s reason=%s",
+                  symbol,failureReason);
+   return(entryCompleted);
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
@@ -9423,12 +9701,20 @@ void OnTimer(void)
                                        selectedOpportunity.symbol,candidateLots,
                                        brokerPreflightReason);
                        }
-                     else if(reportPortfolioScan && InpVerboseLogging)
-                        PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f account_risk=%s broker=%s action=PLAN_ONLY_UNRESERVED",
-                                    selectedOpportunity.symbol,candidateLots,
-                                    symbolSizing.projectedRiskMoney,
-                                    symbolSizing.projectedRiskPercent,
-                                    portfolioAccountReason,brokerPreflightReason);
+                     else
+                        {
+                         if(reportPortfolioScan && InpVerboseLogging)
+                            PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f account_risk=%s broker=%s action=%s",
+                                        selectedOpportunity.symbol,candidateLots,
+                                        symbolSizing.projectedRiskMoney,
+                                        symbolSizing.projectedRiskPercent,
+                                        portfolioAccountReason,brokerPreflightReason,
+                                        InpExecutionMode==AX_EXEC_ANALYSIS_ONLY?
+                                        "ANALYSIS_ONLY":"PORTFOLIO_CONTROLLER");
+                         if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&
+                            g_multiSymbolPortfolio.SymbolCount()>1)
+                            AxExecutePortfolioOpportunity(selectedOpportunity);
+                        }
                     }
                  }
                else if(reportPortfolioScan && InpVerboseLogging)
