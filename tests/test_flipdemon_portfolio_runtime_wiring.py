@@ -62,8 +62,12 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry.Contains(symbol)", tx[fill-250:fill])
         self.assertIn("symbol!=_Symbol", tx[fill-250:fill])
 
-    def test_runtime_does_not_claim_cross_symbol_execution(self):
-        self.assertIn('cross-symbol order routing is not enabled.', EA)
+    def test_live_portfolio_execution_is_wired_and_paper_remains_blocked(self):
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
+        router = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh").read_text(encoding="utf-8")
+        self.assertIn("OpenMarketWithOrderTicket(", router)
+        self.assertIn("MULTI-SYMBOL PAPER BLOCKED", EA)
+        self.assertIn("MULTI-SYMBOL LIVE:", EA)
 
     def test_portfolio_fails_closed_when_no_symbol_context_was_created(self):
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
