@@ -9302,7 +9302,9 @@ bool AxProcessOffChartPositionLifecycle(void)
 
 bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
   {
-   if(InpExecutionMode==AX_EXEC_ANALYSIS_ONLY) return(true);
+   // This controller routes real broker orders. PAPER_EXECUTION is a
+   // simulator and must never reach CExecutionEngine through this function.
+   if(InpExecutionMode!=AX_EXEC_LIVE) return(false);
    string symbol=opportunity.symbol;
    ENUM_AX_DIR direction=opportunity.direction;
    if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
@@ -9811,7 +9813,7 @@ void OnTimer(void)
                                         portfolioAccountReason,brokerPreflightReason,
                                         InpExecutionMode==AX_EXEC_ANALYSIS_ONLY?
                                         "ANALYSIS_ONLY":"PORTFOLIO_CONTROLLER");
-                         if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&
+                         if(InpExecutionMode==AX_EXEC_LIVE &&
                             g_multiSymbolPortfolio.SymbolCount()>1)
                             AxExecutePortfolioOpportunity(selectedOpportunity);
                         }
