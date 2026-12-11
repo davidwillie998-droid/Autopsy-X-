@@ -85,7 +85,9 @@ require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
         and "if(InpExecutionMode!=AX_EXEC_LIVE) return(false);" in ea
         and "g_emergency.CanEnterDirection(direction,entryGateReason)" in ea
         and "g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)" in ea
-        and "MULTI-SYMBOL PAPER BLOCKED" in ea,
+        and "MULTI-SYMBOL PAPER BLOCKED" in ea
+        and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in ea
+        and "demo account required until native MT5 and forward validation are complete" in ea,
         "multi-symbol LIVE uses guarded per-symbol execution while PAPER remains fail-closed")
 
 require("class CHybridLotSizeIntelligence" in hybrid
