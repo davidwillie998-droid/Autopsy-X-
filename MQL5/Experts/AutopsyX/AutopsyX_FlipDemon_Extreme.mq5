@@ -6835,7 +6835,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
         }
 
       SAxExitDecision decision;
-      if(live.symbol==_Symbol)
+      if(live.symbol==_Symbol && g_multiSymbolPortfolio.SymbolCount()<=1)
         {
          const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
          const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
@@ -9278,19 +9278,33 @@ void AxReconcileConfirmedPortfolioFills(void)
 // before their own quote, virtual protection and W1/D1/H4 holding exits run.
 bool AxProcessOffChartPositionLifecycle(void)
   {
+   bool multiSymbolMode=(g_multiSymbolPortfolio.SymbolCount()>1);
    if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber))
       return(false);
-   bool hasOffChartPosition=false;
+
+   if(multiSymbolMode)
+     {
+      // In portfolio mode the timer owns all campaign recovery, including
+      // chart-symbol positions. No campaign may depend on a chart tick.
+      if(!AxRecoverLockedHedgingFullCloseActions() ||
+         !AxRecoverLockedPartialCloseActions() ||
+         !AxReconcilePyramidCampaignTickets(false) ||
+         !g_hedgingPositionManager.RefreshAll(InpMagicNumber))
+         return(false);
+     }
+
+   bool hasManagedPosition=false;
    for(int i=0;i<g_hedgingPositionManager.Count();i++)
      {
       SAxManagedPosition live;
       if(!g_hedgingPositionManager.GetAt(i,live))
          return(false);
-      if(live.symbol!=_Symbol)
-         hasOffChartPosition=true;
+      if(multiSymbolMode || live.symbol!=_Symbol)
+         hasManagedPosition=true;
      }
-   if(!hasOffChartPosition)
+   if(!hasManagedPosition)
       return(true);
+
    // Account-level shutdowns must not wait for another chart-symbol tick.
    // Close one exact position per timer cycle and reconcile before advancing.
    if(g_risk.IsKilled() || g_risk.DailyLossLimitBreached())
@@ -9307,15 +9321,19 @@ bool AxProcessOffChartPositionLifecycle(void)
       return(false);
    if(!AxManageHedgingVirtualExitTickets())
       return(false);
+   if(multiSymbolMode && g_hedgingPositionManager.HasMultiplePositions() &&
+      !AxManageHedgingBreakEvenTickets())
+      return(false);
    if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
       !AxReconcileVirtualExitTickets(false))
       return(false);
 
    bool closeAttempted=false;
-   if(!AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,true))
+   if(!AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,
+                                         !multiSymbolMode))
       return(false);
    if(closeAttempted)
-      return(true); // The close path reconciled broker state; continue on next timer.
+      return(true);
 
    SAxHedgingCampaignSnapshot snapshot;
    if(!g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
