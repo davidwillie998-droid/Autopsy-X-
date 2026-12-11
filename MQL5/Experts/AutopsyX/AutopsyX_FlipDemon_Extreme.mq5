@@ -9873,7 +9873,16 @@ void OnTimer(void)
       else
         {
          bool recoveredPending=false;
-         if(g_distributedRejectedCallbackPending)
+         if(g_distributedNoSendPending)
+           {
+            // The uncertainty marker failed before OrderSend. Resolve this known
+            // no-send reservation as rejected, never as a possible broker fill.
+            recoveredPending=g_distributedRiskCoordinator.ResolveNoSend(
+                               recoverySnapshot,recoveryError);
+            if(recoveredPending)
+               g_distributedNoSendPending=false;
+           }
+         else if(g_distributedRejectedCallbackPending)
            {
             // The transaction callback only records evidence. Network I/O and
             // reservation release happen here, after a fresh full-account scan.
