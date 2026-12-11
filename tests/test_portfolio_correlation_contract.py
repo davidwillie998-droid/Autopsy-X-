@@ -99,6 +99,52 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertNotIn("directionalCorrelationAlignment>", EA)
         self.assertNotIn("directionalCorrelationAlignment<", EA)
 
+    @staticmethod
+    def directional_alignment(candidate_direction, rows):
+        """Reference calculation for candidate sign times correlated net stop risk."""
+        candidate_sign = 1.0 if candidate_direction == "BUY" else -1.0
+        gross = sum(buy + sell for _, buy, sell in rows)
+        if gross <= 0.0:
+            return 0.0, gross
+        weighted = sum(correlation * candidate_sign * (buy - sell)
+                       for correlation, buy, sell in rows)
+        return max(-1.0, min(1.0, weighted / gross)), gross
+
+    def test_candidate_alignment_adds_correlated_same_direction_exposure(self):
+        alignment, gross = self.directional_alignment(
+            "BUY", [(0.80, 100.0, 0.0), (0.50, 40.0, 0.0)])
+        self.assertAlmostEqual(alignment, 100.0 / 140.0)
+        self.assertAlmostEqual(gross, 140.0)
+
+    def test_candidate_alignment_recognizes_opposite_direction_offset(self):
+        buy_alignment, _ = self.directional_alignment(
+            "BUY", [(0.75, 0.0, 100.0)])
+        sell_alignment, _ = self.directional_alignment(
+            "SELL", [(0.75, 0.0, 100.0)])
+        self.assertAlmostEqual(buy_alignment, -0.75)
+        self.assertAlmostEqual(sell_alignment, 0.75)
+
+    def test_mixed_long_short_inventory_nets_directional_exposure(self):
+        alignment, gross = self.directional_alignment(
+            "BUY", [(0.80, 100.0, 0.0), (0.80, 0.0, 100.0)])
+        self.assertAlmostEqual(alignment, 0.0)
+        self.assertAlmostEqual(gross, 200.0)
+
+    def test_negative_correlation_reverses_directional_relationship(self):
+        alignment, _ = self.directional_alignment(
+            "BUY", [(-0.90, 100.0, 0.0)])
+        self.assertAlmostEqual(alignment, -0.90)
+
+    def test_no_existing_stop_risk_has_neutral_alignment(self):
+        alignment, gross = self.directional_alignment("BUY", [])
+        self.assertEqual(alignment, 0.0)
+        self.assertEqual(gross, 0.0)
+
+    def test_directional_alignment_is_bounded(self):
+        alignment, _ = self.directional_alignment(
+            "BUY", [(1.0, 200.0, 0.0), (1.0, 100.0, 0.0)])
+        self.assertEqual(alignment, 1.0)
+
     def test_engine_does_not_fabricate_monetary_capacity(self):
         self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
         self.assertNotIn("survivalBudgetMoney", ENGINE)
