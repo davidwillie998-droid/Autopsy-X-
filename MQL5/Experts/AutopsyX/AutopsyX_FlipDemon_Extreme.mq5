@@ -9373,7 +9373,7 @@ bool AxExecutePortfolioPaperOpportunity(const SAxAIOpportunity &opportunity,
    string reason="";
    bool opened=g_multiSymbolPaperExecution.Open(
       opportunity.symbol,(int)opportunity.direction,entryPrice,stopLoss,
-      takeProfit,lots,availableRiskMoney,reason);
+      takeProfit,lots,availableRiskMoney,InpCommissionPerLot,reason);
    if(!opened && InpVerboseLogging)
       PrintFormat("FLIPDEMON PAPER ENTRY BLOCKED symbol=%s reason=%s",
                   opportunity.symbol,reason);
@@ -9958,7 +9958,7 @@ void OnTimer(void)
 
          double paperOpenRiskMoney=0.0;
          if(InpExecutionMode==AX_EXEC_PAPER &&
-            (!g_multiSymbolPaperExecution.CalculateOpenStopRiskMoney(paperOpenRiskMoney) ||
+            (!g_multiSymbolPaperExecution.CalculateOpenStopRiskMoney(paperOpenRiskMoney,InpCommissionPerLot) ||
              paperOpenRiskMoney>remainingCapacity+0.01))
            {
             if(reportPortfolioScan && InpVerboseLogging)
