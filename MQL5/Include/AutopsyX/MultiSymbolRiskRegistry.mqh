@@ -223,6 +223,30 @@ public:
       return(true);
      }
 
+   // Startup replay restores only the historical consecutive-loss state.
+   // It must not stamp old closes with TimeCurrent() in the rolling trade window.
+   bool RestoreTradeClosedOnce(const string symbol,const ulong positionIdentifier,
+                               const double netProfit)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || positionIdentifier==0 ||
+         !MathIsValidNumber(netProfit))
+         return(false);
+      for(int i=0;i<m_appliedCloseCount;i++)
+         if(m_appliedCloseIdentifiers[i]==positionIdentifier &&
+            m_appliedCloseSymbols[i]==symbol)
+            return(true);
+      int next=m_appliedCloseCount+1;
+      if(ArrayResize(m_appliedCloseIdentifiers,next)!=next ||
+         ArrayResize(m_appliedCloseSymbols,next)!=next)
+         return(false);
+      m_engines[index].RestoreTradeClosed(netProfit);
+      m_appliedCloseIdentifiers[m_appliedCloseCount]=positionIdentifier;
+      m_appliedCloseSymbols[m_appliedCloseCount]=symbol;
+      m_appliedCloseCount=next;
+      return(true);
+     }
+
    void RegisterFlip(const string symbol)
      {
       int index=FindSymbol(symbol);
