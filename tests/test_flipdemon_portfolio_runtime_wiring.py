@@ -47,6 +47,21 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertIn("g_multiSymbolRiskRegistry,selectedOpportunity.symbol", timer)
         self.assertNotIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(\n                        selectedOpportunity.symbol", timer)
 
+    def test_off_chart_execution_feedback_is_attributed_only_to_its_symbol_risk_engine(self):
+        tx = EA[EA.index("void OnTradeTransaction("):]
+        request = tx.index("bool portfolioExecutionRequest=")
+        failure = tx.index("g_multiSymbolRiskRegistry.RegisterExecutionFailure(symbol);", request)
+        accepted = tx.index("requestAccepted=", request)
+        ambiguous = tx.index("requestAmbiguous=", request)
+        self.assertLess(request, accepted)
+        self.assertLess(accepted, ambiguous)
+        self.assertLess(ambiguous, failure)
+        self.assertIn("request.action==TRADE_ACTION_DEAL", tx[request:failure])
+        fill = tx.index("g_multiSymbolRiskRegistry.RegisterExecutionSuccess(symbol);")
+        self.assertIn("HistoryDealGetInteger(trans.deal,DEAL_ENTRY)==DEAL_ENTRY_IN", tx[fill-350:fill])
+        self.assertIn("g_multiSymbolRiskRegistry.Contains(symbol)", tx[fill-250:fill])
+        self.assertIn("symbol!=_Symbol", tx[fill-250:fill])
+
     def test_runtime_does_not_claim_cross_symbol_execution(self):
         self.assertIn('cross-symbol order routing is not enabled.', EA)
 
