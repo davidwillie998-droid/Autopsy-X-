@@ -60,8 +60,62 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("candidateLots,candidateStop,candidateDeviationPoints", scan)
         self.assertIn("grossCapacity,reservedCapacity", scan)
         self.assertIn("FLIPDEMON PORTFOLIO ACCOUNT RISK BLOCKED", scan)
-        self.assertIn("action=PLAN_ONLY", scan)
+        self.assertIn("action=%s", scan)
+        self.assertIn("PORTFOLIO_CONTROLLER", scan)
 
+
+
+    def test_prepared_intent_is_verified_without_a_second_prepare_write(self):
+        self.assertIn("const bool intentAlreadyPrepared=false", CONTROLLER)
+        prepared = CONTROLLER[CONTROLLER.index("if(intentAlreadyPrepared)"):CONTROLLER.index("string brokerComment=")]
+        self.assertIn("journal.FindByIntentId", prepared)
+        self.assertIn('persistedIntent.status!="PREPARED"', prepared)
+        self.assertIn("persistedIntent.signalKey!=intent.signalKey", prepared)
+        self.assertIn("persistedIntent.riskBudgetMoney-intent.riskBudgetMoney", prepared)
+
+    def test_main_portfolio_path_orders_prepare_reserve_uncertainty_send_and_handover(self):
+        helper = MAIN[MAIN.index("bool AxExecutePortfolioOpportunity"):MAIN.index("void AxReconcileAccountRiskOnTimer")]
+        prepare = helper.index("g_multiSymbolCampaignIntentRegistry.CreateIntent(intent)")
+        reserve = helper.index("g_distributedRiskCoordinator.Reserve(")
+        uncertainty = helper.index("g_distributedRiskCoordinator.MarkExecutionUncertain(")
+        send = helper.index("g_multiSymbolEntryController.Execute(")
+        persist = helper.index("AxPersistConfirmedPortfolioPosition(entryResult.positionTicket)")
+        settle = helper.index("g_distributedRiskCoordinator.Settle(")
+        self.assertLess(prepare, reserve)
+        self.assertLess(reserve, uncertainty)
+        self.assertLess(uncertainty, send)
+        self.assertLess(send, persist)
+        self.assertLess(persist, settle)
+        self.assertIn("g_accountRiskCoordinator.TryAcquire()", helper)
+        self.assertIn("g_accountRiskCoordinator.Release()", helper)
+        self.assertIn("g_multiSymbolRiskRegistry.PreTradeAllowed", helper)
+        self.assertIn("g_accountRisk.EvaluateMonetaryWithReservations", helper)
+        self.assertIn("g_multiSymbolBrokerPreflight.ValidateMarketEntry", helper)
+
+    def test_real_router_is_never_used_for_analysis_or_paper_mode(self):
+        helper = MAIN[MAIN.index("bool AxExecutePortfolioOpportunity"):MAIN.index("void AxReconcileAccountRiskOnTimer")]
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", helper)
+        self.assertIn("if(InpExecutionMode==AX_EXEC_LIVE &&", MAIN)
+
+    def test_multi_symbol_chart_and_pyramid_routes_cannot_bypass_portfolio_controller(self):
+        attempt = MAIN[MAIN.index("bool AxAttemptEntry"):MAIN.index("bool AxAttemptPyramidNettingAdd")]
+        self.assertIn("g_multiSymbolPortfolio.SymbolCount()>1", attempt)
+        pyramid = MAIN[MAIN.index("bool AxAttemptPyramidNettingAdd"):MAIN.index("bool AxExecutePortfolioOpportunity")]
+        self.assertIn("if(g_multiSymbolPortfolio.SymbolCount()>1) return(false);", pyramid)
+
+    def test_off_chart_fill_is_reconciled_before_next_portfolio_entry(self):
+        timer = MAIN[MAIN.index("void OnTimer(void)"):MAIN.index("void OnDeinit(")]
+        self.assertLess(timer.index("AxReconcileConfirmedPortfolioFills();"),
+                        timer.index("g_multiSymbolPortfolio.SelectBestOpportunity("))
+        reconcile = MAIN[MAIN.index("void AxReconcileConfirmedPortfolioFills"):MAIN.index("bool AxProcessOffChartPositionLifecycle")]
+        self.assertIn("AxPersistConfirmedPortfolioPosition(ticket)", reconcile)
+        self.assertIn("g_portfolioFillReconciliationBlocked=!allPortfolioFillsPersisted", reconcile)
+
+    def test_no_send_reservation_has_a_distinct_recovery_path(self):
+        coordinator = (ROOT / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text(encoding="utf-8")
+        self.assertIn("bool ResolveNoSend(", coordinator)
+        self.assertIn("g_distributedNoSendPending", MAIN)
+        self.assertIn("g_distributedRiskCoordinator.ResolveNoSend(", MAIN)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
