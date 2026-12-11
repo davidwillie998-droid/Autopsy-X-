@@ -356,6 +356,7 @@ public:
          // the intent. This keeps the crash-recovery latch active while MT5 is
          // still publishing the deal/position side of an accepted request.
          double matchingDealVolume=0.0;
+         ulong matchingPositionId=0;
          bool dealMetadataMismatch=false;
          double dealTolerance=MathMax(volumeStep*0.51,0.00000001);
          for(int d=0;d<HistoryDealsTotal();d++)
@@ -370,12 +371,15 @@ public:
             long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
             bool expectedDealType=(intent.direction=="BUY" && dealType==DEAL_TYPE_BUY) ||
                                   (intent.direction=="SELL" && dealType==DEAL_TYPE_SELL);
+            ulong dealPositionId=(ulong)HistoryDealGetInteger(dealTicket,DEAL_POSITION_ID);
             if(dealMagic!=(long)m_magic || dealSymbol!=intent.symbol ||
-               dealEntry!=DEAL_ENTRY_IN || !expectedDealType)
+               dealEntry!=DEAL_ENTRY_IN || !expectedDealType || dealPositionId==0 ||
+               (matchingPositionId>0 && matchingPositionId!=dealPositionId))
               {
                dealMetadataMismatch=true;
                continue;
               }
+            matchingPositionId=dealPositionId;
             double dealVolume=HistoryDealGetDouble(dealTicket,DEAL_VOLUME);
             if(dealVolume<=0.0 || !MathIsValidNumber(dealVolume))
               {
@@ -385,7 +389,10 @@ public:
             matchingDealVolume+=dealVolume;
            }
 
-         bool exactOpeningFill=(matchingDealVolume>0.0 &&
+         // All partial entry deals for one submitted order must resolve to the
+         // same stable broker position identifier. Never merge fills from
+         // separate netting/hedging lifecycles into one campaign intent.
+         bool exactOpeningFill=(matchingPositionId>0 && matchingDealVolume>0.0 &&
                                 matchingDealVolume<=intent.requestedVolume+dealTolerance &&
                                 !dealMetadataMismatch);
          if(exactOpeningFill)
