@@ -46,7 +46,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertIn("GetSnapshotAt", portfolio)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", timer)
         self.assertIn("g_multiSymbolEntryController.Execute(", EA)
-        self.assertIn("Account-wide distributed-risk reservations", DOC)
+        self.assertIn("optional distributed reservation", DOC)
         self.assertIn("symbol-partitioned position, restart, virtual-exit, campaign and close ledgers", DOC)
 
     def test_each_symbol_uses_its_own_exit_authority_and_campaign_scope(self):
@@ -64,7 +64,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         entry = function_body(EA, "bool AxAttemptEntry(", "bool AxAttemptPyramidNettingAdd(")
         gate = entry.index("if(!AxHtfConfluenceOk(dir))")
         self.assertIn("return(false);", entry[gate:gate + 600])
-        self.assertIn("A rejected countertrend score is not reversed", DOC)
+        self.assertNotIn("dir=(dir==AX_DIR_BUY)?AX_DIR_SELL:AX_DIR_BUY", entry)
 
 
 if __name__ == "__main__":
