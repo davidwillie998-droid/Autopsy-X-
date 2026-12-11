@@ -8252,7 +8252,12 @@ void AxProcessTick(void)
                         campaignGroups[groupIndex].floatingPnl,
                         campaignGroups[groupIndex].parentTicket,
                         campaignGroups[groupIndex].latestTierDealTicket);
-      g_engineState=AX_ENGINE_PAUSED;
+      // A healthy portfolio campaign is not a global entry lock. The timer-side
+      // controller has already reconciled every live leg, evaluated symbol-owned
+      // exits and audited durable campaign state. Keep the portfolio controller
+      // eligible to consider another independent symbol opportunity. Genuine
+      // risk, recovery and lifecycle faults return above and retain their locks.
+      g_engineState=AX_ENGINE_ACTIVE;
       return;
      }
 
