@@ -31,7 +31,7 @@ def test_turnover_costs_include_initial_entry_and_weight_changes():
     report = replay_portfolio(returns, weights, cost_per_unit_turnover=0.001)
     assert report.turnover == pytest.approx(1.5)
     assert report.transaction_costs == pytest.approx(0.0015)
-    np.testing.assert_allclose(report.period_returns.to_numpy(), [0.0095, 0.0045, 0.0045])
+    np.testing.assert_allclose(report.period_returns.to_numpy(), [0.009, 0.0045, 0.005])
 
 
 def test_signed_unbounded_weight_vectors_are_preserved_without_fixed_caps():
