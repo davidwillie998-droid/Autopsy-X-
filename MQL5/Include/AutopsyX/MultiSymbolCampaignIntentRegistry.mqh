@@ -173,6 +173,18 @@ public:
       return(found);
      }
 
+   bool FindByBrokerComment(const string symbol,const string brokerComment,
+                             SAxCampaignIntent &out) const
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0 || brokerComment=="")
+         return(false);
+      if(!m_journals[index].FindByBrokerComment(brokerComment,out))
+         return(false);
+      return(out.symbol==symbol &&
+             (out.status=="PREPARED" || out.status=="BOUND"));
+     }
+
    bool ReconcilePreparedOrders(const int maxAgeSeconds,int &boundCount,
                                 int &rejectedCount,int &ambiguousCount)
      {
