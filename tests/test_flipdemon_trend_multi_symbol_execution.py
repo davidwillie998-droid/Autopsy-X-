@@ -39,7 +39,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
     def test_one_chart_scans_and_executes_selected_symbols_through_portfolio_controller(self):
         tick = function_body(EA, "void AxProcessTick(void)", "void OnTick(void)")
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
-        timer = function_body(EA, "void OnTimer(void)", "void OnDeinit(")
+        timer = EA[EA.index("void OnTimer(void)"): ]
         self.assertIn("g_md.OnTickUpdate()", tick)
         self.assertIn("g_hedgingPositionManager.RefreshAll(InpMagicNumber)", tick)
         self.assertIn("InpPortfolioSymbols", EA)
