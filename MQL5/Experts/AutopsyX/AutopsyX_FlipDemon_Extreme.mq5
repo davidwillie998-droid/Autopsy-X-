@@ -7331,16 +7331,28 @@ bool AxManageHedgingBreakEvenTickets(void)
         }
 
       string modifyError="";
-      if(!g_exec.ModifyStopsByTicket(live.symbol,live.ticket,live.positionIdentifier,
-                                     live.magic,candidate,live.takeProfit,modifyError))
+      bool modifySubmitted=false;
+      if(live.symbol==_Symbol)
+         modifySubmitted=g_exec.ModifyStopsByTicket(
+            live.symbol,live.ticket,live.positionIdentifier,live.magic,
+            candidate,live.takeProfit,modifyError);
+      else if(g_multiSymbolExecutionRouter.IsReady() &&
+              g_multiSymbolExecutionRouter.Contains(live.symbol))
+         modifySubmitted=g_multiSymbolExecutionRouter.ModifyStopsByTicket(
+            live.symbol,live.ticket,live.positionIdentifier,live.magic,
+            candidate,live.takeProfit,modifyError);
+      else
+         modifyError="SYMBOL_SPECIFIC_EXECUTION_ADAPTER_NOT_READY";
+
+      if(!modifySubmitted)
         {
          // The outcome is treated as ambiguous. Keep the durable lock and never
          // issue a second stop request until broker/history reconciliation.
          g_virtualExitReady=false;
          g_hedgingLifecycleLock=true;
          g_engineState=AX_ENGINE_PAUSED;
-         PrintFormat("FLIPDEMON HEDGING BREAK-EVEN UNCERTAIN: ticket=%I64u id=%I64u; action lock retained (%s).",
-                     live.ticket,live.positionIdentifier,modifyError);
+         PrintFormat("FLIPDEMON HEDGING BREAK-EVEN UNCERTAIN: symbol=%s ticket=%I64u id=%I64u; action lock retained (%s).",
+                     live.symbol,live.ticket,live.positionIdentifier,modifyError);
          return(false);
         }
 
