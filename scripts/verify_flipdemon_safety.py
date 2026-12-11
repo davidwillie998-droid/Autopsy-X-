@@ -82,12 +82,13 @@ require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
         and "g_multiSymbolExecutionRouter.Release();" in ea
         and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
         and "g_multiSymbolEntryController.Execute(" in ea
-        and "if(InpExecutionMode!=AX_EXEC_LIVE) return(false);" in ea
+        and "if(InpExecutionMode!=AX_EXEC_LIVE ||" in ea
         and "g_emergency.CanEnterDirection(direction,entryGateReason)" in ea
         and "g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)" in ea
         and "MULTI-SYMBOL PAPER BLOCKED" in ea
         and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in ea
-        and "demo account required until native MT5 and forward validation are complete" in ea,
+        and "demo account required until native MT5 and forward validation are complete" in ea
+        and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in ea,
         "multi-symbol LIVE uses guarded per-symbol execution while PAPER remains fail-closed")
 
 require("class CHybridLotSizeIntelligence" in hybrid
@@ -354,7 +355,7 @@ require("#include <AutopsyX/RestartRecovery.mqh>" in ea
         "restart-recovery component is included and instantiated by the EA")
 require("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)" in ea
         and "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&" in ea
-        and "if(InpExecutionMode!=AX_EXEC_LIVE) return(false);" in ea
+        and "if(InpExecutionMode!=AX_EXEC_LIVE ||" in ea
         and "AxExecutePortfolioOpportunity(selectedOpportunity);" in ea
         and "g_multiSymbolEntryController.Execute(" in ea
         and "FindByBrokerComment(" in ea
