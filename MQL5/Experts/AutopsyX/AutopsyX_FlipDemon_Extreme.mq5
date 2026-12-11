@@ -9244,6 +9244,7 @@ void AxReconcileConfirmedPortfolioFills(void)
          // authorities locked until a later timer pass verifies all ledgers.
          g_hedgingLifecycleLock=true;
          g_recoveryReady=false;
+         g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until every durable lifecycle record is verified.",
                      symbol,ticket);
         }
