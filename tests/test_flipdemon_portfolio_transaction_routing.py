@@ -33,12 +33,15 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn('g_iq200Telemetry.Init("PORTFOLIO",InpMagicNumber)', EA)
 
     def test_multi_symbol_live_routing_requires_exact_entry_gates(self):
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", EA)
-        self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", EA)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE)", EA)
+        live_start = EA.index("bool AxExecutePortfolioOpportunity(")
+        live_end = EA.index("void AxReconcileAccountRiskOnTimer(", live_start)
+        self.assertNotIn("ACCOUNT_TRADE_MODE_DEMO", EA[live_start:live_end])
         self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", EA)
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
-        self.assertIn("MULTI-SYMBOL PAPER BLOCKED", EA)
+        self.assertIn("AxExecutePortfolioPaperOpportunity(selectedOpportunity", EA)
+        self.assertIn("g_multiSymbolPaperExecution.Manage(", EA)
         self.assertNotIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
     def test_unmanaged_pending_orders_are_cancelled_outside_transaction_callback(self):
