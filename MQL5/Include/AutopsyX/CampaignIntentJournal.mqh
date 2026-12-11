@@ -351,29 +351,53 @@ public:
             continue;
            }
 
-         bool hasDeal=false;
+         // An order state is not sufficient proof that a position exists.
+         // Require at least one exact opening deal for this order before binding
+         // the intent. This keeps the crash-recovery latch active while MT5 is
+         // still publishing the deal/position side of an accepted request.
+         double matchingDealVolume=0.0;
+         bool dealMetadataMismatch=false;
+         double dealTolerance=MathMax(volumeStep*0.51,0.00000001);
          for(int d=0;d<HistoryDealsTotal();d++)
            {
             ulong dealTicket=HistoryDealGetTicket(d);
             if(dealTicket==0 ||
                (ulong)HistoryDealGetInteger(dealTicket,DEAL_ORDER)!=matchedTicket)
                continue;
-            if((ulong)HistoryDealGetInteger(dealTicket,DEAL_MAGIC)==m_magic &&
-               HistoryDealGetString(dealTicket,DEAL_SYMBOL)==intent.symbol)
+            long dealMagic=HistoryDealGetInteger(dealTicket,DEAL_MAGIC);
+            string dealSymbol=HistoryDealGetString(dealTicket,DEAL_SYMBOL);
+            long dealEntry=HistoryDealGetInteger(dealTicket,DEAL_ENTRY);
+            long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
+            bool expectedDealType=(intent.direction=="BUY" && dealType==DEAL_TYPE_BUY) ||
+                                  (intent.direction=="SELL" && dealType==DEAL_TYPE_SELL);
+            if(dealMagic!=(long)m_magic || dealSymbol!=intent.symbol ||
+               dealEntry!=DEAL_ENTRY_IN || !expectedDealType)
               {
-               long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
-               if(dealType==DEAL_TYPE_BUY || dealType==DEAL_TYPE_SELL)
-                  hasDeal=true;
+               dealMetadataMismatch=true;
+               continue;
               }
+            double dealVolume=HistoryDealGetDouble(dealTicket,DEAL_VOLUME);
+            if(dealVolume<=0.0 || !MathIsValidNumber(dealVolume))
+              {
+               dealMetadataMismatch=true;
+               continue;
+              }
+            matchingDealVolume+=dealVolume;
            }
 
-         if(matchedState==ORDER_STATE_FILLED || matchedState==ORDER_STATE_PARTIAL || hasDeal)
+         bool exactOpeningFill=(matchingDealVolume>0.0 &&
+                                matchingDealVolume<=intent.requestedVolume+dealTolerance &&
+                                !dealMetadataMismatch);
+         if(exactOpeningFill)
            {
             if(BindOrder(intent.intentId,matchedTicket))
                boundCount++;
             else
                ambiguousCount++;
            }
+         else if(dealMetadataMismatch ||
+                 matchingDealVolume>intent.requestedVolume+dealTolerance)
+            ambiguousCount++;
          else if(matchedState==ORDER_STATE_REJECTED ||
                  matchedState==ORDER_STATE_CANCELED ||
                  matchedState==ORDER_STATE_EXPIRED)
@@ -383,6 +407,8 @@ public:
             else
                ambiguousCount++;
            }
+         else
+            ambiguousCount++;
         }
       return(true);
      }
