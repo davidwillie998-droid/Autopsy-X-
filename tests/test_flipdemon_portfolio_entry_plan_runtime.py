@@ -24,7 +24,9 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         plan = timer[start:end]
         self.assertIn("g_multiSymbolRiskRegistry.PreTradeAllowed(", plan)
         self.assertIn("g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(", plan)
-        self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", plan)
+        self.assertIn("g_multiSymbolPortfolio.CalculateLotSizeFromMoney(", plan)
+        self.assertIn("g_multiSymbolRiskRegistry,selectedOpportunity.symbol", plan)
+        self.assertIn("riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,", TREND)
         self.assertIn("selectedOpportunity.symbol,candidateEntry,candidateStop", plan)
         self.assertIn("action=PLAN_ONLY", plan)
 
