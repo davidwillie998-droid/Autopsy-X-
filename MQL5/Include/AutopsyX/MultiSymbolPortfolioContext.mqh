@@ -8,6 +8,7 @@
 
 #include "MultiSymbolTrendContext.mqh"
 #include "MultiSymbolAIOpportunitySelector.mqh"
+#include "MultiSymbolRiskRegistry.mqh"
 
 // Read-only scan result. `allowsBuy`/`allowsSell` require both a local score action
 // and that symbol's own W1/D1/H4/M15 authority; trend-only permissions remain separate.
@@ -299,6 +300,26 @@ public:
                            snapshot.ask,now,maximumSignalAgeSeconds);
         }
       return(selector.GetBest(opportunity));
+     }
+
+   // Keep sizing on the same symbol-owned market context used to create
+   // the selected signal and protective-stop plan.
+   bool CalculateLotSizeFromMoney(CMultiSymbolRiskRegistry &riskRegistry,
+                                  const string symbol,const double entryPrice,
+                                  const double stopPrice,const ENUM_AX_DIR direction,
+                                  const double allowanceMoney,
+                                  SAxRiskSizingDecision &decision,double &lotsOut) const
+     {
+      lotsOut=0.0;
+      int index=FindSymbol(symbol);
+      if(!m_initialized || index<0)
+        {
+         decision.rejectionReason="PORTFOLIO_SYMBOL_CONTEXT_NOT_READY";
+         return(false);
+        }
+      return(m_contexts[index].CalculateLotSizeFromMoney(
+                riskRegistry,entryPrice,stopPrice,direction,allowanceMoney,
+                decision,lotsOut));
      }
 
    bool ContainsSymbol(const string symbol) const { return(FindSymbol(symbol)>=0); }
