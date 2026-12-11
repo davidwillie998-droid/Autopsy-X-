@@ -81,6 +81,24 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertNotIn("correlationRiskPenalty", EA)
         self.assertNotIn("correlationMatrix[matrixIndex]*", EA)
 
+    def test_candidate_correlation_uses_signed_stop_risk_by_direction(self):
+        self.assertIn("EvaluateCandidateDirectionalCorrelation(", RISK)
+        self.assertIn("buyRisk-sellRisk", RISK)
+        self.assertIn("candidateSign*netRisk", RISK)
+        self.assertIn("grossExistingStopRisk+=grossRisk", RISK)
+        self.assertIn("directionalAlignment=weightedAlignment/grossExistingStopRisk", RISK)
+        self.assertIn("NO_EXISTING_STOP_RISK_EXPOSURE", RISK)
+        self.assertIn("CANDIDATE_CORRELATION_UNKNOWN", RISK)
+
+    def test_candidate_directional_correlation_is_observational_only(self):
+        self.assertIn("EvaluateCandidateDirectionalCorrelation(", EA)
+        self.assertIn("directionalCorrelationAlignment", EA)
+        self.assertIn("correlatedExistingStopRisk", EA)
+        self.assertIn("policy=OBSERVATION_ONLY", EA)
+        self.assertNotIn("directionalCorrelationAlignment*", EA)
+        self.assertNotIn("directionalCorrelationAlignment>", EA)
+        self.assertNotIn("directionalCorrelationAlignment<", EA)
+
     def test_engine_does_not_fabricate_monetary_capacity(self):
         self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
         self.assertNotIn("survivalBudgetMoney", ENGINE)
