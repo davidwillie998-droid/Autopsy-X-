@@ -9227,6 +9227,11 @@ void AxReconcileConfirmedPortfolioFills(void)
       if(!AxPersistConfirmedPortfolioPosition(ticket))
         {
          allPortfolioFillsPersisted=false;
+         // A confirmed broker position without every durable companion record
+         // is a portfolio-wide lifecycle integrity failure. Keep both entry
+         // authorities locked until a later timer pass verifies all ledgers.
+         g_hedgingLifecycleLock=true;
+         g_recoveryReady=false;
          PrintFormat("FLIPDEMON PORTFOLIO FILL PENDING: symbol=%s ticket=%I64u remains quarantined until every durable lifecycle record is verified.",
                      symbol,ticket);
         }
