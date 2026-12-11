@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "MQL5/Include/AutopsyX/MacroSwingHoldingIntelligence.mqh"
 ADAPTER = ROOT / "MQL5/Include/AutopsyX/MacroSwingBridgeAdapter.mqh"
+REGISTRY = ROOT / "MQL5/Include/AutopsyX/MultiSymbolMacroHoldingRegistry.mqh"
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 
 
@@ -14,6 +15,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = HEADER.read_text(encoding="utf-8-sig")
         cls.adapter = ADAPTER.read_text(encoding="utf-8-sig")
+        cls.registry = REGISTRY.read_text(encoding="utf-8-sig")
         cls.ea = EA.read_text(encoding="utf-8-sig")
 
     def test_header_guard_and_observational_scope(self):
@@ -67,13 +69,23 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("periodEndMs>observationMs", self.adapter)
         self.assertIn("recordReceivedMs", self.adapter)
 
-    def test_macro_evidence_is_polled_outside_tick_and_never_overrules_structure(self):
-        self.assertIn("g_macroSwingBridge.Refresh(_Symbol,TimeCurrent())", self.ea)
+    def test_portfolio_macro_registry_is_symbol_isolated_and_refreshes_outside_tick(self):
+        self.assertIn("#ifndef AX_MULTISYMBOL_MACRO_HOLDING_REGISTRY_MQH", self.registry)
+        self.assertIn("CMacroSwingBridgeAdapter m_adapters[]", self.registry)
+        self.assertIn("m_adapters[i].Refresh(m_symbols[i],now)", self.registry)
+        self.assertIn("m_adapters[index].Evaluate(swingDirection,asOf,assessment)", self.registry)
+        self.assertIn("g_multiSymbolMacroHolding.Configure(portfolioSymbols", self.ea)
+        self.assertIn("g_multiSymbolMacroHolding.RefreshDue(TimeCurrent(),InpMacroRefreshSeconds)", self.ea)
+        self.assertNotIn("_Symbol", self.registry)
+
+    def test_macro_assessment_is_symbol_keyed_and_never_overrules_structure(self):
+        self.assertIn("AxUpdateMacroHoldingAssessment(const string symbol,const ENUM_AX_DIR heldDirection)", self.ea)
+        self.assertIn("g_multiSymbolMacroHolding.Evaluate(symbol,direction,TimeCurrent(),assessment)", self.ea)
+        self.assertIn("AxUpdateMacroHoldingAssessment(live.symbol,live.direction);", self.ea)
         self.assertIn("void OnTimer(void)", self.ea)
-        self.assertIn("AxUpdateMacroHoldingAssessment(heldDirection);", self.ea)
         holding = self.ea[self.ea.index("bool AxHoldingThesisInvalidated("):
-                          self.ea.index("\ndouble AxRiskPercentForMode", self.ea.index("bool AxHoldingThesisInvalidated("))]
-        self.assertIn("AxUpdateMacroHoldingAssessment(heldDirection);", holding)
+                          self.ea.index("\\ndouble AxRiskPercentForMode", self.ea.index("bool AxHoldingThesisInvalidated("))]
+        self.assertIn("AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);", holding)
         self.assertIn("return(w1==AX_STRUCT_TREND_BEARISH &&", holding)
         self.assertIn("return(w1==AX_STRUCT_TREND_BULLISH &&", holding)
         self.assertNotIn("assessment.macroOpposed", holding)
