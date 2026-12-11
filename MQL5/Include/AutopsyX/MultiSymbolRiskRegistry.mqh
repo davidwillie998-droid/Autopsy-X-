@@ -13,6 +13,9 @@ class CMultiSymbolRiskRegistry
 private:
    CRiskEngine m_engines[];
    string      m_symbols[];
+   ulong       m_appliedCloseIdentifiers[];
+   string      m_appliedCloseSymbols[];
+   int         m_appliedCloseCount;
    int         m_count;
    bool        m_ready;
    string      m_failureReason;
@@ -28,6 +31,7 @@ public:
                      CMultiSymbolRiskRegistry(void)
      {
       m_count=0;
+      m_appliedCloseCount=0;
       m_ready=false;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -36,6 +40,9 @@ public:
      {
       ArrayResize(m_engines,0);
       ArrayResize(m_symbols,0);
+      ArrayResize(m_appliedCloseIdentifiers,0);
+      ArrayResize(m_appliedCloseSymbols,0);
+      m_appliedCloseCount=0;
       m_count=0;
       m_ready=false;
       m_failureReason="RELEASED";
@@ -188,6 +195,32 @@ public:
      {
       int index=FindSymbol(symbol);
       if(m_ready && index>=0) m_engines[index].RegisterTradeClosed(netProfit);
+     }
+
+   // Apply a broker-confirmed campaign result once per stable position identity.
+   // The immutable full-close ledger is replayed after Init on every terminal
+   // start, so this in-memory receipt prevents duplicate application during the
+   // current process while the durable source remains the liquidation ledger.
+   bool RegisterTradeClosedOnce(const string symbol,const ulong positionIdentifier,
+                                const double netProfit)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || positionIdentifier==0 ||
+         !MathIsValidNumber(netProfit))
+         return(false);
+      for(int i=0;i<m_appliedCloseCount;i++)
+         if(m_appliedCloseIdentifiers[i]==positionIdentifier &&
+            m_appliedCloseSymbols[i]==symbol)
+            return(true);
+      int next=m_appliedCloseCount+1;
+      if(ArrayResize(m_appliedCloseIdentifiers,next)!=next ||
+         ArrayResize(m_appliedCloseSymbols,next)!=next)
+         return(false);
+      m_engines[index].RegisterTradeClosed(netProfit);
+      m_appliedCloseIdentifiers[m_appliedCloseCount]=positionIdentifier;
+      m_appliedCloseSymbols[m_appliedCloseCount]=symbol;
+      m_appliedCloseCount=next;
+      return(true);
      }
 
    void RegisterFlip(const string symbol)
