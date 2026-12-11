@@ -233,9 +233,9 @@ public:
            }
          m_symbols[m_symbolCount++]=symbol;
         }
-      if(m_symbolCount<=1)
+      if(m_symbolCount<=0)
         {
-         m_failureReason="PAPER_ENGINE_REQUIRES_MULTI_SYMBOL_UNIVERSE";
+         m_failureReason="PAPER_ENGINE_REQUIRES_CONFIGURED_SYMBOL";
          return(false);
         }
       ulong accountLogin=(ulong)AccountInfoInteger(ACCOUNT_LOGIN);
