@@ -16,6 +16,9 @@ private:
    ulong       m_appliedCloseIdentifiers[];
    string      m_appliedCloseSymbols[];
    int         m_appliedCloseCount;
+   ulong       m_appliedOpenIdentifiers[];
+   string      m_appliedOpenSymbols[];
+   int         m_appliedOpenCount;
    int         m_count;
    bool        m_ready;
    string      m_failureReason;
@@ -43,6 +46,7 @@ public:
       ArrayResize(m_appliedCloseIdentifiers,0);
       ArrayResize(m_appliedCloseSymbols,0);
       m_appliedCloseCount=0;
+      m_appliedOpenCount=0;
       m_count=0;
       m_ready=false;
       m_failureReason="RELEASED";
@@ -196,6 +200,31 @@ public:
       int index=FindSymbol(symbol);
       if(m_ready && index>=0) m_engines[index].RegisterTradeClosed(netProfit);
      }
+
+   // Count a broker-confirmed portfolio opening once per stable position
+   // identity. Multiple DEAL_ADD callbacks and timer retries must not reset the
+   // symbol's execution-failure streak more than once for the same position.
+   bool RegisterExecutionSuccessOnce(const string symbol,const ulong positionIdentifier)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || positionIdentifier==0)
+         return(false);
+      for(int i=0;i<m_appliedOpenCount;i++)
+         if(m_appliedOpenIdentifiers[i]==positionIdentifier &&
+            m_appliedOpenSymbols[i]==symbol)
+            return(true);
+      int next=m_appliedOpenCount+1;
+      if(ArrayResize(m_appliedOpenIdentifiers,next)!=next ||
+         ArrayResize(m_appliedOpenSymbols,next)!=next)
+         return(false);
+      m_engines[index].RegisterExecutionSuccess();
+      m_appliedOpenIdentifiers[m_appliedOpenCount]=positionIdentifier;
+      m_appliedOpenSymbols[m_appliedOpenCount]=symbol;
+      m_appliedOpenCount=next;
+      return(true);
+     }
+
+
 
    // Apply a broker-confirmed campaign result once per stable position identity.
    // The immutable full-close ledger is replayed after Init on every terminal
