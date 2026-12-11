@@ -131,11 +131,25 @@ private:
          record.exitPrice=StringToDouble(FileReadString(handle));
          record.netProfit=StringToDouble(FileReadString(handle));
          record.exitReason=FileReadString(handle);
+         bool validLevels=(record.direction>0)?
+            (record.stopLoss>0.0 && record.stopLoss<record.entryPrice &&
+             record.takeProfit>record.entryPrice):
+            (record.stopLoss>record.entryPrice && record.takeProfit>0.0 &&
+             record.takeProfit<record.entryPrice);
+         bool validOpenEvent=(event=="OPEN" && record.exitTime==0 &&
+                              record.exitPrice==0.0 && record.exitReason=="");
+         bool validCloseEvent=(event=="CLOSE" && record.exitTime>0 &&
+                               record.exitPrice>0.0 && record.exitReason!="" &&
+                               MathIsValidNumber(record.netProfit));
          if(record.id=="" || record.symbol=="" ||
             (record.direction!=1 && record.direction!=-1) ||
             record.entryTime<=0 || record.entryPrice<=0.0 ||
+            record.stopLoss<=0.0 || record.takeProfit<=0.0 ||
             record.lots<=0.0 || !MathIsValidNumber(record.entryPrice) ||
-            !MathIsValidNumber(record.lots) ||
+            !MathIsValidNumber(record.stopLoss) ||
+            !MathIsValidNumber(record.takeProfit) ||
+            !MathIsValidNumber(record.lots) || !validLevels ||
+            (!validOpenEvent && !validCloseEvent) ||
             !ApplyEvent(event,record))
            {
             FileClose(handle);
@@ -250,9 +264,13 @@ public:
      {
       reason="";
       if(!m_ready || !m_persisting || FindSymbol(symbol)<0 ||
-         (direction!=1 && direction!=-1) || plannedEntry<=0.0 ||
-         stopLoss<=0.0 || takeProfit<=0.0 || lots<=0.0 ||
-         availableRiskMoney<=0.0)
+         (direction!=1 && direction!=-1) ||
+         !MathIsValidNumber(plannedEntry) || plannedEntry<=0.0 ||
+         !MathIsValidNumber(stopLoss) || stopLoss<=0.0 ||
+         !MathIsValidNumber(takeProfit) || takeProfit<=0.0 ||
+         !MathIsValidNumber(lots) || lots<=0.0 ||
+         !MathIsValidNumber(availableRiskMoney) || availableRiskMoney<=0.0 ||
+         !MathIsValidNumber(commissionPerLot) || commissionPerLot<0.0)
         {
          reason="PAPER_ENGINE_OR_ENTRY_INPUT_NOT_READY";
          return(false);
