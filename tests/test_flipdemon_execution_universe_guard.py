@@ -14,7 +14,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
 
     def test_single_symbol_execution_requires_chart_symbol_in_universe(self):
         guard_start = EA.index("if(g_multiSymbolPortfolio.SymbolCount()==1 &&")
-        guard_end = EA.index("// PAPER must never fall through to CTrade", guard_start)
+        guard_end = EA.index("// PAPER has an independent virtual-fill journal", guard_start)
         guard = EA[guard_start:guard_end]
         self.assertIn("!g_multiSymbolPortfolio.ContainsSymbol(_Symbol)", guard)
         self.assertIn("return(INIT_FAILED)", guard)
@@ -32,19 +32,18 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
         self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
 
-    def test_live_portfolio_execution_is_enabled_but_paper_remains_fail_closed(self):
+    def test_live_and_paper_portfolio_modes_have_separate_execution_routes(self):
         self.assertIn(
             "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)",
             EA,
         )
-        self.assertIn(
-            "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&",
-            EA,
-        )
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", EA)
+        self.assertIn("g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)", EA)
+        self.assertIn("AxExecutePortfolioPaperOpportunity(selectedOpportunity", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
-        self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", EA)
-        self.assertIn("demo account required until native MT5 and forward validation are complete", EA)
+        live_start = EA.index("bool AxExecutePortfolioOpportunity(")
+        live_body = EA[live_start:EA.index("void AxReconcileAccountRiskOnTimer(", live_start)]
+        self.assertNotIn("ACCOUNT_TRADE_MODE_DEMO", live_body)
+        self.assertNotIn("MULTI-SYMBOL LIVE BLOCKED: demo account required", EA)
         self.assertNotIn(
             "independent per-symbol decision, risk, campaign and exit routing is not yet integrated",
             EA,
