@@ -489,6 +489,25 @@ public:
       return(Release(m_pendingReservationId,m_pendingInstance,snapshot,error));
      }
 
+   // Resolve a reservation when the terminal can prove no broker request was
+   // submitted. An uncertain send must retain its reservation instead.
+   bool ResolveNoSend(const SAxAccountRiskSnapshot &snapshot,string &error)
+     {
+      if(!m_journalPending || StringLen(m_pendingReservationId)==0)
+        {
+         error="DISTRIBUTED_RISK_NO_SEND_WITHOUT_ACTIVE_RESERVATION";
+         return(false);
+        }
+      if(!snapshot.exposureKnown || snapshot.equity<=0.0 ||
+         !MathIsValidNumber(snapshot.existingRiskMoney))
+        {
+         error="DISTRIBUTED_RISK_NO_SEND_SNAPSHOT_UNKNOWN";
+         return(false);
+        }
+      if(!MarkExecutionRejected(error)) return(false);
+      return(Release(m_pendingReservationId,m_pendingInstance,snapshot,error));
+     }
+
    string InstanceId(void) const { return(m_instanceId); }
 
    // Read the server's account-wide reservation aggregate after a fresh
