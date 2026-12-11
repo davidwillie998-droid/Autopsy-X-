@@ -9439,6 +9439,8 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
                   symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
                failureReason="BROKER_PREFLIGHT:"+brokerReason;
+            else
+               g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints);
            }
         }
      }
@@ -9537,10 +9539,12 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
    if(failureReason=="")
      {
       SAxPortfolioEntryResult entryResult;
+      ulong portfolioOrderCallStartUs=GetMicrosecondCount();
       bool submitted=g_multiSymbolEntryController.Execute(
          g_multiSymbolCampaignIntentRegistry,g_multiSymbolExecutionRouter,
          intent,direction,lots,stopLoss,takeProfit,g_iq200Telemetry,intentId,
          entryResult,true);
+      g_executionLatency.RecordOrderCall(GetMicrosecondCount()-portfolioOrderCallStartUs);
       if(!submitted)
         {
          failureReason=entryResult.reason;
