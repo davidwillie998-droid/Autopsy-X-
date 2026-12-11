@@ -6129,7 +6129,8 @@ int OnInit(void)
    // A single configured symbol that differs from the chart symbol is not a
    // valid execution universe for this chart-bound decision funnel. Without this
    // check the EA could scan one selected market while trading the chart market.
-   if(InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&
+   if(g_multiSymbolPortfolio.SymbolCount()==1 &&
+      InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY &&
       !g_multiSymbolPortfolio.ContainsSymbol(_Symbol))
      {
       PrintFormat("FLIPDEMON EXECUTION BLOCKED: chart symbol %s is outside the configured portfolio universe. Select the chart symbol or use ANALYSIS_ONLY for off-chart scanning.",_Symbol);
@@ -6141,7 +6142,18 @@ int OnInit(void)
    // engine is not available yet, so multi-symbol PAPER remains unavailable.
    if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)
      {
-      Print("FLIPDEMON MULTI-SYMBOL PAPER BLOCKED: simulated fills and virtual campaign accounting are not implemented. Use ANALYSIS_ONLY or validated LIVE mode.");
+      Print("FLIPDEMON MULTI-SYMBOL PAPER BLOCKED: simulated fills are not implemented. Use ANALYSIS_ONLY until native MT5 and demo validation are complete.");
+      g_multiSymbolExecutionRouter.Release();
+      g_multiSymbolPortfolio.Release();
+      return(INIT_FAILED);
+     }
+   // Multi-symbol LIVE routing is restricted to demo accounts until the
+   // complete broker lifecycle has passed native compile and forward validation.
+   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
+      AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+     {
+      Print("FLIPDEMON MULTI-SYMBOL LIVE BLOCKED: demo account required until native MT5 and forward validation are complete.");
+      g_distributedRiskCoordinator.Shutdown();
       g_multiSymbolExecutionRouter.Release();
       g_multiSymbolPortfolio.Release();
       return(INIT_FAILED);
