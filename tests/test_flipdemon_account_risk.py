@@ -5,6 +5,7 @@ They do not emulate OrderCalcProfit or prove that the MQL5 component compiles.
 """
 from dataclasses import dataclass
 from math import isfinite
+from pathlib import Path
 import unittest
 
 
@@ -367,6 +368,33 @@ class AccountRiskCalculatorTests(unittest.TestCase):
 
     def test_no_transaction_does_not_trigger_unnecessary_rescan(self):
         self.assertEqual(reconcile_transaction_snapshot(False, True, 500.0, 200.0), (False, False))
+
+
+    def test_mql5_mutex_owner_token_preserves_signed_chart_identity(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text(encoding="utf-8")
+        start = source.index("class CAccountRiskCoordinator")
+        end = source.index("#endif // AX_ACCOUNTRISKCALCULATOR_MQH", start)
+        block = source[start:end]
+        self.assertIn("m_ownerToken=(double)chart;", block)
+        self.assertNotIn("MathAbs((double)chart)", block)
+        self.assertIn("m_ownerToken==0.0", block)
+        self.assertIn("GlobalVariableSetOnCondition(m_lockName,m_ownerToken,0.0)", block)
+        self.assertIn("GlobalVariableSetOnCondition(m_lockName,0.0,m_ownerToken)", block)
+
+    def test_portfolio_entry_acquires_mutex_before_final_risk_scan_and_releases(self):
+        source = (Path(__file__).resolve().parents[1] /
+                  "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = source.index("bool AxExecuteMultiSymbolPortfolioOpportunity(")
+        end = source.index("void AxReconcileAccountRiskOnTimer()", start)
+        block = source[start:end]
+        acquire = block.index("g_accountRiskCoordinator.TryAcquire()")
+        final_plan = block.index("g_multiSymbolPortfolio.BuildEntryPlan(")
+        send = block.index("g_multiSymbolEntryController.Execute(")
+        release = block.rindex("g_accountRiskCoordinator.Release()")
+        self.assertLess(acquire, final_plan)
+        self.assertLess(final_plan, send)
+        self.assertGreater(release, send)
 
     def test_account_mutex_allows_only_one_same_terminal_approval(self):
         mutex = TerminalRiskMutex()
