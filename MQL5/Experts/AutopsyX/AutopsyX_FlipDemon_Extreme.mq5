@@ -10188,6 +10188,34 @@ void OnTimer(void)
             continue;
            }
 
+         // Measure the candidate against broker-confirmed directional exposure.
+         // Positive alignment adds to existing correlated direction; negative
+         // alignment offsets it. Unknown history is reported, never fabricated.
+         double directionalCorrelationAlignment=0.0;
+         double correlatedExistingStopRisk=0.0;
+         string directionalCorrelationReason="";
+         bool directionalCorrelationKnown=
+            g_accountRisk.EvaluateCandidateDirectionalCorrelation(
+               selectedOpportunity.symbol,selectedOpportunity.direction,
+               InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,
+               InpPortfolioCorrelationMinimumSamples,
+               directionalCorrelationAlignment,correlatedExistingStopRisk,
+               directionalCorrelationReason);
+         if(reportPortfolioScan && InpVerboseLogging)
+           {
+            if(directionalCorrelationKnown)
+               PrintFormat("FLIPDEMON CANDIDATE DIRECTIONAL CORRELATION symbol=%s direction=%s alignment=%.5f existing_stop_risk=%.2f status=%s policy=OBSERVATION_ONLY",
+                           selectedOpportunity.symbol,
+                           selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
+                           directionalCorrelationAlignment,
+                           correlatedExistingStopRisk,directionalCorrelationReason);
+            else
+               PrintFormat("FLIPDEMON CANDIDATE DIRECTIONAL CORRELATION UNKNOWN symbol=%s direction=%s reason=%s policy=OBSERVATION_ONLY",
+                           selectedOpportunity.symbol,
+                           selectedOpportunity.direction==AX_DIR_BUY?"BUY":"SELL",
+                           directionalCorrelationReason);
+           }
+
          // Per-symbol sizing is not sufficient by itself. Re-run the
          // account-wide monetary gate for this exact symbol, direction,
          // volume and stop before calling the plan risk-approved.
