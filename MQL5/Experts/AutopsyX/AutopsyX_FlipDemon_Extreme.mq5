@@ -7783,7 +7783,11 @@ void AxProcessTick(void)
 
    // A single off-chart position is already a portfolio lifecycle, not a
    // legacy chart-symbol position. Detect it before any chart-only manager runs.
-   bool portfolioPositionLifecycleRequired=g_hedgingPositionManager.HasMultiplePositions();
+   // Multi-symbol mode has one lifecycle owner: the portfolio controller. Even a single
+   // chart-symbol position must bypass the legacy chart manager, because the timer
+   // already evaluates every configured symbol and owns full-campaign exits.
+   bool portfolioPositionLifecycleRequired=(g_multiSymbolPortfolio.SymbolCount()>1 ||
+                                             g_hedgingPositionManager.HasMultiplePositions());
    for(int positionIndex=0;positionIndex<g_hedgingPositionManager.Count();positionIndex++)
      {
       SAxManagedPosition portfolioPosition;
