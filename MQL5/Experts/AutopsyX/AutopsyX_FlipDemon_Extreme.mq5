@@ -33,6 +33,7 @@
 #include <AutopsyX/Regime.mqh>
 #include <AutopsyX/MacroRegime.mqh>
 #include <AutopsyX/MacroSwingBridgeAdapter.mqh>
+#include <AutopsyX/MultiSymbolMacroHoldingRegistry.mqh>
 #include <AutopsyX/VolatilityEngine.mqh>
 #include <AutopsyX/RegimeIntelligenceEngine.mqh>
 #include <AutopsyX/RegimeClassifierEngine.mqh>
@@ -544,7 +545,7 @@ CStructureEngine      g_holdingStructureW1;
 CStructureEngine      g_holdingStructureD1;
 CStructureEngine      g_holdingStructureH4;
 CStructureEngine      g_holdingStructureH1;
-CMacroSwingBridgeAdapter g_macroSwingBridge;
+CMultiSymbolMacroHoldingRegistry g_multiSymbolMacroHolding;
 SAxMacroSwingAssessment g_macroHoldingAssessment;
 bool g_macroHoldingAssessmentReady=false;
 int g_macroHoldingDirection=AX_MACRO_SWING_DIR_NEUTRAL;
@@ -738,22 +739,22 @@ void AxUpdateHoldingStructures(void)
      { g_holdingH1Bar=bar; g_holdingStructureH1.Update(); }
   }
 
-void AxUpdateMacroHoldingAssessment(const ENUM_AX_DIR heldDirection)
+void AxUpdateMacroHoldingAssessment(const string symbol,const ENUM_AX_DIR heldDirection)
   {
    if(heldDirection!=AX_DIR_BUY && heldDirection!=AX_DIR_SELL)
       return;
    int direction=(heldDirection==AX_DIR_BUY)?AX_MACRO_SWING_DIR_BULLISH:
                                                 AX_MACRO_SWING_DIR_BEARISH;
    SAxMacroSwingAssessment assessment;
-   if(!g_macroSwingBridge.Evaluate(direction,TimeCurrent(),assessment))
+   if(!g_multiSymbolMacroHolding.Evaluate(symbol,direction,TimeCurrent(),assessment))
       return;
    g_macroHoldingAssessment=assessment;
    g_macroHoldingAssessmentReady=assessment.dataQualified;
    g_macroHoldingDirection=direction;
    if(assessment.reason!=g_macroHoldingLastLoggedReason)
      {
-      PrintFormat("AUTOPSY X MACRO HOLDING: direction=%s qualified=%s aligned=%s opposed=%s support=%d/%.2f oppose=%d/%.2f publication=%s reason=%s. Advisory only; W1/D1/H4 retain exit authority.",
-         heldDirection==AX_DIR_BUY?"BUY":"SELL",
+      PrintFormat("AUTOPSY X MACRO HOLDING: symbol=%s direction=%s qualified=%s aligned=%s opposed=%s support=%d/%.2f oppose=%d/%.2f publication=%s reason=%s. Advisory only; W1/D1/H4 retain exit authority.",
+         symbol,heldDirection==AX_DIR_BUY?"BUY":"SELL",
          assessment.dataQualified?"yes":"no",
          assessment.macroAligned?"yes":"no",
          assessment.macroOpposed?"yes":"no",
@@ -768,7 +769,7 @@ void AxUpdateMacroHoldingAssessment(const ENUM_AX_DIR heldDirection)
 
 bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
   {
-   AxUpdateMacroHoldingAssessment(heldDirection);
+   AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
@@ -6349,13 +6350,14 @@ int OnInit(void)
    AxUpdateHoldingStructures();
    if(InpMacroBridgeUrl!="" || InpMacroBridgeKey!="")
      {
-      if(!g_macroSwingBridge.Configure(InpMacroBridgeUrl,InpMacroBridgeKey,
+      if(!g_multiSymbolMacroHolding.Configure(portfolioSymbols,InpMacroBridgeUrl,InpMacroBridgeKey,
             InpMacroRequestTimeoutMs,InpMacroEvidenceMaxAgeSeconds,
             InpMacroMinimumHistorySamples,InpMacroMinimumConfidence))
-         PrintFormat("AUTOPSY X MACRO HOLDING: bridge disabled (%s).",
-                     g_macroSwingBridge.Reason());
+         PrintFormat("AUTOPSY X MACRO HOLDING: portfolio bridge disabled (%s).",
+                     g_multiSymbolMacroHolding.LastError());
       else
-         Print("AUTOPSY X MACRO HOLDING: authenticated HTTPS adapter configured. Add bridge host to MT5 WebRequest allowlist.");
+         PrintFormat("AUTOPSY X MACRO HOLDING: independent authenticated adapters configured for %d portfolio symbols. Add bridge host to MT5 WebRequest allowlist.",
+                     g_multiSymbolMacroHolding.SymbolCount());
      }
    else
       Print("AUTOPSY X MACRO HOLDING: no bridge credentials configured; macro evidence remains neutral and structural holding remains active.");
@@ -6899,13 +6901,18 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
             InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
             g_lastClosedBarClose,currentPrice,AxHoldingThesisInvalidated(live.direction));
         }
-      else if(!g_multiSymbolPortfolio.EvaluateHoldingExit(
-                 live.symbol,saved.state,g_exit,InpMaxSpreadPoints,decision))
+      else
         {
-         g_recoveryReady=false;
-         PrintFormat("FLIPDEMON PORTFOLIO EXIT: symbol-owned W1/D1/H4 context unavailable for %s position=%I64u; broker protection retained and new entries blocked.",
-                     live.symbol,live.positionIdentifier);
-         return(false);
+         // Macro evidence is advisory. Symbol-owned W1/D1/H4 retain exit authority.
+         AxUpdateMacroHoldingAssessment(live.symbol,live.direction);
+         if(!g_multiSymbolPortfolio.EvaluateHoldingExit(
+               live.symbol,saved.state,g_exit,InpMaxSpreadPoints,decision))
+           {
+            g_recoveryReady=false;
+            PrintFormat("FLIPDEMON PORTFOLIO EXIT: symbol-owned W1/D1/H4 context unavailable for %s position=%I64u; broker protection retained and new entries blocked.",
+                        live.symbol,live.positionIdentifier);
+            return(false);
+           }
         }
       if(decision.shouldExit)
         {
@@ -10309,15 +10316,21 @@ void OnTimer(void)
       Print("FLIPDEMON AI OPPORTUNITY SELECTOR: no fresh, fully authorized symbol opportunity.");
    AxObserveGapHour();
    if(InpMacroBridgeUrl!="" && InpMacroBridgeKey!="" &&
-      InpMacroRefreshSeconds>0 &&
-      (g_macroSwingBridge.LastFetch()==0 ||
-       TimeCurrent()-g_macroSwingBridge.LastFetch()>=InpMacroRefreshSeconds))
+      InpMacroRefreshSeconds>0 && g_multiSymbolMacroHolding.IsConfigured())
      {
-      if(!g_macroSwingBridge.Refresh(_Symbol,TimeCurrent()))
-         PrintFormat("AUTOPSY X MACRO HOLDING: refresh unavailable (%s). Missing/stale evidence stays neutral.",
-                     g_macroSwingBridge.Reason());
-      else if(g_haveOpenPosition)
-         AxUpdateMacroHoldingAssessment(g_posState.dir);
+      g_multiSymbolMacroHolding.RefreshDue(TimeCurrent(),InpMacroRefreshSeconds);
+      if(g_haveOpenPosition && g_posState.active)
+         AxUpdateMacroHoldingAssessment(_Symbol,g_posState.dir);
+      for(int macroPositionIndex=0;
+          macroPositionIndex<g_hedgingPositionManager.Count();macroPositionIndex++)
+        {
+         SAxManagedPosition macroPosition;
+         if(!g_hedgingPositionManager.GetAt(macroPositionIndex,macroPosition))
+            continue;
+         if(macroPosition.symbol==_Symbol && g_haveOpenPosition)
+            continue;
+         AxUpdateMacroHoldingAssessment(macroPosition.symbol,macroPosition.direction);
+        }
      }
    // Checkpoint only the legacy single-position snapshot outside the tick path.
    // Hedging legs persist through their identifier-keyed state, exit and close ledgers;
