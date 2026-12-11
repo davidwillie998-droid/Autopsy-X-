@@ -9386,12 +9386,31 @@ void OnTimer(void)
                      candidateEntry,candidateStop,selectedOpportunity.direction,
                      remainingCapacity,symbolSizing,candidateLots))
                  {
-                  if(reportPortfolioScan && InpVerboseLogging)
-                     PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f reason=%s action=PLAN_ONLY",
+                  // Per-symbol sizing is not sufficient by itself. Re-run the
+                  // account-wide monetary gate for this exact symbol, direction,
+                  // volume and stop before calling the plan risk-approved.
+                  int candidateDeviationPoints=(int)MathMax(
+                     InpDeviationPoints,
+                     MathRound(candidateSpread*InpDeviationSpreadMultiplier));
+                  SAxAccountRiskDecision portfolioAccountDecision;
+                  string portfolioAccountReason="";
+                  if(!g_accountRisk.EvaluateMonetaryWithReservations(
+                        selectedOpportunity.symbol,selectedOpportunity.direction,
+                        candidateLots,candidateStop,candidateDeviationPoints,
+                        grossCapacity,reservedCapacity,portfolioAccountDecision,
+                        portfolioAccountReason))
+                    {
+                     if(reportPortfolioScan && InpVerboseLogging)
+                        PrintFormat("FLIPDEMON PORTFOLIO ACCOUNT RISK BLOCKED symbol=%s lots=%.8f reason=%s",
+                                    selectedOpportunity.symbol,candidateLots,
+                                    portfolioAccountReason);
+                    }
+                  else if(reportPortfolioScan && InpVerboseLogging)
+                     PrintFormat("FLIPDEMON ADAPTIVE LOT PLAN READY symbol=%s lots=%.8f risk_money=%.2f risk_pct=%.4f account_risk=%s action=PLAN_ONLY",
                                  selectedOpportunity.symbol,candidateLots,
                                  symbolSizing.projectedRiskMoney,
                                  symbolSizing.projectedRiskPercent,
-                                 symbolSizing.rejectionReason);
+                                 portfolioAccountReason);
                  }
                else if(reportPortfolioScan && InpVerboseLogging)
                   PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
