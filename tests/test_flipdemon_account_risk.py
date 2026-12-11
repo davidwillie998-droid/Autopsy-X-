@@ -386,7 +386,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] /
                   "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
         start = source.index("bool AxExecutePortfolioOpportunity(")
-        end = source.index("void AxReconcileAccountRiskOnTimer()", start)
+        end = source.index("void AxReconcileAccountRiskOnTimer(void)", start)
         block = source[start:end]
         acquire = block.index("g_accountRiskCoordinator.TryAcquire()")
         final_plan = block.index("g_multiSymbolPortfolio.BuildEntryPlan(")
