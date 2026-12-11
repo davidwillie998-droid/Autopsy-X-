@@ -89,6 +89,9 @@ require("#include <AutopsyX/MultiSymbolPaperExecution.mqh>" in ea
 require("class CMultiSymbolPaperExecution" in paper_execution
         and "FileWrite(m_file,event,record.id,record.symbol" in paper_execution
         and "FileFlush(m_file);" in paper_execution
+        and "FILE_READ|FILE_WRITE|FILE_CSV" in paper_execution
+        and "AutopsyX_Paper_%I64u_%I64u_%u.csv" in paper_execution
+        and "SymbolSelect(m_campaigns[activeIndex].symbol,true)" in paper_execution
         and "ApplyEvent(event,record)" in paper_execution
         and "CONFIRMED_SIGNAL_REVERSAL" in paper_execution
         and "STOP_LOSS" in paper_execution and "TAKE_PROFIT" in paper_execution,
