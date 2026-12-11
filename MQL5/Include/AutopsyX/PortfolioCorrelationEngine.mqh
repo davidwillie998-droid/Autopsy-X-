@@ -66,6 +66,15 @@ private:
                              rightSymbol,rightCopied,GetLastError());
          return(false);
         }
+      // A valid pair must include the same newest completed bar on both
+      // instruments. Otherwise one leg is stale and the matrix is not current.
+      if(leftRates[leftCopied-1].time<=0 ||
+         rightRates[rightCopied-1].time<=0 ||
+         leftRates[leftCopied-1].time!=rightRates[rightCopied-1].time)
+        {
+         reason="LATEST_CLOSED_BAR_TIMESTAMP_MISMATCH";
+         return(false);
+        }
 
       datetime commonTimes[];
       double leftCloses[];
@@ -259,6 +268,13 @@ public:
             return(false);
            }
          copiedCounts[symbolIndex]=copied;
+         if(rates[copied-1].time<=0 ||
+            rates[copied-1].time!=anchorRates[anchorCopied-1].time)
+           {
+            snapshot.reason=StringFormat("JOINT_LATEST_CLOSED_BAR_TIMESTAMP_MISMATCH symbol=%s",
+                                          symbols[symbolIndex]);
+            return(false);
+           }
          for(int bar=0;bar<copied;bar++)
            {
             if(rates[bar].time<=0 || rates[bar].close<=0.0 ||
