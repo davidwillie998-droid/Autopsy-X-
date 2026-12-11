@@ -16,9 +16,11 @@ class PortfolioOrderIdentityTests(unittest.TestCase):
         self.assertIn("ulong orderTicket=m_trade.ResultOrder();", ENGINE)
 
     def test_ticket_is_captured_only_after_fill_and_protection_confirmation(self):
-        confirmed = ENGINE.index("return(true); // confirmed fill and broker-retained protection")
-        captured = ENGINE.index("m_lastConfirmedOrderTicket=orderTicket;", ENGINE.index("bool              OpenMarket("))
-        self.assertLess(ENGINE.index("EnsurePostFillProtection("), captured)
+        open_market = ENGINE[ENGINE.index("bool              OpenMarket("):ENGINE.index("bool              OpenMarketWithOrderTicket")]
+        confirmed = open_market.index("return(true); // confirmed fill and broker-retained protection")
+        captured = open_market.index("m_lastConfirmedOrderTicket=orderTicket;")
+        protected = open_market.index("EnsurePostFillProtection(")
+        self.assertLess(protected, captured)
         self.assertLess(captured, confirmed)
 
     def test_uncertain_or_failed_requests_do_not_publish_a_confirmed_order_ticket(self):
