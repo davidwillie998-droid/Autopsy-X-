@@ -43,7 +43,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
 
     def test_live_and_paper_portfolio_modes_have_separate_execution_routes(self):
         self.assertIn(
-            "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)",
+            "if(InpExecutionMode==AX_EXEC_PAPER)",
             EA,
         )
         self.assertIn("g_multiSymbolPaperExecution.Init(portfolioSymbols,InpMagicNumber)", EA)
