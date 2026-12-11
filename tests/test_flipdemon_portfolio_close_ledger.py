@@ -57,6 +57,22 @@ class PortfolioCloseLedgerTests(unittest.TestCase):
         self.assertNotIn("RegisterTradeClosedOnce(", replay)
         self.assertIn("record.symbol,record.positionIdentifier,record.netProfit", replay)
 
+
+    def test_existing_campaign_lifecycle_is_a_fail_closed_gate_before_portfolio_entries(self):
+        timer_start = EA.index("void OnTimer(void)")
+        timer_end = EA.index("//+------------------------------------------------------------------+", timer_start)
+        timer = EA[timer_start:timer_end]
+        reconcile = timer.index("AxReconcileConfirmedPortfolioFills();")
+        manage = timer.index("if(!AxProcessOffChartPositionLifecycle())")
+        rank = timer.index("GetRankedOpportunities(portfolioOpportunities,120)")
+        execute = timer.index("AxExecutePortfolioOpportunity(selectedOpportunity)")
+        self.assertLess(reconcile, manage)
+        self.assertLess(manage, rank)
+        self.assertLess(rank, execute)
+        failure_gate = timer[manage:rank]
+        self.assertIn("return;", failure_gate)
+        self.assertIn("new orders blocked for this cycle", failure_gate)
+
     def test_close_outcome_receipts_are_scoped_by_symbol_and_position_identity(self):
         start = RISK.index("bool RegisterTradeClosedOnce(")
         end = RISK.index("bool RestoreTradeClosedOnce(", start)
