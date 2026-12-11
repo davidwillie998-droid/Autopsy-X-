@@ -6008,6 +6008,7 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
+   // Broker names are descriptive metadata, not an allowlist. Each configured portfolio symbol receives its own capability and order preflight.
    // Account-wide capability is separated from the chart symbol. A portfolio
    // instance may be attached to any chart, so every configured market is
    // validated by its own adapter and broker preflight instead of inheriting
@@ -6493,13 +6494,15 @@ int OnInit(void)
    g_executionEligibility.Configure(1.2,0.0);
    bool executionAdapterReady=g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
    bool chartExecutionRequired=(g_multiSymbolPortfolio.SymbolCount()<=1);
-   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE && chartExecutionRequired)
+   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE)
      {
-      Print("FLIPDEMON INIT FAILED: single-symbol LIVE execution requires a supported chart-symbol filling policy.");
-      return(INIT_FAILED);
-     }
-   if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE && !chartExecutionRequired)
+      if(chartExecutionRequired)
+        {
+         Print("FLIPDEMON INIT FAILED: single-symbol LIVE execution requires a supported chart-symbol filling policy.");
+         return(INIT_FAILED);
+        }
       Print("FLIPDEMON: chart-symbol adapter unavailable; multi-symbol LIVE uses the independently initialized portfolio symbol adapters.");
+     }
    if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
       Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
    g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
