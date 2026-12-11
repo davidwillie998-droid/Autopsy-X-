@@ -9090,6 +9090,7 @@ bool AxProcessOffChartPositionLifecycle(void)
      }
 
    bool hasManagedPosition=false;
+   bool hasOffChartPosition=false;
    for(int i=0;i<g_hedgingPositionManager.Count();i++)
      {
       SAxManagedPosition live;
@@ -9097,6 +9098,8 @@ bool AxProcessOffChartPositionLifecycle(void)
          return(false);
       if(multiSymbolMode || live.symbol!=_Symbol)
          hasManagedPosition=true;
+      if(live.symbol!=_Symbol)
+         hasOffChartPosition=true;
      }
    if(!hasManagedPosition)
       return(true);
@@ -9117,7 +9120,8 @@ bool AxProcessOffChartPositionLifecycle(void)
       return(false);
    if(!AxManageHedgingVirtualExitTickets())
       return(false);
-   if(multiSymbolMode && !AxManageHedgingBreakEvenTickets())
+   if((multiSymbolMode || hasOffChartPosition) &&
+      !AxManageHedgingBreakEvenTickets())
       return(false);
    if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
       !AxReconcileVirtualExitTickets(false))
