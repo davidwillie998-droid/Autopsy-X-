@@ -7,6 +7,8 @@ ENGINE_PATH = ROOT / "MQL5/Include/AutopsyX/PortfolioCorrelationEngine.mqh"
 ENGINE = ENGINE_PATH.read_text(encoding="utf-8-sig")
 RISK_PATH = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
 RISK = RISK_PATH.read_text(encoding="utf-8-sig")
+EA_PATH = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+EA = EA_PATH.read_text(encoding="utf-8-sig")
 
 
 class PortfolioCorrelationContractTests(unittest.TestCase):
@@ -63,6 +65,21 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn("JOINT_LATEST_CLOSED_BAR_TIMESTAMP_MISMATCH", ENGINE)
         self.assertIn("Do not compare returns spanning missing bars", ENGINE)
         self.assertIn("snapshot.latestCommonBar=scenarioTimes[snapshot.jointScenarioCount-1]", ENGINE)
+
+    def test_runtime_records_broker_confirmed_portfolio_correlations(self):
+        self.assertIn("input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15", EA)
+        self.assertIn("input int InpPortfolioCorrelationLookback = 64", EA)
+        self.assertIn("input int InpPortfolioCorrelationMinimumSamples = 32", EA)
+        self.assertIn("void AxObservePortfolioCorrelation(void)", EA)
+        self.assertIn("g_accountRisk.ScanPortfolioExposure(exposureRows,currencyRows", EA)
+        self.assertIn("g_accountRisk.EvaluatePortfolioCorrelation(", EA)
+        self.assertIn("correlationMatrix[matrixIndex]", EA)
+        self.assertIn("policy=OBSERVATION_ONLY", EA)
+        self.assertIn("if(reportPortfolioScan)\\n      AxObservePortfolioCorrelation();", EA)
+        # Correlation is logged as evidence only. It must not silently alter
+        # the opportunity score or introduce an uncalibrated monetary haircut.
+        self.assertNotIn("correlationRiskPenalty", EA)
+        self.assertNotIn("correlationMatrix[matrixIndex]*", EA)
 
     def test_engine_does_not_fabricate_monetary_capacity(self):
         self.assertIn("Observation only: this module does not assign monetary limits.", ENGINE)
