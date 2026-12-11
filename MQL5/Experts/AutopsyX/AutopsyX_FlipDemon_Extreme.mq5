@@ -6130,17 +6130,29 @@ int OnInit(void)
       g_multiSymbolPortfolio.Release();
       return(INIT_FAILED);
      }
-   // Broker adapters are now isolated by symbol, but decision/risk/campaign and
-   // exit orchestration remains chart-symbol bound. Fail closed in PAPER/LIVE.
-   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode!=AX_EXEC_ANALYSIS_ONLY)
+   // PAPER must never fall through to CTrade. A separate simulated-fill
+   // engine is not available yet, so multi-symbol PAPER remains unavailable.
+   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)
      {
-      Print("FLIPDEMON MULTI-SYMBOL EXECUTION BLOCKED: independent per-symbol decision, risk, campaign and exit routing is not yet integrated. Use ANALYSIS_ONLY until complete.");
+      Print("FLIPDEMON MULTI-SYMBOL PAPER BLOCKED: simulated fills and virtual campaign accounting are not implemented. Use ANALYSIS_ONLY or validated LIVE mode.");
       g_multiSymbolExecutionRouter.Release();
       g_multiSymbolPortfolio.Release();
       return(INIT_FAILED);
      }
-   PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: contexts=%d direction_ready=%d symbols=%s. Signal observation only; cross-symbol order routing is not enabled.",
-               g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
+   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
+      !g_multiSymbolExecutionRouter.IsReady())
+     {
+      PrintFormat("FLIPDEMON MULTI-SYMBOL LIVE BLOCKED: symbol execution adapters are unavailable (%s).",
+                  g_multiSymbolExecutionRouter.FailureReason());
+      g_multiSymbolPortfolio.Release();
+      return(INIT_FAILED);
+     }
+   if(InpExecutionMode==AX_EXEC_ANALYSIS_ONLY)
+      PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: contexts=%d direction_ready=%d symbols=%s. ANALYSIS_ONLY, no broker orders.",
+                  g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
+   else
+      PrintFormat("AUTOPSY X MULTI-SYMBOL LIVE: contexts=%d direction_ready=%d symbols=%s. Independent symbol selection, monetary sizing, broker preflight, durable intents and ticket-owned lifecycle are enabled.",
+                  g_multiSymbolPortfolio.SymbolCount(),g_multiSymbolPortfolio.ReadyCount(),portfolioSymbols);
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
    if(!g_marketSnapshotRecorder.Init(_Symbol,InpMagicNumber,InpEnableMarketSnapshots))
       Print("AUTOPSY X SNAPSHOT: recorder unavailable; strategy continues without snapshot export.");
