@@ -29,6 +29,15 @@ class ProtectionTickRoundingTests(unittest.TestCase):
         self.assertGreaterEqual(actual_stop, requested_stop)
         self.assertLessEqual(actual_target, requested_target)
 
+    def test_freeze_level_does_not_reject_valid_initial_protection(self):
+        start = SOURCE.index("double stopDistance=(double)stopsLevel*point;")
+        end = SOURCE.index("if(dir==AX_DIR_BUY)", start)
+        block = SOURCE[start:end]
+        self.assertIn("double freezeDistance=(double)freezeLevel*point;", block)
+        self.assertNotIn("MathMax(stopsLevel,freezeLevel)", block)
+        self.assertNotIn("liveSpread", block)
+        self.assertIn("if(modifying && freezeDistance>0.0)", SOURCE)
+
     def test_stop_and_target_use_independent_rounding_directions(self):
         start = SOURCE.index("bool stopRoundsUp=(dir==AX_DIR_SELL);")
         end = SOURCE.index("double reference=", start)
