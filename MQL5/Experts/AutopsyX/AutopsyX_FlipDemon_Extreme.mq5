@@ -2263,8 +2263,11 @@ bool AxRecoverHedgingPartialCloseAction(const SAxVirtualExitRecord &saved)
       live.positionIdentifier!=saved.positionIdentifier || live.ticket==0 ||
       live.symbol!=saved.symbol || live.magic!=InpMagicNumber ||
       live.direction!=saved.dir || !PositionSelectByTicket(live.ticket) ||
+      PositionGetString(POSITION_SYMBOL)!=saved.symbol ||
       (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=saved.positionIdentifier ||
-      (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
+      ((saved.dir==AX_DIR_BUY && PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_BUY) ||
+       (saved.dir==AX_DIR_SELL && PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_SELL)))
       return(false);
 
    const double liveVolume=PositionGetDouble(POSITION_VOLUME);
