@@ -508,6 +508,7 @@ public:
                return(false);
               }
             errorReason="";
+            m_lastConfirmedOrderTicket=orderTicket;
             return(true); // confirmed fill and broker-retained protection; IOC partial fills are valid
            }
 
