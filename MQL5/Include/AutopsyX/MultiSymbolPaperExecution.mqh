@@ -219,7 +219,11 @@ public:
          m_failureReason="PAPER_ENGINE_REQUIRES_MULTI_SYMBOL_UNIVERSE";
          return(false);
         }
-      m_fileName=StringFormat("AutopsyX_Paper_%I64u_%u.csv",m_magic,hash);
+      ulong accountLogin=(ulong)AccountInfoInteger(ACCOUNT_LOGIN);
+      string accountServer=AccountInfoString(ACCOUNT_SERVER);
+      for(int serverChar=0;serverChar<StringLen(accountServer);serverChar++)
+         hash=(hash^(uint)StringGetCharacter(accountServer,serverChar))*16777619;
+      m_fileName=StringFormat("AutopsyX_Paper_%I64u_%I64u_%u.csv",accountLogin,m_magic,hash);
       if(!Recover()) return(false);
       m_file=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
       if(m_file==INVALID_HANDLE)
@@ -236,7 +240,7 @@ public:
 
    bool Open(const string symbol,const int direction,const double plannedEntry,
              const double stopLoss,const double takeProfit,const double lots,
-             const double availableRiskMoney,string &reason)
+             const double availableRiskMoney,const double commissionPerLot,string &reason)
      {
       reason="";
       if(!m_ready || !m_persisting || FindSymbol(symbol)<0 ||
@@ -261,7 +265,12 @@ public:
          return(false);
         }
       SAxPaperCampaign record;
-      record.id=StringFormat("%I64u-%u-%u",(ulong)TimeCurrent(),(uint)GetTickCount(),++m_sequence);
+      do
+        {
+         m_sequence++;
+         record.id=StringFormat("%I64u-%u-%u",(ulong)TimeCurrent(),(uint)GetTickCount(),m_sequence);
+        }
+      while(FindCampaign(record.id)>=0);
       record.symbol=symbol;
       record.direction=direction;
       record.entryTime=TimeCurrent();
@@ -281,7 +290,9 @@ public:
          return(false);
         }
       double stopRisk=0.0;
-      if(!CalculateStopRisk(record,stopRisk) || stopRisk>availableRiskMoney+0.01)
+      double allInStopRisk=stopRisk+MathMax(0.0,commissionPerLot)*lots;
+      if(!CalculateStopRisk(record,stopRisk) ||
+         allInStopRisk>availableRiskMoney+0.01)
         {
          reason="PAPER_CAMPAIGN_EXCEEDS_REMAINING_MONETARY_CAPACITY";
          return(false);
@@ -356,7 +367,7 @@ public:
       return(true);
      }
 
-   bool CalculateOpenStopRiskMoney(double &risk) const
+   bool CalculateOpenStopRiskMoney(double &risk,const double commissionPerLot=0.0) const
      {
       risk=0.0;
       for(int i=0;i<ArraySize(m_campaigns);i++)
@@ -365,7 +376,7 @@ public:
          double campaignRisk=0.0;
          if(!CalculateStopRisk(m_campaigns[i],campaignRisk))
             return(false);
-         risk+=campaignRisk;
+         risk+=campaignRisk+MathMax(0.0,commissionPerLot)*m_campaigns[i].lots;
         }
       return(MathIsValidNumber(risk));
      }
