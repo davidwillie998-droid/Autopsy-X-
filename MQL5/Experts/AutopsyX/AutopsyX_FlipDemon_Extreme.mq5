@@ -123,6 +123,10 @@
 //====================================================================
 input group "=== MODE ===";
 input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
+input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
+input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Completed-bar synchronized returns, observation only
+input int InpPortfolioCorrelationLookback = 64; // Historical bars requested per instrument
+input int InpPortfolioCorrelationMinimumSamples = 32; // Minimum timestamp-matched returns required
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
@@ -9929,6 +9933,62 @@ void AxReconcileAccountRiskOnTimer(void)
      }
   }
 
+// Runtime portfolio correlation is recorded from broker-confirmed open and
+// pending exposure. It is deliberately diagnostic until replay evidence
+// establishes a calibrated decision policy; it never invents a risk haircut.
+void AxObservePortfolioCorrelation(void)
+  {
+   SAxSymbolExposure exposureRows[];
+   SAxCurrencyExposure currencyRows[];
+   bool currencyMappingComplete=true;
+   string scanReason="";
+   if(!g_accountRisk.ScanPortfolioExposure(exposureRows,currencyRows,
+                                           currencyMappingComplete,scanReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO CORRELATION UNKNOWN: exposure scan failed (%s).",
+                     scanReason);
+      return;
+     }
+
+   int symbolCount=ArraySize(exposureRows);
+   if(symbolCount<2)
+      return;
+
+   string symbols[];
+   double correlationMatrix[];
+   SAxPortfolioCorrelationSnapshot correlation;
+   if(!g_accountRisk.EvaluatePortfolioCorrelation(
+         exposureRows,InpPortfolioCorrelationTimeframe,
+         InpPortfolioCorrelationLookback,
+         InpPortfolioCorrelationMinimumSamples,
+         symbols,correlationMatrix,correlation))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PORTFOLIO CORRELATION UNKNOWN: symbols=%d reason=%s",
+                     symbolCount,correlation.reason);
+      return;
+     }
+
+   PrintFormat("FLIPDEMON PORTFOLIO CORRELATION OBSERVED: symbols=%d timeframe=%s lookback=%d minimum_samples=%d joint_scenarios=%d latest_common_bar=%s currency_mapping_complete=%s policy=OBSERVATION_ONLY",
+               correlation.symbolCount,EnumToString(InpPortfolioCorrelationTimeframe),
+               correlation.lookbackBars,correlation.minimumSamples,
+               correlation.jointScenarioCount,
+               TimeToString(correlation.latestCommonBar,TIME_DATE|TIME_MINUTES),
+               currencyMappingComplete?"true":"false");
+   for(int left=0;left<symbolCount;left++)
+      for(int right=left+1;right<symbolCount;right++)
+        {
+         int matrixIndex=left*symbolCount+right;
+         if(matrixIndex<0 || matrixIndex>=ArraySize(correlationMatrix))
+            continue;
+         PrintFormat("FLIPDEMON CORRELATION PAIR: %s/%s pearson=%.5f samples=%d",
+                     symbols[left],symbols[right],
+                     correlationMatrix[matrixIndex],
+                     correlation.jointScenarioCount);
+        }
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
@@ -10032,6 +10092,9 @@ void OnTimer(void)
            }
         }
      }
+
+   if(reportPortfolioScan)
+      AxObservePortfolioCorrelation();
 
    // Rank all eligible symbols once per timer event. Rejected risk or broker
    // preflight candidates are skipped so they cannot starve the next valid market.
