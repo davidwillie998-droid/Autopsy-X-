@@ -7786,6 +7786,7 @@ void AxProcessTick(void)
    // Multi-symbol mode has one lifecycle owner: the portfolio controller. Even a single
    // chart-symbol position must bypass the legacy chart manager, because the timer
    // already evaluates every configured symbol and owns full-campaign exits.
+   // This also prevents tick-side and timer-side managers racing on the same ticket.
    bool portfolioPositionLifecycleRequired=(g_multiSymbolPortfolio.SymbolCount()>1 ||
                                              g_hedgingPositionManager.HasMultiplePositions());
    for(int positionIndex=0;positionIndex<g_hedgingPositionManager.Count();positionIndex++)
