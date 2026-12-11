@@ -447,6 +447,28 @@ public:
       return(false);
      }
 
+   bool FindByBrokerComment(const string brokerComment,SAxCampaignIntent &item) const
+     {
+      if(!IsReady() || brokerComment=="")
+         return(false);
+      int owner=-1;
+      for(int i=0;i<ArraySize(m_items);i++)
+        {
+         string token=BrokerToken(m_items[i].intentId);
+         if(!CommentContainsToken(brokerComment,token))
+            continue;
+         if(CountTokenOwners(token)!=1 || owner>=0)
+            return(false);
+         if(m_items[i].status!="PREPARED" && m_items[i].status!="BOUND")
+            return(false);
+         owner=i;
+        }
+      if(owner<0)
+         return(false);
+      item=m_items[owner];
+      return(true);
+     }
+
    bool HasUnresolvedIntent(void) const
      {
       for(int i=0;i<ArraySize(m_items);i++)
