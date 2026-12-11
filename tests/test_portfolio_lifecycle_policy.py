@@ -47,6 +47,12 @@ class PortfolioLifecyclePolicyContract(unittest.TestCase):
         self.assertNotIn("trailingStopPrice", self.break_even)
         self.assertIn("ModifyStopsByTicket", self.break_even)
 
+    def test_off_chart_break_even_uses_its_symbol_execution_adapter(self):
+        self.assertIn("if(live.symbol==_Symbol)", self.break_even)
+        self.assertIn("g_multiSymbolExecutionRouter.ModifyStopsByTicket(", self.break_even)
+        self.assertIn('modifyError="SYMBOL_SPECIFIC_EXECUTION_ADAPTER_NOT_READY"', self.break_even)
+        self.assertIn("live.symbol,live.ticket,live.positionIdentifier,live.magic", self.break_even)
+
     def test_partial_profit_exit_switch_remains_hard_disabled(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.source)
 
