@@ -28,7 +28,7 @@ class PortfolioDispatchFreshnessTests(unittest.TestCase):
         controller = EA[EA.index("bool AxExecutePortfolioOpportunity("):EA.index("void AxReconcileAccountRiskOnTimer(")]
         guard = controller.index("PORTFOLIO_SIGNAL_EXPIRED_BEFORE_ORDER_SUBMISSION")
         submit = controller.index("g_multiSymbolEntryController.Execute(")
-        cleanup = controller.index("if(failureReason!="" && !g_distributedRecoveryPending", submit)
+        cleanup = controller.index('if(failureReason!="" && !g_distributedRecoveryPending', submit)
         self.assertLess(guard, submit)
         self.assertLess(submit, cleanup)
         self.assertIn('RejectIntent(symbol,intentId)', controller)
