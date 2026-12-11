@@ -91,8 +91,8 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
     def test_partial_profit_exits_remain_disabled(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
         manager = EA[EA.index("bool AxManageHedgingPartialCloseTickets(void)"):]
-        self.assertLess(manager.index("if(!AX_ENABLE_PARTIAL_PROFIT_EXITS) return(true);"),
-                        manager.index("g_exec.ClosePartial("))
+        self.assertIn("return(true);", manager)
+        self.assertNotIn("ClosePartial(", manager)
         self.assertEqual(EA.count("AxExecutePartialClose("), 1)
 
     def test_trailing_stop_execution_is_not_enabled(self):
