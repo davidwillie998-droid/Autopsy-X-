@@ -10263,14 +10263,37 @@ void OnTimer(void)
                         "ANALYSIS_ONLY":"PORTFOLIO_CONTROLLER");
 
          portfolioPlanApproved=true;
-          if(InpExecutionMode==AX_EXEC_PAPER &&
-             g_multiSymbolPortfolio.SymbolCount()>1)
-             AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
-                candidateStop,candidateTarget,candidateLots,remainingCapacity);
-          else if(InpExecutionMode==AX_EXEC_LIVE &&
-                  g_multiSymbolPortfolio.SymbolCount()>1)
-             AxExecutePortfolioOpportunity(selectedOpportunity);
-          break;
+         if(InpExecutionMode==AX_EXEC_PAPER &&
+            g_multiSymbolPortfolio.SymbolCount()>1)
+           {
+            if(AxExecutePortfolioPaperOpportunity(selectedOpportunity,candidateEntry,
+                   candidateStop,candidateTarget,candidateLots,remainingCapacity))
+               break;
+            // A failed virtual open did not create exposure. Try the next
+            // ranked symbol instead of letting one stale or invalid candidate
+            // starve the rest of the portfolio.
+            continue;
+           }
+         if(InpExecutionMode==AX_EXEC_LIVE &&
+            g_multiSymbolPortfolio.SymbolCount()>1)
+           {
+            if(AxExecutePortfolioOpportunity(selectedOpportunity))
+               break;
+            // A definitive no-send/rejection can safely yield to the next
+            // candidate. An uncertain broker outcome, unresolved intent,
+            // failed fill persistence or risk reconciliation must stop the
+            // cycle because another order could duplicate or exceed exposure.
+            if(g_campaignIntentRecoveryBlocked ||
+               g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent() ||
+               g_distributedRecoveryPending || g_accountRiskIntegrityLock ||
+               g_accountRiskReconciliationPending ||
+               g_portfolioFillReconciliationBlocked || !g_recoveryReady)
+               break;
+            continue;
+           }
+         // ANALYSIS_ONLY reports the highest-ranked approved plan without
+         // submitting an order.
+         break;
         }
       if(!portfolioPlanApproved && reportPortfolioScan && InpVerboseLogging)
          Print("FLIPDEMON AI OPPORTUNITY SELECTOR: every ranked candidate failed its symbol, risk or broker preflight.");
