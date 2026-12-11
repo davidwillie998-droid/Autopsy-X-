@@ -8,30 +8,27 @@ ROUTER = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh").read_te
 
 
 class PortfolioOrderIdentityTests(unittest.TestCase):
-    def test_engine_exposes_a_confirmed_entry_order_identity(self):
-        self.assertIn("OpenMarketWithOrderTicket", ENGINE)
-        method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
-        self.assertIn("OpenMarket(symbol,dir,lots,slPrice,tpPrice,comment,ticketOut,", method)
+    def test_engine_returns_order_ticket_from_the_same_confirmed_request(self):
+        method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"): ]
         self.assertIn("m_lastConfirmedOrderTicket=orderTicket;", ENGINE)
         self.assertIn("orderTicketOut=m_lastConfirmedOrderTicket;", method)
         self.assertIn("LastConfirmedOrderTicket(void)", ENGINE)
+        self.assertIn("ulong orderTicket=m_trade.ResultOrder();", ENGINE)
 
-    def test_order_identity_is_verified_against_symbol_magic_side_and_requested_volume(self):
-        method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
-        for required in (
-            "m_lastConfirmedOrderTicket=orderTicket;",
-            "CONFIRMED_ENTRY_ORDER_TICKET_NOT_CAPTURED",
-        ):
-            self.assertIn(required, method)
+    def test_ticket_is_captured_only_after_fill_and_protection_confirmation(self):
+        confirmed = ENGINE.index("return(true); // confirmed fill and broker-retained protection")
+        captured = ENGINE.index("m_lastConfirmedOrderTicket=orderTicket;", ENGINE.index("bool              OpenMarket("))
+        self.assertLess(ENGINE.index("EnsurePostFillProtection("), captured)
+        self.assertLess(captured, confirmed)
 
-    def test_uncertain_attribution_never_returns_a_confirmed_order_ticket(self):
-        method = ENGINE[ENGINE.index("bool              OpenMarketWithOrderTicket"):]
+    def test_uncertain_or_failed_requests_do_not_publish_a_confirmed_order_ticket(self):
+        method = ENGINE[ENGINE.index("bool              OpenMarket("):ENGINE.index("bool              OpenMarketWithOrderTicket")]
+        self.assertIn("m_lastConfirmedOrderTicket=0;", method)
         self.assertIn("outcomeUncertain=true;", method)
-        self.assertIn('orderTicketOut=matchedOrder;', method)
 
     def test_portfolio_router_exposes_order_and_position_tickets_separately(self):
         self.assertIn("OpenMarketWithOrderTicket", ROUTER)
-        method = ROUTER[ROUTER.index("bool OpenMarketWithOrderTicket"):]
+        method = ROUTER[ROUTER.index("bool OpenMarketWithOrderTicket"): ]
         self.assertIn("ulong &orderTicket,ulong &positionTicket", method)
         self.assertIn("m_engines[index].OpenMarketWithOrderTicket(", method)
 
