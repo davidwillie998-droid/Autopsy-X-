@@ -62,6 +62,20 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("g_accountRiskIntegrityLock=true", order_branch)
         self.assertIn("new execution locked.", order_branch)
 
+    def test_prepared_portfolio_market_order_is_exempt_from_unmanaged_quarantine(self):
+        handler = EA[EA.index("void OnTradeTransaction("):]
+        order_branch = handler[handler.index("TRADE_TRANSACTION_ORDER_ADD"):handler.index("TRADE_TRANSACTION_HISTORY_ADD")]
+        self.assertIn("FindByBrokerComment(", order_branch)
+        self.assertIn("orderIntent.status==\"PREPARED\"", order_branch)
+        self.assertIn("orderIntent.status==\"BOUND\"", order_branch)
+        self.assertIn("ORDER_TYPE_BUY", order_branch)
+        self.assertIn("ORDER_TYPE_SELL", order_branch)
+        self.assertIn("ORDER_VOLUME_INITIAL", order_branch)
+        self.assertIn("ORDER_SL", order_branch)
+        self.assertIn("!preparedPortfolioOrder", order_branch)
+        journal = (ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh").read_text(encoding="utf-8")
+        self.assertIn("bool FindByBrokerComment(const string brokerComment", journal)
+
     def test_confirmed_non_chart_portfolio_fill_queues_exact_intent_reconciliation(self):
         start = EA.index("void OnTradeTransaction(")
         handler = EA[start:EA.index("void OnChartEvent(", start)]
