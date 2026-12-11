@@ -104,7 +104,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("ACCOUNT_MARGIN_MODE_EXCHANGE", controller)
         self.assertIn("NETTING_SYMBOL_ALREADY_HAS_ACTIVE_PORTFOLIO_CAMPAIGN", controller)
         self.assertIn("NETTING_SYMBOL_HAS_FOREIGN_POSITION", controller)
-        self.assertIn("Same-direction hedging legs remain permitted; there is no EA cap.", controller)
+        self.assertIn("Hedging accounts retain independent same-direction tickets with no EA cap.", controller)
         self.assertNotIn("InpMaxOpenPositions", EA)
         self.assertNotIn("InpMaxPositionsPerSymbol", EA)
 
