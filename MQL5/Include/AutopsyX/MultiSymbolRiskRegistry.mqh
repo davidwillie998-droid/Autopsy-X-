@@ -35,6 +35,7 @@ public:
      {
       m_count=0;
       m_appliedCloseCount=0;
+      m_appliedOpenCount=0;
       m_ready=false;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -45,6 +46,8 @@ public:
       ArrayResize(m_symbols,0);
       ArrayResize(m_appliedCloseIdentifiers,0);
       ArrayResize(m_appliedCloseSymbols,0);
+      ArrayResize(m_appliedOpenIdentifiers,0);
+      ArrayResize(m_appliedOpenSymbols,0);
       m_appliedCloseCount=0;
       m_appliedOpenCount=0;
       m_count=0;
