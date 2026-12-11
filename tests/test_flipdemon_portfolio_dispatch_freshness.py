@@ -57,5 +57,24 @@ class PortfolioDispatchFreshnessTests(unittest.TestCase):
         self.assertIn('RejectIntent(symbol,intentId)', controller)
 
 
+    def test_final_volume_is_revalued_in_account_currency_at_dispatch_quote(self):
+        controller = EA[EA.index("bool AxExecutePortfolioOpportunity("):EA.index("void AxReconcileAccountRiskOnTimer(")]
+        quote_guard = controller.index("PORTFOLIO_DISPATCH_STOP_RISK_CANNOT_BE_VALUED")
+        submit = controller.index("g_multiSymbolEntryController.Execute(")
+        self.assertLess(quote_guard, submit)
+        self.assertIn("OrderCalcProfit(dispatchOrderType,symbol,lots,dispatchPrice", controller)
+        self.assertIn("dispatchStopRisk>remainingCapacity+0.01", controller)
+        self.assertIn("dispatchStopRisk>accountDecision.proposedRiskMoney+riskTolerance", controller)
+
+    def test_dispatch_risk_failure_blocks_order_and_uses_no_send_cleanup(self):
+        controller = EA[EA.index("bool AxExecutePortfolioOpportunity("):EA.index("void AxReconcileAccountRiskOnTimer(")]
+        risk_guard = controller.index("PORTFOLIO_DISPATCH_RISK_EXCEEDS_APPROVED_RESERVATION")
+        submit = controller.index("g_multiSymbolEntryController.Execute(")
+        cleanup = controller.index('if(failureReason!="" && !g_distributedRecoveryPending', submit)
+        self.assertLess(risk_guard, submit)
+        self.assertLess(submit, cleanup)
+        self.assertIn('RejectIntent(symbol,intentId)', controller)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
