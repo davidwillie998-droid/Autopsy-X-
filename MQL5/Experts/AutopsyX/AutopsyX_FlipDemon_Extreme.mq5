@@ -4831,6 +4831,9 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
+   // Pyramid execution remains chart-owned. Do not let this legacy route bypass
+   // the portfolio entry and campaign controller on a multi-symbol chart.
+   if(g_multiSymbolPortfolio.SymbolCount()>1) return(false);
    double approvedLots=requestedLots;
    if(!g_w1Institutional.AllowsDirection(campaign.dir))
      {
@@ -9298,7 +9301,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
    string symbol=opportunity.symbol;
    ENUM_AX_DIR direction=opportunity.direction;
    if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
-      g_multiSymbolPortfolio.SymbolCount()<=1) return(false);
+      g_multiSymbolPortfolio.SymbolCount()<=1 ||
+      opportunity.signalTime<=0 || TimeCurrent()<opportunity.signalTime ||
+      (TimeCurrent()-opportunity.signalTime)>120) return(false);
 
    if(g_accountRiskIntegrityLock || g_distributedRecoveryPending ||
       g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
@@ -9643,6 +9648,8 @@ void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
    AxReconcileAccountRiskOnTimer();
+   // Reconcile broker fills before considering another portfolio entry.
+   AxReconcileConfirmedPortfolioFills();
    if(g_multiSymbolCampaignIntentReady &&
       g_multiSymbolCampaignIntentRegistry.PreparedIntentCount()>0)
      {
@@ -9830,9 +9837,7 @@ void OnTimer(void)
       else if(g_haveOpenPosition)
          AxUpdateMacroHoldingAssessment(g_posState.dir);
      }
-   // Bind broker-confirmed fills to symbol-owned durable lifecycle records.
-   // The transaction callback only marks broker truth; all history/file work stays here.
-   AxReconcileConfirmedPortfolioFills();
+   // All confirmed fills were reconciled before the portfolio selector ran.
    if(!AxProcessOffChartPositionLifecycle())
       Print("FLIPDEMON TIMER PORTFOLIO LIFECYCLE: off-chart position management is incomplete; broker protection remains in force and new entries stay blocked.");
 
