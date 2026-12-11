@@ -7550,8 +7550,7 @@ void AxProcessTick(void)
          Print("FLIPDEMON PORTFOLIO VIRTUAL EXIT: ticket-specific full-close orchestration failed; campaign quarantined.");
          return;
         }
-      if(g_hedgingPositionManager.HasMultiplePositions() &&
-         !AxManageHedgingBreakEvenTickets())
+      if(!AxManageHedgingBreakEvenTickets())
          return;
       if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
          !AxReconcileVirtualExitTickets(false))
@@ -9117,8 +9116,7 @@ bool AxProcessOffChartPositionLifecycle(void)
       return(false);
    if(!AxManageHedgingVirtualExitTickets())
       return(false);
-   if(multiSymbolMode && g_hedgingPositionManager.HasMultiplePositions() &&
-      !AxManageHedgingBreakEvenTickets())
+   if(multiSymbolMode && !AxManageHedgingBreakEvenTickets())
       return(false);
    if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
       !AxReconcileVirtualExitTickets(false))
