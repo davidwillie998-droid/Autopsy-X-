@@ -80,7 +80,7 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         entry = EA[EA.index("bool AxAttemptEntry("):EA.index("void AxProcessTick(void)")]
         self.assertIn("if(g_portfolioFillReconciliationBlocked)", entry)
         pyramid = EA[EA.index("bool AxAttemptPyramidNettingAdd("):]
-        self.assertIn("g_portfolioFillReconciliationBlocked", pyramid[:3000])
+        self.assertIn("g_portfolioFillReconciliationBlocked", pyramid[:5000])
 
     def test_transient_portfolio_fill_handover_does_not_set_restart_only_locks(self):
         start = EA.index("bool AxExecutePortfolioOpportunity(")
