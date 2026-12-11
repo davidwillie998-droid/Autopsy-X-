@@ -180,9 +180,13 @@ private:
         }
       else if(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
         {
+         // The EA now owns hedging tickets by POSITION_IDENTIFIER, persists
+         // symbol-partitioned campaign and full-close state, and manages every
+         // ticket from the portfolio timer. Broker preflight still validates
+         // each symbol before any order is sent.
          out.accountModel=AX_ACCOUNT_MODEL_HEDGING;
-         out.positionManagementCapability=AX_CAPABILITY_UNSUPPORTED;
-         out.positionManagementReason="HEDGING_TICKET_LIFECYCLE_ADAPTER_NOT_YET_ACTIVE";
+         out.positionManagementCapability=AX_CAPABILITY_SUPPORTED;
+         out.positionManagementReason="HEDGING_TICKET_LIFECYCLE_ACTIVE";
         }
 
       long tradeMode=AccountInfoInteger(ACCOUNT_TRADE_MODE);
@@ -374,6 +378,24 @@ private:
      }
 
 public:
+   bool CaptureAccountOnly(SAxBrokerCompatibilitySnapshot &out) const
+     {
+      ResetSnapshot(out);
+      CaptureAccount(out);
+      if(out.accountCurrency=="")
+        {
+         out.validationReason="ACCOUNT_CURRENCY_UNAVAILABLE";
+         return(false);
+        }
+      if(out.accountLeverage<=0 || out.accountModel==AX_ACCOUNT_MODEL_UNKNOWN)
+        {
+         out.validationReason="ACCOUNT_LEVERAGE_OR_MARGIN_MODEL_UNKNOWN";
+         return(false);
+        }
+      out.validationReason="";
+      return(true);
+     }
+
    bool Capture(const string symbol,SAxBrokerCompatibilitySnapshot &out) const
      {
       ResetSnapshot(out);
