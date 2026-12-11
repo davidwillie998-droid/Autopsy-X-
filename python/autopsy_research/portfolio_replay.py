@@ -75,12 +75,12 @@ def replay_portfolio(
     next_returns = returns[1:]
     gross_returns = np.einsum("ij,ij->i", applied, next_returns)
 
-    prior = np.vstack([np.zeros((1, weights.shape[1])), weights[:-1]])
-    turnover_by_period = np.abs(weights[1:] - weights[:-1]).sum(axis=1)
-    # Charge entry turnover from flat at the first decision, then each change.
+    changes = np.abs(weights[1:] - weights[:-1]).sum(axis=1)
+    # Charge initial entry, then each subsequent decision that governs a
+    # realized return interval. The final row has no following return here.
     turnover_by_period = np.concatenate([
-        np.abs(weights[0]).sum()[None],
-        turnover_by_period[1:],
+        np.asarray([np.abs(weights[0]).sum()]),
+        changes[:-1],
     ])
     if len(turnover_by_period) != len(gross_returns):
         raise ValueError("internal turnover alignment failure")
