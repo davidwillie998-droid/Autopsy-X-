@@ -9408,6 +9408,17 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                                                 instanceId,reservationId,reservationError))
         {
          failureReason="DISTRIBUTED_RISK_RESERVATION_FAILED:"+reservationError;
+         // No broker request has been sent. Retire the prepared intent even if
+         // the reservation response is ambiguous; the coordinator recovery
+         // journal independently retains and resolves any possibly-created claim.
+         SAxCampaignIntent noSendIntent;
+         if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,noSendIntent) &&
+            noSendIntent.status=="PREPARED" && noSendIntent.orderTicket==0)
+            if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(symbol,intentId))
+              {
+               g_campaignIntentRecoveryBlocked=true;
+               g_recoveryReady=false;
+              }
          if(g_distributedRiskCoordinator.HasPendingJournal())
            {
             g_distributedRecoveryPending=true;
@@ -9421,9 +9432,23 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          if(!g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
            {
             failureReason="DISTRIBUTED_RISK_EXECUTION_MARKER_FAILED:"+reservationError;
-            g_distributedRecoveryPending=true;
-            g_accountRiskIntegrityLock=true;
-            EventSetTimer(1);
+            // No send has occurred. Persist a definitive no-send outcome if
+            // possible, then let the common release path clear the reservation.
+            string noSendError="";
+            if(!g_distributedRiskCoordinator.MarkExecutionRejected(noSendError))
+              {
+               g_distributedRecoveryPending=true;
+               g_accountRiskIntegrityLock=true;
+               EventSetTimer(1);
+              }
+            SAxCampaignIntent noSendIntent;
+            if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,noSendIntent) &&
+               noSendIntent.status=="PREPARED" && noSendIntent.orderTicket==0)
+               if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(symbol,intentId))
+                 {
+                  g_campaignIntentRecoveryBlocked=true;
+                  g_recoveryReady=false;
+                 }
            }
         }
      }
