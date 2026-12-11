@@ -29,6 +29,7 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn("sampleCount<minimumSamples", ENGINE)
         self.assertIn("ZERO_OR_INVALID_RETURN_VARIANCE", ENGINE)
         self.assertIn("DUPLICATE_OR_NONCHRONOLOGICAL_COMMON_TIMESTAMP", ENGINE)
+        self.assertIn("LATEST_CLOSED_BAR_TIMESTAMP_MISMATCH", ENGINE)
 
     def test_pairwise_pearson_correlation_is_symmetric_and_bounded(self):
         self.assertIn("double covariance=n*sumXY-sumX*sumY;", ENGINE)
@@ -59,6 +60,7 @@ class PortfolioCorrelationContractTests(unittest.TestCase):
         self.assertIn("jointReturns[scenario*symbolCount+column]=value", ENGINE)
         self.assertIn("JOINT_SCENARIO_SAMPLE_SHORTFALL", ENGINE)
         self.assertIn("JOINT_SYMBOL_HISTORY_INSUFFICIENT", ENGINE)
+        self.assertIn("JOINT_LATEST_CLOSED_BAR_TIMESTAMP_MISMATCH", ENGINE)
         self.assertIn("Do not compare returns spanning missing bars", ENGINE)
         self.assertIn("snapshot.latestCommonBar=scenarioTimes[snapshot.jointScenarioCount-1]", ENGINE)
 
