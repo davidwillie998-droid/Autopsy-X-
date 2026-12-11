@@ -35,6 +35,16 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("CMultiSymbolEntryController g_multiSymbolEntryController;", MAIN)
         self.assertIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", MAIN)
 
+    def test_portfolio_candidate_scan_is_not_disabled_by_verbose_logging(self):
+        timer = MAIN[MAIN.index("void OnTimer(void)"):MAIN.index("void OnDeinit(")]
+        scan = timer[timer.index("datetime portfolioNow=TimeCurrent();"):timer.index("AxObserveGapHour();")]
+        self.assertIn("if(g_multiSymbolLastScanReport==0 || portfolioNow-g_multiSymbolLastScanReport>=60)", scan)
+        self.assertNotIn("if(InpVerboseLogging &&", scan)
+        selector = scan.index("g_multiSymbolPortfolio.SelectBestOpportunity(")
+        diagnostic_gate = scan.index("if(InpVerboseLogging)")
+        self.assertLess(diagnostic_gate, selector)
+        self.assertIn("// Candidate evaluation must run on its own cadence.", scan)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
