@@ -9908,8 +9908,18 @@ void OnTimer(void)
          PrintFormat("FLIPDEMON CAMPAIGN INTENT RECOVERY: reconciled bound=%d rejected=%d; entry lock cleared.",
                      intentBound,intentRejected);
      }
-   // Reconcile every confirmed broker position before considering another entry.
+   // Reconcile every confirmed broker position before managing campaigns.
    AxReconcileConfirmedPortfolioFills();
+
+   // Existing campaigns own the first decision in each portfolio cycle.
+   // A failed broker snapshot, exit evaluation or durable-state check must
+   // stop this cycle before any new opportunity can reach an execution adapter.
+   if(!AxProcessOffChartPositionLifecycle())
+     {
+      Print("FLIPDEMON TIMER PORTFOLIO LIFECYCLE: existing campaign management incomplete; entry selection skipped and new orders blocked for this cycle.");
+      return;
+     }
+
    datetime portfolioNow=TimeCurrent();
    bool reportPortfolioScan=(g_multiSymbolLastScanReport==0 ||
                              portfolioNow-g_multiSymbolLastScanReport>=60);
@@ -10109,10 +10119,6 @@ void OnTimer(void)
       else if(g_haveOpenPosition)
          AxUpdateMacroHoldingAssessment(g_posState.dir);
      }
-   // All confirmed fills were reconciled before the portfolio selector ran.
-   if(!AxProcessOffChartPositionLifecycle())
-      Print("FLIPDEMON TIMER PORTFOLIO LIFECYCLE: off-chart position management is incomplete; broker protection remains in force and new entries stay blocked.");
-
    // Checkpoint only the legacy single-position snapshot outside the tick path.
    // Hedging legs persist through their identifier-keyed state, exit and close ledgers;
    // this timer must never checkpoint a multi-position campaign through g_posState.
