@@ -20,6 +20,17 @@ class UncertainOrderDealConfirmationTests(unittest.TestCase):
         self.assertIn("if(exactOpeningFill)", recovery)
         self.assertNotIn("matchedState==ORDER_STATE_FILLED || matchedState==ORDER_STATE_PARTIAL || hasDeal", recovery)
 
+    def test_all_partial_entry_deals_must_share_one_stable_position_identifier(self):
+        start = JOURNAL.index("double matchingDealVolume=0.0;")
+        end = JOURNAL.index("bool CreateIntent(", start)
+        recovery = JOURNAL[start:end]
+        self.assertIn("DEAL_POSITION_ID", recovery)
+        self.assertIn("ulong matchingPositionId=0;", recovery)
+        self.assertIn("dealPositionId==0", recovery)
+        self.assertIn("matchingPositionId!=dealPositionId", recovery)
+        self.assertIn("matchingPositionId=dealPositionId;", recovery)
+        self.assertIn("matchingPositionId>0 && matchingDealVolume>0.0", recovery)
+
     def test_partial_open_fill_can_bind_only_with_matching_entry_deals(self):
         start = JOURNAL.index("double matchingDealVolume=0.0;")
         end = JOURNAL.index("bool CreateIntent(", start)
