@@ -151,5 +151,14 @@ class MultiSymbolEntryControllerTests(unittest.TestCase):
         self.assertIn("(quoteClock-tick.time)>maxQuoteAgeSeconds", preflight)
         self.assertIn("SYMBOL_QUOTE_STALE_OR_FUTURE_DATED", preflight)
 
+
+    def test_multi_symbol_live_is_demo_only_and_chart_symbol_is_optional(self):
+        init = MAIN[MAIN.index("if(g_multiSymbolPortfolio.SymbolCount()==1"):MAIN.index("if(InpExecutionMode==AX_EXEC_ANALYSIS_ONLY)")]
+        self.assertIn("g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE", init)
+        self.assertIn("ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", init)
+        self.assertIn("g_distributedRiskCoordinator.Shutdown()", init)
+        chart_guard = MAIN[MAIN.index("if(g_multiSymbolPortfolio.SymbolCount()==1"):MAIN.index("if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_PAPER)")]
+        self.assertIn("!g_multiSymbolPortfolio.ContainsSymbol(_Symbol)", chart_guard)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
