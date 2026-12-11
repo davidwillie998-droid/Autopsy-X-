@@ -54,9 +54,13 @@ public:
 
       MqlTick tick;
       if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0 ||
-         tick.ask<tick.bid || tick.time<=0 ||
-         (long)(TimeTradeServer()-tick.time)>maxQuoteAgeSeconds)
-         return(Fail("SYMBOL_QUOTE_MISSING_STALE_OR_INVALID",symbol,reason));
+         tick.ask<tick.bid || tick.time<=0)
+         return(Fail("SYMBOL_QUOTE_MISSING_OR_INVALID",symbol,reason));
+      datetime quoteClock=TimeTradeServer();
+      if(quoteClock<=0) quoteClock=TimeCurrent();
+      if(quoteClock<=0 || tick.time>quoteClock ||
+         (quoteClock-tick.time)>maxQuoteAgeSeconds)
+         return(Fail("SYMBOL_QUOTE_STALE_OR_FUTURE_DATED",symbol,reason));
 
       double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
       double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
