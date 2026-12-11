@@ -19,6 +19,7 @@
 #include "Regime.mqh"
 #include "SignalScore.mqh"
 #include "ExitEngine.mqh"
+#include "MultiSymbolRiskRegistry.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -247,6 +248,25 @@ public:
          (direction==AX_DIR_SELL && (stopLoss<=entryPrice || takeProfit>=entryPrice)))
          return(false);
       return(true);
+     }
+
+   // Size an opportunity using this context's persistent symbol-owned market data.
+   // This prevents portfolio sizing from silently constructing or borrowing another
+   // symbol's market-data adapter.
+   bool CalculateLotSizeFromMoney(CMultiSymbolRiskRegistry &riskRegistry,
+                                  const double entryPrice,const double stopPrice,
+                                  const ENUM_AX_DIR direction,const double allowanceMoney,
+                                  SAxRiskSizingDecision &decision,double &lotsOut) const
+     {
+      lotsOut=0.0;
+      if(!m_initialized || m_market.Symbol()!=m_symbol)
+        {
+         decision.rejectionReason="SYMBOL_OWNED_MARKET_CONTEXT_NOT_READY";
+         return(false);
+        }
+      return(riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,
+                                                     entryPrice,stopPrice,direction,
+                                                     allowanceMoney,decision,lotsOut));
      }
 
    // Evaluate a held position against this symbol's own closed-bar W1/D1/H4
