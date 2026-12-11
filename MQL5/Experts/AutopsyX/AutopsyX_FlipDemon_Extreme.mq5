@@ -628,6 +628,7 @@ CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
 CMultiSymbolRestartRecovery g_restartRecovery;
 CMultiSymbolCampaignIntentRegistry g_multiSymbolCampaignIntentRegistry;
+CMultiSymbolEntryController g_multiSymbolEntryController;
 bool g_multiSymbolCampaignIntentReady=false;
 bool g_campaignIntentRecoveryBlocked=true;
 CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;
