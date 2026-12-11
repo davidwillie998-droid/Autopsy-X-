@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from autopsy_research.portfolio_replay import replay_portfolio
+from autopsy_research.portfolio_replay import (\n    compare_portfolio_replays,\n    replay_portfolio,\n)
 
 
 def test_decision_weights_apply_only_to_the_following_return():
@@ -76,3 +76,55 @@ def test_replay_rejects_insolvent_period_and_invalid_cost():
         replay_portfolio(returns, weights)
     with pytest.raises(ValueError, match="non-negative"):
         replay_portfolio(returns, weights, cost_per_unit_turnover=-0.1)
+
+
+
+def test_paired_comparison_uses_identical_returns_and_reports_differences():
+    index = pd.date_range("2025-01-01", periods=5, freq="D")
+    returns = pd.DataFrame(
+        {"asset": [0.0, 0.10, -0.10, 0.05, 0.02]},
+        index=index,
+    )
+    baseline = pd.DataFrame({"asset": [1.0, 1.0, 1.0, 1.0, 0.0]}, index=index)
+    aware = pd.DataFrame({"asset": [0.0, 0.0, 1.0, 1.0, 0.0]}, index=index)
+
+    result = compare_portfolio_replays(returns, baseline, aware)
+
+    assert result.baseline.periods == result.correlation_aware.periods == 4
+    assert result.total_return_difference == pytest.approx(
+        result.correlation_aware.total_return - result.baseline.total_return
+    )
+    assert result.sharpe_difference == pytest.approx(
+        result.correlation_aware.annualized_sharpe - result.baseline.annualized_sharpe
+    )
+    assert len(result.period_return_difference) == 4
+    assert len(result.equity_difference) == 4
+
+
+def test_identical_selectors_produce_zero_comparison_difference():
+    index = pd.date_range("2025-01-01", periods=4, freq="D")
+    returns = pd.DataFrame({"a": [0.0, 0.01, -0.02, 0.03]}, index=index)
+    weights = pd.DataFrame({"a": [1.0, 0.5, 0.5, 0.0]}, index=index)
+
+    result = compare_portfolio_replays(returns, weights, weights.copy())
+
+    assert result.total_return_difference == pytest.approx(0.0)
+    assert result.sharpe_difference == pytest.approx(0.0)
+    assert result.max_drawdown_difference == pytest.approx(0.0)
+    assert result.turnover_difference == pytest.approx(0.0)
+    np.testing.assert_allclose(result.period_return_difference.to_numpy(), 0.0)
+    np.testing.assert_allclose(result.equity_difference.to_numpy(), 0.0)
+
+
+def test_comparison_rejects_different_selector_universes_or_clocks():
+    index = pd.date_range("2025-01-01", periods=3, freq="D")
+    returns = pd.DataFrame({"a": [0.0, 0.01, 0.02]}, index=index)
+    baseline = returns.copy()
+    wrong_assets = pd.DataFrame({"b": [1.0, 1.0, 0.0]}, index=index)
+    with pytest.raises(ValueError, match="asset columns"):
+        compare_portfolio_replays(returns, baseline, wrong_assets)
+
+    wrong_clock = baseline.copy()
+    wrong_clock.index = wrong_clock.index + pd.Timedelta(minutes=1)
+    with pytest.raises(ValueError, match="timestamps"):
+        compare_portfolio_replays(returns, baseline, wrong_clock)
