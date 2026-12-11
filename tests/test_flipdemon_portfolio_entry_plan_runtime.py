@@ -6,12 +6,13 @@ ROOT = Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
 TREND = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
 PORTFOLIO = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+SELECTOR = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolAIOpportunitySelector.mqh").read_text(encoding="utf-8")
 
 
 class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
     def test_selected_opportunity_uses_its_own_symbol_entry_plan(self):
         timer = EA[EA.index("void OnTimer(void)"):]
-        selected = timer.index("g_multiSymbolPortfolio.SelectBestOpportunity(selectedOpportunity,120)")
+        selected = timer.index("g_multiSymbolPortfolio.GetRankedOpportunities(portfolioOpportunities,120)")
         plan = timer.index("g_multiSymbolPortfolio.BuildEntryPlan(", selected)
         self.assertLess(selected, plan)
         self.assertIn("selectedOpportunity.symbol,selectedOpportunity.direction,g_exit", timer[plan:plan + 700])
@@ -29,6 +30,22 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("riskRegistry.CalculateLotSizeFromMoney(m_symbol,m_market,", TREND)
         self.assertIn("selectedOpportunity.symbol,selectedOpportunity.direction,g_exit,", plan)
         self.assertIn("action=PLAN_ONLY", plan)
+
+    def test_ranked_fallback_skips_rejected_candidates_and_submits_only_one(self):
+        self.assertIn("SAxAIOpportunity m_candidates[];", SELECTOR)
+        self.assertIn("bool IsBetter(", SELECTOR)
+        self.assertIn("bool GetAt(const int rank", SELECTOR)
+        self.assertIn("m_candidates[insertAt]=candidate;", SELECTOR)
+        self.assertIn("int GetRankedOpportunities(", PORTFOLIO)
+        self.assertIn("selector.GetAt(rank,opportunities[rank])", PORTFOLIO)
+
+        timer = EA[EA.index("void OnTimer(void)"):]
+        self.assertIn("for(int candidateIndex=0;candidateIndex<portfolioOpportunityCount;candidateIndex++)", timer)
+        self.assertIn("if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(", timer)
+        self.assertIn("continue;", timer)
+        self.assertIn("portfolioPlanApproved=true;", timer)
+        self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", timer)
+        self.assertIn("break;", timer)
 
     def test_held_positions_use_symbol_owned_w1_d1_h4_exit_authority(self):
         start = TREND.index("bool EvaluateHoldingExit(")
