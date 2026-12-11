@@ -41,7 +41,7 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
             "if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&",
             EA,
         )
-        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE) return(false);", EA)
+        self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE ||", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
         self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", EA)
         self.assertIn("demo account required until native MT5 and forward validation are complete", EA)
