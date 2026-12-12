@@ -98,25 +98,28 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s",
+      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%s",
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
-         DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,item.status);
+         DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
+         item.reservationId,item.status);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
    bool Parse(const string line,long &sequence,string &eventType,SAxCampaignIntent &item) const
      {
       string f[];
-      if(StringSplit(line,'|',f)!=19) return(false);
+      int fieldCount=StringSplit(line,'|',f);
+      if(fieldCount!=19 && fieldCount!=20) return(false);
       if(f[0]!="AXCI" || StringToInteger(f[1])!=AX_CAMPAIGN_INTENT_SCHEMA) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
       for(int i=last;i>=0;i--)
          if(StringGetCharacter(line,i)=='|') { delimiter=i; break; }
-      if(delimiter<=0 || (uint)StringToInteger(f[18])!=HashText(StringSubstr(line,0,delimiter)))
+      int checksumIndex=fieldCount-1;
+      if(delimiter<=0 || (uint)StringToInteger(f[checksumIndex])!=HashText(StringSubstr(line,0,delimiter)))
          return(false);
       sequence=StringToInteger(f[2]);
       eventType=f[6];
@@ -130,7 +133,8 @@ private:
       item.riskBudgetMoney=StringToDouble(f[14]);
       item.createdAt=(datetime)StringToInteger(f[15]);
       item.orderTicket=(ulong)StringToInteger(f[16]);
-      item.status=f[17];
+      item.reservationId=(fieldCount==20)?f[17]:"";
+      item.status=(fieldCount==20)?f[18]:f[17];
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -140,7 +144,9 @@ private:
          item.createdAt<=0 ||
          (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
          return(false);
-      return(eventType=="PREPARE" || eventType=="BIND" || eventType=="REJECT");
+      if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
+      return(eventType=="PREPARE" || eventType=="RESERVE" ||
+             eventType=="BIND" || eventType=="REJECT");
      }
 
    bool WriteEvent(const SAxCampaignIntent &item,const string eventType)
@@ -235,16 +241,26 @@ public:
                old.intendedStop!=item.intendedStop ||
                old.riskBudgetMoney!=item.riskBudgetMoney || old.createdAt!=item.createdAt)
               { Deinit(); return(false); }
-            if(eventType=="BIND")
+            if(eventType=="RESERVE")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=0 ||
+                  item.reservationId=="" ||
+                  (old.reservationId!="" && old.reservationId!=item.reservationId))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="BIND")
               {
                if(item.status!="BOUND" || item.orderTicket==0 ||
+                  item.reservationId!=old.reservationId ||
                   (old.status=="BOUND" && old.orderTicket!=item.orderTicket))
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
             else if(eventType=="REJECT")
               {
-               if(item.status!="REJECTED" || item.orderTicket!=0 || old.status=="BOUND")
+               if(item.status!="REJECTED" || item.orderTicket!=0 ||
+                  item.reservationId!=old.reservationId || old.status=="BOUND")
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
@@ -433,6 +449,19 @@ public:
       int n=ArraySize(m_items);
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
       m_items[n]=item;
+      return(true);
+     }
+
+   bool AttachReservation(const string intentId,const string reservationId)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || !Safe(reservationId)) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      if(item.reservationId!="") return(item.reservationId==reservationId);
+      item.reservationId=reservationId;
+      if(!WriteEvent(item,"RESERVE")) return(false);
+      m_items[i]=item;
       return(true);
      }
 
