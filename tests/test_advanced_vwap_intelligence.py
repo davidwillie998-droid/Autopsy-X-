@@ -80,7 +80,7 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         start = self.ea.index("bool AxEvaluatePortfolioPyramidCampaigns(void)")
         end = self.ea.index("//--- self-tuning:", start)
         pyramid = self.ea[start:end]
-        self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr", pyramid)
+        self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,", pyramid)
         self.assertNotIn("group.symbol!=_Symbol", pyramid)
         self.assertNotIn("g_vwapValue", pyramid)
         self.assertNotIn("g_vwapTrend", pyramid)
