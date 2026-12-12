@@ -646,6 +646,7 @@ CMultiSymbolHedgingFullCloseLedger g_hedgingFullCloseLedger;
 bool g_hedgingFullCloseLedgerReady=false;
 CPyramidEngine         g_pyramidEngine; // calculation engine; pyramid add execution remains separately opt-in and disabled by default
 CMultiSymbolPyramidEngineRegistry g_multiSymbolPyramidEngines; // one H1 trend/ATR engine per configured symbol
+bool g_multiSymbolPyramidEnginesReady=false;
 CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry; // portfolio-owned symbol-partitioned durable campaign state
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
@@ -5048,15 +5049,15 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    MqlTick lockedQuote;
    double lockedGap=0.0;
    bool lockedTrigger=(g_precisionEntryReady && g_precisionEntry.AllowsDirection(campaign.dir) &&
-                       g_pyramidEngine.ReadClosedTrend(_Symbol,lockedTrend,lockedCross) &&
-                       g_pyramidEngine.ReadClosedAtr(lockedAtr) &&
+                       g_multiSymbolPyramidEngines.ReadClosedTrend(campaign.symbol,lockedTrend,lockedCross) &&
+                       g_multiSymbolPyramidEngines.ReadClosedAtr(campaign.symbol,lockedAtr) &&
                        SymbolInfoTick(_Symbol,lockedQuote) &&
                        lockedQuote.bid>0.0 && lockedQuote.ask>=lockedQuote.bid);
    if(lockedTrigger)
      {
       lockedGap=lockedAtr*InpPyramidAtrGapMultiplier;
       lockedTrigger=(lockedTrend==campaign.dir &&
-         g_pyramidEngine.TierTriggerReached(campaign.dir,AX_PYRAMID_ATR_GAP,
+         g_multiSymbolPyramidEngines.TierTriggerReached(campaign.symbol,campaign.dir,AX_PYRAMID_ATR_GAP,
             campaign.lastTierFillPrice,lockedQuote.bid,lockedQuote.ask,
             lockedGap,iClose(_Symbol,PERIOD_H1,1)));
      }
@@ -6925,7 +6926,7 @@ int OnInit(void)
    // prepares the durable ledger; scale-in execution remains separately gated.
    bool pyramidRegistryReady=g_pyramidCampaignRegistry.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    bool pyramidEngineReady=g_pyramidEngine.Init(_Symbol,PERIOD_H1,MODE_EMA,100);
-   bool multiSymbolPyramidEnginesReady=g_multiSymbolPyramidEngines.Init(portfolioSymbols,PERIOD_H1,MODE_EMA,100);
+   g_multiSymbolPyramidEnginesReady=g_multiSymbolPyramidEngines.Init(portfolioSymbols,PERIOD_H1,MODE_EMA,100);
    g_precisionEntryReady=g_precisionEntry.Init(_Symbol,InpPrecisionTimeframe,20,50,14,
                                                 InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
                                                 InpPrecisionCloseLocation);
@@ -6952,11 +6953,13 @@ int OnInit(void)
            }
         }
      }
-   g_pyramidReady=(pyramidRegistryReady && pyramidEngineReady && pyramidUnresolved==0);
+   g_pyramidReady=(pyramidRegistryReady && pyramidEngineReady &&
+                   g_multiSymbolPyramidEnginesReady && pyramidUnresolved==0);
    if(g_pyramidReady && !AxReconcilePyramidCampaignTickets(true))
       g_pyramidReady=false;
-   PrintFormat("FLIPDEMON PYRAMID RECOVERY: registry=%s engine=%s live=%d recovered=%d unresolved=%d scale_in_state=%s",
+   PrintFormat("FLIPDEMON PYRAMID RECOVERY: registry=%s chart_engine=%s portfolio_engines=%s live=%d recovered=%d unresolved=%d scale_in_state=%s",
                pyramidRegistryReady?"OK":"FAILED",pyramidEngineReady?"OK":"FAILED",
+               g_multiSymbolPyramidEnginesReady?"OK":"FAILED",
                pyramidPositions,pyramidRecovered,pyramidUnresolved,
                g_pyramidReady?"READY":"BLOCKED");
 
@@ -6982,6 +6985,8 @@ void OnDeinit(const int reason)
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
    g_multiSymbolPortfolio.Release();
+   g_multiSymbolPyramidEngines.Release();
+   g_multiSymbolPyramidEnginesReady=false;
    datetime gapSummaryTime=TimeTradeServer();
    if(gapSummaryTime<=0) gapSummaryTime=TimeCurrent();
    if(g_gapAnalyticsReady && !g_gapAnalytics.WriteSummary(gapSummaryTime))
@@ -8476,12 +8481,12 @@ void AxProcessTick(void)
             double basketProfit=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP);
             ENUM_AX_DIR closedTrend=AX_DIR_NONE;
             bool trendCrossed=false;
-            bool trendRead=g_pyramidEngine.ReadClosedTrend(_Symbol,closedTrend,trendCrossed);
+            bool trendRead=g_multiSymbolPyramidEngines.ReadClosedTrend(campaign.symbol,closedTrend,trendCrossed);
             double atr=0.0;
-            bool atrRead=g_pyramidEngine.ReadClosedAtr(atr);
+            bool atrRead=g_multiSymbolPyramidEngines.ReadClosedAtr(campaign.symbol,atr);
             double requiredGap=atrRead?atr*InpPyramidAtrGapMultiplier:0.0;
-            double candidateLots=g_pyramidEngine.CalculateTierVolume(
-               campaign.baseTierLots,campaign.tierCount+1,AX_PYRAMID_MULTIPLIER,
+            double candidateLots=g_multiSymbolPyramidEngines.CalculateTierVolume(
+               campaign.symbol,campaign.baseTierLots,campaign.tierCount+1,AX_PYRAMID_MULTIPLIER,
                InpPyramidLotMultiplier,0.0,"");
             double volStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
             double volMin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
@@ -8494,8 +8499,8 @@ void AxProcessTick(void)
             bool quoteOk=SymbolInfoTick(_Symbol,pyramidTick) &&
                          pyramidTick.bid>0.0 && pyramidTick.ask>=pyramidTick.bid;
             double closedH1=iClose(_Symbol,PERIOD_H1,1);
-            bool trigger=(quoteOk && g_pyramidEngine.TierTriggerReached(
-               campaign.dir,AX_PYRAMID_ATR_GAP,campaign.lastTierFillPrice,
+            bool trigger=(quoteOk && g_multiSymbolPyramidEngines.TierTriggerReached(
+               campaign.symbol,campaign.dir,AX_PYRAMID_ATR_GAP,campaign.lastTierFillPrice,
                pyramidTick.bid,pyramidTick.ask,requiredGap,closedH1));
             bool pyramidVwapAligned=(!InpRequireVWAPDirection) ||
                                     (campaign.dir==AX_DIR_BUY && g_vwapValue>0.0 && g_vwapTrend=="BULLISH") ||
