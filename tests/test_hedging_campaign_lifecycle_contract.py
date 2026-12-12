@@ -118,18 +118,21 @@ def test_virtual_sl_tp_runs_before_managers_that_require_broker_stop():
     assert "AxManageHedgingPartialCloseTickets()" not in tick
 
 
-def test_unprotected_legs_skip_stop_modification_and_scaleout_without_claiming_protection():
+def test_unprotected_legs_keep_break_even_guard_and_partial_close_is_disabled():
     be_start = EA.index("bool AxManageHedgingBreakEvenTickets(void)")
-    be_end = EA.index("//====================================================================\n// MAIN TICK LOOP", be_start)
+    be_end = EA.index("//====================================================================\\n// MAIN TICK LOOP", be_start)
     be = EA[be_start:be_end]
     partial_start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
     partial_end = be_start
     partial = EA[partial_start:partial_end]
-    for manager in (be, partial):
-        assert "if(!live.hasValidBrokerStop)" in manager
-        assert "continue;" in manager
+    assert "if(!live.hasValidBrokerStop)" in be
+    assert "continue;" in be
     assert "broker protection is absent" in be
-    assert "scale-out skipped" in partial
+    assert "return(true);" in partial
+    assert "ClosePartial(" not in partial
+    assert "InpPartialTriggerRR" not in EA
+    assert "InpPartialClosePercent" not in EA
     # No ticket-specific trailing manager exists in this source revision.
     assert "AxManageHedgingTrailingTickets" not in EA
+
 
