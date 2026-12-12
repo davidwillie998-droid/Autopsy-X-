@@ -4662,6 +4662,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                           confirmedCampaignIntent.orderTicket>0 &&
                           confirmedCampaignIntent.campaignId==lifecycleSetupId &&
                           confirmedCampaignIntent.symbol==_Symbol &&
+                          confirmedCampaignIntent.reservationId==
+                             (distributedReservationActive?distributedReservationId:"") &&
                           confirmedCampaignIntent.direction==((dir==AX_DIR_BUY)?"BUY":"SELL") &&
                           MathAbs(confirmedCampaignIntent.requestedVolume-lots)<=
                              MathMax(intentVolumeStep*0.51,0.00000001) &&
@@ -5395,6 +5397,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          boundPyramidIntent.orderTicket>0 &&
          boundPyramidIntent.campaignId==pyramidIntent.campaignId &&
          boundPyramidIntent.symbol==_Symbol &&
+         boundPyramidIntent.reservationId==(reservationActive?reservationId:"") &&
          boundPyramidIntent.direction==pyramidIntent.direction &&
          MathAbs(boundPyramidIntent.requestedVolume-approvedLots)<=
             SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.51 &&
@@ -9063,6 +9066,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       intent.status!="BOUND" || intent.orderTicket!=openingOrder ||
       intent.symbol!=symbol || intent.campaignId=="" ||
       intent.intentId=="" ||
+      (InpExecutionMode==AX_EXEC_LIVE && intent.reservationId=="") ||
       intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL"))
       return(false);
 
