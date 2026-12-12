@@ -5585,6 +5585,193 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
   }
 
 
+
+bool AxEvaluatePortfolioPyramidCampaigns(void)
+  {
+   if(!InpEnablePyramidDecision || !g_pyramidReady ||
+      g_pyramidReconcilePending || g_accountRiskIntegrityLock ||
+      g_accountRiskReconciliationPending || g_portfolioFillReconciliationBlocked ||
+      g_campaignIntentRecoveryBlocked || g_distributedRecoveryPending ||
+      g_nettingReversalQuarantined || !g_recoveryReady ||
+      !g_multiSymbolPyramidCampaignRegistry.IsPersisting() ||
+      !g_multiSymbolPyramidEngines.IsReady() ||
+      !g_multiSymbolPortfolio.IsInitialized())
+      return(true);
+
+   SAxHedgingCampaignGroup groups[];
+   int groupCount=0;
+   string groupFailure="";
+   if(!g_hedgingCampaignLifecycle.BuildGroups(
+         g_hedgingPositionManager,g_positionStateRegistry,
+         g_virtualExitRegistry,g_multiSymbolPyramidCampaignRegistry,
+         groups,groupCount,groupFailure))
+     {
+      g_hedgingLifecycleLock=true;
+      g_pyramidReady=false;
+      PrintFormat("FLIPDEMON PORTFOLIO PYRAMID AUDIT BLOCKED: %s",groupFailure);
+      return(false);
+     }
+
+   for(int i=0;i<groupCount;i++)
+     {
+      SAxHedgingCampaignGroup group=groups[i];
+      if(group.campaignId=="" || group.symbol=="" ||
+         (group.direction!=AX_DIR_BUY && group.direction!=AX_DIR_SELL) ||
+         group.parentTicket==0 || group.parentPositionIdentifier==0 ||
+         group.floatingPnl<InpPyramidMinProfitMoney)
+         continue;
+
+      SAxPyramidCampaignRecord campaign;
+      if(!g_multiSymbolPyramidCampaignRegistry.Find(
+            group.parentPositionIdentifier,campaign) ||
+         !campaign.active || campaign.symbol!=group.symbol ||
+         campaign.dir!=group.direction || campaign.ticket!=group.parentTicket ||
+         campaign.positionIdentifier!=group.parentPositionIdentifier)
+        {
+         g_hedgingLifecycleLock=true;
+         g_pyramidReady=false;
+         PrintFormat("FLIPDEMON PORTFOLIO PYRAMID BLOCKED: parent campaign record missing or stale symbol=%s id=%I64u.",
+                     group.symbol,group.parentPositionIdentifier);
+         return(false);
+        }
+
+      datetime closedBar=iTime(group.symbol,PERIOD_H1,1);
+      if(closedBar<=0 || campaign.lastTriggerBarTime==closedBar)
+         continue;
+
+      SAxPortfolioSymbolSnapshot snapshot;
+      if(!g_multiSymbolPortfolio.GetSnapshot(group.symbol,snapshot) ||
+         !snapshot.initialized || !snapshot.directionReady ||
+         !snapshot.signalReady || snapshot.spreadPoints<0.0 ||
+         snapshot.spreadPoints>InpMaxSpreadPoints)
+         continue;
+      bool signalAllows=(group.direction==AX_DIR_BUY)?
+                        snapshot.allowsBuy:snapshot.allowsSell;
+      bool trendAllows=(group.direction==AX_DIR_BUY)?
+                       snapshot.trendAllowsBuy:snapshot.trendAllowsSell;
+      if(!signalAllows || !trendAllows)
+         continue;
+
+      // VWAP is currently chart-owned, not portfolio-owned. Never borrow it
+      // for an off-chart campaign. Those adds stay blocked until a symbol-owned
+      // VWAP context is available.
+      if(InpRequireVWAPDirection)
+        {
+         if(group.symbol!=_Symbol)
+            continue;
+         bool vwapAligned=(group.direction==AX_DIR_BUY)?
+                          (g_vwapValue>0.0 && g_vwapTrend=="BULLISH"):
+                          (g_vwapValue>0.0 && g_vwapTrend=="BEARISH");
+         if(!vwapAligned)
+            continue;
+        }
+
+      ENUM_AX_DIR closedTrend=AX_DIR_NONE;
+      bool crossed=false;
+      double atr=0.0;
+      if(!g_multiSymbolPyramidEngines.ReadClosedTrend(group.symbol,closedTrend,crossed) ||
+         closedTrend!=group.direction ||
+         !g_multiSymbolPyramidEngines.ReadClosedAtr(group.symbol,atr) ||
+         !MathIsValidNumber(atr) || atr<=0.0)
+         continue;
+
+      MqlTick quote;
+      if(!SymbolInfoTick(group.symbol,quote) || quote.bid<=0.0 ||
+         quote.ask<quote.bid || quote.time<=0)
+         continue;
+      double closedClose=iClose(group.symbol,PERIOD_H1,1);
+      if(closedClose<=0.0)
+         continue;
+      double requiredGap=atr*InpPyramidAtrGapMultiplier;
+      if(!g_multiSymbolPyramidEngines.TierTriggerReached(
+            group.symbol,group.direction,AX_PYRAMID_ATR_GAP,
+            group.lastTierFillPrice,quote.bid,quote.ask,requiredGap,closedClose))
+         continue;
+
+      if(!PositionSelectByTicket(group.parentTicket) ||
+         PositionGetString(POSITION_SYMBOL)!=group.symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
+         (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=group.parentPositionIdentifier ||
+         PositionGetDouble(POSITION_SL)<=0.0)
+        {
+         g_hedgingLifecycleLock=true;
+         g_pyramidReady=false;
+         PrintFormat("FLIPDEMON PORTFOLIO PYRAMID BLOCKED: exact parent position or broker stop unavailable symbol=%s ticket=%I64u.",
+                     group.symbol,group.parentTicket);
+         return(false);
+        }
+
+      double step=SymbolInfoDouble(group.symbol,SYMBOL_VOLUME_STEP);
+      double minLot=SymbolInfoDouble(group.symbol,SYMBOL_VOLUME_MIN);
+      double maxLot=SymbolInfoDouble(group.symbol,SYMBOL_VOLUME_MAX);
+      if(step<=0.0 || minLot<=0.0 || maxLot<minLot)
+         continue;
+      double tierLots=g_multiSymbolPyramidEngines.CalculateTierVolume(
+         group.symbol,group.baseTierLots,group.tierCount+1,
+         AX_PYRAMID_MULTIPLIER,InpPyramidLotMultiplier,0.0,"");
+      if(!MathIsValidNumber(tierLots) || tierLots<=0.0)
+         continue;
+      tierLots=MathFloor((tierLots+1e-10)/step)*step;
+      tierLots=NormalizeDouble(MathMin(tierLots,maxLot),8);
+      if(tierLots<minLot || tierLots<=group.lastTierFilledLots+step*0.25)
+         continue;
+
+      double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0;
+      string capacityReason="";
+      int capacityAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
+      if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+            g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+            (InpExecutionMode==AX_EXEC_LIVE),capacityAge,grossCapacity,
+            remainingCapacity,reservedCapacity,capacityReason))
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO PYRAMID CAPACITY BLOCKED symbol=%s reason=%s",
+                        group.symbol,capacityReason);
+         continue;
+        }
+
+      double price=(group.direction==AX_DIR_BUY)?quote.ask:quote.bid;
+      double stop=PositionGetDouble(POSITION_SL);
+      SAxRiskSizingDecision sizing;
+      double allowedLots=0.0;
+      if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+            group.symbol,price,stop,group.direction,remainingCapacity,
+            sizing,allowedLots))
+         continue;
+      double candidateLots=MathFloor((MathMin(tierLots,allowedLots)+1e-10)/step)*step;
+      candidateLots=NormalizeDouble(candidateLots,8);
+      if(candidateLots<minLot || candidateLots>maxLot)
+         continue;
+
+      int deviation=(int)MathMax(InpDeviationPoints,
+                       MathRound(snapshot.spreadPoints*InpDeviationSpreadMultiplier));
+      SAxAccountRiskDecision accountDecision;
+      string riskReason="";
+      if(!g_accountRisk.EvaluateMonetaryWithReservations(
+            group.symbol,group.direction,candidateLots,stop,deviation,
+            grossCapacity,reservedCapacity,accountDecision,riskReason))
+         continue;
+
+      PrintFormat("FLIPDEMON PORTFOLIO PYRAMID CANDIDATE: symbol=%s campaign=%s direction=%s legs=%d tier=%d lots=%.8f basketPnl=%.2f bar=%s riskMoney=%.2f.",
+                  group.symbol,group.campaignId,
+                  group.direction==AX_DIR_BUY?"BUY":"SELL",
+                  group.legCount,group.tierCount+1,candidateLots,
+                  group.floatingPnl,TimeToString(closedBar,TIME_DATE|TIME_MINUTES),
+                  accountDecision.proposedRiskMoney);
+      if(InpEnablePyramidExecution)
+        {
+         if(AxAttemptPyramidNettingAdd(campaign,candidateLots,closedBar))
+            return(true);
+         if(g_accountRiskIntegrityLock || g_accountRiskReconciliationPending ||
+            g_distributedRecoveryPending || g_campaignIntentRecoveryBlocked ||
+            g_portfolioFillReconciliationBlocked || !g_pyramidReady ||
+            g_pyramidReconcilePending)
+            return(false);
+        }
+     }
+   return(true);
+  }
+
 //--- self-tuning: nudges the entry confidence bar from trailing live performance, bounded so ---
 //--- it can never widen or narrow the gate beyond the configured min/max multiplier. This is  ---
 //--- the only thing adaptive tuning touches - never position size, never risk limits. ---
@@ -9347,7 +9534,7 @@ bool AxProcessOffChartPositionLifecycle(void)
    if(!g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
                                             g_positionStateRegistry,
                                             g_virtualExitRegistry,
-                                            g_pyramidCampaignRegistry,
+                                            g_multiSymbolPyramidCampaignRegistry,
                                             snapshot))
      {
       g_hedgingLifecycleLock=true;
@@ -9356,6 +9543,8 @@ bool AxProcessOffChartPositionLifecycle(void)
                   snapshot.failureReason);
       return(false);
      }
+   if(multiSymbolMode && !AxEvaluatePortfolioPyramidCampaigns())
+      return(false);
    return(true);
   }
 
