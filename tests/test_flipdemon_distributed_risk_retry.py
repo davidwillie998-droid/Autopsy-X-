@@ -69,7 +69,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         end = self.expert.index("//--- self-tuning:", start)
         method = self.expert[start:end]
         self.assertIn("bool hedgingAccount=(marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);", method)
-        self.assertIn("g_exec.OpenMarket(", method)
+        self.assertIn("g_multiSymbolExecutionRouter.OpenMarket(", method)
         self.assertIn("g_hedgingPyramidLegRegistrar.RegisterConfirmedLeg(", method)
         self.assertIn("g_positionStateRegistry.FindByIdentifier(campaign.positionIdentifier,parentStateRecord)", method)
         self.assertIn("legStateTemplate.campaignId=parentStateRecord.state.campaignId;", method)
@@ -82,8 +82,8 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("g_distributedRecoveryPending=true;", uncertain)
         self.assertIn("EventSetTimer(1)", uncertain)
         self.assertLess(method.index("MarkExecutionUncertain(uncertaintyError)"),
-                        method.index("g_exec.OpenMarket("))
-        self.assertLess(method.index("g_exec.OpenMarket("),
+                        method.index("g_multiSymbolExecutionRouter.OpenMarket("))
+        self.assertLess(method.index("g_multiSymbolExecutionRouter.OpenMarket("),
                         method.index("RegisterConfirmedLeg("))
         self.assertIn("CHedgingPyramidLegRegistrar g_hedgingPyramidLegRegistrar;", self.expert)
 
@@ -636,8 +636,8 @@ class NettingPyramidFillReconciliationTests(unittest.TestCase):
         ):
             self.assertIn(token, method[unknown:])
         self.assertLess(method.index("g_distributedRiskCoordinator.MarkExecutionUncertain("),
-                        method.index("g_exec.AddToNettingPosition("))
-        self.assertLess(method.index("g_exec.AddToNettingPosition("), unknown)
+                        method.index("g_multiSymbolExecutionRouter.AddToNettingPosition("))
+        self.assertLess(method.index("g_multiSymbolExecutionRouter.AddToNettingPosition("), unknown)
 
     def test_netting_add_reconciles_only_exact_order_entry_deals(self):
         start = self.execution.index("bool              AddToNettingPosition(")
