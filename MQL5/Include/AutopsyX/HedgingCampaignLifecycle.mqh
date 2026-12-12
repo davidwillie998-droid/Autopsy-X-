@@ -61,9 +61,9 @@ public:
    // record invalidates the entire snapshot. This is deliberately not an
    // execution authorization and never replaces ticket-specific exit handling.
    bool Evaluate(const CHedgingPositionManager &positions,
-                 const CPositionStateRegistry &positionStates,
-                 const CVirtualExitRegistry &virtualExits,
-                 const CPyramidCampaignRegistry &campaigns,
+                 const CMultiSymbolPositionStateRegistry &positionStates,
+                 const CMultiSymbolVirtualExitRegistry &virtualExits,
+                 const CMultiSymbolPyramidCampaignRegistry &campaigns,
                  SAxHedgingCampaignSnapshot &snapshot) const
      {
       snapshot.positionCount=0;
@@ -231,9 +231,9 @@ public:
    // keyed by POSITION_IDENTIFIER; this view is derived from the complete live
    // broker snapshot and never writes or submits orders.
    bool BuildGroups(const CHedgingPositionManager &positions,
-                    const CPositionStateRegistry &positionStates,
-                    const CVirtualExitRegistry &virtualExits,
-                    const CPyramidCampaignRegistry &campaigns,
+                    const CMultiSymbolPositionStateRegistry &positionStates,
+                    const CMultiSymbolVirtualExitRegistry &virtualExits,
+                    const CMultiSymbolPyramidCampaignRegistry &campaigns,
                     SAxHedgingCampaignGroup &groups[],
                     int &groupCount,
                     string &failureReason) const
