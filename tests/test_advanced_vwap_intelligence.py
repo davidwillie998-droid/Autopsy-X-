@@ -71,6 +71,9 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("iClose(symbol,timeframe,1)", engine)
         self.assertIn("m_engines[index].GetVWAP(symbol,timeframe)", engine)
         self.assertIn("m_engines[index].ClassifyVWAPTrend(closedClose,value,atrPrice)", engine)
+        self.assertIn("m_atrHandles[m_count]=iATR(symbol,m_timeframe,m_atrPeriod)", engine)
+        self.assertIn("CopyBuffer(m_atrHandles[index],0,1,1,atrBuffer)", engine)
+        self.assertIn("IndicatorRelease(m_atrHandles[i])", engine)
         self.assertIn("VWAP_NEUTRAL_OR_UNAVAILABLE", engine)
 
     def test_portfolio_pyramid_vwap_gate_uses_symbol_owned_registry(self):
