@@ -42,14 +42,18 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertIn("ADAPTIVE_MONETARY_SIZE_APPROVED", method)
 
     def test_initial_and_pyramid_routes_use_symbol_scoped_monetary_sizing_and_approval(self):
-        self.assertEqual(3, EA.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
+        self.assertEqual(4, EA.count("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney("))
         self.assertEqual(0, EA.count("g_risk.CalculateLotSizeFromMoney("))
-        self.assertEqual(5, EA.count("g_accountRisk.EvaluateMonetaryWithReservations("))
+        self.assertEqual(6, EA.count("g_accountRisk.EvaluateMonetaryWithReservations("))
         self.assertNotIn("g_accountRisk.Evaluate(", EA)
         self.assertIn("approvedLots=MathMin(requestedLots,survivalAllowedLots);", EA)
         self.assertIn("campaign.positionIdentifier,approvedLots,InpMagicNumber,", EA)
         self.assertIn("symbolSizingReady", EA)
         self.assertIn("else if(!symbolSizingReady)", EA)
+        pyramid = EA[EA.index("bool AxEvaluatePortfolioPyramidCampaigns(void)"):EA.index("//--- self-tuning:", EA.index("bool AxEvaluatePortfolioPyramidCampaigns(void)"))]
+        self.assertIn("group.floatingPnl<InpPyramidMinProfitMoney", pyramid)
+        self.assertIn("(TimeCurrent()-snapshot.score.time)>120", pyramid)
+        self.assertIn("(quoteClock-quote.time)>5", pyramid)
 
 
 
