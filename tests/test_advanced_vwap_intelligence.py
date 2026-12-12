@@ -74,8 +74,9 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("VWAP_NEUTRAL_OR_UNAVAILABLE", engine)
 
     def test_portfolio_pyramid_vwap_gate_uses_symbol_owned_registry(self):
-        from generate_flipdemon_wiring_graph import extract_function
-        pyramid = extract_function(self.ea, "AxEvaluatePortfolioPyramidCampaigns")
+        start = self.ea.index("bool AxEvaluatePortfolioPyramidCampaigns(void)")
+        end = self.ea.index("//--- self-tuning:", start)
+        pyramid = self.ea[start:end]
         self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr", pyramid)
         self.assertNotIn("group.symbol!=_Symbol", pyramid)
         self.assertNotIn("g_vwapValue", pyramid)
