@@ -113,9 +113,9 @@ live_start = ea.index("bool AxExecutePortfolioOpportunity(")
 live_end = ea.index("\n\n", live_start)
 live_entry_gate = ea[live_start:live_end]
 require("if(InpExecutionMode!=AX_EXEC_LIVE)" in live_entry_gate
-        and "ACCOUNT_TRADE_MODE_DEMO" not in live_entry_gate
-        and "MULTI-SYMBOL LIVE BLOCKED: demo account required" not in ea,
-        "multi-symbol LIVE no longer has a demo-account-only gate")
+        and "AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in live_entry_gate
+        and "FLIPDEMON PORTFOLIO LIVE BLOCKED: demo account required" in live_entry_gate,
+        "multi-symbol LIVE broker orders remain restricted to demo accounts pending execution validation")
 require("g_multiSymbolExecutionRouter.Init(portfolioSymbols" in ea
         and "g_multiSymbolExecutionRouter.IsReady()" in ea
         and "g_emergency.CanEnterDirection(direction,entryGateReason)" in ea
