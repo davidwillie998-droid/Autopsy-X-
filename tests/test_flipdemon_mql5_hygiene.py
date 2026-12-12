@@ -775,5 +775,17 @@ class HedgingCampaignLifecycleHygieneTests(unittest.TestCase):
             self.assertIn(token, failure_path)
 
 
+    def test_campaign_lifecycle_accepts_portfolio_registry_adapters(self):
+        for token in (
+            "const CMultiSymbolPositionStateRegistry &positionStates",
+            "const CMultiSymbolVirtualExitRegistry &virtualExits",
+            "const CMultiSymbolPyramidCampaignRegistry &campaigns",
+        ):
+            self.assertIn(token, self.lifecycle)
+        self.assertNotIn("const CPositionStateRegistry &positionStates", self.lifecycle)
+        self.assertNotIn("const CVirtualExitRegistry &virtualExits", self.lifecycle)
+        self.assertNotIn("const CPyramidCampaignRegistry &campaigns", self.lifecycle)
+
+
 if __name__ == "__main__":
     unittest.main()
