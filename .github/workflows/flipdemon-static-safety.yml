@@ -9,6 +9,8 @@ on:
       - 'claude/autopsy-flipdemon-extreme-l4ei3d'
     paths:
       - 'MQL5/**'
+      - '.github/workflows/flipdemon-static-safety.yml'
+      - 'tests/test_advanced_vwap_intelligence.py'
       - 'tests/test_mql5_monte_carlo_block_bootstrap.py'
       - 'server/**'
       - 'scripts/verify_flipdemon_safety.py'
@@ -235,7 +237,7 @@ jobs:
           python -m pytest -q tests/test_market_maker_model_engine.py
           python -m pytest -q tests/test_elliott_wave_matrix.py
           python -m pytest -q tests/test_trade_permission_matrix.py
-          python -m pytest -q tests/test_swing_intelligence.py tests/test_ornstein_uhlenbeck_research.py tests/test_vwap_residual_sampler.py
+          python -m pytest -q tests/test_swing_intelligence.py tests/test_ornstein_uhlenbeck_research.py tests/test_vwap_residual_sampler.py tests/test_advanced_vwap_intelligence.py
           python -m pytest -q tests/test_orderflow_regime_scoring.py tests/test_liquidity_event_classification.py tests/test_flipdemon_shock_outcomes.py tests/test_shock_outcome_report.py tests/test_reflexive_metrics.py tests/test_broken_peg_detector.py
       - name: Run portfolio VaR and Expected Shortfall tests
         if: always()
