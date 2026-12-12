@@ -5672,7 +5672,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
          double symbolVwap=-1.0;
          string symbolVwapTrend="NEUTRAL";
          datetime vwapBarTime=0;
-         if(!g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr,
+         if(!g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,
                                     symbolVwap,symbolVwapTrend,vwapBarTime) ||
             vwapBarTime<=0 || symbolVwap<=0.0)
             continue;
@@ -6931,7 +6931,8 @@ int OnInit(void)
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
-   if(!g_multiSymbolVwap.Init(portfolioSymbols,InpVWAPMode,InpVWAPRollingBars,
+   if(!g_multiSymbolVwap.Init(portfolioSymbols,InpRegimeTimeframe,14,
+                               InpVWAPMode,InpVWAPRollingBars,
                                InpVWAPSydneyHour,InpVWAPTokyoHour,
                                InpVWAPLondonHour,InpVWAPNewYorkHour,
                                InpVWAPDeadbandATRMult))
