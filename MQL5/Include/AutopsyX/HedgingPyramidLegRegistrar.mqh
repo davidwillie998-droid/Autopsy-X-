@@ -8,9 +8,9 @@
 #define AX_HEDGINGPYRAMIDLEGREGISTRAR_MQH
 
 #include <AutopsyX/Defs.mqh>
-#include <AutopsyX/PositionStateRegistry.mqh>
-#include <AutopsyX/VirtualExitRegistry.mqh>
-#include <AutopsyX/PyramidCampaignRegistry.mqh>
+#include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
+#include <AutopsyX/MultiSymbolVirtualExitRegistry.mqh>
+#include <AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh>
 #include <AutopsyX/HedgingPositionManager.mqh>
 #include <AutopsyX/HedgingCampaignLifecycle.mqh>
 
@@ -56,9 +56,9 @@ public:
    // A failure leaves the broker position untouched and requires caller quarantine.
    bool RegisterConfirmedLeg(const ulong ticket,const string symbol,const ulong magic,
                              const SAxPositionState &stateTemplate,
-                             CPositionStateRegistry &positionStates,
-                             CVirtualExitRegistry &virtualExits,
-                             CPyramidCampaignRegistry &campaigns,
+                             CMultiSymbolPositionStateRegistry &positionStates,
+                             CMultiSymbolVirtualExitRegistry &virtualExits,
+                             CMultiSymbolPyramidCampaignRegistry &campaigns,
                              CHedgingPositionManager &positions,
                              CHedgingCampaignLifecycle &lifecycle,
                              SAxHedgingCampaignSnapshot &snapshot,
