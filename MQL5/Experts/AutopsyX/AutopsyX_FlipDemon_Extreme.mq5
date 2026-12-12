@@ -5170,6 +5170,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       g_multiSymbolCampaignIntentRegistry.BuildBrokerComment(_Symbol,pyramidIntentId,false);
    if(pyramidBrokerComment=="")
      {
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         g_accountRiskIntegrityLock=true;
       g_accountRiskIntegrityLock=true;
       g_pyramidReady=false;
       Print("FLIPDEMON PYRAMID BLOCKED: durable intent has no safe broker comment token.");
@@ -5190,6 +5192,10 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                                 reservationId,reserveError))
         {
          g_accountRiskIntegrityLock=true;
+         // Reserve failed before any broker request. Close this order intent;
+         // distributed-risk recovery independently resolves any uncertain reserve.
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+            g_accountRiskIntegrityLock=true;
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON PYRAMID BLOCKED: central reservation not confirmed (%s).",reserveError);
          return(false);
@@ -5222,6 +5228,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                         releaseError);
            }
         }
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         g_accountRiskIntegrityLock=true;
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
      }
@@ -5241,6 +5249,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             }
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: execution journal could not be armed; broker request was not sent and reservation remains under recovery (%s).",
                   uncertaintyError);
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         g_accountRiskIntegrityLock=true;
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
      }
