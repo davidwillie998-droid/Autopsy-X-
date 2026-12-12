@@ -4440,6 +4440,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    preparedCampaignIntent.riskBudgetMoney=accountRiskDecision.proposedRiskMoney;
    preparedCampaignIntent.createdAt=TimeCurrent();
    preparedCampaignIntent.orderTicket=0;
+   preparedCampaignIntent.reservationId="";
    preparedCampaignIntent.status="PREPARED";
    if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(preparedCampaignIntent))
      {
@@ -4486,6 +4487,23 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          return(false);
         }
       distributedReservationActive=true;
+      if(!g_multiSymbolCampaignIntentRegistry.AttachReservation(
+            _Symbol,lifecycleSetupId,distributedReservationId))
+        {
+         g_accountRiskIntegrityLock=true;
+         g_distributedRecoveryPending=true;
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
+           {
+            g_campaignIntentRecoveryBlocked=true;
+            g_recoveryReady=false;
+           }
+         if(!EventSetTimer(1))
+            Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; reservation could not be linked to durable intent (%s). No broker request was sent.",
+                     g_multiSymbolCampaignIntentRegistry.FailureReason());
+         if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+         return(false);
+        }
       // Arm the durable uncertainty marker BEFORE submitting to the broker. A crash
       // between send and confirmation must not let restart recovery release risk.
       if(!g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
@@ -5154,6 +5172,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    pyramidIntent.riskBudgetMoney=riskDecision.proposedRiskMoney;
    pyramidIntent.createdAt=TimeCurrent();
    pyramidIntent.orderTicket=0;
+   pyramidIntent.reservationId="";
    pyramidIntent.status="PREPARED";
    if(pyramidIntent.riskBudgetMoney<=0.0 ||
       !g_multiSymbolCampaignIntentReady ||
@@ -9522,6 +9541,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       intent.riskBudgetMoney=accountDecision.proposedRiskMoney;
       intent.createdAt=TimeCurrent();
       intent.orderTicket=0;
+      intent.reservationId="";
       intent.status="PREPARED";
       if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(intent))
          failureReason="DURABLE_PORTFOLIO_PREPARE_FAILED:"+
@@ -9559,7 +9579,30 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       else
         {
          reservationActive=true;
-         if(!g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
+         if(!g_multiSymbolCampaignIntentRegistry.AttachReservation(
+               symbol,intentId,reservationId))
+           {
+            failureReason="DISTRIBUTED_RISK_INTENT_LINK_FAILED:"+
+                          g_multiSymbolCampaignIntentRegistry.FailureReason();
+            SAxCampaignIntent noSendIntent;
+            if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,noSendIntent) &&
+               noSendIntent.status=="PREPARED" && noSendIntent.orderTicket==0)
+               if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(symbol,intentId))
+                 {
+                  g_campaignIntentRecoveryBlocked=true;
+                  g_recoveryReady=false;
+                 }
+            string noSendError="";
+            if(!g_distributedRiskCoordinator.MarkExecutionRejected(noSendError))
+              {
+               g_distributedNoSendPending=true;
+               g_distributedRecoveryPending=true;
+               g_accountRiskIntegrityLock=true;
+               EventSetTimer(1);
+              }
+           }
+         if(failureReason=="" &&
+            !g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
            {
             failureReason="DISTRIBUTED_RISK_EXECUTION_MARKER_FAILED:"+reservationError;
             // No send has occurred. Persist a definitive no-send outcome if
