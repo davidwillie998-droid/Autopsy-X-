@@ -4972,26 +4972,40 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(hedgingAccount)
      {
       SAxHedgingCampaignSnapshot preAddHedgingSnapshot;
-      bool preAddLifecycleReady=
-         g_hedgingPositionManager.RefreshAll(InpMagicNumber) &&
-         g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
-                                             g_positionStateRegistry,
-                                             g_virtualExitRegistry,
-                                             g_pyramidCampaignRegistry,
-                                             preAddHedgingSnapshot) &&
-         preAddHedgingSnapshot.valid &&
-         preAddHedgingSnapshot.sameDirection &&
-         preAddHedgingSnapshot.allProtected &&
-         preAddHedgingSnapshot.allVirtualExitsReady &&
-         preAddHedgingSnapshot.allCampaignsReady &&
-         preAddHedgingSnapshot.noUnresolvedActions;
+      string preAddFailureReason="BROKER_POSITION_REFRESH_FAILED";
+      bool preAddRefreshReady=g_hedgingPositionManager.RefreshAll(InpMagicNumber);
+      bool preAddAuditEvaluated=false;
+      bool preAddLifecycleReady=false;
+      if(preAddRefreshReady)
+        {
+         preAddAuditEvaluated=g_hedgingCampaignLifecycle.Evaluate(
+            g_hedgingPositionManager,g_positionStateRegistry,g_virtualExitRegistry,
+            g_pyramidCampaignRegistry,preAddHedgingSnapshot);
+         if(preAddAuditEvaluated)
+           {
+            preAddLifecycleReady=(preAddHedgingSnapshot.valid &&
+               preAddHedgingSnapshot.sameDirection &&
+               preAddHedgingSnapshot.allProtected &&
+               preAddHedgingSnapshot.allVirtualExitsReady &&
+               preAddHedgingSnapshot.allCampaignsReady &&
+               preAddHedgingSnapshot.noUnresolvedActions);
+            preAddFailureReason=preAddHedgingSnapshot.failureReason;
+            if(preAddLifecycleReady) preAddFailureReason="";
+            else if(preAddFailureReason=="")
+               preAddFailureReason="HEDGING_CAMPAIGN_LIFECYCLE_FLAGS_NOT_ALL_READY";
+           }
+         else
+            preAddFailureReason="HEDGING_CAMPAIGN_LIFECYCLE_EVALUATION_FAILED";
+        }
+      else
+         preAddFailureReason=g_hedgingPositionManager.FailureReason();
       if(!preAddLifecycleReady)
         {
          g_hedgingLifecycleLock=true;
          g_pyramidReady=false;
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON PYRAMID BLOCKED: existing hedging campaign failed its pre-add ticket lifecycle audit (%s).",
-                     preAddHedgingSnapshot.failureReason);
+                     preAddFailureReason);
          return(false);
         }
      }
