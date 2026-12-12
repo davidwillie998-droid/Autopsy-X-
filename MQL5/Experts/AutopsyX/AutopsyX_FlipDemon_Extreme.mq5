@@ -4924,7 +4924,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
    if(!PositionSelectByTicket(campaign.ticket) ||
-      PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+      PositionGetString(POSITION_SYMBOL)!=campaign.symbol ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
       (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=campaign.positionIdentifier)
      {
@@ -4943,16 +4943,16 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
 
    string symbolOrderReason="";
-   if(!AxBrokerSymbolOrderPreflight(campaign.dir,requestedLots,symbolOrderReason))
+   if(!AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,requestedLots,symbolOrderReason))
      {
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: broker symbol contract preflight failed (%s).",
                   symbolOrderReason);
       return(false);
      }
 
-   double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double minLot=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   double maxLot=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   double step=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_STEP);
+   double minLot=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_MIN);
+   double maxLot=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_MAX);
    if(step<=0.0 || minLot<=0.0 || maxLot<minLot ||
       requestedLots<minLot || requestedLots>maxLot ||
       MathAbs(requestedLots/step-MathRound(requestedLots/step))>0.000001)
@@ -4968,11 +4968,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    // account-wide stop-risk and margin checks remain authoritative for total exposure.
 
    MqlTick quote;
-   if(!SymbolInfoTick(_Symbol,quote) || quote.bid<=0.0 || quote.ask<quote.bid) return(false);
+   if(!SymbolInfoTick(campaign.symbol,quote) || quote.bid<=0.0 || quote.ask<quote.bid) return(false);
    ENUM_ORDER_TYPE orderType=(campaign.dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
    double orderPrice=(campaign.dir==AX_DIR_BUY)?quote.ask:quote.bid;
    double requiredMargin=0.0;
-   bool marginCalcOk=OrderCalcMargin(orderType,_Symbol,requestedLots,orderPrice,requiredMargin);
+   bool marginCalcOk=OrderCalcMargin(orderType,campaign.symbol,requestedLots,orderPrice,requiredMargin);
    double projectedMarginUsage=0.0,projectedMarginLevel=0.0;
    string marginReason="";
    if(!marginCalcOk ||
@@ -5051,7 +5051,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    bool lockedTrigger=(g_precisionEntryReady && g_precisionEntry.AllowsDirection(campaign.dir) &&
                        g_multiSymbolPyramidEngines.ReadClosedTrend(campaign.symbol,lockedTrend,lockedCross) &&
                        g_multiSymbolPyramidEngines.ReadClosedAtr(campaign.symbol,lockedAtr) &&
-                       SymbolInfoTick(_Symbol,lockedQuote) &&
+                       SymbolInfoTick(campaign.symbol,lockedQuote) &&
                        lockedQuote.bid>0.0 && lockedQuote.ask>=lockedQuote.bid);
    if(lockedTrigger)
      {
@@ -5059,7 +5059,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       lockedTrigger=(lockedTrend==campaign.dir &&
          g_multiSymbolPyramidEngines.TierTriggerReached(campaign.symbol,campaign.dir,AX_PYRAMID_ATR_GAP,
             campaign.lastTierFillPrice,lockedQuote.bid,lockedQuote.ask,
-            lockedGap,iClose(_Symbol,PERIOD_H1,1)));
+            lockedGap,iClose(campaign.symbol,PERIOD_H1,1)));
      }
    if(!lockedTrigger)
      {
@@ -5097,7 +5097,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    SAxRiskSizingDecision pyramidSizingDecision;
    double survivalAllowedLots=0.0;
    if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-         _Symbol,g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
+         campaign.symbol,g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
          stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
          survivalAllowedLots))
      {
@@ -5107,7 +5107,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
    approvedLots=MathMin(requestedLots,survivalAllowedLots);
-   double brokerStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double brokerStep=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_STEP);
    if(brokerStep<=0.0 || approvedLots<=0.0)
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -5117,11 +5117,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
    approvedLots=MathFloor((approvedLots+1e-10)/brokerStep)*brokerStep;
    approvedLots=NormalizeDouble(approvedLots,8);
-   double brokerMin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   double brokerMax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   double brokerMin=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_MIN);
+   double brokerMax=SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_MAX);
    if(approvedLots<brokerMin || approvedLots>brokerMax ||
       approvedLots>requestedLots+brokerStep*0.25 ||
-      !AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots,symbolOrderReason))
+      !AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,approvedLots,symbolOrderReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: approved monetary volume invalid (%.8f, %s).",
@@ -5138,7 +5138,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    projectedMarginUsage=0.0;
    projectedMarginLevel=0.0;
    marginReason="";
-   if(!OrderCalcMargin(orderType,_Symbol,approvedLots,lockedOrderPrice,requiredMargin) ||
+   if(!OrderCalcMargin(orderType,campaign.symbol,approvedLots,lockedOrderPrice,requiredMargin) ||
       !MathIsValidNumber(requiredMargin) || requiredMargin<=0.0 ||
       !AxBrokerMarginPreflight(requiredMargin,projectedMarginUsage,projectedMarginLevel,marginReason))
      {
@@ -5152,7 +5152,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    SAxAccountRiskDecision riskDecision;
    string riskReason="";
    if(!g_accountRisk.EvaluateMonetaryWithReservations(
-         _Symbol,campaign.dir,approvedLots,stop,deviationPts,
+         campaign.symbol,campaign.dir,approvedLots,stop,deviationPts,
          grossSurvivalCapacityMoney,reservedSurvivalRiskMoney,
          riskDecision,riskReason))
      {
@@ -5163,14 +5163,14 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
 
    // Persist a pyramid-specific intent before reserving risk or sending an order.
    // The broker comment carries the journal's unique token for restart reconciliation.
-   string pyramidIntentId=AxGenerateSetupId(_Symbol,campaign.dir)+"P"+
+   string pyramidIntentId=AxGenerateSetupId(campaign.symbol,campaign.dir)+"P"+
                           IntegerToString((int)triggerBar)+"T"+
                           IntegerToString(campaign.tierCount+1);
    SAxCampaignIntent pyramidIntent;
    pyramidIntent.intentId=pyramidIntentId;
    pyramidIntent.campaignId=StringFormat("%I64u",campaign.positionIdentifier);
    pyramidIntent.signalKey=pyramidIntentId;
-   pyramidIntent.symbol=_Symbol;
+   pyramidIntent.symbol=campaign.symbol;
    pyramidIntent.direction=(campaign.dir==AX_DIR_BUY)?"BUY":"SELL";
    pyramidIntent.requestedVolume=approvedLots;
    pyramidIntent.intendedStop=stop;
@@ -5191,10 +5191,10 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
    string pyramidBrokerComment=
-      g_multiSymbolCampaignIntentRegistry.BuildBrokerComment(_Symbol,pyramidIntentId,false);
+      g_multiSymbolCampaignIntentRegistry.BuildBrokerComment(campaign.symbol,pyramidIntentId,false);
    if(pyramidBrokerComment=="")
      {
-      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
          g_accountRiskIntegrityLock=true;
       g_accountRiskIntegrityLock=true;
       g_pyramidReady=false;
@@ -5218,7 +5218,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_accountRiskIntegrityLock=true;
          // Reserve failed before any broker request. Close this order intent;
          // distributed-risk recovery independently resolves any uncertain reserve.
-         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
             g_accountRiskIntegrityLock=true;
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON PYRAMID BLOCKED: central reservation not confirmed (%s).",reserveError);
@@ -5226,7 +5226,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         }
       reservationActive=true;
       if(!g_multiSymbolCampaignIntentRegistry.AttachReservation(
-            _Symbol,pyramidIntentId,reservationId))
+            campaign.symbol,pyramidIntentId,reservationId))
         {
          // A central reservation exists, but its ID could not be durably linked
          // to this add intent. Do not submit. Keep both recovery records intact.
@@ -5234,7 +5234,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_accountRiskReconciliationPending=true;
          g_pyramidReady=false;
          g_distributedRecoveryPending=true;
-         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
             g_campaignIntentRecoveryBlocked=true;
          if(!EventSetTimer(1))
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -5270,7 +5270,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                         releaseError);
            }
         }
-      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
          g_accountRiskIntegrityLock=true;
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
@@ -5291,7 +5291,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             }
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: execution journal could not be armed; broker request was not sent and reservation remains under recovery (%s).",
                   uncertaintyError);
-      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+      if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
          g_accountRiskIntegrityLock=true;
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
@@ -5305,7 +5305,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(hedgingAccount)
      {
       int addLatencyMs=0;
-      string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
+      string legSetupId=AxGenerateSetupId(campaign.symbol,campaign.dir);
       added=g_multiSymbolExecutionRouter.OpenMarket(campaign.symbol,campaign.dir,
                               approvedLots,stop,0.0,pyramidBrokerComment,
                               newTicket,fillPrice,executionError,addLatencyMs,
@@ -5315,7 +5315,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         {
          if(!PositionSelectByTicket(newTicket) ||
             (ulong)PositionGetInteger(POSITION_TICKET)!=newTicket ||
-            PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+            PositionGetString(POSITION_SYMBOL)!=campaign.symbol ||
             (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
            {
             outcomeUncertain=true;
@@ -5346,7 +5346,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                SAxHedgingCampaignSnapshot hedgingRegistrationSnapshot;
                string registrationError="";
                if(!g_hedgingPyramidLegRegistrar.RegisterConfirmedLeg(
-                     newTicket,_Symbol,InpMagicNumber,legStateTemplate,
+                     newTicket,campaign.symbol,InpMagicNumber,legStateTemplate,
                      g_positionStateRegistry,g_virtualExitRegistry,
                      g_pyramidCampaignRegistry,g_hedgingPositionManager,
                      g_hedgingCampaignLifecycle,hedgingRegistrationSnapshot,
@@ -5397,17 +5397,17 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       SAxCampaignIntent boundPyramidIntent;
       bool pyramidIntentBound=(pyramidJournalReconciled &&
          g_multiSymbolCampaignIntentRegistry.FindByIntentId(
-            _Symbol,pyramidIntentId,boundPyramidIntent) &&
+            campaign.symbol,pyramidIntentId,boundPyramidIntent) &&
          boundPyramidIntent.status=="BOUND" &&
          boundPyramidIntent.orderTicket>0 &&
          boundPyramidIntent.campaignId==pyramidIntent.campaignId &&
-         boundPyramidIntent.symbol==_Symbol &&
+         boundPyramidIntent.symbol==campaign.symbol &&
          boundPyramidIntent.reservationId==(reservationActive?reservationId:"") &&
          boundPyramidIntent.direction==pyramidIntent.direction &&
          MathAbs(boundPyramidIntent.requestedVolume-approvedLots)<=
-            SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.51 &&
+            SymbolInfoDouble(campaign.symbol,SYMBOL_VOLUME_STEP)*0.51 &&
          MathAbs(boundPyramidIntent.intendedStop-stop)<=
-            SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*0.51);
+            SymbolInfoDouble(campaign.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51);
       if(!pyramidIntentBound)
         {
          outcomeUncertain=true;
@@ -5439,7 +5439,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         {
          // No broker request was accepted. Close the prepared intent durably
          // before the distributed reservation is released.
-         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
            {
             g_accountRiskIntegrityLock=true;
             g_accountRiskReconciliationPending=true;
@@ -5725,7 +5725,8 @@ void AxReconcileExistingPosition(void)
 
 // Validate broker-specific order permissions and per-symbol directional volume.
 // SYMBOL_VOLUME_LIMIT includes open positions and pending orders in that direction.
-bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
+bool AxBrokerSymbolOrderPreflight(const string symbol,
+                                  const ENUM_AX_DIR direction,const double lots,
                                   string &reason)
   {
    reason="";
@@ -5739,8 +5740,8 @@ bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
       reason="INVALID_ORDER_VOLUME";
       return(false);
      }
-   long tradeMode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE);
-   long orderMode=SymbolInfoInteger(_Symbol,SYMBOL_ORDER_MODE);
+   long tradeMode=SymbolInfoInteger(symbol,SYMBOL_TRADE_MODE);
+   long orderMode=SymbolInfoInteger(symbol,SYMBOL_ORDER_MODE);
    if(tradeMode==SYMBOL_TRADE_MODE_DISABLED || tradeMode==SYMBOL_TRADE_MODE_CLOSEONLY)
      {
       reason="BROKER_SYMBOL_DOES_NOT_ALLOW_NEW_POSITIONS";
@@ -5762,12 +5763,12 @@ bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
       return(false);
      }
 
-   double volumeMin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   double volumeMax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
-   double volumeStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   double volumeLimit=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_LIMIT);
-   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-   double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   double volumeMin=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
+   double volumeMax=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX);
+   double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double volumeLimit=SymbolInfoDouble(symbol,SYMBOL_VOLUME_LIMIT);
+   double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+   double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
    if(!MathIsValidNumber(volumeMin) || !MathIsValidNumber(volumeMax) ||
       !MathIsValidNumber(volumeStep) || !MathIsValidNumber(point) ||
       !MathIsValidNumber(tickSize) || !MathIsValidNumber(volumeLimit) ||
@@ -5792,7 +5793,7 @@ bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
       for(int i=0;i<PositionsTotal();i++)
         {
          ulong ticket=PositionGetTicket(i);
-         if(ticket==0 || PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+         if(ticket==0 || PositionGetString(POSITION_SYMBOL)!=symbol) continue;
          long type=PositionGetInteger(POSITION_TYPE);
          if((direction==AX_DIR_BUY && type==POSITION_TYPE_BUY) ||
             (direction==AX_DIR_SELL && type==POSITION_TYPE_SELL))
@@ -5801,7 +5802,7 @@ bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
       for(int i=0;i<OrdersTotal();i++)
         {
          ulong ticket=OrderGetTicket(i);
-         if(ticket==0 || OrderGetString(ORDER_SYMBOL)!=_Symbol) continue;
+         if(ticket==0 || OrderGetString(ORDER_SYMBOL)!=symbol) continue;
          ENUM_ORDER_TYPE type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
          bool sameDirection=(direction==AX_DIR_BUY)?
             (type==ORDER_TYPE_BUY_LIMIT || type==ORDER_TYPE_BUY_STOP ||
@@ -5819,6 +5820,13 @@ bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
         }
      }
    return(true);
+  }
+
+// Chart-symbol compatibility wrapper for existing single-symbol callers.
+bool AxBrokerSymbolOrderPreflight(const ENUM_AX_DIR direction,const double lots,
+                                  string &reason)
+  {
+   return(AxBrokerSymbolOrderPreflight(_Symbol,direction,lots,reason));
   }
 
 //====================================================================
