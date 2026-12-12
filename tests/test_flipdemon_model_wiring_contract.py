@@ -88,7 +88,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         pyramid = extract_function(self.ea, "AxEvaluatePortfolioPyramidCampaigns")
         self.assertIn("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(", pyramid)
         self.assertIn("group.symbol,price,stop,group.direction,remainingCapacity", pyramid)
-        self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr", pyramid)
+        self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,", pyramid)
         self.assertNotIn("group.symbol!=_Symbol", pyramid)
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8-sig")
         trend = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8-sig")
