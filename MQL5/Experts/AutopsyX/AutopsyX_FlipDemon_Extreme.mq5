@@ -9402,6 +9402,13 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
    // lifecycle authorization. The operator selects LIVE explicitly.
    if(InpExecutionMode!=AX_EXEC_LIVE)
       return(false);
+   // Portfolio LIVE remains demo-only until native compilation, controlled
+   // Strategy Tester coverage and broker execution recovery are evidenced.
+   if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+     {
+      Print("FLIPDEMON PORTFOLIO LIVE BLOCKED: demo account required until execution validation is complete.");
+      return(false);
+     }
    string symbol=opportunity.symbol;
    ENUM_AX_DIR direction=opportunity.direction;
    if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
