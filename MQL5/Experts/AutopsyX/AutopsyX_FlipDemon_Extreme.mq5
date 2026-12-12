@@ -5596,7 +5596,8 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       g_nettingReversalQuarantined || !g_recoveryReady ||
       !g_pyramidCampaignRegistry.IsPersisting() ||
       !g_multiSymbolPyramidEngines.IsReady() ||
-      !g_multiSymbolPortfolio.IsInitialized())
+      !g_multiSymbolPortfolio.IsInitialized() ||
+      (InpRequireVWAPDirection && !g_multiSymbolVwap.IsReady()))
       return(true);
 
    SAxHedgingCampaignGroup groups[];
