@@ -120,6 +120,20 @@ public:
       return(m_journals[index].BuildBrokerComment(intentId,fullMargin));
      }
 
+   bool AttachReservation(const string symbol,const string intentId,
+                          const string reservationId)
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0 || reservationId=="")
+         return(false);
+      if(!m_journals[index].AttachReservation(intentId,reservationId))
+        {
+         m_failureReason=StringFormat("SYMBOL_INTENT_RESERVATION_LINK_FAILED:%s",symbol);
+         return(false);
+        }
+      return(true);
+     }
+
    bool BindOrder(const string symbol,const string intentId,const ulong orderTicket)
      {
       int index=FindSymbol(symbol);
