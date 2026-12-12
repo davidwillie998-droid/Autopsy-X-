@@ -220,6 +220,9 @@ private:
    datetime    m_barTimes[];
    double      m_values[];
    string      m_trends[];
+   int         m_atrHandles[];
+   ENUM_TIMEFRAMES m_timeframe;
+   int         m_atrPeriod;
    int         m_count;
    bool        m_ready;
    string      m_failureReason;
@@ -235,6 +238,8 @@ public:
                      CMultiSymbolVWAPRegistry(void)
      {
       m_count=0;
+      m_timeframe=PERIOD_CURRENT;
+      m_atrPeriod=14;
       m_ready=false;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -246,16 +251,27 @@ public:
       ArrayResize(m_barTimes,0);
       ArrayResize(m_values,0);
       ArrayResize(m_trends,0);
+      for(int i=0;i<ArraySize(m_atrHandles);i++)
+         if(m_atrHandles[i]!=INVALID_HANDLE) IndicatorRelease(m_atrHandles[i]);
+      ArrayResize(m_atrHandles,0);
       m_count=0;
       m_ready=false;
       m_failureReason="RELEASED";
      }
 
-   bool Init(const string csvSymbols,const ENUM_AX_VWAP_MODE mode,
+   bool Init(const string csvSymbols,const ENUM_TIMEFRAMES timeframe,
+             const int atrPeriod,const ENUM_AX_VWAP_MODE mode,
              const int rollingBars,const int sydneyHour,const int tokyoHour,
              const int londonHour,const int newYorkHour,const double deadbandAtrMult)
      {
       Release();
+      if(timeframe==PERIOD_CURRENT || atrPeriod<2)
+        {
+         m_failureReason="INVALID_VWAP_ATR_CONFIGURATION";
+         return(false);
+        }
+      m_timeframe=timeframe;
+      m_atrPeriod=atrPeriod;
       string tokens[];
       ushort separator=StringGetCharacter(",",0);
       int tokenCount=StringSplit(csvSymbols,separator,tokens);
@@ -283,7 +299,8 @@ public:
             ArrayResize(m_symbols,next)!=next ||
             ArrayResize(m_barTimes,next)!=next ||
             ArrayResize(m_values,next)!=next ||
-            ArrayResize(m_trends,next)!=next)
+            ArrayResize(m_trends,next)!=next ||
+            ArrayResize(m_atrHandles,next)!=next)
            {
             m_failureReason="VWAP_REGISTRY_ALLOCATION_FAILED";
             Release();
@@ -296,6 +313,14 @@ public:
          m_barTimes[m_count]=0;
          m_values[m_count]=-1.0;
          m_trends[m_count]="NEUTRAL";
+         m_atrHandles[m_count]=iATR(symbol,m_timeframe,m_atrPeriod);
+         if(m_atrHandles[m_count]==INVALID_HANDLE)
+           {
+            m_failureReason=StringFormat("VWAP_ATR_HANDLE_FAILED:%s",symbol);
+            Release();
+            m_failureReason=StringFormat("VWAP_ATR_HANDLE_FAILED:%s",symbol);
+            return(false);
+           }
          m_count++;
         }
       if(m_count<=0)
@@ -309,15 +334,24 @@ public:
      }
 
    bool Read(const string symbol,const ENUM_TIMEFRAMES timeframe,
-             const double atrPrice,double &vwapValue,string &vwapTrend,
-             datetime &closedBarTime)
+             double &vwapValue,string &vwapTrend,datetime &closedBarTime)
      {
       vwapValue=-1.0;
       vwapTrend="NEUTRAL";
       closedBarTime=0;
       int index=FindSymbol(symbol);
-      if(!m_ready || index<0 || !MathIsValidNumber(atrPrice) || atrPrice<=0.0)
+      if(!m_ready || index<0 || timeframe!=m_timeframe)
          return(false);
+      double atrBuffer[];
+      ArraySetAsSeries(atrBuffer,true);
+      if(BarsCalculated(m_atrHandles[index])<m_atrPeriod+2 ||
+         CopyBuffer(m_atrHandles[index],0,1,1,atrBuffer)!=1 ||
+         ArraySize(atrBuffer)<1 || !MathIsValidNumber(atrBuffer[0]) || atrBuffer[0]<=0.0)
+        {
+         m_failureReason=StringFormat("VWAP_ATR_UNAVAILABLE:%s",symbol);
+         return(false);
+        }
+      double atrPrice=atrBuffer[0];
 
       datetime barTime=iTime(symbol,timeframe,1);
       double closedClose=iClose(symbol,timeframe,1);
@@ -337,7 +371,6 @@ public:
            {
             m_values[index]=-1.0;
             m_trends[index]="NEUTRAL";
-            m_barTimes[index]=barTime;
             m_failureReason=StringFormat("VWAP_UNAVAILABLE_OR_INVALID:%s",symbol);
             return(false);
            }
