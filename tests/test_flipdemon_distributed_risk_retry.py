@@ -287,7 +287,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
 
     def test_pyramid_execution_is_demo_only_and_rechecks_margin_under_mutex(self):
         start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
-        end = self.expert.index("g_exec.AddToNettingPosition", start)
+        end = self.expert.index("g_multiSymbolExecutionRouter.AddToNettingPosition", start)
         method = self.expert[start:end]
         self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", method)
         self.assertIn("g_accountRiskCoordinator.TryAcquire()", method)
@@ -321,7 +321,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
 
     def test_pyramid_add_arms_uncertainty_before_broker_submission(self):
         start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
-        end = self.expert.index('g_exec.AddToNettingPosition', start)
+        end = self.expert.index('g_multiSymbolExecutionRouter.AddToNettingPosition', start)
         method = self.expert[start:end]
         self.assertIn("g_distributedRiskCoordinator.MarkExecutionUncertain(uncertaintyError)", method)
         self.assertLess(method.index("MarkExecutionUncertain"), end - start)
