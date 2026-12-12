@@ -342,17 +342,6 @@ public:
       int index=FindSymbol(symbol);
       if(!m_ready || index<0 || timeframe!=m_timeframe)
          return(false);
-      double atrBuffer[];
-      ArraySetAsSeries(atrBuffer,true);
-      if(BarsCalculated(m_atrHandles[index])<m_atrPeriod+2 ||
-         CopyBuffer(m_atrHandles[index],0,1,1,atrBuffer)!=1 ||
-         ArraySize(atrBuffer)<1 || !MathIsValidNumber(atrBuffer[0]) || atrBuffer[0]<=0.0)
-        {
-         m_failureReason=StringFormat("VWAP_ATR_UNAVAILABLE:%s",symbol);
-         return(false);
-        }
-      double atrPrice=atrBuffer[0];
-
       datetime barTime=iTime(symbol,timeframe,1);
       double closedClose=iClose(symbol,timeframe,1);
       if(barTime<=0 || closedClose<=0.0 ||
@@ -364,6 +353,17 @@ public:
 
       if(m_barTimes[index]!=barTime)
         {
+         double atrBuffer[];
+         ArraySetAsSeries(atrBuffer,true);
+         if(BarsCalculated(m_atrHandles[index])<m_atrPeriod+2 ||
+            CopyBuffer(m_atrHandles[index],0,1,1,atrBuffer)!=1 ||
+            ArraySize(atrBuffer)<1 || !MathIsValidNumber(atrBuffer[0]) ||
+            atrBuffer[0]<=0.0)
+           {
+            m_failureReason=StringFormat("VWAP_ATR_UNAVAILABLE:%s",symbol);
+            return(false);
+           }
+         double atrPrice=atrBuffer[0];
          double value=m_engines[index].GetVWAP(symbol,timeframe);
          string trend=m_engines[index].ClassifyVWAPTrend(closedClose,value,atrPrice);
          if(!MathIsValidNumber(value) || value<=0.0 ||
