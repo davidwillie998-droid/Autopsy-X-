@@ -5642,7 +5642,10 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       SAxPortfolioSymbolSnapshot snapshot;
       if(!g_multiSymbolPortfolio.GetSnapshot(group.symbol,snapshot) ||
          !snapshot.initialized || !snapshot.directionReady ||
-         !snapshot.signalReady || snapshot.spreadPoints<0.0 ||
+         !snapshot.signalReady || snapshot.score.time<=0 ||
+         TimeCurrent()<snapshot.score.time ||
+         (TimeCurrent()-snapshot.score.time)>120 ||
+         snapshot.spreadPoints<0.0 ||
          snapshot.spreadPoints>InpMaxSpreadPoints)
          continue;
       bool signalAllows=(group.direction==AX_DIR_BUY)?
@@ -5676,8 +5679,11 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
          continue;
 
       MqlTick quote;
+      datetime quoteClock=TimeTradeServer();
+      if(quoteClock<=0) quoteClock=TimeCurrent();
       if(!SymbolInfoTick(group.symbol,quote) || quote.bid<=0.0 ||
-         quote.ask<quote.bid || quote.time<=0)
+         quote.ask<quote.bid || quote.time<=0 || quoteClock<=0 ||
+         quote.time>quoteClock || (quoteClock-quote.time)>5)
          continue;
       double closedClose=iClose(group.symbol,PERIOD_H1,1);
       if(closedClose<=0.0)
