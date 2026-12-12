@@ -256,8 +256,8 @@ require("SYMBOL_VOLUME_MIN" in ea and "SYMBOL_VOLUME_MAX" in ea
         and "SYMBOL_VOLUME_STEP" in ea and "SYMBOL_VOLUME_LIMIT" in ea
         and "BROKER_SYMBOL_DIRECTIONAL_VOLUME_LIMIT" in ea,
         "entry and pyramid volumes are constrained by live broker contract limits")
-require("AxBrokerSymbolOrderPreflight(campaign.dir,requestedLots" in ea
-        and "AxBrokerSymbolOrderPreflight(campaign.dir,approvedLots" in ea
+require("AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,requestedLots" in ea
+        and "AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,approvedLots" in ea
         and "g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(" in ea
         and "g_accountRisk.EvaluateMonetaryWithReservations(" in ea
         and "g_accountRisk.Evaluate(_Symbol,campaign.dir,candidateLots" not in ea,
@@ -270,7 +270,7 @@ require("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO" in pyr
         and "campaign order execution is restricted to MT5 DEMO accounts" in pyramid_execution,
         "pyramid broker-order execution is hard-restricted to demo accounts")
 require("g_accountRiskCoordinator.TryAcquire()" in pyramid_execution
-        and "OrderCalcMargin(orderType,_Symbol,approvedLots,lockedOrderPrice,requiredMargin)" in pyramid_execution
+        and "OrderCalcMargin(orderType,campaign.symbol,approvedLots,lockedOrderPrice,requiredMargin)" in pyramid_execution
         and "locked final margin recheck failed" in pyramid_execution,
         "pyramid margin is recalculated from a fresh quote while the account-risk mutex is held")
 require("g_accountRisk.EvaluateMonetaryWithReservations(" in pyramid_execution
