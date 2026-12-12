@@ -4869,24 +4869,20 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
-   // Pyramid execution remains chart-owned. Do not let this legacy route bypass
-   // the portfolio entry and campaign controller on a multi-symbol chart.
-   if(g_multiSymbolPortfolio.SymbolCount()>1) return(false);
+   // The campaign must use its own portfolio snapshot. Never borrow chart
+   // symbol authority, signal state or spread for an off-chart campaign.
+   SAxPortfolioSymbolSnapshot campaignSnapshot;
+   if(!g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,campaignSnapshot) ||
+      !campaignSnapshot.initialized || !campaignSnapshot.directionReady ||
+      !campaignSnapshot.signalReady)
+      return(false);
+   bool campaignTrendAllows=(campaign.dir==AX_DIR_BUY)?
+      campaignSnapshot.trendAllowsBuy:campaignSnapshot.trendAllowsSell;
+   bool campaignSignalAllows=(campaign.dir==AX_DIR_BUY)?
+      campaignSnapshot.allowsBuy:campaignSnapshot.allowsSell;
+   if(!campaignTrendAllows || !campaignSignalAllows)
+      return(false);
    double approvedLots=requestedLots;
-   if(!g_w1Institutional.AllowsDirection(campaign.dir))
-     {
-      if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON PYRAMID BLOCKED BY W1 AUTHORITY: direction=%s state=%s",
-                     AxDirToString(campaign.dir),g_w1Institutional.Summary());
-      return(false);
-     }
-   if(!g_d1Institutional.AllowsDirection(campaign.dir))
-     {
-      if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON PYRAMID BLOCKED BY D1 STRUCTURE: direction=%s state=%s",
-                     AxDirToString(campaign.dir),g_d1Institutional.Summary());
-      return(false);
-     }
    string gateReason="";
    if(!g_emergency.CanEnterDirection(campaign.dir,gateReason))
      {
@@ -4961,7 +4957,9 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                   requestedLots,minLot,step,maxLot);
       return(false);
      }
-   if(!g_micro.SpreadAcceptable(InpMaxSpreadPoints)) return(false);
+   if(!MathIsValidNumber(campaignSnapshot.spreadPoints) ||
+      campaignSnapshot.spreadPoints<0.0 ||
+      campaignSnapshot.spreadPoints>InpMaxSpreadPoints) return(false);
 
    // No EA-imposed gross or directional lot ceiling. The broker preflight above
    // enforces SYMBOL_VOLUME_MIN/MAX/STEP and SYMBOL_VOLUME_LIMIT for this symbol;
@@ -4985,7 +4983,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
 
    int deviationPts=(int)MathMax(InpDeviationPoints,
-                                 MathRound(g_md.CurrentSpreadPts()*InpDeviationSpreadMultiplier));
+                                 MathRound(campaignSnapshot.spreadPoints*InpDeviationSpreadMultiplier));
    g_multiSymbolExecutionRouter.SetDeviationPoints(campaign.symbol,deviationPts);
    if(!g_accountRiskCoordinator.TryAcquire()) return(false);
 
@@ -5048,7 +5046,16 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    double lockedAtr=0.0;
    MqlTick lockedQuote;
    double lockedGap=0.0;
-   bool lockedTrigger=(g_precisionEntryReady && g_precisionEntry.AllowsDirection(campaign.dir) &&
+   SAxPortfolioSymbolSnapshot lockedCampaignSnapshot;
+   bool lockedSnapshotReady=g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,
+                                                                 lockedCampaignSnapshot);
+   bool lockedTrendAllows=(lockedSnapshotReady && lockedCampaignSnapshot.directionReady &&
+      ((campaign.dir==AX_DIR_BUY)?lockedCampaignSnapshot.trendAllowsBuy:
+                                  lockedCampaignSnapshot.trendAllowsSell));
+   bool lockedSignalAllows=(lockedSnapshotReady && lockedCampaignSnapshot.signalReady &&
+      ((campaign.dir==AX_DIR_BUY)?lockedCampaignSnapshot.allowsBuy:
+                                  lockedCampaignSnapshot.allowsSell));
+   bool lockedTrigger=(lockedTrendAllows && lockedSignalAllows &&
                        g_multiSymbolPyramidEngines.ReadClosedTrend(campaign.symbol,lockedTrend,lockedCross) &&
                        g_multiSymbolPyramidEngines.ReadClosedAtr(campaign.symbol,lockedAtr) &&
                        SymbolInfoTick(campaign.symbol,lockedQuote) &&
@@ -5097,7 +5104,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    SAxRiskSizingDecision pyramidSizingDecision;
    double survivalAllowedLots=0.0;
    if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-         campaign.symbol,g_md,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
+         campaign.symbol,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
          stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
          survivalAllowedLots))
      {
