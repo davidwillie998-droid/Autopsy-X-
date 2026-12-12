@@ -54,7 +54,7 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
     def test_volume_weighting_uses_consistent_real_or_tick_volume(self):
         self.assertIn("positive*2>count", self.source)
         self.assertIn("rates[i].real_volume", self.source)
-        self.assertIn("rates[i].tick_volume", self.source)
+        self.assertIn("bar.tick_volume", self.source)
         self.assertIn("sumV<=0.0", self.source)
 
     def test_moving_vwap_cross_uses_prior_closed_bar_values(self):
