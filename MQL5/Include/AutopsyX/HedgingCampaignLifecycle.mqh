@@ -8,9 +8,9 @@
 #define AX_HEDGINGCAMPAIGNLIFECYCLE_MQH
 
 #include <AutopsyX/HedgingPositionManager.mqh>
-#include <AutopsyX/VirtualExitRegistry.mqh>
-#include <AutopsyX/PyramidCampaignRegistry.mqh>
-#include <AutopsyX/PositionStateRegistry.mqh>
+#include <AutopsyX/MultiSymbolVirtualExitRegistry.mqh>
+#include <AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh>
+#include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
 
 struct SAxHedgingCampaignSnapshot
   {
