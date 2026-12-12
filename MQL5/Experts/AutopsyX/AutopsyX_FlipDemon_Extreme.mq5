@@ -4986,7 +4986,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
 
    int deviationPts=(int)MathMax(InpDeviationPoints,
                                  MathRound(g_md.CurrentSpreadPts()*InpDeviationSpreadMultiplier));
-   g_exec.SetDeviationPoints(deviationPts);
+   g_multiSymbolExecutionRouter.SetDeviationPoints(campaign.symbol,deviationPts);
    if(!g_accountRiskCoordinator.TryAcquire()) return(false);
 
    // A hedging add creates a new broker position identifier and therefore a new
@@ -5306,10 +5306,11 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      {
       int addLatencyMs=0;
       string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
-      added=g_exec.OpenMarket(_Symbol,campaign.dir,approvedLots,stop,0.0,
-                              pyramidBrokerComment,newTicket,fillPrice,executionError,
-                              addLatencyMs,actualAddLots,outcomeUncertain,
-                              g_iq200Telemetry,legSetupId);
+      added=g_multiSymbolExecutionRouter.OpenMarket(campaign.symbol,campaign.dir,
+                              approvedLots,stop,0.0,pyramidBrokerComment,
+                              newTicket,fillPrice,executionError,addLatencyMs,
+                              actualAddLots,outcomeUncertain,g_iq200Telemetry,
+                              legSetupId);
       if(added)
         {
          if(!PositionSelectByTicket(newTicket) ||
@@ -5380,7 +5381,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         }
      }
    else
-      added=g_exec.AddToNettingPosition(_Symbol,campaign.dir,campaign.ticket,
+      added=g_multiSymbolExecutionRouter.AddToNettingPosition(
+                    campaign.symbol,campaign.dir,campaign.ticket,
                     campaign.positionIdentifier,approvedLots,InpMagicNumber,
                     pyramidBrokerComment,newTicket,newPositionId,orderTicket,
                     actualAddLots,fillPrice,outcomeUncertain,executionError);
@@ -6349,8 +6351,7 @@ int OnInit(void)
    // Prepare an isolated broker adapter for every configured symbol. This does not
    // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
    // must also be symbol-scoped before the execution-mode guard can be removed.
-   if(g_multiSymbolPortfolio.SymbolCount()>1 &&
-      !g_multiSymbolExecutionRouter.Init(portfolioSymbols,InpMagicNumber,
+   if(!g_multiSymbolExecutionRouter.Init(portfolioSymbols,InpMagicNumber,
                                           InpDeviationPoints,InpMaxExecRetries))
      {
       string adapterFailure=g_multiSymbolExecutionRouter.FailureReason();
@@ -6389,8 +6390,7 @@ int OnInit(void)
                   portfolioSymbols,g_multiSymbolPaperExecution.ActiveCount(),
                   g_multiSymbolPaperExecution.FileName());
      }
-   if(g_multiSymbolPortfolio.SymbolCount()>1 && InpExecutionMode==AX_EXEC_LIVE &&
-      !g_multiSymbolExecutionRouter.IsReady())
+   if(InpExecutionMode==AX_EXEC_LIVE && !g_multiSymbolExecutionRouter.IsReady())
      {
       PrintFormat("FLIPDEMON MULTI-SYMBOL LIVE BLOCKED: symbol execution adapters are unavailable (%s).",
                   g_multiSymbolExecutionRouter.FailureReason());
