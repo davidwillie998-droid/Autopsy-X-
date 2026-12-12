@@ -52,11 +52,13 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
         live_start = EA.index("bool AxExecutePortfolioOpportunity(")
         live_body = EA[live_start:EA.index("void AxReconcileAccountRiskOnTimer(", live_start)]
-        self.assertNotIn("ACCOUNT_TRADE_MODE_DEMO", live_body)
-        self.assertNotIn("MULTI-SYMBOL LIVE BLOCKED: demo account required", EA)
-        self.assertNotIn(
-            "independent per-symbol decision, risk, campaign and exit routing is not yet integrated",
-            EA,
+        self.assertIn(
+            "if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)",
+            live_body,
+        )
+        self.assertIn(
+            "FLIPDEMON PORTFOLIO LIVE BLOCKED: demo account required",
+            live_body,
         )
 
 
