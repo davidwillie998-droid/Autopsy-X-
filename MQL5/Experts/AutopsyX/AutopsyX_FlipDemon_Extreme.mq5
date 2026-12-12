@@ -5593,7 +5593,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       g_accountRiskReconciliationPending || g_portfolioFillReconciliationBlocked ||
       g_campaignIntentRecoveryBlocked || g_distributedRecoveryPending ||
       g_nettingReversalQuarantined || !g_recoveryReady ||
-      !g_multiSymbolPyramidCampaignRegistry.IsPersisting() ||
+      !g_pyramidCampaignRegistry.IsPersisting() ||
       !g_multiSymbolPyramidEngines.IsReady() ||
       !g_multiSymbolPortfolio.IsInitialized())
       return(true);
@@ -5603,7 +5603,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
    string groupFailure="";
    if(!g_hedgingCampaignLifecycle.BuildGroups(
          g_hedgingPositionManager,g_positionStateRegistry,
-         g_virtualExitRegistry,g_multiSymbolPyramidCampaignRegistry,
+         g_virtualExitRegistry,g_pyramidCampaignRegistry,
          groups,groupCount,groupFailure))
      {
       g_hedgingLifecycleLock=true;
@@ -5622,7 +5622,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
          continue;
 
       SAxPyramidCampaignRecord campaign;
-      if(!g_multiSymbolPyramidCampaignRegistry.Find(
+      if(!g_pyramidCampaignRegistry.Find(
             group.parentPositionIdentifier,campaign) ||
          !campaign.active || campaign.symbol!=group.symbol ||
          campaign.dir!=group.direction || campaign.ticket!=group.parentTicket ||
@@ -9534,7 +9534,7 @@ bool AxProcessOffChartPositionLifecycle(void)
    if(!g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
                                             g_positionStateRegistry,
                                             g_virtualExitRegistry,
-                                            g_multiSymbolPyramidCampaignRegistry,
+                                            g_pyramidCampaignRegistry,
                                             snapshot))
      {
       g_hedgingLifecycleLock=true;
