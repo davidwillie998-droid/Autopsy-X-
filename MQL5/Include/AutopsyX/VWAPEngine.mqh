@@ -208,4 +208,159 @@ private:
      }
   };
 //+------------------------------------------------------------------+
+
+
+// Portfolio wrapper: one independently configured VWAP engine and closed-bar
+// cache per configured symbol. It never reads chart-symbol price or ATR data.
+class CMultiSymbolVWAPRegistry
+  {
+private:
+   CVWAPEngine m_engines[];
+   string      m_symbols[];
+   datetime    m_barTimes[];
+   double      m_values[];
+   string      m_trends[];
+   int         m_count;
+   bool        m_ready;
+   string      m_failureReason;
+
+   int FindSymbol(const string symbol) const
+     {
+      for(int i=0;i<m_count;i++)
+         if(m_symbols[i]==symbol) return(i);
+      return(-1);
+     }
+
+public:
+                     CMultiSymbolVWAPRegistry(void)
+     {
+      m_count=0;
+      m_ready=false;
+      m_failureReason="NOT_INITIALIZED";
+     }
+
+   void Release(void)
+     {
+      ArrayResize(m_engines,0);
+      ArrayResize(m_symbols,0);
+      ArrayResize(m_barTimes,0);
+      ArrayResize(m_values,0);
+      ArrayResize(m_trends,0);
+      m_count=0;
+      m_ready=false;
+      m_failureReason="RELEASED";
+     }
+
+   bool Init(const string csvSymbols,const ENUM_AX_VWAP_MODE mode,
+             const int rollingBars,const int sydneyHour,const int tokyoHour,
+             const int londonHour,const int newYorkHour,const double deadbandAtrMult)
+     {
+      Release();
+      string tokens[];
+      ushort separator=StringGetCharacter(",",0);
+      int tokenCount=StringSplit(csvSymbols,separator,tokens);
+      if(tokenCount<=0)
+        {
+         m_failureReason="EMPTY_VWAP_SYMBOL_UNIVERSE";
+         return(false);
+        }
+      for(int token=0;token<tokenCount;token++)
+        {
+         string symbol=tokens[token];
+         StringTrimLeft(symbol);
+         StringTrimRight(symbol);
+         if(StringLen(symbol)==0 || FindSymbol(symbol)>=0)
+            continue;
+         if(!SymbolSelect(symbol,true))
+           {
+            m_failureReason=StringFormat("VWAP_SYMBOL_SELECT_FAILED:%s",symbol);
+            Release();
+            m_failureReason=StringFormat("VWAP_SYMBOL_SELECT_FAILED:%s",symbol);
+            return(false);
+           }
+         int next=m_count+1;
+         if(ArrayResize(m_engines,next)!=next ||
+            ArrayResize(m_symbols,next)!=next ||
+            ArrayResize(m_barTimes,next)!=next ||
+            ArrayResize(m_values,next)!=next ||
+            ArrayResize(m_trends,next)!=next)
+           {
+            m_failureReason="VWAP_REGISTRY_ALLOCATION_FAILED";
+            Release();
+            m_failureReason="VWAP_REGISTRY_ALLOCATION_FAILED";
+            return(false);
+           }
+         m_symbols[m_count]=symbol;
+         m_engines[m_count].Configure(mode,rollingBars,sydneyHour,tokyoHour,
+                                      londonHour,newYorkHour,deadbandAtrMult);
+         m_barTimes[m_count]=0;
+         m_values[m_count]=-1.0;
+         m_trends[m_count]="NEUTRAL";
+         m_count++;
+        }
+      if(m_count<=0)
+        {
+         m_failureReason="NO_VWAP_SYMBOL_CONTEXTS";
+         return(false);
+        }
+      m_ready=true;
+      m_failureReason="";
+      return(true);
+     }
+
+   bool Read(const string symbol,const ENUM_TIMEFRAMES timeframe,
+             const double atrPrice,double &vwapValue,string &vwapTrend,
+             datetime &closedBarTime)
+     {
+      vwapValue=-1.0;
+      vwapTrend="NEUTRAL";
+      closedBarTime=0;
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0 || !MathIsValidNumber(atrPrice) || atrPrice<=0.0)
+         return(false);
+
+      datetime barTime=iTime(symbol,timeframe,1);
+      double closedClose=iClose(symbol,timeframe,1);
+      if(barTime<=0 || closedClose<=0.0 ||
+         !MathIsValidNumber(closedClose))
+        {
+         m_failureReason=StringFormat("VWAP_CLOSED_BAR_UNAVAILABLE:%s",symbol);
+         return(false);
+        }
+
+      if(m_barTimes[index]!=barTime)
+        {
+         double value=m_engines[index].GetVWAP(symbol,timeframe);
+         string trend=m_engines[index].ClassifyVWAPTrend(closedClose,value,atrPrice);
+         if(!MathIsValidNumber(value) || value<=0.0 ||
+            (trend!="BULLISH" && trend!="BEARISH" && trend!="NEUTRAL"))
+           {
+            m_values[index]=-1.0;
+            m_trends[index]="NEUTRAL";
+            m_barTimes[index]=barTime;
+            m_failureReason=StringFormat("VWAP_UNAVAILABLE_OR_INVALID:%s",symbol);
+            return(false);
+           }
+         m_values[index]=value;
+         m_trends[index]=trend;
+         m_barTimes[index]=barTime;
+        }
+      vwapValue=m_values[index];
+      vwapTrend=m_trends[index];
+      closedBarTime=barTime;
+      if(vwapValue<=0.0 || vwapTrend=="NEUTRAL")
+        {
+         m_failureReason=StringFormat("VWAP_NEUTRAL_OR_UNAVAILABLE:%s",symbol);
+         return(false);
+        }
+      m_failureReason="";
+      return(true);
+     }
+
+   bool Contains(const string symbol) const { return(FindSymbol(symbol)>=0); }
+   int SymbolCount(void) const { return(m_count); }
+   bool IsReady(void) const { return(m_ready); }
+   string FailureReason(void) const { return(m_failureReason); }
+  };
+
 #endif // AX_VWAPENGINE_MQH
