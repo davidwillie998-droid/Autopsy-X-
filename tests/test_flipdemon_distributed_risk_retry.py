@@ -266,7 +266,9 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         ):
             self.assertIn(token, helper)
         self.assertIn("BROKER_SYMBOL_DIRECTIONAL_VOLUME_LIMIT", helper)
-        self.assertEqual(self.expert.count("AxBrokerSymbolOrderPreflight("), 4)
+        self.assertEqual(self.expert.count("AxBrokerSymbolOrderPreflight("), 6)
+        self.assertIn("AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,requestedLots", self.expert)
+        self.assertIn("AxBrokerSymbolOrderPreflight(campaign.symbol,campaign.dir,approvedLots", self.expert)
         self.assertIn("tradeMode==SYMBOL_TRADE_MODE_CLOSEONLY", self.expert)
         self.assertIn("(orderMode & SYMBOL_ORDER_MARKET)==0", self.expert)
 
@@ -291,7 +293,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         method = self.expert[start:end]
         self.assertIn("AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO", method)
         self.assertIn("g_accountRiskCoordinator.TryAcquire()", method)
-        locked_margin = "OrderCalcMargin(orderType,_Symbol,approvedLots,lockedOrderPrice,requiredMargin)"
+        locked_margin = "OrderCalcMargin(orderType,campaign.symbol,approvedLots,lockedOrderPrice,requiredMargin)"
         self.assertIn(locked_margin, method)
         self.assertLess(method.index("g_accountRiskCoordinator.TryAcquire()"),
                         method.index(locked_margin))
