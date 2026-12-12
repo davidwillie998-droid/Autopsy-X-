@@ -227,8 +227,8 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         hedging_manager = extract_function(self.ea, "AxManageHedgingPartialCloseTickets")
         self.assertIn("return(true);", hedging_manager)
         self.assertNotIn("ClosePartial(", hedging_manager)
-        self.assertIn("const double InpPartialTriggerRR=1.0;", self.ea)
-        self.assertIn("const double InpPartialClosePercent=50.0;", self.ea)
+        self.assertNotIn("InpPartialTriggerRR", self.ea)
+        self.assertNotIn("InpPartialClosePercent", self.ea)
         self.assertNotIn("input double          InpPartialTriggerRR", self.ea)
         self.assertNotIn("input double          InpPartialClosePercent", self.ea)
 
