@@ -74,6 +74,10 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("m_atrHandles[m_count]=iATR(symbol,m_timeframe,m_atrPeriod)", engine)
         self.assertIn("CopyBuffer(m_atrHandles[index],0,1,1,atrBuffer)", engine)
         self.assertIn("IndicatorRelease(m_atrHandles[i])", engine)
+        self.assertIn("m_timeframe=timeframe;", engine)
+        self.assertIn("timeframe!=m_timeframe", engine)
+        self.assertIn("if(m_barTimes[index]!=barTime)", engine)
+        self.assertIn("VWAP_ATR_UNAVAILABLE", engine)
         self.assertIn("VWAP_NEUTRAL_OR_UNAVAILABLE", engine)
 
     def test_portfolio_pyramid_vwap_gate_uses_symbol_owned_registry(self):
