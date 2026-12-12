@@ -62,6 +62,27 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("priorVwap<=priorMoving", self.source)
         self.assertIn("priorVwap>=priorMoving", self.source)
 
+    def test_portfolio_vwap_registry_owns_closed_bar_context_per_symbol(self):
+        engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "VWAPEngine.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("class CMultiSymbolVWAPRegistry", engine)
+        self.assertIn("CVWAPEngine m_engines[];", engine)
+        self.assertIn("m_engines[m_count].Configure(mode,rollingBars", engine)
+        self.assertIn("iTime(symbol,timeframe,1)", engine)
+        self.assertIn("iClose(symbol,timeframe,1)", engine)
+        self.assertIn("m_engines[index].GetVWAP(symbol,timeframe)", engine)
+        self.assertIn("m_engines[index].ClassifyVWAPTrend(closedClose,value,atrPrice)", engine)
+        self.assertIn("VWAP_NEUTRAL_OR_UNAVAILABLE", engine)
+
+    def test_portfolio_pyramid_vwap_gate_uses_symbol_owned_registry(self):
+        from generate_flipdemon_wiring_graph import extract_function
+        pyramid = extract_function(self.ea, "AxEvaluatePortfolioPyramidCampaigns")
+        self.assertIn("g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr", pyramid)
+        self.assertNotIn("group.symbol!=_Symbol", pyramid)
+        self.assertNotIn("g_vwapValue", pyramid)
+        self.assertNotIn("g_vwapTrend", pyramid)
+        self.assertIn("g_multiSymbolVwap.Init(portfolioSymbols", self.ea)
+        self.assertIn("g_multiSymbolVwap.Release();", self.ea)
+
     def test_ea_wires_module_as_observational_only(self):
         self.assertIn("#include <AutopsyX/AdvancedVWAPIntelligence.mqh>", self.ea)
         self.assertIn("g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe", self.ea)
