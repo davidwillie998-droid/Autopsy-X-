@@ -5201,6 +5201,22 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          return(false);
         }
       reservationActive=true;
+      if(!g_multiSymbolCampaignIntentRegistry.AttachReservation(
+            _Symbol,pyramidIntentId,reservationId))
+        {
+         // A central reservation exists, but its ID could not be durably linked
+         // to this add intent. Do not submit. Keep both recovery records intact.
+         g_accountRiskIntegrityLock=true;
+         g_accountRiskReconciliationPending=true;
+         g_pyramidReady=false;
+         g_distributedRecoveryPending=true;
+         if(!EventSetTimer(1))
+            Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+         PrintFormat("FLIPDEMON PYRAMID BLOCKED: distributed reservation could not be linked to durable add intent (%s). No broker request was sent.",
+                     g_multiSymbolCampaignIntentRegistry.FailureReason());
+         if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+         return(false);
+        }
      }
 
    // Persist the H1 bar guard before sending. A failed attempt cannot loop on ticks
