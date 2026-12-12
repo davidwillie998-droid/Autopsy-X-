@@ -5210,6 +5210,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_accountRiskReconciliationPending=true;
          g_pyramidReady=false;
          g_distributedRecoveryPending=true;
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+            g_campaignIntentRecoveryBlocked=true;
          if(!EventSetTimer(1))
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
          PrintFormat("FLIPDEMON PYRAMID BLOCKED: distributed reservation could not be linked to durable add intent (%s). No broker request was sent.",
