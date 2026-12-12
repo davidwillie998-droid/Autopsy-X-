@@ -5138,6 +5138,45 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
 
+   // Persist a pyramid-specific intent before reserving risk or sending an order.
+   // The broker comment carries the journal's unique token for restart reconciliation.
+   string pyramidIntentId=AxGenerateSetupId(_Symbol,campaign.dir)+"P"+
+                          IntegerToString((int)triggerBar)+"T"+
+                          IntegerToString(campaign.tierCount+1);
+   SAxCampaignIntent pyramidIntent;
+   pyramidIntent.intentId=pyramidIntentId;
+   pyramidIntent.campaignId=StringFormat("%I64u",campaign.positionIdentifier);
+   pyramidIntent.signalKey=pyramidIntentId;
+   pyramidIntent.symbol=_Symbol;
+   pyramidIntent.direction=(campaign.dir==AX_DIR_BUY)?"BUY":"SELL";
+   pyramidIntent.requestedVolume=approvedLots;
+   pyramidIntent.intendedStop=stop;
+   pyramidIntent.riskBudgetMoney=riskDecision.proposedRiskMoney;
+   pyramidIntent.createdAt=TimeCurrent();
+   pyramidIntent.orderTicket=0;
+   pyramidIntent.status="PREPARED";
+   if(pyramidIntent.riskBudgetMoney<=0.0 ||
+      !g_multiSymbolCampaignIntentReady ||
+      !g_multiSymbolCampaignIntentRegistry.CreateIntent(pyramidIntent))
+     {
+      g_accountRiskIntegrityLock=true;
+      g_pyramidReady=false;
+      PrintFormat("FLIPDEMON PYRAMID BLOCKED: durable add intent could not be persisted (%s).",
+                  g_multiSymbolCampaignIntentRegistry.FailureReason());
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      return(false);
+     }
+   string pyramidBrokerComment=
+      g_multiSymbolCampaignIntentRegistry.BuildBrokerComment(_Symbol,pyramidIntentId,false);
+   if(pyramidBrokerComment=="")
+     {
+      g_accountRiskIntegrityLock=true;
+      g_pyramidReady=false;
+      Print("FLIPDEMON PYRAMID BLOCKED: durable intent has no safe broker comment token.");
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      return(false);
+     }
+
    string reservationId="";
    string instanceId=g_distributedRiskCoordinator.InstanceId();
    bool reservationActive=false;
@@ -5216,7 +5255,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       int addLatencyMs=0;
       string legSetupId=AxGenerateSetupId(_Symbol,campaign.dir);
       added=g_exec.OpenMarket(_Symbol,campaign.dir,approvedLots,stop,0.0,
-                              "AXFDX|PYRAMID",newTicket,fillPrice,executionError,
+                              pyramidBrokerComment,newTicket,fillPrice,executionError,
                               addLatencyMs,actualAddLots,outcomeUncertain,
                               g_iq200Telemetry,legSetupId);
       if(added)
@@ -5291,8 +5330,40 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    else
       added=g_exec.AddToNettingPosition(_Symbol,campaign.dir,campaign.ticket,
                     campaign.positionIdentifier,approvedLots,InpMagicNumber,
-                    "AXFDX|PYRAMID",newTicket,newPositionId,orderTicket,
+                    pyramidBrokerComment,newTicket,newPositionId,orderTicket,
                     actualAddLots,fillPrice,outcomeUncertain,executionError);
+   if(added)
+     {
+      // Bind only after the journal independently finds the broker order and
+      // its opening deal(s) using the unique comment token and exact metadata.
+      int pyramidBound=0,pyramidRejected=0,pyramidAmbiguous=0;
+      bool pyramidJournalReconciled=
+         g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+            86400,pyramidBound,pyramidRejected,pyramidAmbiguous);
+      SAxCampaignIntent boundPyramidIntent;
+      bool pyramidIntentBound=(pyramidJournalReconciled &&
+         g_multiSymbolCampaignIntentRegistry.FindByIntentId(
+            _Symbol,pyramidIntentId,boundPyramidIntent) &&
+         boundPyramidIntent.status=="BOUND" &&
+         boundPyramidIntent.orderTicket>0 &&
+         boundPyramidIntent.campaignId==pyramidIntent.campaignId &&
+         boundPyramidIntent.symbol==_Symbol &&
+         boundPyramidIntent.direction==pyramidIntent.direction &&
+         MathAbs(boundPyramidIntent.requestedVolume-approvedLots)<=
+            SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.51 &&
+         MathAbs(boundPyramidIntent.intendedStop-stop)<=
+            SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE)*0.51);
+      if(!pyramidIntentBound)
+        {
+         outcomeUncertain=true;
+         added=false;
+         executionError=StringFormat(
+            "PYRAMID_FILL_NOT_DURABLY_BOUND_TO_ORDER_AND_OPENING_DEAL:reconciled=%s:ambiguous=%d",
+            pyramidJournalReconciled?"true":"false",pyramidAmbiguous);
+        }
+      else
+         orderTicket=boundPyramidIntent.orderTicket;
+     }
    if(!added)
      {
       if(outcomeUncertain)
@@ -5311,6 +5382,19 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         }
       else
         {
+         // No broker request was accepted. Close the prepared intent durably
+         // before the distributed reservation is released.
+         if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,pyramidIntentId))
+           {
+            g_accountRiskIntegrityLock=true;
+            g_accountRiskReconciliationPending=true;
+            g_pyramidReady=false;
+            g_distributedRecoveryPending=reservationActive;
+            if(!EventSetTimer(1))
+               Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+            PrintFormat("FLIPDEMON PYRAMID: definitive rejection could not close intent journal (%s).",
+                        g_multiSymbolCampaignIntentRegistry.FailureReason());
+           }
          if(reservationActive)
            {
             // The execution adapter returned a definitive non-ambiguous failure.
