@@ -189,7 +189,7 @@ input double InpPrecisionMinRangeAtr = 0.35;
 input double InpPrecisionCloseLocation = 0.72;
 
 input group "=== SNIPER ENTRY (PRECISION TIMING) ===";
-input bool            InpUseSniperEntry           = true; // Wait for a precise pullback-then-resume before entering, instead of firing immediately
+input bool            InpUseSniperEntry           = false; // Aggressive default: use the normal confirmed-entry path; score, spread, HTF, risk, margin and broker checks remain mandatory
 input double          InpSniperPullbackPoints     = 15;   // Pullback required from the local extreme to arm the resume-watch, points
 input double          InpSniperResumePoints       = 8;    // Resumption required from the pullback point to actually trigger entry, points
 input int             InpSniperMaxWaitSeconds     = 8;     // Give up waiting for the retest after this long, seconds
