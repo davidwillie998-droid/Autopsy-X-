@@ -24,7 +24,7 @@ def test_hedging_lifecycle_rejects_mixed_direction_or_unprotected_legs():
 
 
 def test_lifecycle_groups_legs_by_persisted_parent_campaign_not_global_direction():
-    assert "const CPositionStateRegistry &positionStates" in ENGINE
+    assert "const CMultiSymbolPositionStateRegistry &positionStates" in ENGINE
     assert "positionStates.FindByIdentifier(live.positionIdentifier,stateRecord)" in ENGINE
     assert "stateRecord.state.campaignId" in ENGINE
     assert "campaignDirections[groupIndex]!=live.direction" in ENGINE
