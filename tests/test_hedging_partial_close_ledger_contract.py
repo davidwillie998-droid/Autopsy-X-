@@ -100,54 +100,15 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertNotIn("HasMultiplePositions()", recovery)
         self.assertIn("g_engineState=AX_ENGINE_PAUSED", recovery)
 
-    def test_ticket_partial_close_manager_uses_per_leg_state_and_exact_ticket(self):
+    def test_partial_close_manager_is_inert_and_cannot_scale_out_positions(self):
         start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
         end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
         manager = EA[start:end]
-        self.assertIn("g_hedgingPositionManager.GetAt(i,live)", manager)
-        self.assertIn("g_virtualExitRegistry.Find(live.positionIdentifier,saved)", manager)
-        self.assertIn("g_exec.ClosePartial(live.symbol,live.ticket,live.positionIdentifier", manager)
-        self.assertNotIn("g_posState", manager)
-        self.assertNotIn("g_positionIdentifier", manager)
-
-    def test_partial_manager_requires_protection_and_validates_completed_slice_ledger(self):
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
-        manager = EA[start:end]
-        self.assertIn("!live.hasValidBrokerStop", manager)
-        self.assertIn("saved.partialCloseCount!=1", manager)
-        self.assertIn("g_hedgingPartialCloseLedger.Find(live.positionIdentifier", manager)
-        self.assertIn("accounted.closedVolume-saved.partialClosedVolume", manager)
-
-    def test_partial_close_is_profitable_only_and_broker_volume_grid_safe(self):
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
-        manager = EA[start:end]
-        self.assertIn("favorableMove/saved.originalRiskDistance", manager)
-        self.assertIn("achievedRR<InpPartialTriggerRR", manager)
-        self.assertIn("MathFloor(requestedRaw/volumeStep+1e-9)*volumeStep", manager)
-        self.assertIn("residualVolume<minimumVolume", manager)
-        self.assertIn("saved.partialCloseCount>0", manager)
-
-    def test_partial_action_lock_precedes_broker_request_and_ledger_commit(self):
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
-        manager = EA[start:end]
-        self.assertLess(manager.index("BeginPartialCloseAction("), manager.index("g_exec.ClosePartial("))
-        self.assertLess(manager.index("g_exec.ClosePartial("), manager.index("AxFetchCloseFinancialsByIdentifier("))
-        self.assertLess(manager.index("AxFetchCloseFinancialsByIdentifier("), manager.index("AxRecordHedgingPartialCloseLedger("))
-        self.assertLess(manager.index("AxRecordHedgingPartialCloseLedger("), manager.index("RecordPartialClose("))
-        self.assertLess(manager.index("RecordPartialClose("), manager.rindex("ResolveAction("))
-
-    def test_uncertain_partial_execution_retains_lock_and_pauses_campaign(self):
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
-        manager = EA[start:end]
-        definite_rejection = manager.index("if(!outcomeUncertain)")
-        uncertain = manager.index("g_virtualExitReady=false", definite_rejection)
-        self.assertIn("g_hedgingLifecycleLock=true", manager[uncertain:])
-        self.assertIn("g_engineState=AX_ENGINE_PAUSED", manager[uncertain:])
-        self.assertIn("no second close request", manager[uncertain:])
+        self.assertIn("return(true);", manager)
+        self.assertNotIn("ClosePartial(", manager)
+        self.assertNotIn("BeginPartialCloseAction(", manager)
+        self.assertNotIn("InpPartialTriggerRR", EA)
+        self.assertNotIn("InpPartialClosePercent", EA)
 
     def test_multi_position_tick_never_invokes_partial_close_manager(self):
         start = EA.index("void AxProcessTick(void)")
