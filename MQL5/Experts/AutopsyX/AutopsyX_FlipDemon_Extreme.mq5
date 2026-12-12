@@ -108,6 +108,7 @@
 #include <AutopsyX/HedgingFullCloseLedger.mqh>
 #include <AutopsyX/MultiSymbolHedgingFullCloseLedger.mqh>
 #include <AutopsyX/PyramidEngine.mqh>
+#include <AutopsyX/MultiSymbolPyramidEngineRegistry.mqh>
 #include <AutopsyX/PyramidCampaignRegistry.mqh>
 #include <AutopsyX/MultiSymbolPyramidCampaignRegistry.mqh>
 #include <AutopsyX/HedgingPositionManager.mqh>
@@ -644,6 +645,7 @@ bool g_hedgingPartialLedgerReady=false;
 CMultiSymbolHedgingFullCloseLedger g_hedgingFullCloseLedger;
 bool g_hedgingFullCloseLedgerReady=false;
 CPyramidEngine         g_pyramidEngine; // calculation engine; pyramid add execution remains separately opt-in and disabled by default
+CMultiSymbolPyramidEngineRegistry g_multiSymbolPyramidEngines; // one H1 trend/ATR engine per configured symbol
 CMultiSymbolPyramidCampaignRegistry g_pyramidCampaignRegistry; // portfolio-owned symbol-partitioned durable campaign state
 CHedgingPositionManager g_hedgingPositionManager;
 CHedgingCampaignLifecycle g_hedgingCampaignLifecycle;
@@ -6923,6 +6925,7 @@ int OnInit(void)
    // prepares the durable ledger; scale-in execution remains separately gated.
    bool pyramidRegistryReady=g_pyramidCampaignRegistry.Init("FlipDemon_Extreme_HFT",portfolioSymbols,InpMagicNumber);
    bool pyramidEngineReady=g_pyramidEngine.Init(_Symbol,PERIOD_H1,MODE_EMA,100);
+   bool multiSymbolPyramidEnginesReady=g_multiSymbolPyramidEngines.Init(portfolioSymbols,PERIOD_H1,MODE_EMA,100);
    g_precisionEntryReady=g_precisionEntry.Init(_Symbol,InpPrecisionTimeframe,20,50,14,
                                                 InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
                                                 InpPrecisionCloseLocation);
@@ -7024,6 +7027,7 @@ void OnDeinit(const int reason)
    g_h4TrendBreakout.Release();
    g_precisionEntry.Release();
    g_pyramidEngine.Release();
+   g_multiSymbolPyramidEngines.Release();
    g_pyramidCampaignRegistry.Deinit();
   }
 
