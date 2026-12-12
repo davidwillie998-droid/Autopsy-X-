@@ -171,6 +171,47 @@ public:
                 actualLots,outcomeUncertain,telemetry,decisionId));
      }
 
+   // Netting pyramids modify an existing aggregate broker position. Keep
+   // that request on the adapter that owns the campaign symbol, never the
+   // chart's legacy CExecutionEngine instance.
+   bool AddToNettingPosition(const string symbol,const ENUM_AX_DIR direction,
+                             const ulong expectedTicket,const ulong expectedPositionId,
+                             const double requestedLots,const ulong expectedMagic,
+                             const string comment,ulong &positionTicket,
+                             ulong &positionId,ulong &orderTicket,
+                             double &actualAddLots,double &fillPrice,
+                             bool &outcomeUncertain,string &errorReason)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0)
+        {
+         positionTicket=0;
+         positionId=0;
+         orderTicket=0;
+         actualAddLots=0.0;
+         fillPrice=0.0;
+         outcomeUncertain=false;
+         errorReason="SYMBOL_EXECUTION_ADAPTER_NOT_READY";
+         return(false);
+        }
+      if(expectedMagic!=m_magic)
+        {
+         positionTicket=0;
+         positionId=0;
+         orderTicket=0;
+         actualAddLots=0.0;
+         fillPrice=0.0;
+         outcomeUncertain=false;
+         errorReason="EXECUTION_ROUTER_MAGIC_MISMATCH";
+         return(false);
+        }
+      return(m_engines[index].AddToNettingPosition(
+                symbol,direction,expectedTicket,expectedPositionId,
+                requestedLots,expectedMagic,comment,positionTicket,
+                positionId,orderTicket,actualAddLots,fillPrice,
+                outcomeUncertain,errorReason));
+     }
+
    bool ClosePosition(const string symbol,const ulong ticket,
                       const ulong positionIdentifier,const ulong expectedMagic,
                       string &errorReason,bool &outcomeUncertain)
