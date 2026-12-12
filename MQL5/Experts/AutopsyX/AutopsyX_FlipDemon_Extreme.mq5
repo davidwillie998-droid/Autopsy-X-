@@ -4840,8 +4840,9 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    return(true);
   }
 
-// Broker-confirmed pyramid add for NETTING/EXCHANGE accounts. Hedging remains blocked
-// until each campaign leg has ticket-specific exit, recovery and protection management.
+// Broker-confirmed pyramid continuation for single-symbol NETTING, EXCHANGE and HEDGING accounts.
+// Hedging adds receive a fresh account-wide ticket lifecycle audit before submission and
+// durable per-leg registration after the broker confirms the new position.
 bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
@@ -4875,7 +4876,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(InpExecutionMode!=AX_EXEC_LIVE || !InpEnablePyramidExecution ||
       !g_pyramidReady || g_pyramidReconcilePending ||
       g_accountRiskIntegrityLock || g_accountRiskReconciliationPending ||
-      g_portfolioFillReconciliationBlocked ||
+      g_portfolioFillReconciliationBlocked || g_hedgingLifecycleLock ||
       g_nettingReversalQuarantined || !g_recoveryReady ||
       !g_virtualExitReady || !g_virtualExitRegistry.IsPersisting())
       return(false);
@@ -4964,6 +4965,36 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                  MathRound(g_md.CurrentSpreadPts()*InpDeviationSpreadMultiplier));
    g_exec.SetDeviationPoints(deviationPts);
    if(!g_accountRiskCoordinator.TryAcquire()) return(false);
+
+   // A hedging add creates a new broker position identifier and therefore a new
+   // ticket-specific state/exit record. Audit every existing EA leg while holding
+   // the account mutex before allowing another leg into that campaign.
+   if(hedgingAccount)
+     {
+      SAxHedgingCampaignSnapshot preAddHedgingSnapshot;
+      bool preAddLifecycleReady=
+         g_hedgingPositionManager.RefreshAll(InpMagicNumber) &&
+         g_hedgingCampaignLifecycle.Evaluate(g_hedgingPositionManager,
+                                             g_positionStateRegistry,
+                                             g_virtualExitRegistry,
+                                             g_pyramidCampaignRegistry,
+                                             preAddHedgingSnapshot) &&
+         preAddHedgingSnapshot.valid &&
+         preAddHedgingSnapshot.sameDirection &&
+         preAddHedgingSnapshot.allProtected &&
+         preAddHedgingSnapshot.allVirtualExitsReady &&
+         preAddHedgingSnapshot.allCampaignsReady &&
+         preAddHedgingSnapshot.noUnresolvedActions;
+      if(!preAddLifecycleReady)
+        {
+         g_hedgingLifecycleLock=true;
+         g_pyramidReady=false;
+         if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+         PrintFormat("FLIPDEMON PYRAMID BLOCKED: existing hedging campaign failed its pre-add ticket lifecycle audit (%s).",
+                     preAddHedgingSnapshot.failureReason);
+         return(false);
+        }
+     }
 
    // Revalidate the campaign trigger and profit after taking the account mutex.
    // This prevents a stale preflight from becoming a market order after a pullback.
