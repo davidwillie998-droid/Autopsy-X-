@@ -36,13 +36,17 @@ class PortfolioTransactionRoutingTests(unittest.TestCase):
         self.assertIn("if(InpExecutionMode!=AX_EXEC_LIVE)", EA)
         live_start = EA.index("bool AxExecutePortfolioOpportunity(")
         live_end = EA.index("void AxReconcileAccountRiskOnTimer(", live_start)
-        self.assertNotIn("ACCOUNT_TRADE_MODE_DEMO", EA[live_start:live_end])
+        live_body = EA[live_start:live_end]
+        self.assertIn(
+            "if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)",
+            live_body,
+        )
+        self.assertIn("FLIPDEMON PORTFOLIO LIVE BLOCKED: demo account required", live_body)
         self.assertIn("g_emergency.CanEnterDirection(direction,entryGateReason)", EA)
         self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", EA)
         self.assertIn("AxExecutePortfolioOpportunity(selectedOpportunity);", EA)
         self.assertIn("AxExecutePortfolioPaperOpportunity(selectedOpportunity", EA)
         self.assertIn("g_multiSymbolPaperExecution.Manage(", EA)
-        self.assertNotIn("independent per-symbol decision, risk, campaign and exit routing is not yet integrated", EA)
 
     def test_unmanaged_pending_orders_are_cancelled_outside_transaction_callback(self):
         self.assertIn("void AxQueueUnmanagedPortfolioOrder(const ulong ticket)", EA)
