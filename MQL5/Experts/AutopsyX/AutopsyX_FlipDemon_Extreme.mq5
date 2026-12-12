@@ -616,6 +616,7 @@ CAdaptiveFlipEngine   g_afe;
 CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
 CVWAPEngine           g_vwap;
+CMultiSymbolVWAPRegistry g_multiSymbolVwap; // independent closed-bar VWAP authority for every portfolio symbol
 CAdvancedVWAPIntelligence g_advancedVwap;
 SAxAdvancedVwapSnapshot g_advancedVwapSnapshot;
 bool g_advancedVwapReady=false;
@@ -5655,20 +5656,6 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       if(!signalAllows || !trendAllows)
          continue;
 
-      // VWAP is currently chart-owned, not portfolio-owned. Never borrow it
-      // for an off-chart campaign. Those adds stay blocked until a symbol-owned
-      // VWAP context is available.
-      if(InpRequireVWAPDirection)
-        {
-         if(group.symbol!=_Symbol)
-            continue;
-         bool vwapAligned=(group.direction==AX_DIR_BUY)?
-                          (g_vwapValue>0.0 && g_vwapTrend=="BULLISH"):
-                          (g_vwapValue>0.0 && g_vwapTrend=="BEARISH");
-         if(!vwapAligned)
-            continue;
-        }
-
       ENUM_AX_DIR closedTrend=AX_DIR_NONE;
       bool crossed=false;
       double atr=0.0;
@@ -5677,6 +5664,24 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
          !g_multiSymbolPyramidEngines.ReadClosedAtr(group.symbol,atr) ||
          !MathIsValidNumber(atr) || atr<=0.0)
          continue;
+
+      // Every campaign reads VWAP from its own symbol-owned engine and closed
+      // bar. Missing, invalid or neutral VWAP remains a hard block.
+      if(InpRequireVWAPDirection)
+        {
+         double symbolVwap=-1.0;
+         string symbolVwapTrend="NEUTRAL";
+         datetime vwapBarTime=0;
+         if(!g_multiSymbolVwap.Read(group.symbol,InpRegimeTimeframe,atr,
+                                    symbolVwap,symbolVwapTrend,vwapBarTime) ||
+            vwapBarTime<=0 || symbolVwap<=0.0)
+            continue;
+         bool vwapAligned=(group.direction==AX_DIR_BUY)?
+                          symbolVwapTrend=="BULLISH":
+                          symbolVwapTrend=="BEARISH";
+         if(!vwapAligned)
+            continue;
+        }
 
       MqlTick quote;
       datetime quoteClock=TimeTradeServer();
@@ -6926,6 +6931,12 @@ int OnInit(void)
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
+   if(!g_multiSymbolVwap.Init(portfolioSymbols,InpVWAPMode,InpVWAPRollingBars,
+                               InpVWAPSydneyHour,InpVWAPTokyoHour,
+                               InpVWAPLondonHour,InpVWAPNewYorkHour,
+                               InpVWAPDeadbandATRMult))
+      PrintFormat("FLIPDEMON MULTI-SYMBOL VWAP: initialization failed (%s); VWAP-gated portfolio adds remain blocked.",
+                  g_multiSymbolVwap.FailureReason());
    g_advancedVwapReady=g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe,
                                                 PERIOD_H4,240,3,3,10,20,1.0);
    if(!g_advancedVwapReady)
@@ -7192,6 +7203,7 @@ void OnDeinit(const int reason)
    g_multiSymbolMacroHolding.Release();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
+   g_multiSymbolVwap.Release();
    g_multiSymbolPortfolio.Release();
    g_multiSymbolPyramidEngines.Release();
    g_multiSymbolPyramidEnginesReady=false;
