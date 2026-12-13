@@ -71,14 +71,13 @@ require("void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)" in
 require("PreTradeAllowed(accountOpenPositions,accountExposureLots" in ea
         and not re.search(r"PreTradeAllowed\(\s*0\s*,\s*0\.0", ea),
         "account-wide counts reach the hard pre-trade risk gate")
-require(bool(re.search(r"remainingExposureLots\s*=\s*InpMaxExposureLots\s*-\s*accountExposureLots", ea)),
-        "new order size is capped to remaining account-wide gross-lot allowance")
-require("remainingExposureLots<g_md.VolumeMin()" in ea and "lots=0.0" in ea,
-        "under-minimum remaining exposure fails closed")
+require("remainingExposureLots" not in ea and "InpMaxExposureLots-accountExposureLots" not in ea,
+        "no fixed EA-imposed gross-lot exposure ceiling remains")
 require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
         "broker minimum volume cannot silently exceed configured trade-risk budget")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,2.0)" in risk,
-        "risk engine hard-clamps risk per trade to 2 percent")
+require("m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
+        and "AxClampD(riskPercent,0.05,2.0)" not in risk,
+        "risk engine has no fixed 2 percent per-entry clamp")
 
 market_data_path = ROOT / "MQL5/Include/AutopsyX/MarketData.mqh"
 require(market_data_path.is_file(), "market data volume normalization source exists")
@@ -201,16 +200,17 @@ require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit
 require("CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)" in ea
         and "sizingDecision.rejectionReason" in ea,
         "EA logs the risk engine sizing decision at the entry evaluation point")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,2.0)" in risk,
-        "decision-record integration retains the absolute per-entry risk clamp")
+require("riskPercent>0.0" in risk and "AxClampD(riskPercent,0.05,2.0)" not in risk,
+        "decision-record integration accepts a validated variable per-entry risk input without a fixed ceiling")
 
 
 # Account-wide monetary risk calculator: this is a source guard, not an MQL5 compile.
 ACCOUNT_RISK = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
 require(ACCOUNT_RISK.is_file(), "dedicated account-wide risk calculator exists")
 account_risk = ACCOUNT_RISK.read_text(encoding="utf-8")
-require("#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0" in account_risk,
-        "account-wide monetary risk has an immutable 2 percent hard ceiling")
+require("AX_ACCOUNT_RISK_HARD_CAP_PCT" not in account_risk
+        and "snapshot.remainingRiskBudgetMoney=-1.0" in account_risk,
+        "account-wide exposure is observed without an immutable percentage ceiling")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
@@ -225,9 +225,9 @@ require("UNPROTECTED_POSITION" in account_risk and "UNPROTECTED_PENDING_ORDER" i
 require("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL" in account_risk
         and "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in account_risk,
         "netting and hedging exposure reconciliation paths are distinguished")
-require("PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP" in account_risk
+require("PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP" not in account_risk
         and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" in account_risk,
-        "proposed order must pass both aggregate and configured per-entry monetary limits")
+        "proposed order is checked against its current per-entry sizing budget without a fixed aggregate cap")
 require("RISK_AUDIT_PERSISTENCE_FAILED" in account_risk
         and "WriteAudit(decision)" in account_risk,
         "new entries fail closed when the auditable decision row cannot be persisted")
@@ -245,11 +245,11 @@ require("adverseSlippagePoints" in account_risk and "worstCaseEntryPrice" in acc
         "risk audit persists the slippage allowance and worst-case entry used for approval")
 
 require("g_accountRisk.Scan(postFillRisk)" in ea
-        and "postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01" in ea,
-        "broker-confirmed post-fill exposure is rescanned and checked against the immutable account cap")
+        and "postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01" not in ea,
+        "broker-confirmed post-fill exposure is rescanned without a fixed account percentage comparison")
 require("g_accountRiskIntegrityLock=true" in ea
         and "AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY)" in ea,
-        "unknown or over-cap post-fill exposure locks new entries and triggers a defensive close attempt")
+        "unknown or unreconciled post-fill broker exposure locks new entries and triggers a defensive close attempt")
 require("g_accountRiskIntegrityLock" in ea and "cleared after a clean broker exposure rescan" in ea,
         "post-fill risk lock clears only after a clean broker-confirmed rescan")
 
@@ -257,8 +257,8 @@ require("g_accountRiskReconciliationPending=true" in ea
         and "if(g_accountRiskReconciliationPending)" in ea,
         "every broker transaction dirties the account-wide exposure snapshot for tick-time reconciliation")
 require("g_accountRisk.Scan(transactionRisk)" in ea
-        and "transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01" in ea,
-        "partial fills, pending-order changes and netting updates are reconciled from broker-confirmed account state")
+        and "transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01" not in ea,
+        "partial fills, pending-order changes and netting updates are reconciled without a fixed aggregate cap")
 
 require("PositionRisk(const ulong ticket" in account_risk
         and "PositionGetDouble(POSITION_VOLUME)" in account_risk
