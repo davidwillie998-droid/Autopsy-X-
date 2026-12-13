@@ -96,9 +96,12 @@ require("ConfirmPosition(symbol,dir,lots,ticketOut,fillPriceOut,actualLotsOut)" 
         "market entries require broker position confirmation")
 require("retcode!=TRADE_RETCODE_DONE" in execution,
         "stop modifications require an accepted server retcode")
-require("g_posState.modifyFailCount>=InpMaxModifyFailures" in ea
-        and "AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY)" in ea,
-        "repeated stop-management failures trigger a defensive exit")
+require("g_exit.CheckBreakEven(" not in ea
+        and "g_exit.CheckTrailing(" not in ea
+        and "g_exit.CheckPartialTakeProfit(" not in ea
+        and ea.count("AxExecutePartialClose(")==1
+        and "g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
+        "automatic partial close, break-even and trailing-stop execution are disabled")
 require("not a martingale" in readme.lower() and "never averages down" in readme.lower(),
         "documentation explicitly prohibits martingale and averaging down")
 
@@ -268,9 +271,8 @@ require("PositionRisk(const ulong ticket" in account_risk
 require("POSITION_STOP_CROSSED_OR_INVALID" in account_risk
         and "stop>=tick.bid" in account_risk and "stop<=tick.ask" in account_risk,
         "removed, crossed or invalid live stops make account exposure unknown and block new entries")
-require("g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" in ea
-        and "g_accountRiskReconciliationPending=true" in ea,
-        "stop modification requests trigger broker-state reconciliation rather than trusting requested stop values")
+require("g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
+        "live campaign management does not move stops through break-even or trailing logic")
 require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
         "partial-close accounting reads broker-confirmed remaining position volume")
 
