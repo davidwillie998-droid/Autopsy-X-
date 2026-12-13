@@ -32,7 +32,7 @@ class OnnxShadowContracts(unittest.TestCase):
         self.assertIn("CopyRates(symbol,timeframe,1,4,rates)", self.engine)
         self.assertIn("rates[0].time", self.engine)
         self.assertIn("FindCache(const string symbol,const ENUM_TIMEFRAMES timeframe)", self.engine)
-        self.assertIn("m_cache[i].barTime==latestClosedBar", self.engine)
+        self.assertIn("m_cache[cacheIndex].barTime==latestClosedBar", self.engine)
 
     def test_invalid_predictions_fail_closed(self):
         self.assertIn("ONNX_RUN_FAILED", self.engine)
