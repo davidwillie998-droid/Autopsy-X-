@@ -199,4 +199,20 @@ public:
      }
   };
 
+
+// Macro evidence can corroborate, but cannot independently invalidate, a swing thesis.
+// Require two opposing W1/D1/H4 structures and at least two qualified opposing macro sources.
+bool AxMacroConfirmsStructuralReversal(const SAxMacroSwingAssessment &assessment,
+                                       const int opposingStructureCount)
+  {
+   if(opposingStructureCount<2 || opposingStructureCount>3 ||
+      !assessment.dataQualified || !assessment.macroOpposed ||
+      assessment.opposingCount<2 ||
+      !MathIsValidNumber(assessment.opposingScore) ||
+      !MathIsValidNumber(assessment.supportingScore))
+      return(false);
+   return(assessment.opposingScore>=1.0 &&
+          assessment.opposingScore>assessment.supportingScore*1.5);
+  }
+
 #endif // AX_MACROSWINGHOLDINGINTELLIGENCE_MQH
