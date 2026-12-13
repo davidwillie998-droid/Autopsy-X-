@@ -23,6 +23,8 @@ on:
       - 'python/tests/test_onnx_features.py'
       - 'python/autopsy_research/onnx_labels.py'
       - 'python/tests/test_onnx_labels.py'
+      - 'python/autopsy_research/onnx_train.py'
+      - 'python/tests/test_onnx_training.py'
       - 'tests/test_adaptive_survival_capacity_contract.py'
       - 'tests/test_adaptive_monetary_lot_sizing_contract.py'
       - 'tests/test_execution_stress_estimator_contract.py'
@@ -222,6 +224,8 @@ jobs:
         run: PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_onnx_features.py' -v
       - name: Run ONNX multi-horizon label tests
         run: PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_onnx_labels.py' -v
+      - name: Run ONNX chronological training tests
+        run: PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_onnx_training.py' -v
       - name: Run adaptive sizing reference tests
         run: python -m unittest discover -s tests -p 'test_flipdemon_*.py' -v
       - name: Run adaptive survival-capacity source contracts
