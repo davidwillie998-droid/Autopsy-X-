@@ -68,27 +68,21 @@ intent and the `.mq5`/`.mqh` files as the thing to fix.
 | `SignalScore.mqh` | Combines the above into independent 0–100 BUY/SELL scores + confidence |
 | `FlipEngine.mqh` | Multi-factor confirmation required before reversing a held position |
 | `AntiChop.mqh` | Detects hostile chop and imposes adaptive cooldown / aggression reduction |
-| `RiskEngine.mqh` | Position sizing, daily loss limit, consecutive-loss lockout, exposure/flip/trade-rate caps, kill switch state |
+| `RiskEngine.mqh` | Stop-distance sizing, account-health and execution checks, daily/weekly loss controls, kill switch state; no fixed 2% or EA position-count ceiling |
 | `EntryEngine.mqh` | Pre-trade checklist; cancels an entry if conditions deteriorate before execution |
 | `ExecutionEngine.mqh` | `CTrade`-based order wrappers; never assumes a fill — always confirms position state |
-| `ExitEngine.mqh` | Dynamic SL/TP, break-even, momentum-adaptive trailing, fast defensive exits |
+| `ExitEngine.mqh` | Initial protective SL/TP and full-position thesis exits; no break-even, trailing-stop or scale-out logic |
 | `TradeAutopsy.mqh` | Per-trade CSV log + rule-based classification |
 | `Statistics.mqh` | Win rate / profit factor / expectancy / drawdown / directional accuracy / profitability gate |
 | `Dashboard.mqh` | On-chart panel + KILL ENGINE button |
 
-## 4. Risk modes
+## 4. Risk sizing policy
 
-| Mode | Risk per trade |
-|---|---|
-| `AX_MODE_NORMAL` | 0.5% |
-| `AX_MODE_AGGRESSIVE` | 1.0% |
-| `AX_MODE_EXTREME` | up to `InpExtremeRiskPercent`, hard-capped at 2.0% |
+The old universal 2% per-entry and account-wide ceilings have been removed from the EA risk engine, account-risk calculator and distributed reservation service. There is no EA-imposed gross-lot, directional-lot or configurable open-position-count ceiling.
 
-Aggression comes from faster decisions, tighter execution windows, and
-willingness to flip direction — never from position-size escalation.
-`RiskEngine.Configure()` hard-clamps risk to 2% regardless of input, and
-there is no code path anywhere in this EA that increases lot size after a
-loss.
+`InpExtremeRiskPercent` is a user-configurable baseline sizing input, not a maximum. The risk engine no longer clamps it to 2%. Final volume must still pass broker volume-step/minimum/maximum rules, actual margin checks, valid protective-stop checks, execution-quality checks and account-state reconciliation. These are broker and execution-integrity requirements, not fixed percentage or strategy position-count rules.
+
+The opportunity-adaptive lot engine is not yet complete. The current base calculation remains percentage-derived, and the single-position runtime state is not yet a multi-ticket campaign controller. Do not describe this change as unlimited-position execution or completed adaptive sizing.
 
 ## 5. Kill switch
 
@@ -206,22 +200,7 @@ risk cap from section 4.
   after a strong one, bounded within the configured multiplier range. It
   touches only the confidence gate — never position size, never any risk
   limit.
-- **Partial profit-taking / scale-out** (`InpEnablePartialTP`,
-  `InpPartialTriggerRR`, `InpPartialClosePercent`) — **off by default**.
-  Banks a configurable percentage of the position once it reaches a
-  configurable multiple of the initial stop distance; the remainder keeps
-  trading under the same exit/trailing logic. The banked partial is logged
-  as its own trade-autopsy row, and P&L accounting tracks exactly which
-  broker deals (by deal ticket, not timestamp — MT5 deal time only has
-  1-second resolution) have already been attributed so the eventual final
-  close does not double-count the partial's profit. Known residual edge
-  case: if the broker's deal-history cache lags more than ~80ms right
-  after the partial fires (rare, under terminal/broker load), the partial
-  row is logged with zeroed P&L and its real profit is instead swept into
-  the final close's row — the total P&L stays correct, only its attribution
-  across the two CSV rows can be off. If you rely on the per-partial P&L
-  breakdown for analysis, sanity-check rows against your broker's own
-  trade history.
+- **Whole-position exits only.** The EA does not scale out, move stops to break-even, or trail stops. A position remains under its original protective stop and the thesis/structure exit logic until the whole position closes. Manual closure remains available.
 - **Gross vs. net profit factor** — the dashboard and `SAxStatsSnapshot`
   now expose both `profitFactor` (after all costs — the honest number) and
   `grossProfitFactor` (before commission/swap), so a WEAK-gate verdict
@@ -257,7 +236,7 @@ that are outside what code alone can satisfy.)
 (NFA Compliance Rule 2-43b) prohibit hedging and require first-in-first-out
 closure of same-symbol positions. This EA's execution model already fits
 that by construction: it tracks and manages exactly one net position per
-symbol, closes fully (or partially, via scale-out) before ever opening the
+symbol, closes fully before ever opening the
 opposite direction, and never holds simultaneous long and short tickets on
 the same symbol. As of this review, `OnInit` also checks
 `ACCOUNT_MARGIN_MODE` directly and refuses to start on a hedging-mode
@@ -322,12 +301,7 @@ treats "the order was accepted" as the end of the story.
   consecutive bad fills trips the kill switch outright, because repeated
   poor fills are a sign that current broker/network conditions aren't fit
   for this strategy right now — not something to keep trading through.
-- **A position whose stops can't be managed gets cut, not left naked.**
-  If `ModifyStops` (break-even/trailing) fails `InpMaxModifyFailures` times
-  in a row on the same position — a live-only failure mode, since a demo
-  server essentially never rejects a modify — the EA closes it with
-  `AX_EXIT_EXECUTION_QUALITY` rather than continuing to hold a position it
-  can no longer protect.
+- **Whole-position exit policy.** Automatic break-even and trailing-stop modifications are absent. The initial protective stop is verified after the fill and remains in place until a full-position exit.
 - **The account type is checked and shown, not assumed.** `OnInit` reads
   `ACCOUNT_TRADE_MODE` once and the dashboard shows a permanent LIVE/DEMO
   badge, plus running averages for slippage and fill latency and a
