@@ -394,26 +394,6 @@ double BasketRiskMoney(const SModuleBasket &b,const int direction)
    return(total);
   }
 
-double CombinedBreakEven(const SModuleBasket &b,const int direction)
-  {
-   if(b.lots<=0.0) return(0.0);
-   double costs=0.0;
-   for(int i=0;i<ArraySize(b.tickets);i++)
-     {
-      if(!PositionSelectByTicket(b.tickets[i])) continue;
-      costs+=PositionGetDouble(POSITION_SWAP)+DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
-     }
-   if(!InpIncludeSwapAndCommission) costs=0.0;
-   double unit=0.0;
-   double priceDelta=(direction>0?1.0:-1.0);
-   double testPrice=b.average+priceDelta;
-   if(!OrderCalcProfit((direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL),g_symbol,b.lots,b.average,testPrice,unit) || MathAbs(unit)<0.000001)
-      return(b.average);
-   double profitPerPrice=unit/priceDelta;
-   double be=b.average-costs/profitPerPrice;
-   return(NormalizeDouble(be,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
-  }
-
 bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
   {
    MqlTick t;
@@ -468,9 +448,8 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double risk=BasketRiskMoney(b,direction);
    double riskR=(b.initialR>0.0 && risk<DBL_MAX?risk/b.initialR:0.0);
-   double be=CombinedBreakEven(b,direction);
-   PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f BE=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
-               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,be,b.net,riskR,
+   PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
+               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,b.net,riskR,
                (equity>0.0 && risk<DBL_MAX?100.0*risk/equity:0.0));
    ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
    for(int i=0;i<ArraySize(b.tickets);i++)
@@ -731,43 +710,21 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    PrintFormat("%s ADD_RISK %.3fR budgetRemaining=%.2f filledLots=%.2f",label,
                (b.initialR>0.0 && filledAddRisk<DBL_MAX?filledAddRisk/b.initialR:0.0),
                remaining,g_trade.ResultVolume());
-   {
-      SModuleBasket after;ReadBasket(magic,after);
-      if(after.count>0)
+   SModuleBasket after;ReadBasket(magic,after);
+   if(after.count>0)
+     {
+      double postFillRisk=BasketRiskMoney(after,dir);
+      double postFillCap=AccountInfoDouble(ACCOUNT_EQUITY)*riskBudgetPercent/100.0;
+      if(postFillRisk==DBL_MAX || postFillRisk>postFillCap+0.01)
         {
-         double be=CombinedBreakEven(after,dir);
-         bool protectedStops=ModifyBasketStops(after,dir,be);
-         SModuleBasket verified;
-         ReadBasket(magic,verified);
-         bool allAtOrBeyondBE=true;
-         for(int k=0;k<ArraySize(verified.tickets);k++)
-           {
-            if(!PositionSelectByTicket(verified.tickets[k]))
-              {allAtOrBeyondBE=false;break;}
-            double actualSL=PositionGetDouble(POSITION_SL);
-            if(dir>0 ? actualSL+PointSize()*0.5<be :
-                       actualSL-PointSize()*0.5>be)
-              {allAtOrBeyondBE=false;break;}
-           }
-         if(!protectedStops || !allAtOrBeyondBE)
-           {
-            GlobalVariableSet(g_quarantineKey,1.0);
-            GlobalVariablesFlush();
-            PrintFormat("%s CRITICAL_BASKET_BE_UNCONFIRMED target=%.5f, execution quarantined",label,be);
-            return;
-           }
-         double postFillRisk=BasketRiskMoney(verified,dir);
-         double postFillCap=AccountInfoDouble(ACCOUNT_EQUITY)*riskBudgetPercent/100.0;
-         if(postFillRisk==DBL_MAX || postFillRisk>postFillCap+0.01)
-           {
-            GlobalVariableSet(g_quarantineKey,1.0);
-            GlobalVariablesFlush();
-            PrintFormat("%s POST_FILL_RISK_CAP_BREACH risk=%.2f cap=%.2f, execution quarantined",
-                        label,postFillRisk,postFillCap);
-            return;
-           }
-         PrintFormat("%s BASKET_BE_CONFIRMED %.5f POST_FILL_RISK=%.2f",label,be,postFillRisk);
+         GlobalVariableSet(g_quarantineKey,1.0);
+         GlobalVariablesFlush();
+         PrintFormat("%s POST_FILL_RISK_BUDGET_BREACH risk=%.2f budget=%.2f, execution quarantined",
+                     label,postFillRisk,postFillCap);
+         return;
         }
+      PrintFormat("%s ADD_CONFIRMED POST_FILL_RISK=%.2f budget=%.2f",
+                  label,postFillRisk,postFillCap);
      }
   }
 
