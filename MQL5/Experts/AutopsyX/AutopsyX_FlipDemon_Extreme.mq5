@@ -1381,9 +1381,8 @@ double AxAdaptiveConfidenceMultiplier(void)
    int n = g_autopsy.Count();
    if(n<=0) return(1.0);
 
-   // walk backward from the most recent record, skipping scale-out partials - a partial is a
-   // banked slice of a still-open thesis, not a standalone outcome, and would otherwise pad
-   // the win rate with guaranteed wins (it only ever fires in profit) and mislead this reading
+   // Ignore legacy partial-slice rows from older journal versions. New runtime records
+   // are complete-position outcomes and never create a scale-out row.
    int wins=0,counted=0; double netSum=0;
    for(int i=n-1;i>=0 && counted<InpAdaptiveLookbackTrades;i--)
      {
@@ -1418,8 +1417,8 @@ void AxReconcileExistingPosition(void)
    g_posState.lots                  = PositionGetDouble(POSITION_VOLUME);
    g_posState.initialSlPrice         = PositionGetDouble(POSITION_SL);
    g_posState.initialTpPrice          = PositionGetDouble(POSITION_TP);
-   // true original (pre-break-even) SL isn't recoverable from position state alone after a
-   // restart - approximate with the current SL; only affects the partial-TP R-multiple trigger
+   // Original as-placed stop isn't recoverable from broker position state alone after a
+   // restart; use the current broker stop for historical R-multiple attribution.
    g_posState.originalSlPrice          = g_posState.initialSlPrice;
    g_posState.bestFavorablePrice        = g_posState.entryPrice;
    g_posState.mfeCurrency                = 0;
@@ -2503,8 +2502,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       // A DEAL_ADD is a broker-confirmed fill, but MT5 may deliver several deal/order
       // transactions for one request and their order is not guaranteed. Only finalize
       // when the deal is an exit, our tracked campaign is active, and the symbol no
-      // longer has a live position. Partial closes leave a live position and are left
-      // to the existing volume/history accounting path; entry deals never finalize.
+      // longer has a live position. Intermediate broker exit deals are reconciled from
+      // deal history; entry deals never finalize the campaign.
       if(relevant && g_haveOpenPosition && g_posState.active)
         {
          long dealEntry=HistoryDealGetInteger(trans.deal,DEAL_ENTRY);
