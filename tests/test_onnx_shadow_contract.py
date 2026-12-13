@@ -53,8 +53,8 @@ class OnnxShadowContracts(unittest.TestCase):
 
     def test_schema_and_promotion_gates_are_documented(self):
         self.assertIn("price / previous_older_bar_close - 1", self.doc)
-        self.assertIn("direction-up probability at the 10-bar horizon", self.doc)
-        self.assertIn("direction-up probability at the 20-bar horizon", self.doc)
+        self.assertIn("upward-direction model output for the 10-bar horizon", self.doc)
+        self.assertIn("upward-direction model output for the 20-bar horizon", self.doc)
         self.assertIn("walk-forward", self.doc)
         self.assertIn("untouched out-of-sample", self.doc)
         self.assertIn("model SHA-256", self.doc)
