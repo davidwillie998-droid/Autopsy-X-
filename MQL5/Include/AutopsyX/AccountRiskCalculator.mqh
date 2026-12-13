@@ -13,8 +13,6 @@ struct SAxAccountRiskSnapshot
    double equity;
    double existingRiskMoney;
    double existingRiskPercent;
-   double hardRiskBudgetMoney;
-   double remainingRiskBudgetMoney;
    int    positionCount;
    int    pendingOrderCount;
    bool   exposureKnown;
@@ -32,7 +30,6 @@ struct SAxAccountRiskDecision
    double   proposedRiskMoney;
    int      adverseSlippagePoints;
    double   worstCaseEntryPrice;
-   double   remainingRiskBudgetMoney;
    int      positionCount;
    int      pendingOrderCount;
    bool     approved;
@@ -195,14 +192,13 @@ private:
       if(FileSize(handle)==0)
          FileWrite(handle,"timestamp","login","server","equity","existing_risk_money",
                    "existing_risk_percent","proposed_risk_money","adverse_slippage_points",
-                   "worst_case_entry_price","remaining_budget_money","positions","pending_orders","decision","rejection_reason","calculation_error");
+                   "worst_case_entry_price","positions","pending_orders","decision","rejection_reason","calculation_error");
       FileSeek(handle,0,SEEK_END);
       uint written=FileWrite(handle,TimeToString(decision.evaluatedAt,TIME_DATE|TIME_SECONDS),
                               decision.login,decision.server,decision.equity,
                               decision.existingRiskMoney,decision.existingRiskPercent,
                               decision.proposedRiskMoney,decision.adverseSlippagePoints,
-                              decision.worstCaseEntryPrice,decision.remainingRiskBudgetMoney,
-                              decision.positionCount,decision.pendingOrderCount,
+                              decision.worstCaseEntryPrice,decision.positionCount,decision.pendingOrderCount,
                               decision.decision,decision.rejectionReason,decision.calculationError);
       FileFlush(handle);
       FileClose(handle);
@@ -217,7 +213,7 @@ private:
 public:
                      CAccountRiskCalculator(void)
      {
-      m_auditFile=StringFormat("FlipDemon_AccountRisk_%I64d.csv",
+      m_auditFile=StringFormat("FlipDemon_AccountRisk_v2_%I64d.csv",
                                AccountInfoInteger(ACCOUNT_LOGIN));
      }
 
@@ -226,8 +222,6 @@ public:
       snapshot.equity=AccountInfoDouble(ACCOUNT_EQUITY);
       snapshot.existingRiskMoney=0.0;
       snapshot.existingRiskPercent=0.0;
-      snapshot.hardRiskBudgetMoney=0.0;
-      snapshot.remainingRiskBudgetMoney=0.0;
       snapshot.positionCount=0;
       snapshot.pendingOrderCount=0;
       snapshot.exposureKnown=false;
@@ -239,7 +233,6 @@ public:
          return(false);
         }
       // No fixed account-wide percentage ceiling. Aggregate stop risk is observed and reported only.
-      snapshot.hardRiskBudgetMoney=0.0;
 
       bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       string seenSymbols[];
@@ -305,7 +298,6 @@ public:
          return(false);
         }
       snapshot.existingRiskPercent=snapshot.existingRiskMoney/snapshot.equity*100.0;
-      snapshot.remainingRiskBudgetMoney=-1.0; // -1 denotes no fixed aggregate budget.
       snapshot.exposureKnown=true;
       snapshot.failureReason="";
       return(true);
@@ -328,7 +320,6 @@ public:
       decision.proposedRiskMoney=0.0;
       decision.adverseSlippagePoints=maxAdverseSlippagePoints;
       decision.worstCaseEntryPrice=0.0;
-      decision.remainingRiskBudgetMoney=-1.0; // -1 denotes no fixed aggregate budget.
       decision.positionCount=0;
       decision.pendingOrderCount=0;
       decision.approved=false;
@@ -348,7 +339,6 @@ public:
          decision.equity=snapshot.equity;
          decision.existingRiskMoney=snapshot.existingRiskMoney;
          decision.existingRiskPercent=snapshot.existingRiskPercent;
-         decision.remainingRiskBudgetMoney=-1.0;
          decision.positionCount=snapshot.positionCount;
          decision.pendingOrderCount=snapshot.pendingOrderCount;
 
