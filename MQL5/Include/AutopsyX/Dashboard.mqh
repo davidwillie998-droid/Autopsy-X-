@@ -23,7 +23,6 @@ struct SAxDashboardExtras
    double         flipAccuracy;
    double         grossProfitFactor;
    double         adaptiveMultiplier;
-   bool           partialTaken;
    bool           htfConfluenceEnabled;
    bool           isLiveAccount;
    double         avgSlippagePts;
@@ -310,14 +309,12 @@ public:
                 "EXTENDED ENGINES: integrated" : "EXTENDED ENGINES: built, pending integration (see report)",
                 extras.extendedEnginesIntegrated?clrLime:clrGold); y+=m_lineH+4;
 
-      //--- next-generation metrics: HTF confluence, adaptive tuning, directional accuracy, scale-out ---
+      //--- next-generation metrics: HTF confluence, adaptive tuning and directional accuracy ---
       string htfStr = extras.htfConfluenceEnabled ? (AxRegimeToString(extras.htfRegime)+StringFormat(" (slope %s)",extras.htfSlope>=0?"UP":"DOWN")) : "OFF";
       MakeLabel("HTF",x,y,"HTF BIAS: "+htfStr,clrAqua); y+=m_lineH;
       MakeLabel("ACC",x,y,StringFormat("ACCURACY 5S/30S: %.0f%% / %.0f%%",extras.accuracy5s,extras.accuracy30s),clrWhite); y+=m_lineH;
       MakeLabel("FLIPACC",x,y,StringFormat("FLIP ACCURACY: %.0f%%",extras.flipAccuracy),clrWhite); y+=m_lineH;
       MakeLabel("ADAPT",x,y,StringFormat("ADAPTIVE CONF x%.2f",extras.adaptiveMultiplier),clrWhite); y+=m_lineH;
-      string partialStr = extras.partialTaken ? "TAKEN" : (positionDir!=AX_DIR_NONE ? "PENDING" : "-");
-      MakeLabel("PARTIAL",x,y,"PARTIAL TP: "+partialStr,extras.partialTaken?clrLime:clrSilver); y+=m_lineH+4;
 
       //--- live execution quality: what the account is actually experiencing, not a demo feed's ---
       color execClr = (extras.consecutivePoorFills>0)?clrTomato:clrWhite;
