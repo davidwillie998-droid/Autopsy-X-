@@ -6956,7 +6956,7 @@ int OnInit(void)
                                              InpChandelierAtrMultiplier);
       bool openCloseReady=g_openCloseCross.Init(_Symbol,InpOpenCloseCrossTimeframe,
                                                 InpOpenCloseCrossPeriod);
-      if(openCloseReady) g_openCloseCross.Update(true);
+      if(openCloseReady) openCloseReady=g_openCloseCross.Update(true);
       g_executionFeedback.Configure(0.10);
       g_alphaTrend.Update(true);
       g_mfi.Update(true);
