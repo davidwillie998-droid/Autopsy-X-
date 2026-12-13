@@ -78,10 +78,12 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("double basketRisk=BasketRiskMoney(b,dir);", self.source)
         self.assertNotIn("BasketRiskMoney(b,magic,dir)", self.source)
 
-    def test_stop_changes_check_broker_result_and_actual_position_stop(self):
-        self.assertIn("SYMBOL_TRADE_FREEZE_LEVEL", self.source)
-        self.assertIn("STOP_MODIFY_REJECTED", self.source)
-        self.assertIn("STOP_VERIFY_FAILED", self.source)
+    def test_automatic_stop_modification_and_ma_trailing_are_removed(self):
+        for token in ("InpEnableMAStopTrail", "ModifyBasketStops", "PositionModify(",
+                      "TRAIL_PROTECTION_UNCONFIRMED", "STOP_MODIFY_REJECTED", "STOP_VERIFY_FAILED"):
+            self.assertNotIn(token, self.source)
+        self.assertIn("POSITION_SL", self.source)
+        self.assertIn("SYMBOL_TRADE_STOPS_LEVEL", self.source)
 
     def test_order_fills_are_reconciled_against_live_positions(self):
         self.assertIn("double ModuleLots(", self.source)
@@ -108,7 +110,7 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("bool newBar=NewBar();", self.source)
         self.assertIn("const bool allowAdds", self.source)
         self.assertIn("if(!allowAdds", self.source)
-        self.assertIn("TRAIL_PROTECTION_UNCONFIRMED", self.source)
+        self.assertNotIn("TRAIL_PROTECTION_UNCONFIRMED", self.source)
 
     def test_missing_ticket_stop_invalidates_basket_stop(self):
         self.assertIn("everyTicketHasStop", self.source)
@@ -149,9 +151,9 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("POST_FILL_RISK_BUDGET_BREACH", self.source)
         self.assertIn("double postFillRisk=BasketRiskMoney(after,dir);", self.source)
 
-    def test_stop_updates_preserve_existing_take_profit(self):
-        self.assertIn("double existingTP=PositionGetDouble(POSITION_TP);", self.source)
-        self.assertIn("PositionModify(b.tickets[i],proposed,existingTP)", self.source)
+    def test_existing_protective_stops_are_not_automatically_moved(self):
+        self.assertNotIn("PositionModify(", self.source)
+        self.assertNotIn("TRADE_ACTION_SLTP", self.source)
 
     def test_stop_prices_align_to_symbol_tick_size(self):
         self.assertIn("SYMBOL_TRADE_TICK_SIZE", self.source)
@@ -168,10 +170,10 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("3x", self.doc)
         self.assertIn("1.3x", self.doc)
 
-    def test_no_combined_break_even_calculation_or_log_remains(self):
-        self.assertNotIn("CombinedBreakEven", self.source)
-        self.assertNotIn("break-even", self.source.lower())
-        self.assertNotIn("BE=", self.source)
+    def test_no_break_even_or_trailing_stop_implementation_remains(self):
+        for token in ("CombinedBreakEven", "break-even", "BE=", "InpEnableMAStopTrail",
+                      "ModifyBasketStops", "TRAIL_PROTECTION_UNCONFIRMED", "PositionModify("):
+            self.assertNotIn(token, self.source)
 
     def test_stop_is_tick_aligned_before_initial_and_add_risk_sizing(self):
         entry_a = self.source.split("void TryEntryA()", 1)[1].split("void TryEntryB()", 1)[0]
