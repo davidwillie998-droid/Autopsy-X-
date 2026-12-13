@@ -165,8 +165,7 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
 input double         InpDynamicTpRR             = 1.6;     // Take-profit as multiple of SL distance
-input int            InpMaxHoldSeconds          = 900;     // Max holding time, seconds
-input double         InpMaxHoldExtensionMultiplier = 2.0;  // Let a still-profitable, still-trending position run up to this multiple of InpMaxHoldSeconds before the unconditional cutoff (1.0 = exact old behavior)
+input int            InpProjectedHoldSecondsForCost = 86400; // Swap-cost projection only; never closes a position
 input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
 input double         InpOpposingExitConfidence  = 55.0;    // Confidence required for a defensive opposite-signal exit
 input bool           InpUseAtrStops             = true;    // Widen the emergency SL by ATR when volatility warrants it
@@ -1030,7 +1029,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       string afeReason;
       if(!g_afe.Evaluate(score,afeStats,g_consecutivePoorFills,
                           _Symbol,dir,lots,point,g_md.TickSize(),g_md.TickValue(),
-                          afeVolatilityPts,InpMaxHoldSeconds,afeSessionVolumeLots,
+                          afeVolatilityPts,InpProjectedHoldSecondsForCost,afeSessionVolumeLots,
                           InpUseVWAPExit,vwapAlignedForThisEntry,
                           afeRiskMultiplier,afeReason))
         {
@@ -1667,9 +1666,8 @@ int OnInit(void)
 
    g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
-   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpMaxHoldSeconds,
-                     InpSpreadAbnormalMultiplier,InpOpposingExitConfidence,InpUseAtrStops,
-                     InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
+   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpSpreadAbnormalMultiplier,
+                     InpOpposingExitConfidence,InpUseAtrStops,InpAtrStopMultiplier);
    // sniper thresholds are configured in points but tracked internally in raw price units
    g_sniper.Configure(InpSniperPullbackPoints*g_md.Point(),InpSniperResumePoints*g_md.Point(),
                        InpSniperMaxWaitSeconds,InpSniperMaxChasePoints*g_md.Point());
