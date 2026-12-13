@@ -77,6 +77,7 @@ double g_dayStartEquity=0.0;
 int g_dayKey=-1;
 bool g_dailyLock=false;
 string g_dailyPrefix="";
+string g_quarantineKey="";
 
 struct SModuleBasket
   {
@@ -418,9 +419,35 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
      }
   }
 
+double ModuleLots(const ulong magic,const int direction,int &count)
+  {
+   double total=0.0;
+   count=0;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=g_symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic) continue;
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((direction>0 && type!=POSITION_TYPE_BUY) ||
+         (direction<0 && type!=POSITION_TYPE_SELL)) continue;
+      total+=PositionGetDouble(POSITION_VOLUME);
+      count++;
+     }
+   return(total);
+  }
+
 bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
   {
+   if(GlobalVariableCheck(g_quarantineKey) && GlobalVariableGet(g_quarantineKey)>0.5)
+     {
+      PrintFormat("%s BLOCKED_EXECUTION_QUARANTINE key=%s",tag,g_quarantineKey);
+      return(false);
+     }
    if(!SpreadOK() || !DailyRiskOK()) return(false);
+   int beforeCount=0;
+   double beforeLots=ModuleLots(magic,direction,beforeCount);
    g_trade.SetExpertMagicNumber(magic);
    g_trade.SetDeviationInPoints(InpDeviationPoints);
    g_trade.SetTypeFillingBySymbol(g_symbol);
@@ -429,12 +456,32 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
    uint code=g_trade.ResultRetcode();
    if(!ok || (code!=TRADE_RETCODE_DONE && code!=TRADE_RETCODE_DONE_PARTIAL))
      {
+      if(code==TRADE_RETCODE_PLACED || code==TRADE_RETCODE_TIMEOUT ||
+         code==TRADE_RETCODE_CONNECTION)
+        {
+         GlobalVariableSet(g_quarantineKey,1.0);
+         PrintFormat("%s EXECUTION_QUARANTINED ambiguous retcode=%u",tag,code);
+        }
       PrintFormat("%s ORDER_NOT_CONFIRMED retcode=%u %s",tag,code,g_trade.ResultRetcodeDescription());
       return(false);
      }
-   PrintFormat("%s ORDER_FILLED requested=%.2f filled=%.2f price=%.5f stop=%.5f deal=%I64u",
-               tag,lots,g_trade.ResultVolume(),g_trade.ResultPrice(),stop,g_trade.ResultDeal());
-   return(g_trade.ResultVolume()>0.0 && g_trade.ResultPrice()>0.0);
+   int afterCount=0;
+   double afterLots=ModuleLots(magic,direction,afterCount);
+   double filled=g_trade.ResultVolume();
+   double step=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_STEP);
+   double observed=afterLots-beforeLots;
+   if(filled<=0.0 || g_trade.ResultPrice()<=0.0 ||
+      afterCount<=beforeCount || observed+MathMax(step*0.5,0.0000001)<filled ||
+      observed-filled>MathMax(step*0.5,0.0000001))
+     {
+      GlobalVariableSet(g_quarantineKey,1.0);
+      PrintFormat("%s EXECUTION_QUARANTINED fill reconciliation failed result=%.4f observed=%.4f before=%d after=%d",
+                  tag,filled,observed,beforeCount,afterCount);
+      return(false);
+     }
+   PrintFormat("%s ORDER_FILLED requested=%.2f filled=%.2f observed=%.2f price=%.5f stop=%.5f deal=%I64u",
+               tag,lots,filled,observed,g_trade.ResultPrice(),stop,g_trade.ResultDeal());
+   return(true);
   }
 
 void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
@@ -571,6 +618,7 @@ int OnInit()
   {
    g_symbol=_Symbol;
    g_dailyPrefix=StringFormat("AXDM_D_%I64u_%I64u",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),TextHash(AccountInfoString(ACCOUNT_SERVER)));
+   g_quarantineKey=StringFormat("AXDM_Q_%I64u_%I64u_%I64u",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),TextHash(AccountInfoString(ACCOUNT_SERVER)+"|"+g_symbol),TextHash(g_symbol));
    g_tf=(InpSignalTF==PERIOD_CURRENT?(ENUM_TIMEFRAMES)_Period:InpSignalTF);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
    if(!InpEnableModuleA && !InpEnableModuleB) return(INIT_PARAMETERS_INCORRECT);
