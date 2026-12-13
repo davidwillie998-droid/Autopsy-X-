@@ -186,12 +186,19 @@ public:
          Release();
          return(false);
         }
+      int inputRank=ArraySize(inputInfo.tensor.dimensions);
+      int outputRank=ArraySize(outputInfo.tensor.dimensions);
       if(inputInfo.type!=ONNX_TYPE_TENSOR ||
          outputInfo.type!=ONNX_TYPE_TENSOR ||
          inputInfo.tensor.data_type!=ONNX_DATA_TYPE_FLOAT ||
-         outputInfo.tensor.data_type!=ONNX_DATA_TYPE_FLOAT)
+         outputInfo.tensor.data_type!=ONNX_DATA_TYPE_FLOAT ||
+         inputRank!=2 || outputRank!=2 ||
+         (inputInfo.tensor.dimensions[0]>0 && inputInfo.tensor.dimensions[0]!=1) ||
+         (inputInfo.tensor.dimensions[1]>0 && inputInfo.tensor.dimensions[1]!=AX_ONNX_INPUT_FEATURES) ||
+         (outputInfo.tensor.dimensions[0]>0 && outputInfo.tensor.dimensions[0]!=1) ||
+         (outputInfo.tensor.dimensions[1]>0 && outputInfo.tensor.dimensions[1]!=AX_ONNX_OUTPUTS))
         {
-         Print("AUTOPSY X ONNX: rejected model, input and output must be float tensors.");
+         Print("AUTOPSY X ONNX: rejected model, expected rank-2 float tensors with compatible [1,12] input and [1,5] output.");
          Release();
          return(false);
         }
