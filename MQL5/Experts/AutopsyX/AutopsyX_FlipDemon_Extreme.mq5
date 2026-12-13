@@ -10261,6 +10261,7 @@ void AxObservePortfolioCorrelation(void)
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   AxUpdateOnnxShadowPortfolio();
    if(InpExecutionMode==AX_EXEC_PAPER &&
       g_multiSymbolPaperExecution.IsPersisting())
      {
