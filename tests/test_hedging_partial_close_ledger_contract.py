@@ -102,7 +102,7 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
 
     def test_partial_close_manager_is_inert_and_cannot_scale_out_positions(self):
         start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
+        end = EA.index("void AxProcessTick(void)", start)
         manager = EA[start:end]
         self.assertIn("return(true);", manager)
         self.assertNotIn("ClosePartial(", manager)
