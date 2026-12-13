@@ -345,15 +345,16 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double risk=BasketRiskMoney(b,magic,direction,b.stop);
    double riskR=(b.initialR>0.0 && risk<DBL_MAX?risk/b.initialR:0.0);
+   double be=CombinedBreakEven(b,direction);
    PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f BE=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
-               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,CombinedBreakEven(b,direction),b.net,riskR,
+               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,be,b.net,riskR,
                (equity>0.0 && risk<DBL_MAX?100.0*risk/equity:0.0));
+   ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
    for(int i=0;i<ArraySize(b.tickets);i++)
      {
       if(!PositionSelectByTicket(b.tickets[i])) continue;
       double entry=PositionGetDouble(POSITION_PRICE_OPEN);
       double projected=0.0;
-      ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
       bool valid=true;
       for(int q=0;q<ArraySize(b.tickets);q++)
         {
@@ -367,9 +368,7 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
       if(valid) PrintFormat("%s RETRACE_ENTRY %.5f basketNet=%.2f equityLossPct=%.3f",
                             label,entry,projected,
                             (equity>0.0 && projected<0.0?100.0*MathAbs(projected)/equity:0.0));
-      if(valid) PrintFormat("%s RETRACE_ENTRY %.5f basketNet=%.2f equityLossPct=%.3f",
-                            label,entry,projected,
-                            (equity>0.0 && projected<0.0?100.0*MathAbs(projected)/equity:0.0));
+     }
   }
 
 bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
