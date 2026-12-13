@@ -283,7 +283,7 @@ double LotsFromRisk(const int direction,const double riskMoney,const double entr
    return(NormalizeVolume(riskMoney/one));
   }
 
-double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direction,const double candidateStop)
+double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direction,const double candidateStop=0.0)
   {
    double total=0.0;
    for(int i=0;i<ArraySize(b.tickets);i++)
@@ -293,8 +293,7 @@ double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direct
       double open=PositionGetDouble(POSITION_PRICE_OPEN);
       double sl=PositionGetDouble(POSITION_SL);
       if(sl<=0.0) return(DBL_MAX);
-      double effective=(direction>0?MathMax(sl,candidateStop):MathMin(sl,candidateStop));
-      double risk=MoneyRiskForLots(direction,vol,open,effective);
+      double risk=MoneyRiskForLots(direction,vol,open,sl);
       if(risk==DBL_MAX) return(DBL_MAX);
       total+=risk;
      }
@@ -384,8 +383,9 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    double required=atrStep*atr*(1.0+widen*adds);
    if(favorable<required) return;
    double nextStop=b.stop;
-   double riskCap=AccountInfoDouble(ACCOUNT_EQUITY)*riskBudgetPercent/100.0;
-   double basketRisk=BasketRiskMoney(b,magic,dir,nextStop);
+   double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   double riskCap=equity*MathMin(riskBudgetPercent,InpMaxRiskPercentPerBasket)/100.0;
+   double basketRisk=BasketRiskMoney(b,magic,dir);
    if(basketRisk>=riskCap || basketRisk>=DBL_MAX) return;
    double remaining=riskCap-basketRisk;
    double proposedLots=MathMin(b.lastLots*MathMin(multiplier,multiplierCap),maxLots-b.lots);
@@ -418,7 +418,7 @@ void TryEntryA()
    if(!TrendSignalA(dir,ma,atr) || !RetestSignalA(dir,ma,atr,stop)) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
    double entry=(dir>0?t.ask:t.bid);
-   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentA/100.0;
+   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentA,InpMaxRiskPercentPerBasket)/100.0;
    double lots=LotsFromRisk(dir,riskMoney,entry,stop);
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
@@ -436,7 +436,7 @@ void TryEntryB()
    if(!ReversalSignalB(dir,stop,atr)) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
    double entry=(dir>0?t.ask:t.bid);
-   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentB/100.0;
+   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentB,InpMaxRiskPercentPerBasket)/100.0;
    double lots=LotsFromRisk(dir,riskMoney,entry,stop);
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
@@ -458,6 +458,7 @@ int OnInit()
       InpAddLotMultiplierB>InpAddLotMultiplierCapB || InpAddLotMultiplierCapB>1.5 ||
       InpMaxAddsA<0 || InpMaxAddsB<0 || InpMaxTotalLotsA<=0.0 || InpMaxTotalLotsB<=0.0 ||
       InpInitialRiskPercentA<=0.0 || InpInitialRiskPercentB<=0.0 ||
+      InpAddRiskBudgetPercentA<=0.0 || InpAddRiskBudgetPercentB<=0.0 ||
       InpOversoldLevelB>=InpOverboughtLevelB || InpOversoldLevelB<-100.0 || InpOverboughtLevelB>0.0)
       return(INIT_PARAMETERS_INCORRECT);
    if(InpRequireHedgingAccount &&
@@ -511,9 +512,12 @@ void OnTick()
         }
       if(InpEnableModuleB)
         {
+         double maB=0.0,atrB=0.0;
+         ReadIndicator(g_maB,0,1,maB);
+         ReadIndicator(g_atrB,0,1,atrB);
          ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
                                  InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
-                                 InpAddATRStepB,InpAddStepWidenB,0,0.0,0.0);
+                                 InpAddATRStepB,InpAddStepWidenB,0,atrB,maB);
          TryEntryB();
         }
      }
