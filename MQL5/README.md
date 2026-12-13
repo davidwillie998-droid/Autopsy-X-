@@ -90,21 +90,44 @@ The Order Block engine is driven by the existing structure engine on `InpRegimeT
 
 The FVG engine scans completed M5 bars by default. It rejects undersized gaps and weak middle-candle bodies, expires stale zones, and invalidates a zone after a complete fill. A score bonus is available only while price is inside a valid retracement zone and W1/D1 institutional direction agrees. The bonus is capped at 8 points and never creates an entry by itself. FVG definitions and lifecycle rules are an operational implementation, not proof of institutional orders or a standalone trading edge. The live quote may update zone location, while formation and invalidation use closed bars only.
 
-## 4. Risk modes
+## 4. Opportunity-driven account growth and risk allocation
 
-| Mode | Risk per trade |
-|---|---|
-| `AX_MODE_NORMAL` | 0.5% |
-| `AX_MODE_AGGRESSIVE` | 1.0% |
-| `AX_MODE_EXTREME` | up to `InpExtremeRiskPercent`, bounded by `InpMaxAccountStopRiskPercent` |
+AUTOPSY X does not size every entry from a fixed 1% or 2% equity rule.
+The live sizing path starts with the account-currency survival capacity
+remaining after broker-confirmed open exposure, pending exposure and
+distributed reservations. `COpportunityRiskAllocator` then allocates a
+share of that available monetary capacity from the actual directional score
+and score separation:
 
-Aggression comes from faster decisions, tighter execution windows, and
-willingness to flip direction — never from position-size escalation.
+- 60% weight: selected BUY/SELL directional score.
+- 40% weight: BUY/SELL score separation.
+- The result is normalized to 0..1 and multiplied by the already-approved
+  remaining monetary capacity.
+- The score is evidence strength, not a calibrated win probability.
+- The allocator cannot create risk budget, exceed remaining survival capacity,
+  bypass margin checks or override broker restrictions.
 
-`InpMaxAccountStopRiskPercent` independently sets the maximum stop-risk per entry and across broker-confirmed account exposure. Its default is 10.0%, configurable from 0.05% to 100.0%. It is separate from `InpMarginProfile` (5%, 50%, 100% margin utilisation). The distributed risk coordinator receives the same configured percentage in each broker snapshot.
-`RiskEngine.Configure()` applies the independently configurable `InpMaxAccountStopRiskPercent` stop-risk maximum, and
-there is no code path anywhere in this EA that increases lot size after a
-loss.
+This makes allocation opportunity-sensitive: stronger evidence can use a
+larger share of currently available capacity; weaker qualifying evidence gets
+a smaller allocation. The EA has no arbitrary position-count ceiling, no
+fixed daily flip-count ceiling and no rolling trade-count ceiling by default.
+The consecutive-loss count lockout is also disabled by default.
+
+Account-growth milestones remain visible in telemetry but no longer reduce
+allocation merely because equity crossed a milestone. Compounding is governed
+by current opportunity quality and the live monetary capacity calculation.
+
+The daily/weekly loss and peak-drawdown controls remain account-survival
+circuit breakers, not per-trade percentage sizing rules. Margin, stop-out,
+liquidity, execution quality, broker position limits, unresolved orders and
+account reconciliation remain mandatory. Reaching a broker-enforced position
+limit stops new entries and pyramid additions while existing campaigns
+continue to be managed and closed normally.
+
+`ANALYSIS_ONLY` remains the default execution mode. The adaptive sizing
+path is not evidence of profitability or live readiness; native MetaEditor
+compilation, controlled Strategy Tester coverage and demo-broker recovery
+validation are still required.
 
 ## 5. Kill switch
 
