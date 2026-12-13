@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //| AdvancedTrendSuite.mqh                                           |
-//| AlphaTrend, MFI, EMA 38/62 Slingshot, Chandelier, Ultimate Alpha,|
-//| adaptive regime posture and execution feedback.                  |
+//| AlphaTrend, MFI, EMA 38/62 Slingshot, Open/Close DEMA cross,     |
+//| Chandelier, Ultimate Alpha, adaptive regime and execution feedback.|
 //| Outputs are bounded evidence only. No order, sizing or risk authority.|
 //+------------------------------------------------------------------+
 #property strict
