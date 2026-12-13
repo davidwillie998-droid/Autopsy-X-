@@ -150,9 +150,23 @@ bool NewBar()
    return(true);
   }
 
+ulong TextHash(const string value)
+  {
+   ulong hash=2166136261;
+   for(int i=0;i<StringLen(value);i++)
+     {
+      hash^=(ulong)StringGetCharacter(value,i);
+      hash=(hash*16777619)&0xFFFFFFFF;
+     }
+   return(hash);
+  }
+
 string RKey(const ulong magic)
   {
-   return(StringFormat("AXDM_%I64u_%s_%s_%I64u_R",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),AccountInfoString(ACCOUNT_SERVER),g_symbol,magic));
+   return(StringFormat("AXDM_R_%I64u_%I64u_%I64u",
+                       (ulong)AccountInfoInteger(ACCOUNT_LOGIN),
+                       TextHash(AccountInfoString(ACCOUNT_SERVER)+"|"+g_symbol),
+                       magic));
   }
 
 double DealCosts(const ulong identifier)
@@ -556,7 +570,7 @@ int CountModuleBaskets()
 int OnInit()
   {
    g_symbol=_Symbol;
-   g_dailyPrefix=StringFormat("AXDM_DAY_%I64u_%s",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),AccountInfoString(ACCOUNT_SERVER));
+   g_dailyPrefix=StringFormat("AXDM_D_%I64u_%I64u",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),TextHash(AccountInfoString(ACCOUNT_SERVER)));
    g_tf=(InpSignalTF==PERIOD_CURRENT?(ENUM_TIMEFRAMES)_Period:InpSignalTF);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
    if(!InpEnableModuleA && !InpEnableModuleB) return(INIT_PARAMETERS_INCORRECT);
