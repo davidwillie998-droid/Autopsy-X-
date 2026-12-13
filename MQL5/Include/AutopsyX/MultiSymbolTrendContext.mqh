@@ -20,6 +20,7 @@
 #include "SignalScore.mqh"
 #include "ExitEngine.mqh"
 #include "MultiSymbolRiskRegistry.mqh"
+#include "AdvancedTrendSuite.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -35,6 +36,11 @@ private:
    CLiquidityEngine              m_liquidity;
    CRegimeEngine                 m_regime;
    CSignalScorer                 m_scorer;
+   CAlphaTrendEngine              m_alphaTrend;
+   CMFIEngine                     m_mfi;
+   CSlingshotEMAEngine            m_slingshot;
+   bool                           m_advancedTrendReady;
+   datetime                       m_lastAdvancedTrendBar;
    SAxScore                      m_score;
    datetime                      m_lastSignalBar;
    ENUM_TIMEFRAMES               m_regimeTimeframe;
@@ -64,6 +70,8 @@ public:
       m_signalReady=false;
       m_regimeReady=false;
       m_liquidityReady=false;
+      m_advancedTrendReady=false;
+      m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -103,6 +111,17 @@ public:
       m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
+      // Symbol-owned advanced trend evidence. Use completed H1 bars and the
+      // same defaults exposed by the chart-bound advanced trend suite.
+      bool alphaReady=m_alphaTrend.Init(m_symbol,PERIOD_H1,14,1.0);
+      bool mfiReady=m_mfi.Init(m_symbol,PERIOD_H1,14);
+      bool slingshotReady=m_slingshot.Init(m_symbol,PERIOD_H1,38,62);
+      m_advancedTrendReady=(alphaReady && mfiReady && slingshotReady);
+      m_lastAdvancedTrendBar=0;
+      if(!m_advancedTrendReady)
+         PrintFormat("FLIPDEMON MULTI-SYMBOL ADVANCED TREND UNAVAILABLE symbol=%s AlphaTrend=%s MFI=%s SlingShot=%s",
+                     m_symbol,alphaReady?"READY":"UNAVAILABLE",
+                     mfiReady?"READY":"UNAVAILABLE",slingshotReady?"READY":"UNAVAILABLE");
       m_scorer.Configure(minScoreToAct,minGapToAct);
       if(m_regimeReady) m_regime.Update();
       if(m_liquidityReady)
@@ -129,6 +148,11 @@ public:
      {
       m_h4.Release();
       m_precision.Release();
+      m_alphaTrend.Deinit();
+      m_mfi.Deinit();
+      m_slingshot.Deinit();
+      m_advancedTrendReady=false;
+      m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
       m_momentum.Clear();
       m_microstructure.Clear();
@@ -147,6 +171,18 @@ public:
      {
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
+      datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
+      if(m_advancedTrendReady && advancedBar>0 &&
+         (force || advancedBar!=m_lastAdvancedTrendBar))
+        {
+         bool alphaUpdated=m_alphaTrend.Update(true);
+         bool mfiUpdated=m_mfi.Update(true);
+         bool slingshotUpdated=m_slingshot.Update(true);
+         if(alphaUpdated && mfiUpdated && slingshotUpdated)
+            m_lastAdvancedTrendBar=advancedBar;
+         else
+            m_advancedTrendReady=false;
+        }
       datetime signalBar=iTime(m_symbol,m_regimeTimeframe,0);
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
         {
@@ -194,6 +230,11 @@ public:
      {
       if(!m_initialized || !m_w1Ready || !m_d1Ready ||
          !m_h4Ready || !m_precisionReady)
+         return(false);
+      if(!m_advancedTrendReady)
+         return(false);
+      SAxAdvancedReading slingshot=m_slingshot.Read();
+      if(!slingshot.available || slingshot.direction!=direction)
          return(false);
       return(m_w1.AllowsDirection(direction) &&
              m_d1.AllowsDirection(direction) &&
