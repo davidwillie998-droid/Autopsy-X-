@@ -7,15 +7,13 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 
 
 class FullPositionHoldingTests(unittest.TestCase):
-    def test_partial_profit_exits_are_disabled_and_legacy_recovery_is_not_an_entry_path(self):
-        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("void AxProcessTick(void)", start)
-        manager = EA[start:end]
-        self.assertIn("return(true);", manager)
-        self.assertNotIn("ClosePartial(", manager)
-        self.assertNotIn("AxManageHedgingPartialCloseTickets();", EA)
+    def test_partial_close_execution_is_removed_and_legacy_recovery_is_not_an_entry_path(self):
+        self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
+        self.assertNotIn("void AxExecutePartialClose(", EA)
+        self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
+        self.assertNotIn("g_exec.ClosePartial(", EA)
         self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
         self.assertIn("if(!AxManageHedgingSignalExitTickets(g_lastScore,isNewBarThisTick,", EA)
 
     def test_live_position_manager_does_not_trigger_scale_out(self):
