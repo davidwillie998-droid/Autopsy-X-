@@ -9870,7 +9870,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          double opportunityAllocation=0.0;
          string opportunityAllocationReason="";
          if(!g_multiSymbolPortfolio.GetSnapshot(symbol,entrySnapshot) ||
-            !entrySnapshot.signalReady ||
+            !entrySnapshot.signalReady || entrySnapshot.score.action!=direction ||
             !g_opportunityRiskAllocator.Calculate(entrySnapshot.score,
                opportunityAllocation,opportunityAllocationReason))
             failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
@@ -9885,24 +9885,27 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
            }
         }
       if(failureReason=="")
-         failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
-      else
         {
-         deviationPoints=(int)MathMax(InpDeviationPoints,
-                           MathRound(spreadPoints*InpDeviationSpreadMultiplier));
-         string accountReason="";
-         if(!g_accountRisk.EvaluateMonetaryWithReservations(
-               symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
-               reservedCapacity,accountDecision,accountReason))
-            failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
+         if(lots<=0.0)
+            failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
          else
            {
-            string brokerReason="";
-            if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
-                  symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
-               failureReason="BROKER_PREFLIGHT:"+brokerReason;
+            deviationPoints=(int)MathMax(InpDeviationPoints,
+                              MathRound(spreadPoints*InpDeviationSpreadMultiplier));
+            string accountReason="";
+            if(!g_accountRisk.EvaluateMonetaryWithReservations(
+                  symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
+                  reservedCapacity,accountDecision,accountReason))
+               failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
             else
-               g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints);
+              {
+               string brokerReason="";
+               if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+                     symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
+                  failureReason="BROKER_PREFLIGHT:"+brokerReason;
+               else
+                  g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints);
+              }
            }
         }
      }
