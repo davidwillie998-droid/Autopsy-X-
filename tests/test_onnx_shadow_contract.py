@@ -15,10 +15,13 @@ class OnnxShadowContracts(unittest.TestCase):
         cls.engine = ENGINE.read_text(encoding="utf-8-sig")
         cls.doc = DOC.read_text(encoding="utf-8-sig")
 
-    def test_ea_option_is_disabled_and_model_resource_is_guarded(self):
+    def test_ea_option_is_disabled_and_validated_file_loader_is_configured(self):
         self.assertIn("InpEnableOnnxShadowInference = false", self.ea)
-        self.assertIn("#ifdef AX_ONNX_EMBEDDED_MODEL", self.ea)
-        self.assertIn("OnnxCreateFromBuffer", self.engine)
+        self.assertIn("InpOnnxModelFile = \"AutopsyX_Directional_v3.onnx\"", self.ea)
+        self.assertIn("InitFromFile(InpOnnxModelFile,AX_ONNX_MODEL_VERSION)", self.ea)
+        self.assertIn("OnnxCreate(fileName,ONNX_DEFAULT)", self.engine)
+        self.assertIn("bool IsReady(void) const", self.engine)
+        self.assertNotIn("#ifdef AX_ONNX_EMBEDDED_MODEL", self.ea)
 
     def test_model_shape_and_types_are_explicit(self):
         self.assertIn("OnnxGetInputCount(m_handle)!=1", self.engine)
