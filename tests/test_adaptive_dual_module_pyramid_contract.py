@@ -62,6 +62,26 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("_LOCK", self.source)
         self.assertIn("_EQUITY", self.source)
 
+
+    def test_basket_risk_call_matches_declared_signature(self):
+        self.assertIn("double basketRisk=BasketRiskMoney(b,dir);", self.source)
+        self.assertNotIn("BasketRiskMoney(b,magic,dir)", self.source)
+
+    def test_stop_changes_check_broker_result_and_actual_position_stop(self):
+        self.assertIn("SYMBOL_TRADE_FREEZE_LEVEL", self.source)
+        self.assertIn("STOP_MODIFY_REJECTED", self.source)
+        self.assertIn("STOP_VERIFY_FAILED", self.source)
+        self.assertIn("BASKET_BE_CONFIRMED", self.source)
+        self.assertIn("CRITICAL_BASKET_BE_UNCONFIRMED", self.source)
+
+    def test_terminal_state_keys_are_account_and_server_scoped(self):
+        self.assertIn('AXDM_DAY_%I64u_%s', self.source)
+        self.assertIn('AXDM_%I64u_%s_%s_%I64u_R', self.source)
+
+    def test_hedging_account_is_required_for_module_isolation(self):
+        self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.source)
+        self.assertNotIn("if(!InpRequireHedgingAccount ||", self.source)
+
     def test_documentation_discloses_validation_gaps(self):
         self.assertIn("MetaEditor compile: NOT RUN", self.doc)
         self.assertIn("Strategy Tester: NOT RUN", self.doc)
