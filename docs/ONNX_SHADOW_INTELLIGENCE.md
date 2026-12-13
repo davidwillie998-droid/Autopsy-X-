@@ -104,3 +104,43 @@ interface alignment only, not a trained model or native-terminal validation.
 No ONNX model should be promoted until an artifact is trained against this
 exact output order, loaded in MetaTrader 5, and validated against identical
 Python/MT5 fixtures and chronological out-of-sample evidence.
+
+
+## Reproducible training and export
+
+The first trainer is `python/autopsy_research/onnx_train.py`. It consumes one
+symbol/timeframe CSV, sorted oldest first, with these columns:
+
+`timestamp,open,high,low,close,atr,round_trip_cost`
+
+Run it from the repository root after installing NumPy and ONNX:
+
+```bash
+python -m pip install numpy onnx
+PYTHONPATH=python python -m autopsy_research.onnx_train \
+  data/your_symbol_timeframe.csv \
+  --output artifacts/autopsy_x_shadow.onnx
+```
+
+The trainer builds features through the shared `onnx_features.build_features`
+function and targets through `onnx_labels.build_direction_targets`. It fits
+two independent logistic heads, one per horizon, using only chronological
+training rows. It excludes a 20-bar embargo before validation, fits feature
+normalisation on training rows only, and requires both classes in train and
+validation for each horizon. The exporter folds the training normalisation
+into the ONNX weights and writes a single `Gemm -> Sigmoid` graph with input
+`[1,12]` and output `[1,2]`.
+
+The validation report includes row count, threshold accuracy, Brier score,
+log loss and positive rate. These metrics are diagnostics, not evidence of
+trading profitability. The sigmoid scores are explicitly uncalibrated. The
+input CSV hash and chronological split timestamps are embedded as ONNX
+metadata. Run separate experiments per symbol/timeframe; do not concatenate
+different instruments or timeframes into one unsegmented CSV.
+
+This trainer is a reproducible baseline, not a production model-selection
+system. It does not perform hyperparameter search, probability calibration,
+cross-symbol generalisation, or broker execution simulation. Keep the EA
+shadow option disabled until a real dataset has been trained, the exported
+graph has passed ONNX checker and MT5 runtime loading, and matching MT5/Python
+feature fixtures and untouched chronological evaluation have been reviewed.
