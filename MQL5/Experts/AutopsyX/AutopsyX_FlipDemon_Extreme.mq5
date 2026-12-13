@@ -68,6 +68,7 @@
 #include <AutopsyX/MultiSymbolRiskRegistry.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
 #include <AutopsyX/OpportunityRiskAllocator.mqh>
+#include <AutopsyX/HybridLotSizeIntelligence.mqh>
 #include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
 #include <AutopsyX/MarginGuard.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
@@ -635,6 +636,7 @@ CAdaptiveFlipEngine   g_afe;
 CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
 COpportunityRiskAllocator g_opportunityRiskAllocator;
+CHybridLotSizeIntelligence g_hybridLotSizer;
 CVWAPEngine           g_vwap;
 CMultiSymbolVWAPRegistry g_multiSymbolVwap; // independent closed-bar VWAP authority for every portfolio symbol
 CAdvancedVWAPIntelligence g_advancedVwap;
