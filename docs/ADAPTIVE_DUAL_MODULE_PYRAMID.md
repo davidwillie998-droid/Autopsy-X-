@@ -64,6 +64,7 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 - Add multipliers are sizing targets only. The risk budget and lot caps can reduce an add or reject it.
 - Spread and daily-loss checks gate new orders. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
 - Break-even stop changes are requests to the broker. Freeze/stops levels, market closure, execution rejection, gaps and slippage can prevent the intended protection or cause realized loss to exceed modeled stop risk.
+- Each synchronous order response is reconciled against the live position count and volume for that symbol, magic number and direction. Ambiguous placement/timeout/connection outcomes, or a mismatch between reported fill volume and observed position volume, persist an execution quarantine for that account/server/symbol. New orders remain blocked until the operator reconciles broker orders, deals and positions, then deliberately clears the corresponding `AXDM_Q_...` terminal global variable. Do not clear it merely to resume trading.
 - The current log's combined average and break-even telemetry is source-level functionality, not proof of exact broker-accounting reconciliation. Validate deal commissions, partial fills and restart recovery on the target broker before relying on it.
 
 ## 3x versus capped sizing: geometric exposure illustration
