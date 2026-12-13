@@ -831,10 +831,7 @@ struct SAxPositionState
    double         lots;
    double         initialSlPrice;
    double         initialTpPrice;
-   double         originalSlPrice;      // initialSlPrice as placed at entry - NEVER mutated by
-                                         // break-even/trailing, so R-multiple triggers (partial
-                                         // take-profit) always measure against the true original risk
-   bool           breakEvenDone;
+   double         originalSlPrice;      // original protective stop as placed at entry, retained for R-multiple attribution
    double         bestFavorablePrice;   // best price reached in favor of the position
    double         mfeCurrency;
    double         maeCurrency;
@@ -850,7 +847,6 @@ struct SAxPositionState
    int            modifyFailCount;      // consecutive failed SL/TP modify attempts on this position -
                                          // forces an execution-quality exit past a threshold, since a
                                          // position whose stops can't be reliably managed is unsafe to hold
-   bool           partialTaken;         // true once the scale-out partial close has fired
    ulong          lastAccountedDealTicket; // highest deal ticket already reflected in a recorded
                                             // trade (full or partial). Filtering by ticket rather
                                             // than time avoids same-second collisions - MT5 deal
