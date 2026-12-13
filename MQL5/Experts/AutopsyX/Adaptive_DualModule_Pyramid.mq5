@@ -24,7 +24,6 @@ input ENUM_TIMEFRAMES InpSignalTF=PERIOD_CURRENT;
 input int InpMaxSpreadPoints=40;
 input int InpDeviationPoints=20;
 input double InpDailyLossLimitPercent=3.0;
-input bool InpRequireHedgingAccount=true;
 
 input group "Module A: MA retest continuation"
 input ENUM_MA_TREND_FILTER InpMATrendFilter=MA_FILTER_SLOPE_AND_SIDE;
