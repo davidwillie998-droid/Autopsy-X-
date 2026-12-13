@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                             BrokenPegDetector.mqh|
-//| Closed-bar compression breakout classifier. Observational only. |
+//| Closed-bar compression breakout classifier. Bounded score evidence only. |
 //| Reuses existing liquidity levels and reflexive evidence.         |
 //+------------------------------------------------------------------+
 #property strict
