@@ -200,20 +200,6 @@ public:
       return(OpenMarket(symbol,newDir,lots,slPrice,tpPrice,comment,ticketOut,fillPriceOut,errorReason,latencyMs,actualLots,orderTicket,retcode));
      }
 
-   bool              ModifyStops(const string symbol,const double slPrice,const double tpPrice,string &errorReason)
-     {
-      if(!PositionSelect(symbol)) { errorReason="No position to modify"; return(false); }
-      bool ok = m_trade.PositionModify(symbol,slPrice,tpPrice);
-      uint retcode = m_trade.ResultRetcode();
-      if(!ok || retcode!=TRADE_RETCODE_DONE)
-        {
-         errorReason = StringFormat("Modify failed: %u %s",retcode,m_trade.ResultRetcodeDescription());
-         return(false);
-        }
-      errorReason="";
-      return(true);
-     }
-
    //--- pending stop entry (spec section 19: "OPTIONAL BUY STOP / OPTIONAL SELL STOP"). Confirms   ---
    //--- the order genuinely exists in the terminal's order list afterward via OrderSelect - a       ---
    //--- successful CTrade send() result alone is never trusted, same discipline as OpenMarket. ---
