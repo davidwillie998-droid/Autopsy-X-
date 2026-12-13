@@ -534,7 +534,7 @@ void ManageBasket()
          GlobalVariableDel(g_initialRiskKey);
       return;
      }
-   if(!DailyLossAllowed()) return; // Existing broker stops remain active during lockout.
+   bool newRiskAllowed=DailyLossAllowed(); // Existing positions remain managed after a daily lockout.
    double swingHigh=0.0;
    if(StructureDown(swingHigh))
      {
@@ -563,7 +563,7 @@ void ManageBasket()
    if(count<=0) return;
    LogBasket(p,stop);
    UpdateDashboard(p,stop);
-   if(adds>=InpMaxAdds || count>=InpMaxAdds+1 || !SpreadAllowed()) return;
+   if(!newRiskAllowed || adds>=InpMaxAdds || count>=InpMaxAdds+1 || !SpreadAllowed()) return;
    if(BasketFloatingNet(p)<=0.0) return; // Profit-only additions.
    MqlTick tick;
    if(!SymbolInfoTick(g_symbol,tick)) return;
@@ -613,7 +613,7 @@ int OnInit()
    if(GlobalVariableCheck(g_initialRiskKey))
       g_initialRiskMoney=GlobalVariableGet(g_initialRiskKey);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
-   if(InpMaxAdds<0 || InpInitialRiskPercent<=0.0 ||
+   if(InpMaxAdds<0 || InpMaxAdds>4 || InpInitialRiskPercent<=0.0 ||
       InpMaxBasketRiskR<=0.0 || InpMaxSingleAddRiskR<=0.0 ||
       InpMaxSingleAddLots<=0.0 || InpMaxBasketLots<=0.0 ||
       InpFirstAddMultiplier<=1.0 || InpMinimumAddMultiplier<=1.0 ||
