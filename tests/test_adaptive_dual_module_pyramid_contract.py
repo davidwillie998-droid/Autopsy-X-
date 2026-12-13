@@ -112,6 +112,34 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
     def test_indicator_initialization_failure_releases_created_handles(self):
         self.assertIn("if(g_maA!=INVALID_HANDLE) IndicatorRelease(g_maA);", self.source)
 
+    def test_pre_order_intent_journal_is_flushed_and_reconciled(self):
+        self.assertIn("WriteOrderJournal(", self.source)
+        self.assertIn("GlobalVariablesFlush();", self.source)
+        self.assertIn("ReconcileStartupModule(", self.source)
+        self.assertIn("STARTUP_ORDER_AMBIGUOUS", self.source)
+        self.assertIn("AXJ_%I64u_%I64u_%I64u_%s", self.source)
+
+    def test_initial_r_is_persisted_inside_confirmed_order_path(self):
+        self.assertIn("if(initialOrder)", self.source)
+        self.assertIn("GlobalVariableSet(RKey(magic),initialRisk);", self.source)
+
+    def test_break_even_is_mandatory_and_post_fill_risk_is_rechecked(self):
+        self.assertNotIn("InpMoveStopToBreakEvenAfterEveryAdd", self.source)
+        self.assertIn("POST_FILL_RISK_CAP_BREACH", self.source)
+        self.assertIn("double postFillRisk=BasketRiskMoney(verified,dir);", self.source)
+
+    def test_stop_updates_preserve_existing_take_profit(self):
+        self.assertIn("double existingTP=PositionGetDouble(POSITION_TP);", self.source)
+        self.assertIn("PositionModify(b.tickets[i],proposed,existingTP)", self.source)
+
+    def test_stop_prices_align_to_symbol_tick_size(self):
+        self.assertIn("SYMBOL_TRADE_TICK_SIZE", self.source)
+        self.assertIn("NormalizeStopPrice(", self.source)
+
+    def test_basket_risk_rejects_wrong_side_or_wrong_direction_stops(self):
+        self.assertIn("sl>=open", self.source)
+        self.assertIn("sl<=open", self.source)
+
     def test_documentation_discloses_validation_gaps(self):
         self.assertIn("MetaEditor compile: NOT RUN", self.doc)
         self.assertIn("Strategy Tester: NOT RUN", self.doc)
