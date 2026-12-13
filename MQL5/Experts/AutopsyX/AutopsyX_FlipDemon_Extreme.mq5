@@ -761,10 +761,25 @@ void AxUpdateHoldingStructures(void)
 
 void AxUpdateMacroHoldingAssessment(const string symbol,const ENUM_AX_DIR heldDirection)
   {
+   // Clear the previous symbol's result before every lookup. A missing adapter
+   // or failed refresh must never let another symbol inherit stale macro evidence.
+   g_macroHoldingAssessment.advisoryDirection=AX_MACRO_SWING_DIR_NEUTRAL;
+   g_macroHoldingAssessment.supportingCount=0;
+   g_macroHoldingAssessment.opposingCount=0;
+   g_macroHoldingAssessment.supportingScore=0.0;
+   g_macroHoldingAssessment.opposingScore=0.0;
+   g_macroHoldingAssessment.macroAligned=false;
+   g_macroHoldingAssessment.macroOpposed=false;
+   g_macroHoldingAssessment.dataQualified=false;
+   g_macroHoldingAssessment.latestPublicationTime=0;
+   g_macroHoldingAssessment.reason="MACRO_EVIDENCE_UNAVAILABLE_OR_STALE";
+   g_macroHoldingAssessmentReady=false;
+   g_macroHoldingDirection=AX_MACRO_SWING_DIR_NEUTRAL;
    if(heldDirection!=AX_DIR_BUY && heldDirection!=AX_DIR_SELL)
       return;
    int direction=(heldDirection==AX_DIR_BUY)?AX_MACRO_SWING_DIR_BULLISH:
                                                 AX_MACRO_SWING_DIR_BEARISH;
+   g_macroHoldingDirection=direction;
    SAxMacroSwingAssessment assessment;
    if(!g_multiSymbolMacroHolding.Evaluate(symbol,direction,TimeCurrent(),assessment))
       return;
@@ -806,6 +821,28 @@ bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
              d1==AX_STRUCT_TREND_BULLISH &&
              h4==AX_STRUCT_TREND_BULLISH);
    return(false);
+  }
+
+
+bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
+  {
+   int opposingStructureCount=0;
+   if(heldDirection==AX_DIR_BUY)
+     {
+      if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+     }
+   else if(heldDirection==AX_DIR_SELL)
+     {
+      if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+     }
+   else
+      return(false);
+   return(AxMacroConfirmsStructuralReversal(g_macroHoldingAssessment,
+                                             opposingStructureCount));
   }
 
 double AxRiskPercentForMode(void)
@@ -7770,21 +7807,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
             InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
             g_lastClosedBarClose,currentPrice,structureThesisInvalidated);
-         int opposingStructureCount=0;
-         if(live.direction==AX_DIR_BUY)
-           {
-            if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
-            if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
-            if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
-           }
-         else
-           {
-            if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
-            if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
-            if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
-           }
-         if(!decision.shouldExit &&
-            AxMacroConfirmsStructuralReversal(g_macroHoldingAssessment,opposingStructureCount))
+         if(!decision.shouldExit && AxMacroConfirmedStructureExit(live.direction))
            {
             decision.shouldExit=true;
             decision.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
@@ -9102,10 +9125,16 @@ void AxProcessTick(void)
          //--- before that wiring exists would silently never fire, which is documented here rather
          //--- than left to be discovered.
          ENUM_AX_VWAP_EXIT_MODE effectiveVwapExitMode = InpUseVWAPExit ? g_effectiveVwapExitMode : AX_VWAP_EXIT_OFF;
+         bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
          SAxExitDecision dec = g_exit.Evaluate(g_posState,g_md,g_mom,g_micro,score,InpMaxSpreadPoints,
                                                 effectiveVwapExitMode,isNewBarThisTick,g_vwapValue,
                                                 g_lastClosedBarClose,0.0,
-                                                AxHoldingThesisInvalidated(g_posState.dir));
+                                                holdingStructureInvalidated);
+         if(!dec.shouldExit && AxMacroConfirmedStructureExit(g_posState.dir))
+           {
+            dec.shouldExit=true;
+            dec.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
+           }
          // Chandelier breach closes the full position. It never modifies the
          // initial broker protective stop and never performs a trailing-stop move.
          if(!dec.shouldExit && InpEnableAdvancedTrendSuite)
