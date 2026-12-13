@@ -44,7 +44,14 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("ACCOUNT_EQUITY", self.source)
         self.assertIn("OrderCalcProfit", self.source)
         self.assertIn("LotsFromRisk(", self.source)
-        self.assertIn("InpMaxRiskPercentPerBasket=2.0", self.source)
+        self.assertIn("AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentA/100.0", self.source)
+        self.assertIn("AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentB/100.0", self.source)
+        self.assertNotIn("InpMaxRiskPercentPerBasket", self.source)
+
+    def test_fixed_two_percent_basket_ceiling_is_removed(self):
+        self.assertNotIn("InpMaxRiskPercentPerBasket", self.source)
+        self.assertIn("equity*riskBudgetPercent/100.0", self.source)
+        self.assertIn("AccountInfoDouble(ACCOUNT_EQUITY)*riskBudgetPercent/100.0", self.source)
 
     def test_limits_and_costs_are_explicit(self):
         self.assertIn("InpMaxTotalLotsA=10.0", self.source)
