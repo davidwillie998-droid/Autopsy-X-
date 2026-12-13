@@ -72,6 +72,8 @@ private:
       return(true);
      }
 
+   // Method index: 0=SMA, 1=EMA, 2=DEMA, 3=TEMA, 4=WMA,
+   // 5=VWMA, 6=HMA, 7=LSMA, 8=ALMA, 9=T3.
    bool BuildMA(const int method,const MqlRates &rates[],const int count,
                 const int period,double &out[]) const
      {
