@@ -215,7 +215,13 @@ void ReadBasket(const ulong magic,SModuleBasket &b)
       b.count++;
      }
    if(b.lots>0.0) b.average=weighted/b.lots;
-   b.stop=(b.sells>0?minStop:maxStop);
+   bool everyTicketHasStop=(b.count>0);
+   for(int k=0;k<ArraySize(b.tickets);k++)
+     {
+      if(!PositionSelectByTicket(b.tickets[k]) || PositionGetDouble(POSITION_SL)<=0.0)
+        {everyTicketHasStop=false;break;}
+     }
+   b.stop=(everyTicketHasStop?(b.sells>0?minStop:maxStop):0.0);
    string key=RKey(magic);
    b.initialR=(GlobalVariableCheck(key)?GlobalVariableGet(key):0.0);
    if(b.count==0 && GlobalVariableCheck(key)) GlobalVariableDel(key);
@@ -445,6 +451,15 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
       return(false);
      }
    if(!SpreadOK() || !DailyRiskOK()) return(false);
+   double minStop=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_STOPS_LEVEL)*PointSize();
+   MqlTick validationTick;
+   if(!SymbolInfoTick(g_symbol,validationTick) || stop<=0.0) return(false);
+   if((direction>0 && (stop>=validationTick.bid-minStop || stop>=validationTick.ask)) ||
+      (direction<0 && (stop<=validationTick.ask+minStop || stop<=validationTick.bid)))
+     {
+      PrintFormat("%s INVALID_INITIAL_OR_ADD_STOP stop=%.5f",tag,stop);
+      return(false);
+     }
    int beforeCount=0;
    double beforeLots=ModuleLots(magic,direction,beforeCount);
    g_trade.SetExpertMagicNumber(magic);
@@ -486,7 +501,7 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
 void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
                              const int maxAdds,const double maxLots,const double riskBudgetPercent,
                              const double multiplier,const double multiplierCap,const double atrStep,
-                             const double widen,const double atr,const double ma)
+                             const double widen,const double atr,const double ma,const bool allowAdds)
   {
    SModuleBasket b;ReadBasket(magic,b);
    if(b.count==0) return;
@@ -500,10 +515,14 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
       double trail=(dir>0?ma-atr*InpStopATRMultipleA:ma+atr*InpStopATRMultipleA);
       if(dir>0) proposedStop=MathMax(proposedStop,trail);
       else proposedStop=MathMin(proposedStop,trail);
-      ModifyBasketStops(b,dir,proposedStop);
+      if(!ModifyBasketStops(b,dir,proposedStop))
+        {
+         PrintFormat("%s TRAIL_PROTECTION_UNCONFIRMED, additions blocked",label);
+         return;
+        }
       ReadBasket(magic,b);
      }
-   if((moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;
+   if(!allowAdds || (moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;
    int adds=b.count-1;
    if(adds>=maxAdds || b.net<=0.0 || atr<=0.0 || !DailyRiskOK() || !SpreadOK()) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
@@ -514,6 +533,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double riskCap=equity*MathMin(riskBudgetPercent,InpMaxRiskPercentPerBasket)/100.0;
    double basketRisk=BasketRiskMoney(b,dir);
+   if(basketRisk==DBL_MAX) {Print(label," invalid basket risk, additions blocked.");return;}
    if(basketRisk>=riskCap || basketRisk>=DBL_MAX) return;
    double remaining=riskCap-basketRisk;
    double proposedLots=MathMin(b.lastLots*MathMin(multiplier,multiplierCap),maxLots-b.lots);
@@ -567,6 +587,10 @@ void TryEntryA()
    double entry=(dir>0?t.ask:t.bid);
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentA,InpMaxRiskPercentPerBasket)/100.0;
    double lots=LotsFromRisk(dir,riskMoney,entry,stop);
+   double maxAllowed=InpMaxTotalLotsA;
+   int existingCount=0;
+   double existingLots=ModuleLots(InpMagicA,dir,existingCount);
+   lots=NormalizeVolume(MathMin(lots,MathMax(0.0,maxAllowed-existingLots)));
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
@@ -588,6 +612,9 @@ void TryEntryB()
    double entry=(dir>0?t.ask:t.bid);
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentB,InpMaxRiskPercentPerBasket)/100.0;
    double lots=LotsFromRisk(dir,riskMoney,entry,stop);
+   int existingCount=0;
+   double existingLots=ModuleLots(InpMagicB,dir,existingCount);
+   lots=NormalizeVolume(MathMin(lots,MathMax(0.0,InpMaxTotalLotsB-existingLots)));
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
@@ -645,7 +672,17 @@ int OnInit()
    g_htfMA=iMA(g_symbol,InpHigherTF,InpHigherMAPeriod,0,MODE_EMA,PRICE_CLOSE);
    if(g_maA==INVALID_HANDLE || g_atrA==INVALID_HANDLE || g_maB==INVALID_HANDLE ||
       g_atrB==INVALID_HANDLE || g_wprB==INVALID_HANDLE || g_htfMA==INVALID_HANDLE)
+     {
+      if(g_maA!=INVALID_HANDLE) IndicatorRelease(g_maA);
+      if(g_atrA!=INVALID_HANDLE) IndicatorRelease(g_atrA);
+      if(g_maB!=INVALID_HANDLE) IndicatorRelease(g_maB);
+      if(g_atrB!=INVALID_HANDLE) IndicatorRelease(g_atrB);
+      if(g_wprB!=INVALID_HANDLE) IndicatorRelease(g_wprB);
+      if(g_htfMA!=INVALID_HANDLE) IndicatorRelease(g_htfMA);
+      g_maA=INVALID_HANDLE;g_atrA=INVALID_HANDLE;g_maB=INVALID_HANDLE;
+      g_atrB=INVALID_HANDLE;g_wprB=INVALID_HANDLE;g_htfMA=INVALID_HANDLE;
       return(INIT_FAILED);
+     }
    MqlDateTime dt;TimeToStruct(TimeTradeServer(),dt);
    g_dayKey=dt.year*1000+dt.day_of_year;
    if(GlobalVariableCheck(g_dailyPrefix+"_KEY") &&
@@ -682,7 +719,7 @@ void OnDeinit(const int reason)
 
 void OnTick()
   {
-   if(!NewBar()) return;
+   bool newBar=NewBar();
    double maA=0.0,atrA=0.0,maB=0.0,atrB=0.0;
    ReadIndicator(g_maA,0,1,maA);
    ReadIndicator(g_atrA,0,1,atrA);
@@ -691,11 +728,11 @@ void OnTick()
    // Existing positions remain protected even when a module is switched off.
    ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
                            InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
-                           InpAddATRStepA,InpAddStepWidenA,atrA,maA);
+                           InpAddATRStepA,InpAddStepWidenA,atrA,maA,newBar);
    ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
                            InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
-                           InpAddATRStepB,InpAddStepWidenB,atrB,maB);
-   if(InpEnableModuleA) TryEntryA();
-   if(InpEnableModuleB) TryEntryB();
+                           InpAddATRStepB,InpAddStepWidenB,atrB,maB,newBar);
+   if(newBar && InpEnableModuleA) TryEntryA();
+   if(newBar && InpEnableModuleB) TryEntryB();
   }
 //+------------------------------------------------------------------+
