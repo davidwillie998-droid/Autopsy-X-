@@ -722,6 +722,8 @@ require("AxSaveVirtualExitState(newTicket,true)" in ea
         and "PositionSelectByTicket(expectedTicket)" in ea
         and "RecordRecoveredProtectionStop" in ea
         and "g_virtualExitRegistry.RecordBreakEven(" not in ea
+        and "RecordBreakEven(" not in virtual_exit
+        and "record.breakEvenDone=true;" not in virtual_exit
         and "g_exit.CheckBreakEven(" not in ea
         and "AxManageHedgingBreakEvenTickets(" not in ea
         and "AxManageHedgingTrailingTickets(" not in ea
