@@ -30,6 +30,8 @@ class ChfjpyH1PyramidContractTests(unittest.TestCase):
         self.assertIn("InpAdd2DistancePips=31.0", self.source)
         self.assertIn("InpAdd3DistancePips=45.0", self.source)
         self.assertIn("InpAdd4DistancePips=46.0", self.source)
+        self.assertIn("InpAddBeyondFourthIncrementPips=8.0", self.source)
+        self.assertIn("InpAddBeyondFourthIncrementPips", self.source)
         self.assertIn("InpMaxAdds=4", self.source)
 
     def test_tapered_lots_remain_bounded_by_risk_and_lot_caps(self):
