@@ -55,7 +55,7 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
 
     def test_disabled_module_positions_remain_managed(self):
         self.assertIn("Existing positions remain protected even when a module is switched off", self.source)
-        self.assertIn("if((moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;", self.source)
+        self.assertIn("if(!allowAdds || (moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;", self.source)
 
     def test_daily_loss_lock_is_persisted_across_restarts(self):
         self.assertIn("AXDM_D_", self.source)
@@ -92,7 +92,7 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertNotIn("if(!InpRequireHedgingAccount ||", self.source)
 
     def test_initial_entries_respect_module_total_lot_caps(self):
-        self.assertIn("InpMaxTotalLotsA-existingLots", self.source)
+        self.assertIn("double maxAllowed=InpMaxTotalLotsA;", self.source)
         self.assertIn("InpMaxTotalLotsB-existingLots", self.source)
 
     def test_protection_is_checked_each_tick_and_adds_remain_new_bar_gated(self):
