@@ -26,11 +26,10 @@ class OnnxShadowContracts(unittest.TestCase):
         self.assertIn("ONNX_DATA_TYPE_FLOAT", self.engine)
         self.assertIn("const ulong inputShape[]={1,AX_ONNX_INPUT_FEATURES}", self.engine)
         self.assertIn("const ulong outputShape[]={1,AX_ONNX_OUTPUTS}", self.engine)
-        self.assertIn("#define AX_ONNX_OUTPUTS 6", self.engine)
-        self.assertIn("#define AX_ONNX_MODEL_VERSION \"AX-OHLC3-DUALDIR6-v2\"", self.engine)
+        self.assertIn("#define AX_ONNX_OUTPUTS 2", self.engine)
+        self.assertIn("#define AX_ONNX_MODEL_VERSION \"AX-OHLC3-DUALDIR2-v3\"", self.engine)
         self.assertIn("directionUp10Probability=output[0]", self.engine)
         self.assertIn("directionUp20Probability=output[1]", self.engine)
-        self.assertIn("executionDifficultyProbability=output[5]", self.engine)
         self.assertIn("ONNX_NO_CONVERSION", self.engine)
 
     def test_closed_bar_features_are_symbol_and_timeframe_owned(self):
