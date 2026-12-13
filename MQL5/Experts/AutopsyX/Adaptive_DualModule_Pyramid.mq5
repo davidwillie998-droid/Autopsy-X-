@@ -76,6 +76,7 @@ datetime g_lastBar=0;
 double g_dayStartEquity=0.0;
 int g_dayKey=-1;
 bool g_dailyLock=false;
+string g_dailyPrefix="";
 
 struct SModuleBasket
   {
@@ -130,10 +131,14 @@ bool DailyRiskOK()
       g_dayKey=key;
       g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
       g_dailyLock=false;
+      GlobalVariableSet(g_dailyPrefix+"_KEY",(double)g_dayKey);
+      GlobalVariableSet(g_dailyPrefix+"_EQUITY",g_dayStartEquity);
+      GlobalVariableSet(g_dailyPrefix+"_LOCK",0.0);
      }
    if(g_dayStartEquity<=0.0) return(false);
    double dd=100.0*(g_dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY))/g_dayStartEquity;
    if(dd>=InpDailyLossLimitPercent) g_dailyLock=true;
+   if(g_dailyLock) GlobalVariableSet(g_dailyPrefix+"_LOCK",1.0);
    return(!g_dailyLock);
   }
 
@@ -502,6 +507,7 @@ int CountModuleBaskets()
 int OnInit()
   {
    g_symbol=_Symbol;
+   g_dailyPrefix=StringFormat("AXDM_DAY_%I64u",(ulong)AccountInfoInteger(ACCOUNT_LOGIN));
    g_tf=(InpSignalTF==PERIOD_CURRENT?(ENUM_TIMEFRAMES)_Period:InpSignalTF);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
    if(!InpEnableModuleA && !InpEnableModuleB) return(INIT_PARAMETERS_INCORRECT);
@@ -533,7 +539,21 @@ int OnInit()
       return(INIT_FAILED);
    MqlDateTime dt;TimeToStruct(TimeTradeServer(),dt);
    g_dayKey=dt.year*1000+dt.day_of_year;
-   g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+   if(GlobalVariableCheck(g_dailyPrefix+"_KEY") &&
+      (int)GlobalVariableGet(g_dailyPrefix+"_KEY")==g_dayKey &&
+      GlobalVariableCheck(g_dailyPrefix+"_EQUITY"))
+     {
+      g_dayStartEquity=GlobalVariableGet(g_dailyPrefix+"_EQUITY");
+      g_dailyLock=(GlobalVariableCheck(g_dailyPrefix+"_LOCK") && GlobalVariableGet(g_dailyPrefix+"_LOCK")>0.5);
+     }
+   else
+     {
+      g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+      g_dailyLock=false;
+      GlobalVariableSet(g_dailyPrefix+"_KEY",(double)g_dayKey);
+      GlobalVariableSet(g_dailyPrefix+"_EQUITY",g_dayStartEquity);
+      GlobalVariableSet(g_dailyPrefix+"_LOCK",0.0);
+     }
    g_lastBar=iTime(g_symbol,g_tf,0);
    PrintFormat("Adaptive DualModule initialized symbol=%s timeframe=%s A=%s B=%s",
                g_symbol,EnumToString(g_tf),string(InpEnableModuleA),string(InpEnableModuleB));
