@@ -526,7 +526,7 @@ void ReconcileStartupModule(const ulong magic,const string label)
                if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
                if(PositionGetString(POSITION_SYMBOL)!=g_symbol ||
                   (ulong)PositionGetInteger(POSITION_MAGIC)!=magic ||
-                  (int)PositionGetInteger(POSITION_TYPE)!=(dir>0?POSITION_TYPE_BUY:POSITION_TYPE_SELL)) continue;
+                  (int)PositionGetInteger(POSITION_TYPE)!=(dir>0?(int)POSITION_TYPE_BUY:(int)POSITION_TYPE_SELL)) continue;
                datetime opened=(datetime)PositionGetInteger(POSITION_TIME);
                if(oldest==0 || opened<oldestTime || (opened==oldestTime && ticket<oldest))
                  {oldest=ticket;oldestTime=opened;oldestPrice=PositionGetDouble(POSITION_PRICE_OPEN);}
@@ -650,7 +650,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    if(b.count==0) return;
    if(b.buys>0 && b.sells>0) return;
    int dir=(b.buys>0?1:-1);
-   LogModuleState(label,b,magic,dir);
+   if(allowAdds) LogModuleState(label,b,magic,dir);
    if(b.stop<=0.0) {Print(label," safety: missing stop, additions blocked.");return;}
    double proposedStop=b.stop;
    if(moduleA && InpEnableMAStopTrail && ma>0.0)
