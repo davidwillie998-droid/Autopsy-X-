@@ -68,3 +68,38 @@ ONNX failure means no ONNX evidence. It must never bypass existing execution eli
 The reference implementation is `python/autopsy_research/onnx_features.py`. It accepts exactly four CLOSED bars ordered newest first and returns a float32 tensor of shape `[1,12]`. Unit tests in `python/tests/test_onnx_features.py` lock the feature order, normalisation, shape and invalid-data behavior.
 
 This is a reference contract, not yet proof of terminal parity. Before approving a model, export identical timestamped OHLC fixtures from MT5 and Python and compare all twelve float32 features exactly (or within a documented float32 tolerance). The model training pipeline must import this function rather than duplicate feature calculations.
+
+
+## Training target definition
+
+The first research target set uses both 10-bar and 20-bar forward horizons. The
+Python reference is `python/autopsy_research/onnx_labels.py`; the default
+horizons and schema version are explicit in that module.
+
+For each origin bar t and horizon h, the directional outcome is calculated
+from the close at t+h relative to the close at t. The neutral band is the
+larger of (a) a configurable ATR-scaled minimum move at t and (b) the
+round-trip transaction cost estimate at t. A move above the band is labelled
+up (1); a move below the negative band is labelled down (0). A move inside
+the band is masked from directional loss rather than being incorrectly
+treated as a down move. Rows without a complete future horizon are also
+masked.
+
+The label builder accepts chronological closes, ATR and round-trip cost
+estimates. Feature rows must remain strictly causal and must not include
+future bars. Training and validation splits must be chronological, with
+purging/embargo of at least the longest label horizon at split boundaries.
+Fit normalisers and any calibration only on the training fold. Do not treat
+overlapping 10/20-bar labels as independent observations when estimating
+uncertainty.
+
+The 0.25 ATR default is a configurable research starting point, not a
+universal market threshold. It must be selected inside training folds and
+reported per symbol/timeframe. Costs must reflect the relevant broker,
+instrument, spread, commission and expected slippage. The target generator
+does not create a profitability claim or authorize execution.
+
+The current MQL5 serving adapter still has its earlier five-output contract.
+It must be revised to expose separate 10-bar and 20-bar direction outputs
+before a trained dual-horizon artifact can be loaded. Until that serving
+contract is updated and native-tested, no ONNX model should be promoted.
