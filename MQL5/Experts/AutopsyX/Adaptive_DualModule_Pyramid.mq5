@@ -346,7 +346,7 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
    double risk=BasketRiskMoney(b,magic,direction,b.stop);
    double riskR=(b.initialR>0.0 && risk<DBL_MAX?risk/b.initialR:0.0);
    PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f BE=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
-               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,b.average,b.net,riskR,
+               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,CombinedBreakEven(b,direction),b.net,riskR,
                (equity>0.0 && risk<DBL_MAX?100.0*risk/equity:0.0));
    for(int i=0;i<ArraySize(b.tickets);i++)
      {
@@ -354,9 +354,21 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
       double entry=PositionGetDouble(POSITION_PRICE_OPEN);
       double projected=0.0;
       ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-      if(OrderCalcProfit(type,g_symbol,PositionGetDouble(POSITION_VOLUME),entry,entry,projected))
-         PrintFormat("%s RETRACE_ENTRY %.5f currentAtEntry=%.2f",label,entry,projected);
-     }
+      double projected=0.0;
+      ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+      bool valid=true;
+      for(int q=0;q<ArraySize(b.tickets);q++)
+        {
+         if(!PositionSelectByTicket(b.tickets[q])) {valid=false;break;}
+         double leg=0.0;
+         if(!OrderCalcProfit(type,g_symbol,PositionGetDouble(POSITION_VOLUME),
+                             PositionGetDouble(POSITION_PRICE_OPEN),entry,leg)) {valid=false;break;}
+         projected+=leg+PositionGetDouble(POSITION_SWAP)+
+                    DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+        }
+      if(valid) PrintFormat("%s RETRACE_ENTRY %.5f basketNet=%.2f equityLossPct=%.3f",
+                            label,entry,projected,
+                            (equity>0.0 && projected<0.0?100.0*MathAbs(projected)/equity:0.0));
   }
 
 bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
