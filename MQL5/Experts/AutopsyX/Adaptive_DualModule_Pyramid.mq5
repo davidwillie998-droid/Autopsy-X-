@@ -63,7 +63,6 @@ input double InpMaxTotalLotsB=5.0;
 
 input group "Common basket protection"
 input double InpMaxRiskPercentPerBasket=2.0;
-input bool InpMoveStopToBreakEvenAfterEveryAdd=true;
 input bool InpIncludeSwapAndCommission=true;
 input bool InpEnableMAStopTrail=true;
 
@@ -182,10 +181,10 @@ string RKey(const ulong magic)
 
 string JournalKey(const ulong magic,const string field)
   {
-   return(StringFormat("AXDM_J_%I64u_%I64u_%I64u_%s",
+   return(StringFormat("AXJ_%I64u_%I64u_%I64u_%s",
                        (ulong)AccountInfoInteger(ACCOUNT_LOGIN),
                        TextHash(AccountInfoString(ACCOUNT_SERVER)+"|"+g_symbol),
-                       magic,field));
+                       TextHash(LongToString((long)magic)),field));
   }
 
 void ClearOrderJournal(const ulong magic)
@@ -247,7 +246,9 @@ void ReadBasket(const ulong magic,SModuleBasket &b)
       b.lots+=vol; weighted+=vol*open;
       b.net+=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP)+DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
       double sl=PositionGetDouble(POSITION_SL);
-      if(sl>0.0)
+      bool validSide=(type==POSITION_TYPE_BUY?sl>0.0 && sl<open:
+                                                   sl>open);
+      if(validSide)
         {
          if(minStop==0.0 || sl<minStop) minStop=sl;
          if(maxStop==0.0 || sl>maxStop) maxStop=sl;
@@ -262,7 +263,13 @@ void ReadBasket(const ulong magic,SModuleBasket &b)
    bool everyTicketHasStop=(b.count>0);
    for(int k=0;k<ArraySize(b.tickets);k++)
      {
-      if(!PositionSelectByTicket(b.tickets[k]) || PositionGetDouble(POSITION_SL)<=0.0)
+      if(!PositionSelectByTicket(b.tickets[k]))
+        {everyTicketHasStop=false;break;}
+      ENUM_POSITION_TYPE ticketType=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      double ticketStop=PositionGetDouble(POSITION_SL);
+      double ticketOpen=PositionGetDouble(POSITION_PRICE_OPEN);
+      if(ticketType==POSITION_TYPE_BUY ? (ticketStop<=0.0 || ticketStop>=ticketOpen) :
+                                         (ticketStop<=ticketOpen))
         {everyTicketHasStop=false;break;}
      }
    b.stop=(everyTicketHasStop?(b.sells>0?minStop:maxStop):0.0);
@@ -358,7 +365,9 @@ double BasketRiskMoney(const SModuleBasket &b,const int direction)
       double vol=PositionGetDouble(POSITION_VOLUME);
       double open=PositionGetDouble(POSITION_PRICE_OPEN);
       double sl=PositionGetDouble(POSITION_SL);
-      if(sl<=0.0) return(DBL_MAX);
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((direction>0 && (type!=POSITION_TYPE_BUY || sl<=0.0 || sl>=open)) ||
+         (direction<0 && (type!=POSITION_TYPE_SELL || sl<=open))) return(DBL_MAX);
       double risk=MoneyRiskForLots(direction,vol,open,sl);
       if(risk==DBL_MAX) return(DBL_MAX);
       total+=risk;
@@ -393,7 +402,6 @@ bool ModifyBasketStops(const SModuleBasket &b,const int direction,double propose
   {
    MqlTick t;
    if(!SymbolInfoTick(g_symbol,t)) return(false);
-   int digits=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
    double point=PointSize();
    long stopLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_STOPS_LEVEL);
    long freezeLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_FREEZE_LEVEL);
