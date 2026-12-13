@@ -21,6 +21,7 @@
 #include "ExitEngine.mqh"
 #include "MultiSymbolRiskRegistry.mqh"
 #include "AdvancedTrendSuite.mqh"
+#include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -320,6 +321,7 @@ public:
    // structure. Missing history is unavailable evidence, never a reversal signal.
    bool EvaluateHoldingExit(const SAxPositionState &state,CExitEngine &exitEngine,
                             const double maxSpreadPoints,
+                            const SAxMacroSwingAssessment &macroAssessment,
                             SAxExitDecision &decision) const
      {
       decision.shouldExit=false;
@@ -340,15 +342,23 @@ public:
 
       // Holding authority requires all three independent higher-timeframe
       // structure readers to reject the held direction on their own symbol.
-      bool structureConfirmsReversal=
-         (!m_w1.AllowsDirection(state.dir) &&
-          !m_d1.AllowsDirection(state.dir) &&
-          !m_h4.AllowsDirection(state.dir));
+      int opposingStructureCount=0;
+      if(!m_w1.AllowsDirection(state.dir)) opposingStructureCount++;
+      if(!m_d1.AllowsDirection(state.dir)) opposingStructureCount++;
+      if(!m_h4.AllowsDirection(state.dir)) opposingStructureCount++;
+      bool structureConfirmsReversal=(opposingStructureCount==3);
+      bool macroConfirmsReversal=AxMacroConfirmsStructuralReversal(
+         macroAssessment,opposingStructureCount);
       double currentPrice=(state.dir==AX_DIR_BUY)?bid:ask;
       decision=exitEngine.Evaluate(state,m_market,m_momentum,m_microstructure,m_score,
                                    maxSpreadPoints,AX_VWAP_EXIT_OFF,false,0.0,
                                    lastClosedBarClose,currentPrice,
-                                   structureConfirmsReversal);
+                                   structureConfirmsReversal || macroConfirmsReversal);
+      if(!decision.shouldExit && macroConfirmsReversal)
+        {
+         decision.shouldExit=true;
+         decision.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
+        }
       return(true);
      }
 
