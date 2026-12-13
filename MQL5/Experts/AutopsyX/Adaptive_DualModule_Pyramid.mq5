@@ -563,7 +563,7 @@ void ReconcileStartupModule(const ulong magic,const string label)
      }
   }
 
-bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
+bool OpenModuleOrder(const ulong magic,const int direction,const double lots,double stop,const string tag)
   {
    if(GlobalVariableCheck(g_quarantineKey) && GlobalVariableGet(g_quarantineKey)>0.5)
      {
