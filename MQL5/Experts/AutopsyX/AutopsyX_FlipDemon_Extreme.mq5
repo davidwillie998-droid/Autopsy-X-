@@ -4896,6 +4896,28 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    return(true);
   }
 
+// Converts the live directional evidence into a progressive anti-martingale tier factor.
+// The configured multiplier is only the upper progression factor; the actual add is
+// independently capped by fresh monetary survival capacity, portfolio risk and margin.
+double AxOpportunityPyramidMultiplier(const SAxScore &score,
+                                      const ENUM_AX_DIR campaignDirection)
+  {
+   if(score.action!=campaignDirection ||
+      (campaignDirection!=AX_DIR_BUY && campaignDirection!=AX_DIR_SELL) ||
+      !MathIsValidNumber(InpPyramidLotMultiplier) ||
+      InpPyramidLotMultiplier<=1.0 || InpPyramidLotMultiplier>5.0)
+      return(0.0);
+   double directional=(campaignDirection==AX_DIR_BUY)?score.buyScore:score.sellScore;
+   if(!MathIsValidNumber(directional) || !MathIsValidNumber(score.scoreGap) ||
+      !MathIsValidNumber(score.minimumScoreToAct) ||
+      !MathIsValidNumber(score.minimumGapToAct) ||
+      directional<score.minimumScoreToAct || score.scoreGap<score.minimumGapToAct)
+      return(0.0);
+   double evidence=AxClampD(0.60*AxClampD(directional/100.0,0.0,1.0)+
+                            0.40*AxClampD(score.scoreGap/100.0,0.0,1.0),0.0,1.0);
+   return(1.0+(InpPyramidLotMultiplier-1.0)*evidence);
+  }
+
 // Broker-confirmed pyramid continuation for single-symbol NETTING, EXCHANGE and HEDGING accounts.
 // Hedging adds receive a fresh account-wide ticket lifecycle audit before submission and
 // durable per-leg registration after the broker confirms the new position.
@@ -5138,7 +5160,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    double survivalAllowedLots=0.0;
    double pyramidAllocation=0.0;
    string pyramidAllocationReason="";
-   if(!g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
+   if(lockedCampaignSnapshot.score.action!=campaign.dir ||
+      !g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
                                              pyramidAllocation,pyramidAllocationReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -5761,9 +5784,12 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       double maxLot=SymbolInfoDouble(group.symbol,SYMBOL_VOLUME_MAX);
       if(step<=0.0 || minLot<=0.0 || maxLot<minLot)
          continue;
+      double pyramidProgression=AxOpportunityPyramidMultiplier(snapshot.score,group.direction);
+      if(pyramidProgression<=1.0)
+         continue;
       double tierLots=g_multiSymbolPyramidEngines.CalculateTierVolume(
          group.symbol,group.baseTierLots,group.tierCount+1,
-         AX_PYRAMID_MULTIPLIER,InpPyramidLotMultiplier,0.0,"");
+         AX_PYRAMID_MULTIPLIER,pyramidProgression,0.0,"");
       if(!MathIsValidNumber(tierLots) || tierLots<=0.0)
          continue;
       tierLots=MathFloor((tierLots+1e-10)/step)*step;
@@ -5791,7 +5817,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       double pyramidAllocation=0.0;
       string pyramidAllocationReason="";
       if(!g_multiSymbolPortfolio.GetSnapshot(group.symbol,pyramidSnapshot) ||
-         !pyramidSnapshot.signalReady ||
+         !pyramidSnapshot.signalReady || pyramidSnapshot.score.action!=group.direction ||
          !g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
                                                 pyramidAllocation,pyramidAllocationReason))
          continue;
@@ -8831,9 +8857,17 @@ void AxProcessTick(void)
             double atr=0.0;
             bool atrRead=g_multiSymbolPyramidEngines.ReadClosedAtr(campaign.symbol,atr);
             double requiredGap=atrRead?atr*InpPyramidAtrGapMultiplier:0.0;
-            double candidateLots=g_multiSymbolPyramidEngines.CalculateTierVolume(
-               campaign.symbol,campaign.baseTierLots,campaign.tierCount+1,AX_PYRAMID_MULTIPLIER,
-               InpPyramidLotMultiplier,0.0,"");
+            SAxPortfolioSymbolSnapshot progressionSnapshot;
+            double pyramidProgression=0.0;
+            if(g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,progressionSnapshot) &&
+               progressionSnapshot.signalReady)
+               pyramidProgression=AxOpportunityPyramidMultiplier(
+                  progressionSnapshot.score,campaign.dir);
+            double candidateLots=0.0;
+            if(pyramidProgression>1.0)
+               candidateLots=g_multiSymbolPyramidEngines.CalculateTierVolume(
+                  campaign.symbol,campaign.baseTierLots,campaign.tierCount+1,
+                  AX_PYRAMID_MULTIPLIER,pyramidProgression,0.0,"");
             double volStep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
             double volMin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
             double volMax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
@@ -8877,7 +8911,7 @@ void AxProcessTick(void)
                string pyramidAllocationReason="";
                SAxPortfolioSymbolSnapshot pyramidSnapshot;
                bool opportunityReady=(g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,pyramidSnapshot) &&
-                  pyramidSnapshot.signalReady &&
+                  pyramidSnapshot.signalReady && pyramidSnapshot.score.action==campaign.dir &&
                   g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
                      pyramidAllocation,pyramidAllocationReason));
                double pyramidRiskBudget=remainingNewRiskMoney*pyramidAllocation;
