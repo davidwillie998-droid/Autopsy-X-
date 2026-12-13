@@ -212,18 +212,20 @@ void ClearOrderJournal(const ulong magic)
    GlobalVariablesFlush();
   }
 
-void WriteOrderJournal(const ulong magic,const int direction,const double lots,
-                       const double stop,const double beforeLots,const int beforeCount,
-                       const bool initial)
+bool WriteOrderJournal(const ulong magic,const int direction,const double lots,
+                        const double stop,const double beforeLots,const int beforeCount,
+                        const bool initial)
   {
-   GlobalVariableSet(JournalKey(magic,"DIR"),(double)direction);
-   GlobalVariableSet(JournalKey(magic,"LOTS"),lots);
-   GlobalVariableSet(JournalKey(magic,"STOP"),stop);
-   GlobalVariableSet(JournalKey(magic,"BEFORELOTS"),beforeLots);
-   GlobalVariableSet(JournalKey(magic,"BEFORECOUNT"),(double)beforeCount);
-   GlobalVariableSet(JournalKey(magic,"INITIAL"),(initial?1.0:0.0));
-   GlobalVariableSet(JournalKey(magic,"STATE"),1.0);
+   bool ok=true;
+   if(GlobalVariableSet(JournalKey(magic,"DIR"),(double)direction)==0) ok=false;
+   if(GlobalVariableSet(JournalKey(magic,"LOTS"),lots)==0) ok=false;
+   if(GlobalVariableSet(JournalKey(magic,"STOP"),stop)==0) ok=false;
+   if(GlobalVariableSet(JournalKey(magic,"BEFORELOTS"),beforeLots)==0) ok=false;
+   if(GlobalVariableSet(JournalKey(magic,"BEFORECOUNT"),(double)beforeCount)==0) ok=false;
+   if(GlobalVariableSet(JournalKey(magic,"INITIAL"),(initial?1.0:0.0))==0) ok=false;
+   if(ok && GlobalVariableSet(JournalKey(magic,"STATE"),1.0)==0) ok=false;
    GlobalVariablesFlush();
+   return(ok);
   }
 
 double DealCosts(const ulong identifier)
@@ -602,7 +604,13 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,dou
    int beforeCount=0;
    double beforeLots=ModuleLots(magic,direction,beforeCount);
    bool initialOrder=(StringFind(tag,"_INITIAL")>=0);
-   WriteOrderJournal(magic,direction,lots,stop,beforeLots,beforeCount,initialOrder);
+   if(!WriteOrderJournal(magic,direction,lots,stop,beforeLots,beforeCount,initialOrder))
+     {
+      GlobalVariableSet(g_quarantineKey,1.0);
+      GlobalVariablesFlush();
+      PrintFormat("%s EXECUTION_QUARANTINED, durable intent journal write failed",tag);
+      return(false);
+     }
    g_trade.SetExpertMagicNumber(magic);
    g_trade.SetDeviationInPoints(InpDeviationPoints);
    g_trade.SetTypeFillingBySymbol(g_symbol);
@@ -646,9 +654,21 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,dou
          PrintFormat("%s EXECUTION_QUARANTINED initial R could not be persisted",tag);
          return(false);
         }
-      GlobalVariableSet(RKey(magic),initialRisk);
+      if(GlobalVariableSet(RKey(magic),initialRisk)==0)
+        {
+         GlobalVariableSet(g_quarantineKey,1.0);
+         GlobalVariablesFlush();
+         PrintFormat("%s EXECUTION_QUARANTINED, initial R persistence failed",tag);
+         return(false);
+        }
      }
-   GlobalVariableSet(JournalKey(magic,"STATE"),0.0);
+   if(GlobalVariableSet(JournalKey(magic,"STATE"),0.0)==0)
+     {
+      GlobalVariableSet(g_quarantineKey,1.0);
+      GlobalVariablesFlush();
+      PrintFormat("%s EXECUTION_QUARANTINED, journal completion could not be persisted",tag);
+      return(false);
+     }
    GlobalVariablesFlush();
    PrintFormat("%s ORDER_FILLED requested=%.2f filled=%.2f observed=%.2f price=%.5f stop=%.5f deal=%I64u",
                tag,lots,filled,observed,g_trade.ResultPrice(),stop,g_trade.ResultDeal());
