@@ -131,7 +131,7 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
 
     def test_initial_r_is_persisted_inside_confirmed_order_path(self):
         self.assertIn("if(initialOrder)", self.source)
-        self.assertIn("GlobalVariableSet(RKey(magic),initialRisk);", self.source)
+        self.assertIn("if(GlobalVariableSet(RKey(magic),initialRisk)==0)", self.source)
 
     def test_break_even_is_mandatory_and_post_fill_risk_is_rechecked(self):
         self.assertNotIn("InpMoveStopToBreakEvenAfterEveryAdd", self.source)
