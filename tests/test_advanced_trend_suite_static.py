@@ -12,6 +12,7 @@ def test_advanced_suite_contains_requested_engines():
         "class CAlphaTrendEngine",
         "class CSlingshotEMAEngine",
         "class CChandelierExitEngine",
+        "class COpenCloseCrossEngine",
         "class CUltimateTrendAlphaEngine",
         "class CAdaptiveMarketRegimeEngine",
         "class CExecutionFeedbackEngine",
@@ -38,14 +39,17 @@ def test_indicator_suite_is_initialized_sampled_and_released():
         "g_mfi.Init",
         "g_slingshot.Init",
         "g_chandelier.Init",
+        "g_openCloseCross.Init",
         "g_alphaTrend.Update",
         "g_mfi.Update",
         "g_slingshot.Update",
         "g_chandelier.Update",
+        "g_openCloseCross.Update",
         "g_alphaTrend.Deinit",
         "g_mfi.Deinit",
         "g_slingshot.Deinit",
         "g_chandelier.Deinit",
+        "g_openCloseCross.Deinit",
     ):
         assert token in EA
 
