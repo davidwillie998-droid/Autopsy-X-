@@ -747,10 +747,11 @@ require("g_virtualExitRegistry.Init(" in ea
         and "g_hedgingPositionManager.IsComplete()" in virtual_reconcile
         and "if(removeStaleRecords)" in virtual_reconcile,
         "virtual-exit state loads before broker reconciliation and stale rows clear only after a complete broker snapshot")
-require("virtual execution remains disabled in this phase" in ea
-        and "g_exec.ModifyStopsByTicket(_Symbol,managed.ticket,managed.positionIdentifier" in ea
-        and "managed.magic,newSl,managed.takeProfit" in ea,
-        "virtual exits remain disabled while broker-side stops use exact-ticket modification")
+require("AxManageHedgingVirtualExitTickets()" in ea
+        and "AxCloseHedgingPositionByTicket(live)" in ea
+        and "AX_EXIT_CHANDELIER_EXIT" in ea
+        and "ModifyStopsByTicket(" not in ea,
+        "virtual and Chandelier exits use exact-ticket full liquidation with no post-entry stop modification")
 
 
 # Pyramid calculation module: no order submission here. Campaign execution is a
