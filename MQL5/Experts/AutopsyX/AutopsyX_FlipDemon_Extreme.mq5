@@ -198,7 +198,6 @@ input int            InpMaxExecRetries          = 2;        // Max retries on tr
 input group "=== LIVE EXECUTION QUALITY ===";
 input int             InpMaxFillLatencyMs        = 800;     // Fill considered "slow" past this, ms
 input int             InpMaxConsecutivePoorFills = 4;       // Kill switch after this many consecutive slow/high-slippage fills
-input int             InpMaxModifyFailures       = 3;       // Force-exit a position after this many failed SL/TP modifies
 
 input group "=== STATISTICS / GATE ===";
 input int            InpMinTradesForGateSignal  = 20;      // Min trades before the gate reports anything but INSUFFICIENT_DATA
@@ -734,7 +733,6 @@ void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double l
    g_posState.entrySlippagePts = (point>0) ? MathAbs(fillPrice-intendedPrice)/point : 0.0;
    g_posState.flipSeq = flipSeq;
    g_posState.active  = true;
-   g_posState.modifyFailCount = 0;
    g_posState.lastAccountedDealTicket = 0; // a freshly opened position has no OUT deals yet
    g_haveOpenPosition  = true;
   }
@@ -1435,7 +1433,6 @@ void AxReconcileExistingPosition(void)
    g_posState.entrySlippagePts                   = 0;
    g_posState.flipSeq = 0;
    g_posState.active  = true;
-   g_posState.modifyFailCount = 0;
    // no live AFE reading exists for a position the EA is re-attaching to after a restart -
    // neutral defaults rather than a fabricated one; the autopsy record for this trade will show them
    g_posState.afeCapitalState   = AX_CAPITAL_NORMAL;
