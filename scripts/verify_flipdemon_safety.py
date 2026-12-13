@@ -99,7 +99,9 @@ require("retcode!=TRADE_RETCODE_DONE" in execution,
 require("g_exit.CheckBreakEven(" not in ea
         and "g_exit.CheckTrailing(" not in ea
         and "g_exit.CheckPartialTakeProfit(" not in ea
-        and ea.count("AxExecutePartialClose(")==1
+        and "AxExecutePartialClose(" not in ea
+        and "AxRecordPartialClose(" not in ea
+        and "g_exec.ClosePartial(" not in execution
         and "g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
         "automatic partial close, break-even and trailing-stop execution are disabled")
 require("not a martingale" in readme.lower() and "never averages down" in readme.lower(),
@@ -163,21 +165,14 @@ require("g_restartRecovery.RemoveOpenSetup(g_posState.ticket)" in ea
 require("Existing positions will still be managed; new entries are blocked." in ea,
         "recovery failure preserves existing-position management while blocking new entries")
 
-partial_start = ea.index("void AxExecutePartialClose(")
-partial_end = ea.index("void AxInitPositionState(", partial_start)
-partial = ea[partial_start:partial_end]
-require(partial_start >= 0 and partial_end > partial_start,
-        "partial-close execution and retry functions are present")
-require("partial close confirmed but deal history is not ready; accounting deferred." in partial
-        and "AxRecordPartialClose(volumeToClose,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket)" not in partial,
-        "partial-close history misses defer accounting instead of recording fabricated zero-PnL results")
-require("if(g_partialClosePending)" in partial
-        and "refusing another scale-out" in partial,
-        "a pending partial close blocks duplicate scale-out requests")
-require("g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in partial,
-        "partial-close accounting reconciles against actual broker remaining volume")
-require("AxRetryPendingPartialClose();" in ea,
-        "pending partial-close accounting is retried from the tick lifecycle")
+require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
+        "no EA-imposed open-position count cap remains")
+require("InpBreakEvenTriggerPoints" not in ea and "InpTrailStartPoints" not in ea
+        and "InpEnablePartialTP" not in ea and "CheckBreakEven(" not in exit_engine
+        and "CheckTrailing(" not in exit_engine and "CheckPartialTakeProfit(" not in exit_engine
+        and "ClosePartial(" not in execution,
+        "legacy break-even, trailing-stop and partial-close code is deleted")
 
 require("HistorySelectByPosition((long)positionId)" in ea
         and "HistorySelectByPosition((long)posTicket)" not in ea,
@@ -273,8 +268,8 @@ require("POSITION_STOP_CROSSED_OR_INVALID" in account_risk
         "removed, crossed or invalid live stops make account exposure unknown and block new entries")
 require("g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
         "live campaign management does not move stops through break-even or trailing logic")
-require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
-        "partial-close accounting reads broker-confirmed remaining position volume")
+require("ClosePartial(" not in execution and "AxExecutePartialClose(" not in ea,
+        "no scale-out or partial-close execution path remains")
 
 require("class CAccountRiskCoordinator" in account_risk
         and "GlobalVariableTemp(m_lockName)" in account_risk
