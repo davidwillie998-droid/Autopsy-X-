@@ -495,6 +495,9 @@ input int             InpMultiTimeframeMAHistoryBars = 160;
 input double          InpUltimateMFIBuyThreshold = 20.0;
 input double          InpUltimateMFIOverboughtThreshold = 80.0;
 input double          InpUltimateMFIAlertScoreWeight = 4.0;
+input ENUM_TIMEFRAMES InpOpenCloseCrossTimeframe = PERIOD_H2;
+input int             InpOpenCloseCrossPeriod = 14;
+input double          InpOpenCloseCrossScoreWeight = 4.0;
 
 //====================================================================
 // GLOBAL ENGINE OBJECTS
@@ -543,6 +546,7 @@ CAlphaTrendEngine g_alphaTrend;
 CMFIEngine g_mfi;
 CSlingshotEMAEngine g_slingshot;
 CChandelierExitEngine g_chandelier;
+COpenCloseCrossEngine g_openCloseCross;
 CUltimateTrendAlphaEngine g_ultimateTrendAlpha;
 CMultiTimeframeMAEngine g_multiTimeframeMA;
 CAdaptiveMarketRegimeEngine g_adaptiveMarketRegime;
@@ -3407,6 +3411,45 @@ void AxApplyUltimateMAMFIScoreBonus(SAxScore &score,
                   g_mfi.PreviousValue(),
                   ma.reversalDirection==AX_DIR_BUY?"BUY":
                   ma.reversalDirection==AX_DIR_SELL?"SELL":"NONE");
+  }
+
+// Open/Close DEMA crossover is a bounded directional confirmation only.
+void AxApplyOpenCloseCrossScoreBonus(SAxScore &score,const SAxAdvancedReading &cross)
+  {
+   if(!InpEnableAdvancedTrendSuite || !cross.available ||
+      cross.direction==AX_DIR_NONE || !g_regime.TradingAllowed())
+      return;
+   double weight=AxClampD(InpOpenCloseCrossScoreWeight,0.0,10.0);
+   if(weight<=0.0) return;
+   if(cross.direction==AX_DIR_BUY &&
+      g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+      score.buyScore=AxClampD(score.buyScore+weight,0.0,100.0);
+   else if(cross.direction==AX_DIR_SELL &&
+           g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+           g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      score.sellScore=AxClampD(score.sellScore+weight,0.0,100.0);
+   else
+      return;
+
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging)
+      PrintFormat("AUTOPSY X OPEN/CLOSE DEMA CROSS: state=%s timeframe=%s period=%d value=%.10f",
+                  cross.state,EnumToString(InpOpenCloseCrossTimeframe),
+                  InpOpenCloseCrossPeriod,cross.value);
   }
 
 // Advanced trend suite is bounded confirmation evidence, never an independent entry authority.
@@ -6911,14 +6954,17 @@ int OnInit(void)
       bool chandelierReady=g_chandelier.Init(_Symbol,InpAdvancedSignalTimeframe,
                                              InpChandelierLookback,InpChandelierAtrPeriod,
                                              InpChandelierAtrMultiplier);
+      bool openCloseReady=g_openCloseCross.Init(_Symbol,InpOpenCloseCrossTimeframe,
+                                                InpOpenCloseCrossPeriod);
+      if(openCloseReady) g_openCloseCross.Update(true);
       g_executionFeedback.Configure(0.10);
       g_alphaTrend.Update(true);
       g_mfi.Update(true);
       g_slingshot.Update(true);
-      PrintFormat("AUTOPSY X ADVANCED SUITE: ShadowRiver=%s AlphaTrend=%s MFI=%s EMA38/62=%s Chandelier=%s. Analysis-only.",
+      PrintFormat("AUTOPSY X ADVANCED SUITE: ShadowRiver=%s AlphaTrend=%s MFI=%s EMA38/62=%s Chandelier=%s OpenCloseDEMA=%s. Analysis-only.",
                   shadowReady?"READY":"UNAVAILABLE",alphaReady?"READY":"UNAVAILABLE",
                   mfiReady?"READY":"UNAVAILABLE",slingReady?"READY":"UNAVAILABLE",
-                  chandelierReady?"READY":"UNAVAILABLE");
+                  chandelierReady?"READY":"UNAVAILABLE",openCloseReady?"READY":"UNAVAILABLE");
      }
    g_spreadCost.Configure(InpSpreadCostMinSamples,InpSpreadCostMaxCostToGross,
                           InpSpreadCostMaxSpreadToAtr);
@@ -7527,6 +7573,7 @@ void OnDeinit(const int reason)
    g_mfi.Deinit();
    g_slingshot.Deinit();
    g_chandelier.Deinit();
+   g_openCloseCross.Deinit();
    g_h4TrendBreakout.Release();
    g_precisionEntry.Release();
    g_pyramidEngine.Release();
@@ -8600,6 +8647,9 @@ void AxProcessTick(void)
          g_h4TrendBreakout.Bias(),alphaRead,mfiRead,slingRead,g_shadowRiver.Direction());
 
       AxApplyAdvancedTrendScoreBonus(score,trendAlpha);
+      g_openCloseCross.Update();
+      SAxAdvancedReading openCloseRead=g_openCloseCross.Read();
+      AxApplyOpenCloseCrossScoreBonus(score,openCloseRead);
       if(InpEnableMultiTimeframeMA && mtfMaReady)
         {
          g_multiTimeframeMA.Update();
