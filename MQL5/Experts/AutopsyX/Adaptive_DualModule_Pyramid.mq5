@@ -788,11 +788,7 @@ void TryEntryA()
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
-   if(OpenModuleOrder(InpMagicA,dir,lots,stop,"MODULE_A_INITIAL"))
-     {
-      double filledRisk=MoneyRiskForLots(dir,g_trade.ResultVolume(),g_trade.ResultPrice(),stop);
-      if(filledRisk>0.0 && filledRisk<DBL_MAX) GlobalVariableSet(RKey(InpMagicA),filledRisk);
-     }
+   OpenModuleOrder(InpMagicA,dir,lots,stop,"MODULE_A_INITIAL");
   }
 
 void TryEntryB()
@@ -812,11 +808,7 @@ void TryEntryB()
    if(lots<=0.0) return;
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
-   if(OpenModuleOrder(InpMagicB,dir,lots,stop,"MODULE_B_INITIAL"))
-     {
-      double filledRisk=MoneyRiskForLots(dir,g_trade.ResultVolume(),g_trade.ResultPrice(),stop);
-      if(filledRisk>0.0 && filledRisk<DBL_MAX) GlobalVariableSet(RKey(InpMagicB),filledRisk);
-     }
+   OpenModuleOrder(InpMagicB,dir,lots,stop,"MODULE_B_INITIAL");
   }
 
 int CountModuleBaskets()
