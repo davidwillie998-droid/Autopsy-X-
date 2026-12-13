@@ -312,7 +312,8 @@ double CombinedBreakEven(const SModuleBasket &b,const int direction)
    double testPrice=b.average+(direction>0?1.0:-1.0);
    if(!OrderCalcProfit((direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL),g_symbol,b.lots,b.average,testPrice,unit) || MathAbs(unit)<0.000001)
       return(b.average);
-   return(NormalizeDouble(b.average-costs/unit,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
+   double be=(direction>0?b.average-costs/unit:b.average+costs/unit);
+   return(NormalizeDouble(be,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
   }
 
 bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
