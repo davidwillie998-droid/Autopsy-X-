@@ -21,7 +21,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
     def test_header_guard_and_observational_scope(self):
         self.assertIn("#ifndef AX_MACROSWINGHOLDINGINTELLIGENCE_MQH", self.source)
         self.assertIn("#endif // AX_MACROSWINGHOLDINGINTELLIGENCE_MQH", self.source)
-        self.assertIn("Advisory only", self.source)
+        self.assertIn("Corroborative only", self.source)
         self.assertIsNone(re.search(r"\b(OrderSend|PositionOpen|CTrade)\b", self.source))
 
     def test_all_evidence_carries_point_in_time_provenance(self):
@@ -90,6 +90,17 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("return(w1==AX_STRUCT_TREND_BULLISH &&", holding)
         self.assertNotIn("assessment.macroOpposed", holding)
         self.assertNotIn("assessment.macroAligned", holding)
+        self.assertIn("AxMacroConfirmedStructureExit(live.direction)", self.ea)
+        self.assertIn("AxMacroConfirmedStructureExit(g_posState.dir)", self.ea)
+        self.assertIn("g_macroHoldingAssessment.dataQualified=false", self.ea)
+        self.assertIn("g_macroHoldingAssessment.reason=\"MACRO_EVIDENCE_UNAVAILABLE_OR_STALE\"", self.ea)
+
+    def test_macro_exit_requires_multiple_independent_sources_and_structures(self):
+        self.assertIn("opposingStructureCount<2", self.source)
+        self.assertIn("assessment.opposingCount<2", self.source)
+        self.assertIn("assessment.opposingScore>=1.0", self.source)
+        self.assertIn("assessment.opposingScore>assessment.supportingScore*1.5", self.source)
+        self.assertIn("AX_EXIT_MACRO_STRUCTURE_REVERSAL", self.ea)
 
 
 if __name__ == "__main__":
