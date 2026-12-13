@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-SCHEMA_VERSION = "AX-OHLC3-DUALDIR6-v2"
+SCHEMA_VERSION = "AX-OHLC3-DUALDIR2-v3"
 FEATURE_NAMES = tuple(
     f"bar_{bar}_{field}"
     for bar in (1, 2, 3)
