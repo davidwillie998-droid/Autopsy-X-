@@ -36,6 +36,10 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("InpMagicB", self.source)
         self.assertIn("InpAddRiskBudgetPercentB", self.source)
 
+    def test_volume_precision_follows_broker_step(self):
+        self.assertIn("while(digits<8", self.source)
+        self.assertIn("NormalizeDouble(step,digits)", self.source)
+
     def test_equity_and_stop_distance_size_orders(self):
         self.assertIn("ACCOUNT_EQUITY", self.source)
         self.assertIn("OrderCalcProfit", self.source)
