@@ -563,7 +563,7 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
                       const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,const ulong lastDealTicket)
   {
    SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots);
-   rec.dealIdOut = lastDealTicket;
+   rec.dealIdOut=lastDealTicket;
    g_posState.lastAccountedDealTicket = lastDealTicket;
 
    g_autopsy.RecordTrade(rec);
