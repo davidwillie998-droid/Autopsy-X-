@@ -178,8 +178,6 @@ void ReadBasket(const ulong magic,SModuleBasket &b)
       if(PositionGetString(POSITION_SYMBOL)!=g_symbol ||
          (ulong)PositionGetInteger(POSITION_MAGIC)!=magic) continue;
       ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      if(b.count>0 && ((b.buys>0 && type==POSITION_TYPE_SELL) || (b.sells>0 && type==POSITION_TYPE_BUY)))
-         continue;
       if(type==POSITION_TYPE_BUY) b.buys++; else b.sells++;
       double vol=PositionGetDouble(POSITION_VOLUME);
       double open=PositionGetDouble(POSITION_PRICE_OPEN);
@@ -374,15 +372,20 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
 bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
   {
    if(!SpreadOK() || !DailyRiskOK()) return(false);
-   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return(false);
    g_trade.SetExpertMagicNumber(magic);
    g_trade.SetDeviationInPoints(InpDeviationPoints);
    g_trade.SetTypeFillingBySymbol(g_symbol);
    bool ok=(direction>0?g_trade.Buy(lots,g_symbol,0.0,stop,0.0,tag):
                         g_trade.Sell(lots,g_symbol,0.0,stop,0.0,tag));
-   if(!ok) PrintFormat("%s ORDER_FAIL retcode=%u %s",tag,g_trade.ResultRetcode(),g_trade.ResultRetcodeDescription());
-   else PrintFormat("%s ORDER_SENT lots=%.2f fill=%.5f stop=%.5f deal=%I64u",tag,lots,g_trade.ResultPrice(),stop,g_trade.ResultDeal());
-   return(ok);
+   uint code=g_trade.ResultRetcode();
+   if(!ok || (code!=TRADE_RETCODE_DONE && code!=TRADE_RETCODE_DONE_PARTIAL))
+     {
+      PrintFormat("%s ORDER_NOT_CONFIRMED retcode=%u %s",tag,code,g_trade.ResultRetcodeDescription());
+      return(false);
+     }
+   PrintFormat("%s ORDER_FILLED requested=%.2f filled=%.2f price=%.5f stop=%.5f deal=%I64u",
+               tag,lots,g_trade.ResultVolume(),g_trade.ResultPrice(),stop,g_trade.ResultDeal());
+   return(g_trade.ResultVolume()>0.0 && g_trade.ResultPrice()>0.0);
   }
 
 void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
