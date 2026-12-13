@@ -1,0 +1,49 @@
+"""Regression contracts for requested trend-indicator integration."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+TREND = (ROOT / "MQL5/Include/AutopsyX/AdvancedTrendSuite.mqh").read_text(encoding="utf-8-sig")
+MTF = (ROOT / "MQL5/Include/AutopsyX/MultiTimeframeMAEngine.mqh").read_text(encoding="utf-8-sig")
+DEFS = (ROOT / "MQL5/Include/AutopsyX/Defs.mqh").read_text(encoding="utf-8-sig")
+
+
+class RequestedTrendIndicatorWiringTests(unittest.TestCase):
+    def test_ten_method_multi_timeframe_ma_is_closed_bar_and_detects_reversal(self):
+        for method in ("BuildEMA", "BuildWMA", "BuildMA", "EvaluateTimeframe"):
+            self.assertIn(method, MTF)
+        for ma in ("SMA", "EMA", "DEMA", "TEMA", "WMA", "VWMA", "HMA", "LSMA", "ALMA", "T3"):
+            self.assertIn(ma, EA)
+        self.assertIn("reversalDirection", MTF)
+        self.assertIn("m_lastExecutionBar", MTF)
+        self.assertIn("CopyRates(m_symbol,tf,1,m_historyBars,rates)", MTF)
+
+    def test_ultimate_ma_mfi_alerts_are_connected_to_live_score(self):
+        self.assertIn("CrossedBelow(const double threshold)", TREND)
+        self.assertIn("InpUltimateMFIBuyThreshold", EA)
+        self.assertIn("InpUltimateMFIOverboughtThreshold", EA)
+        self.assertIn("AxApplyUltimateMAMFIScoreBonus(score,maRead,mfiRead)", EA)
+        self.assertIn("ma.reversalDirection==AX_DIR_BUY", EA)
+        self.assertIn("g_mfi.CrossedBelow(InpUltimateMFIOverboughtThreshold)", EA)
+
+    def test_alpha_mfi_slingshot_shadow_and_mtf_ma_feed_the_live_score(self):
+        self.assertIn("AxApplyAdvancedTrendScoreBonus(score,trendAlpha)", EA)
+        self.assertIn("AxApplyMultiTimeframeMAScoreBonus(score,maRead)", EA)
+        self.assertIn("g_shadowRiver.Direction()", EA)
+        self.assertIn("InpSlingshotFastEMA = 38", EA)
+        self.assertIn("InpSlingshotSlowEMA = 62", EA)
+
+    def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
+        self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
+        self.assertGreaterEqual(EA.count("g_chandelier.Stop("), 2)
+        self.assertGreaterEqual(EA.count("decision.reason=AX_EXIT_CHANDELIER_EXIT"), 1)
+        self.assertIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertIn("AxCloseAndRecord(dec.reason)", EA)
+        self.assertIn("AxCloseHedgingPositionByTicket(live)", EA)
+        self.assertNotIn("g_exit.CheckTrailing(", EA)
+        self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
