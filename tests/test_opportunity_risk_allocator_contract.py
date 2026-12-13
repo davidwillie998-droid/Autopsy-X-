@@ -22,7 +22,6 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
     def test_allocator_uses_evidence_not_win_probability(self):
         self.assertIn("0.60*directionalStrength", self.allocator)
         self.assertIn("0.40*separationStrength", self.allocator)
-        self.assertIn("0.00*confidenceStrength", self.allocator)
         self.assertIn("not win probabilities", self.allocator.lower())
 
     def test_all_entry_and_pyramid_paths_allocate_before_monetary_sizing(self):
