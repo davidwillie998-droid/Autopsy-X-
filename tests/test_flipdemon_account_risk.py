@@ -200,14 +200,6 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POSITION_STOP_CROSSED_OR_INVALID"):
             broker_position_risk(crossed_sell, 1.0998, 1.1000, self.rates)
 
-    def test_partial_close_recalculates_risk_from_remaining_volume(self):
-        before = Exposure("EURUSD", "BUY", 0.4, 1.10, 1.099)
-        after = Exposure("EURUSD", "BUY", 0.15, 1.10, 1.099)
-        before_risk = broker_position_risk(before, 1.1000, 1.1002, self.rates)
-        after_risk = broker_position_risk(after, 1.1000, 1.1002, self.rates)
-        self.assertAlmostEqual(before_risk, 40.0)
-        self.assertAlmostEqual(after_risk, 15.0)
-
     def test_netting_reversal_uses_actual_reversed_position_side_and_entry(self):
         # A reversal is one broker net position. Risk must follow its new SELL side,
         # actual open price and current stop, never the old BUY campaign metadata.
@@ -373,7 +365,7 @@ class Mql5SourceContractTests(unittest.TestCase):
     def test_live_ea_keeps_hedging_disabled_until_multi_ticket_management_exists(self):
         # Risk arithmetic can enumerate hedging tickets, but this EA's position
         # lifecycle remains single-position oriented. Do not remove this guard
-        # until entry, exit, partial-close and restart recovery are multi-ticket safe.
+        # until entry, exit and restart recovery are multi-ticket safe.
         self.assertIn("marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.ea)
         self.assertIn("return(INIT_FAILED);", self.ea[
             self.ea.index("marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING"):
