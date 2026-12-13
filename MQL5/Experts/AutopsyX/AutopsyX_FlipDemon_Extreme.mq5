@@ -166,7 +166,8 @@ input bool   InpEnableSwingOUResearch = true; // Closed-bar close-minus-existing
 input int    InpSwingOUResearchSamples = 128; // Bounded chronological sample window
 input double InpSwingOUMaxBetaDrift = 0.20; // Maximum absolute AR(1) coefficient drift between chronological sample halves
 
-input group "=== REFLEXIVE METRICS (OBSERVATIONAL ONLY) ===";
+input group "=== REFLEXIVE METRICS (BOUNDED SCORE EVIDENCE) ===";
+input double InpReflexiveScoreWeight = 3.0;
 input int    InpReflexiveVelocityWindowMs = 5000;
 input double InpReflexiveMinEfficiency = 0.35;
 input double InpReflexiveEquilibriumEfficiency = 0.20;
@@ -178,8 +179,9 @@ input double InpReflexiveMinDirectionalCoveragePct = 50.0;
 input double InpReflexiveMaxSpreadToAtr = 0.15;
 input int    InpReflexiveRangeLookback = 10;
 input double InpReflexiveMinRangeExpansion = 1.35;
-input group "=== BROKEN PEG DETECTOR (SHADOW ONLY) ===";
-input bool   InpEnableBrokenPegAnalysis = true; // Closed-bar compression and liquidity-breakout diagnostics only
+input group "=== BROKEN PEG DETECTOR (BOUNDED SCORE EVIDENCE) ===";
+input bool   InpEnableBrokenPegAnalysis = true; // Closed-bar compression and liquidity-breakout evidence
+input double InpBrokenPegScoreWeight = 3.0;
 input int    InpBrokenPegCompressionBars = 10;
 input double InpBrokenPegMaxCompressionAtr = 1.0;
 input double InpBrokenPegBoundaryToleranceAtr = 0.10;
@@ -3295,6 +3297,78 @@ void AxApplyUltimateMAMFIScoreBonus(SAxScore &score,
                   g_mfi.PreviousValue(),
                   ma.reversalDirection==AX_DIR_BUY?"BUY":
                   ma.reversalDirection==AX_DIR_SELL?"SELL":"NONE");
+  }
+
+// Soros-style reflexive flow and Broken Peg compression-breakout outputs
+// contribute bounded confirmation only. Neither can create trade permission.
+void AxApplyReflexiveBrokenPegScoreBonus(SAxScore &score)
+  {
+   if(!g_regime.TradingAllowed()) return;
+   double buyBonus=0.0,sellBonus=0.0;
+
+   if(g_reflexiveMetricsReady && g_reflexiveSnapshot.valid &&
+      g_reflexiveSnapshot.regimeAllowed &&
+      g_reflexiveSnapshot.directionalAlignment &&
+      g_reflexiveSnapshot.state==AX_REFLEX_EXPANSION &&
+      MathIsValidNumber(g_reflexiveSnapshot.score))
+     {
+      double weight=AxClampD(InpReflexiveScoreWeight,0.0,5.0);
+      double evidence=AxClampD(g_reflexiveSnapshot.score/100.0,0.0,1.0);
+      double bonus=weight*evidence;
+      if(g_reflexiveSnapshot.direction>0 &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         buyBonus+=bonus;
+      else if(g_reflexiveSnapshot.direction<0 &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         sellBonus+=bonus;
+     }
+
+   bool brokenPegBull=(InpEnableBrokenPegAnalysis &&
+      g_brokenPegDetectorReady && g_brokenPegSnapshot.valid &&
+      g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH &&
+      g_brokenPegSnapshot.direction>0 &&
+      g_reflexiveSnapshot.valid &&
+      g_reflexiveSnapshot.directionalAlignment &&
+      g_reflexiveSnapshot.direction>0);
+   bool brokenPegBear=(InpEnableBrokenPegAnalysis &&
+      g_brokenPegDetectorReady && g_brokenPegSnapshot.valid &&
+      g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH &&
+      g_brokenPegSnapshot.direction<0 &&
+      g_reflexiveSnapshot.valid &&
+      g_reflexiveSnapshot.directionalAlignment &&
+      g_reflexiveSnapshot.direction<0);
+   double brokenPegBonus=AxClampD(InpBrokenPegScoreWeight,0.0,5.0);
+   if(brokenPegBull && g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+      buyBonus+=brokenPegBonus;
+   if(brokenPegBear && g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      sellBonus+=brokenPegBonus;
+
+   if(buyBonus<=0.0 && sellBonus<=0.0) return;
+   score.buyScore=AxClampD(score.buyScore+buyBonus,0.0,100.0);
+   score.sellScore=AxClampD(score.sellScore+sellBonus,0.0,100.0);
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging)
+      PrintFormat("AUTOPSY X REFLEXIVE/BROKEN PEG SCORE: reflexive=%.1f peg=%s bonus(B/S)=%.2f/%.2f",
+                  g_reflexiveSnapshot.score,
+                  brokenPegBull?"BULLISH":brokenPegBear?"BEARISH":"NONE",
+                  buyBonus,sellBonus);
   }
 
 // Five-engine VWAP confluence is a bounded directional score contribution.
@@ -8642,9 +8716,9 @@ void AxProcessTick(void)
                                   reflexiveRateCount,g_reflexiveSnapshot);
      }
 
-   // Broken-peg classification is a shadow observation only. It consumes the
-   // same closed-bar clock, existing equal-liquidity levels and reflexive snapshot.
-   // No score, entry permission, sizing, order or position state is modified.
+   // Broken Peg consumes the same closed-bar clock, existing equal-liquidity
+   // levels and reflexive snapshot. Only its bounded score evidence is consumed
+   // later; it cannot grant permission or modify sizing and order state.
    if(g_brokenPegDetectorReady && g_brokenPegRatesReady && g_reflexiveMetricsReady)
      {
       SAxBrokenPegSnapshot brokenPegObservation;
@@ -8732,6 +8806,7 @@ void AxProcessTick(void)
         }
      }
    AxApplyAdvancedVWAPScoreBonus(score);
+   AxApplyReflexiveBrokenPegScoreBonus(score);
    AxApplyOrderFlowBonus(score);
    AxApplyH4BreakoutBonus(score);
    AxApplyAdvancedORBScoreBonus(score);
