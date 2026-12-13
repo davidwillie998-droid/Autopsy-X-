@@ -298,6 +298,11 @@ double BasketRiskMoney(const SModuleBasket &b,const int direction)
       double risk=MoneyRiskForLots(direction,vol,open,sl);
       if(risk==DBL_MAX) return(DBL_MAX);
       total+=risk;
+      if(InpIncludeSwapAndCommission)
+        {
+         double costs=PositionGetDouble(POSITION_SWAP)+DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+         if(costs<0.0) total-=costs;
+        }
      }
    return(total);
   }
