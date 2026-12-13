@@ -14,10 +14,6 @@
 #property version   "1.00"
 #property strict
 
-#ifdef AX_ONNX_EMBEDDED_MODEL
-#resource "Models/autopsy_x_shadow.onnx" as uchar AxOnnxEmbeddedModel[]
-#endif
-
 #include <AutopsyX/Defs.mqh>
 #include <AutopsyX/MarketData.mqh>
 #include <AutopsyX/MultiSymbolPortfolioContext.mqh>
@@ -132,7 +128,8 @@
 // INPUTS
 //====================================================================
 input group "=== MODE ===";
-input bool InpEnableOnnxShadowInference = false; // Requires a reviewed embedded ONNX model; observational only, never grants trade permission
+input bool InpEnableOnnxShadowInference = false; // Requires a validated model file; shadow inference only
+input string InpOnnxModelFile = "AutopsyX_Directional_v3.onnx"; // Trained [1,12]->[1,2] model in MQL5\\Files
 input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
 input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
 input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Completed-bar synchronized returns, observation only
@@ -6845,13 +6842,8 @@ int OnInit(void)
      }
    if(InpEnableOnnxShadowInference)
      {
-#ifdef AX_ONNX_EMBEDDED_MODEL
-      if(!g_onnxIntelligence.InitFromBuffer(AxOnnxEmbeddedModel,AX_ONNX_MODEL_VERSION))
-         return(INIT_FAILED);
-#else
-      Print("AUTOPSY X ONNX: shadow inference requested, but AX_ONNX_EMBEDDED_MODEL is not defined and no model is embedded.");
-      return(INIT_FAILED);
-#endif
+      if(!g_onnxIntelligence.InitFromFile(InpOnnxModelFile,AX_ONNX_MODEL_VERSION))
+         Print("AUTOPSY X ONNX: model unavailable or incompatible; continuing without inference. Core EA initialization is unaffected.");
      }
    // Configure the account-wide calculator before startup reconciliation or any Scan call.
 
