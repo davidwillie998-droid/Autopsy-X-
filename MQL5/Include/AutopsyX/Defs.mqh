@@ -844,11 +844,9 @@ struct SAxPositionState
    double         entrySlippagePts;
    int            flipSeq;
    bool           active;
-   int            modifyFailCount;      // consecutive failed SL/TP modify attempts on this position -
                                          // forces an execution-quality exit past a threshold, since a
                                          // position whose stops can't be reliably managed is unsafe to hold
-   ulong          lastAccountedDealTicket; // highest deal ticket already reflected in a recorded
-                                            // trade (full or partial). Filtering by ticket rather
+   ulong          lastAccountedDealTicket; // highest deal ticket already reflected in the full-close record. Filtering by ticket rather
                                             // than time avoids same-second collisions - MT5 deal
                                             // time has only 1-second resolution, but deal tickets
                                             // are strictly increasing in chronological order.
