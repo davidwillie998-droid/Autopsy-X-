@@ -307,7 +307,7 @@ public:
 
    bool              ConsecutiveLossLimitBreached(void) const
      {
-      return(m_consecutiveLosses>=m_maxConsecutiveLosses);
+      return(m_maxConsecutiveLosses>0 && m_consecutiveLosses>=m_maxConsecutiveLosses);
      }
 
    //--- weekly loss limit - same "no auto-recovery" discipline as the daily one, on a Monday-      ---
