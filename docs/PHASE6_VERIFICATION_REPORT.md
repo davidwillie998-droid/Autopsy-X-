@@ -1,3 +1,9 @@
+# Historical verification snapshot, superseded 13 December 2026
+
+This report records an earlier source state. Its fixed 2% risk ceiling, exposure caps, break-even/trailing and partial-close findings are not current requirements and must not be treated as active policy. The current implementation branch removes those rules. Native MetaEditor compilation and MT5 Strategy Tester evidence remain separate and are not established by this historical report.
+
+---
+
 # Phase 6 — Verification, Integration Readiness & Production-Gate Audit
 
 **Commit at time of audit:** 833ade5 (this report's own findings committed at 8ce83d0)
