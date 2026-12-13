@@ -167,8 +167,8 @@ public:
       if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
      }
 
-   //--- position sizing: risk-percent based, never martingale, never scaled by loss streak. ---
-   //--- uses the mode-clamped percent fixed once in Configure() - a single source of truth. ---
+   //--- base sizing is stop-distance and account-currency aware; adaptive opportunity sizing remains a separate integration task. ---
+   //--- uses the validated per-entry sizing input supplied through Configure(). ---
    double            CalculateLotSize(const CMarketData &md,const double entryPrice,
                                       const double stopPrice,const ENUM_AX_DIR direction,
                                       SAxRiskSizingDecision &decision) const
