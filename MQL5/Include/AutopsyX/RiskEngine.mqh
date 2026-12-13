@@ -33,7 +33,6 @@ private:
    double            m_riskPercent;
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
-   int               m_maxOpenPositions;
    int               m_maxFlipsPerDay;
    int               m_maxTradesPerRollingPeriod;
    int               m_rollingPeriodSec;
@@ -43,7 +42,6 @@ private:
 
    //--- FLIPDEMON EXTREME upgrade (spec section 18): additional hard circuit breakers ---
    double            m_weeklyLossLimitPercent;
-   int               m_maxPositionsPerSymbol;
    double            m_maxMarginUsagePercent;   // ACCOUNT_MARGIN / ACCOUNT_EQUITY * 100 - distinct
                                                   // from margin LEVEL (which is the broker's own
                                                   // equity/margin ratio, already checked above)
@@ -98,10 +96,10 @@ public:
                      CRiskEngine(void)
      {
       m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
-      m_maxOpenPositions=1; m_maxFlipsPerDay=20;
+      m_maxFlipsPerDay=20;
       m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
-      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1;
+      m_weeklyLossLimitPercent=15.0;
       m_maxMarginUsagePercent=50.0; m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
@@ -109,20 +107,18 @@ public:
      }
 
    void              Configure(const double riskPercent,const double dailyLossLimitPercent,
-                                const int maxConsecutiveLosses,const int maxOpenPositions,
+                                const int maxConsecutiveLosses,
                                 const int maxFlipsPerDay,
                                 const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
                                 const double maxSpreadPts,const double maxSlippagePts,
                                 const double minFreeMarginPercent,
                                 const double weeklyLossLimitPercent=15.0,
-                                const int maxPositionsPerSymbol=1,
                                 const double maxMarginUsagePercent=50.0,
                                 const int maxExecutionFailures=5)
      {
       m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0; // No fixed percentage ceiling; invalid sizing input fails closed.
       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
-      m_maxOpenPositions          = maxOpenPositions;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
       m_rollingPeriodSec          = rollingPeriodSec;
@@ -130,7 +126,6 @@ public:
       m_maxSlippagePts            = maxSlippagePts;
       m_minFreeMarginPercent      = minFreeMarginPercent;
       m_weeklyLossLimitPercent    = weeklyLossLimitPercent;
-      m_maxPositionsPerSymbol     = maxPositionsPerSymbol;
       m_maxMarginUsagePercent     = maxMarginUsagePercent;
       m_maxExecutionFailures      = maxExecutionFailures;
      }
@@ -321,15 +316,10 @@ public:
    //--- currentExposureLots - for a single-symbol EA (this one only ever trades _Symbol) those ARE   ---
    //--- the per-symbol/directional figures, so no separate caller-side tracking is invented just to  ---
    //--- fill a parameter; a multi-symbol deployment would pass genuinely distinct values here. ---
-   bool              PreTradeAllowed(const int openPositions,const double currentExposureLots,
-                                      const double spreadPts,string &reason,
-                                      const int positionsForSymbol=-1,
-                                      const double directionalExposureLots=-1,
+   bool              PreTradeAllowed(const double spreadPts,string &reason,
                                       const double maxMarginUsageOverride=-1.0,
                                       const double minMarginLevelOverride=-1.0)
      {
-      int posForSymbol = (positionsForSymbol<0) ? openPositions : positionsForSymbol;
-      double dirExposure = (directionalExposureLots<0) ? currentExposureLots : directionalExposureLots;
 
       if(m_killed) { reason="Kill switch active"; return(false); }
       if(DailyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
@@ -337,8 +327,6 @@ public:
       if(ConsecutiveLossLimitBreached()) { reason="Max consecutive losses reached - session paused"; return(false); }
       if(ExecutionFailureLimitBreached())
         { reason=StringFormat("Max consecutive execution failures reached (%d)",m_consecutiveExecutionFailures); return(false); }
-      if(openPositions>=m_maxOpenPositions) { reason="Max open positions reached"; return(false); }
-      if(posForSymbol>=m_maxPositionsPerSymbol) { reason="Max positions for this symbol reached"; return(false); }
       if(m_flipsToday>=m_maxFlipsPerDay) { reason="Max flips per day reached"; return(false); }
       if(TradesInRollingWindow()>=m_maxTradesPerRollingPeriod) { reason="Max trades in rolling window reached"; return(false); }
       if(spreadPts>m_maxSpreadPts) { reason="Spread above maximum allowed"; return(false); }
