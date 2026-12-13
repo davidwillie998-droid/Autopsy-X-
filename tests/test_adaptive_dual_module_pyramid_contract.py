@@ -75,8 +75,9 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("CRITICAL_BASKET_BE_UNCONFIRMED", self.source)
 
     def test_terminal_state_keys_are_account_and_server_scoped(self):
-        self.assertIn('AXDM_DAY_%I64u_%s', self.source)
-        self.assertIn('AXDM_%I64u_%s_%s_%I64u_R', self.source)
+        self.assertIn('AXDM_D_%I64u_%I64u', self.source)
+        self.assertIn('AXDM_R_%I64u_%I64u_%I64u', self.source)
+        self.assertIn('ulong TextHash(const string value)', self.source)
 
     def test_hedging_account_is_required_for_module_isolation(self):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.source)
