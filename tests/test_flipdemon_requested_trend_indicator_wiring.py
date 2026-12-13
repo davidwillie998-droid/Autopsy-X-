@@ -38,6 +38,15 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("InpSlingshotFastEMA = 38", EA)
         self.assertIn("InpSlingshotSlowEMA = 62", EA)
 
+    def test_moneros_open_close_cross_is_computed_and_scored(self):
+        self.assertIn("class COpenCloseCrossEngine", TREND)
+        self.assertIn("currentDiff", TREND)
+        self.assertIn("previousDiff", TREND)
+        self.assertIn("InpOpenCloseCrossTimeframe = PERIOD_H2", EA)
+        self.assertIn("InpOpenCloseCrossPeriod = 14", EA)
+        self.assertIn("g_openCloseCross.Update()", EA)
+        self.assertIn("AxApplyOpenCloseCrossScoreBonus(score,openCloseRead)", EA)
+
     def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
         self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
         self.assertGreaterEqual(EA.count("g_chandelier.Stop("), 2)
