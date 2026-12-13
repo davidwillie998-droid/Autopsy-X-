@@ -17,7 +17,7 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 | Deviation | 20 points | Requested execution tolerance, not a guarantee of fill quality. |
 | Maximum open baskets per selected symbol | 2 | One basket per module, two in total. |
 | Daily loss lock | 3.0% of day-start equity | Blocks new entries and additions after the threshold; does not disable management of open positions. |
-| Hedging account required | true | Preserves independent module tickets and magic-number separation. |
+| Account mode | Hedging required, enforced at initialization | Netting merges exposure and cannot preserve independent module positions or magic-number separation. |
 | A trend filter | MA slope and price side | Requires rising/falling EMA and close on the matching side. |
 | A higher-timeframe confirmation | disabled by default | Optional H4 EMA direction confirmation. |
 | A EMA / slope bars | 50 / 5 | Baseline trend filter; values require out-of-sample validation. |
