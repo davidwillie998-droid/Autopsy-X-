@@ -827,17 +827,27 @@ bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
 bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
   {
    int opposingStructureCount=0;
+   int availableStructureCount=0;
+   ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
+   ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
+   ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
+   if(w1!=AX_STRUCT_TREND_UNDEFINED) availableStructureCount++;
+   if(d1!=AX_STRUCT_TREND_UNDEFINED) availableStructureCount++;
+   if(h4!=AX_STRUCT_TREND_UNDEFINED) availableStructureCount++;
+   // A missing timeframe is unavailable, not an opposing vote.
+   if(availableStructureCount!=3)
+      return(false);
    if(heldDirection==AX_DIR_BUY)
      {
-      if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
-      if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
-      if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(w1==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(d1==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(h4==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
      }
    else if(heldDirection==AX_DIR_SELL)
      {
-      if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
-      if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
-      if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(w1==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(d1==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(h4==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
      }
    else
       return(false);
