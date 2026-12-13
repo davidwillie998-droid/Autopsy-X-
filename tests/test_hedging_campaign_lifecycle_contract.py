@@ -119,7 +119,7 @@ def test_virtual_sl_tp_full_close_runs_before_campaign_lifecycle_audit():
 
 def test_virtual_exit_keeps_full_close_protection_without_partial_execution():
     start = EA.index("bool AxManageHedgingVirtualExitTickets(void)")
-    end = EA.index("bool AxManageHedgingSignalExitTickets(", start)
+    end = EA.index("void AxProcessTick(void)", start)
     virtual_exit = EA[start:end]
     assert "saved.virtualSlPrice<=0.0" in virtual_exit
     assert "SymbolInfoTick(live.symbol,quote)" in virtual_exit
