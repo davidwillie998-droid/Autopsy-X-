@@ -172,7 +172,8 @@ enum ENUM_AX_EXIT_REASON
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
    AX_EXIT_MANUAL_CLOSE,      // operator-initiated full position close
-   AX_EXIT_CHANDELIER_EXIT     // closed-bar Chandelier breach; full campaign liquidation, never stop modification
+   AX_EXIT_CHANDELIER_EXIT,    // closed-bar Chandelier breach; full campaign liquidation, never stop modification
+   AX_EXIT_MACRO_STRUCTURE_REVERSAL // qualified macro opposition plus at least two opposing W1/D1/H4 structures
   };
 
 //--- VWAP Trend Engine anchoring mode - see VWAPEngine.mqh ---------------------
@@ -703,6 +704,7 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_TRAIL_STOP:              return("TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
       case AX_EXIT_MANUAL_CLOSE:             return("MANUAL_CLOSE");
+      case AX_EXIT_MACRO_STRUCTURE_REVERSAL: return("MACRO_STRUCTURE_REVERSAL");
      }
    return("NONE");
   }
