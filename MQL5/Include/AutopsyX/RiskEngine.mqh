@@ -311,16 +311,12 @@ public:
       return(c);
      }
 
-   //--- master pre-trade gate; returns false with reason if any hard limit blocks trading. ---
-   //--- positionsForSymbol/directionalExposureLots default to the same values as openPositions/     ---
-   //--- currentExposureLots - for a single-symbol EA (this one only ever trades _Symbol) those ARE   ---
-   //--- the per-symbol/directional figures, so no separate caller-side tracking is invented just to  ---
-   //--- fill a parameter; a multi-symbol deployment would pass genuinely distinct values here. ---
+   //--- master pre-trade gate for execution quality, account health and broker margin. ---
+   //--- No EA-imposed open-position count, gross-lot or directional-lot ceiling is applied. ---
    bool              PreTradeAllowed(const double spreadPts,string &reason,
                                       const double maxMarginUsageOverride=-1.0,
                                       const double minMarginLevelOverride=-1.0)
      {
-
       if(m_killed) { reason="Kill switch active"; return(false); }
       if(DailyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
       if(WeeklyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
