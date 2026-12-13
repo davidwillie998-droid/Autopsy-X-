@@ -298,7 +298,7 @@ require("TERMINAL_DATA_PATH" in distributed and "BuildInstanceId" in distributed
         "reservation ownership and idempotency are scoped to a terminal-specific instance identity")
 require("InpExecutionMode==AX_EXEC_LIVE" in ea
         and "g_distributedRiskCoordinator.Init" in ea
-        and "startupRisk" in ea and "startupWithinCap" in ea,
+        and "startupRisk" in ea and "startupSnapshotAccepted" in ea,
         "LIVE mode requires coordinator credentials and a clean startup broker reconciliation")
 require(ea.index("g_accountRiskCoordinator.TryAcquire()") < ea.index("g_accountRisk.Evaluate")
         and ea.index("g_accountRisk.Evaluate") < ea.index("g_distributedRiskCoordinator.Reserve")
