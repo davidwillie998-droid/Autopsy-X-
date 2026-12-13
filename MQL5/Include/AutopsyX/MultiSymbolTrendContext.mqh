@@ -180,8 +180,9 @@ public:
          bool slingshotUpdated=m_slingshot.Update(true);
          if(alphaUpdated && mfiUpdated && slingshotUpdated)
             m_lastAdvancedTrendBar=advancedBar;
-         else
-            m_advancedTrendReady=false;
+         // Keep the symbol-owned handles alive after a temporary history or
+         // CopyBuffer failure. The next update retries; entries remain blocked
+         // until all three completed-bar readings are available.
         }
       datetime signalBar=iTime(m_symbol,m_regimeTimeframe,0);
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
