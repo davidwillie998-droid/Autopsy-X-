@@ -226,16 +226,16 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("other campaigns were not touched", manager)
         self.assertIn("live.symbol==\"\"", extract_function(self.ea, "AxCloseHedgingPositionByTicket"))
         self.assertIn("opposite entries blocked", manager)
-    def test_directional_campaigns_never_scale_out_partial_profit(self):
-        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", self.ea)
+    def test_directional_campaigns_have_no_partial_close_execution(self):
+        self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", self.ea)
         self.assertNotIn("InpEnablePartialTP", self.ea)
-        hedging_manager = extract_function(self.ea, "AxManageHedgingPartialCloseTickets")
-        self.assertIn("return(true);", hedging_manager)
-        self.assertNotIn("ClosePartial(", hedging_manager)
+        self.assertNotIn("void AxExecutePartialClose(", self.ea)
+        self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", self.ea)
+        self.assertNotIn("g_exec.ClosePartial(", self.ea)
+        self.assertIn("AxRetryPendingPartialClose();", self.ea)
+        self.assertIn("AxRecoverLockedPartialCloseActions()", self.ea)
         self.assertNotIn("InpPartialTriggerRR", self.ea)
         self.assertNotIn("InpPartialClosePercent", self.ea)
-        self.assertNotIn("input double          InpPartialTriggerRR", self.ea)
-        self.assertNotIn("input double          InpPartialClosePercent", self.ea)
 
     def test_execution_mode_remains_analysis_only_by_default(self):
         self.assertRegex(
