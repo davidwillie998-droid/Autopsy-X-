@@ -207,8 +207,9 @@ ACCOUNT_RISK = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
 require(ACCOUNT_RISK.is_file(), "dedicated account-wide risk calculator exists")
 account_risk = ACCOUNT_RISK.read_text(encoding="utf-8")
 require("AX_ACCOUNT_RISK_HARD_CAP_PCT" not in account_risk
-        and "snapshot.remainingRiskBudgetMoney=-1.0" in account_risk,
-        "account-wide exposure is observed without an immutable percentage ceiling")
+        and "hardRiskBudgetMoney" not in account_risk
+        and "remainingRiskBudgetMoney" not in account_risk,
+        "account-wide exposure is observed without a fixed percentage budget field")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
