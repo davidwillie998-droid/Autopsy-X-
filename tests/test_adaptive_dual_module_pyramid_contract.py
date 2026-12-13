@@ -82,8 +82,6 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("SYMBOL_TRADE_FREEZE_LEVEL", self.source)
         self.assertIn("STOP_MODIFY_REJECTED", self.source)
         self.assertIn("STOP_VERIFY_FAILED", self.source)
-        self.assertIn("BASKET_BE_CONFIRMED", self.source)
-        self.assertIn("CRITICAL_BASKET_BE_UNCONFIRMED", self.source)
 
     def test_order_fills_are_reconciled_against_live_positions(self):
         self.assertIn("double ModuleLots(", self.source)
@@ -144,10 +142,12 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("if(initialOrder)", self.source)
         self.assertIn("if(GlobalVariableSet(RKey(magic),initialRisk)==0)", self.source)
 
-    def test_break_even_is_mandatory_and_post_fill_risk_is_rechecked(self):
-        self.assertNotIn("InpMoveStopToBreakEvenAfterEveryAdd", self.source)
-        self.assertIn("POST_FILL_RISK_CAP_BREACH", self.source)
-        self.assertIn("double postFillRisk=BasketRiskMoney(verified,dir);", self.source)
+    def test_break_even_management_is_removed_and_post_fill_risk_is_rechecked(self):
+        self.assertNotIn("CombinedBreakEven", self.source)
+        self.assertNotIn("BASKET_BE_CONFIRMED", self.source)
+        self.assertNotIn("CRITICAL_BASKET_BE_UNCONFIRMED", self.source)
+        self.assertIn("POST_FILL_RISK_BUDGET_BREACH", self.source)
+        self.assertIn("double postFillRisk=BasketRiskMoney(after,dir);", self.source)
 
     def test_stop_updates_preserve_existing_take_profit(self):
         self.assertIn("double existingTP=PositionGetDouble(POSITION_TP);", self.source)
@@ -168,11 +168,10 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("3x", self.doc)
         self.assertIn("1.3x", self.doc)
 
-    def test_sell_combined_break_even_accounts_for_signed_price_direction(self):
-        self.assertIn("double priceDelta=(direction>0?1.0:-1.0);", self.source)
-        self.assertIn("double profitPerPrice=unit/priceDelta;", self.source)
-        self.assertIn("double be=b.average-costs/profitPerPrice;", self.source)
-        self.assertNotIn("b.average+costs/unit", self.source)
+    def test_no_combined_break_even_calculation_or_log_remains(self):
+        self.assertNotIn("CombinedBreakEven", self.source)
+        self.assertNotIn("break-even", self.source.lower())
+        self.assertNotIn("BE=", self.source)
 
     def test_stop_is_tick_aligned_before_initial_and_add_risk_sizing(self):
         entry_a = self.source.split("void TryEntryA()", 1)[1].split("void TryEntryB()", 1)[0]
