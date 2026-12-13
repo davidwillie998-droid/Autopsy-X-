@@ -4,6 +4,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
 EXIT = (ROOT / "MQL5/Include/AutopsyX/ExitEngine.mqh").read_text()
+MACRO = (ROOT / "MQL5/Include/AutopsyX/MacroSwingHoldingIntelligence.mqh").read_text()
 
 
 class SwingHoldingAuthorityContract(unittest.TestCase):
@@ -49,6 +50,12 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
         self.assertIn("InpEmergencySlPoints", EA)
         self.assertIn("ComputeInitialStops", EA)
         self.assertIn("brokerSl<=0.0", EA)
+
+    def test_cot_evidence_is_commercial_only_and_history_is_completed(self):
+        self.assertIn('StringFind(cotSource,"COMMERCIAL")<0', MACRO)
+        self.assertIn("item.periodEndTime>asOf", MACRO)
+        self.assertIn("item.sampleCount<m_minCompletedHistorySamples", MACRO)
+        self.assertIn("AX_MACRO_SWING_COT_POSITIONING", MACRO)
 
 
 if __name__ == "__main__":
