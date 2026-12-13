@@ -8613,7 +8613,7 @@ void AxProcessTick(void)
            {
             g_advancedVwapSnapshot=g_advancedVwap.Read();
             if(InpVerboseLogging)
-               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/7. OBSERVATIONAL ONLY.",
+               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/7. BOUNDED SCORE EVIDENCE.",
                            g_advancedVwapSnapshot.dynamicSwingVwap,
                            g_advancedVwapSnapshot.swingHighAnchoredVwap,
                            g_advancedVwapSnapshot.swingLowAnchoredVwap,
