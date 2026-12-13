@@ -58,7 +58,7 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("if((moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;", self.source)
 
     def test_daily_loss_lock_is_persisted_across_restarts(self):
-        self.assertIn("AXDM_DAY_", self.source)
+        self.assertIn("AXDM_D_", self.source)
         self.assertIn("_LOCK", self.source)
         self.assertIn("_EQUITY", self.source)
 
