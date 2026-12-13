@@ -94,8 +94,8 @@ require("DailyLossLimitBreached()" in risk and "WeeklyLossLimitBreached()" in ri
         "daily and weekly loss locks are checked in the risk engine")
 require("ConfirmPosition(symbol,dir,lots,ticketOut,fillPriceOut,actualLotsOut)" in execution,
         "market entries require broker position confirmation")
-require("retcode!=TRADE_RETCODE_DONE" in execution,
-        "stop modifications require an accepted server retcode")
+require("ModifyStops(" not in execution and "PositionModify(" not in execution,
+        "automatic stop-modification execution authority is deleted")
 require("g_exit.CheckBreakEven(" not in ea
         and "g_exit.CheckTrailing(" not in ea
         and "g_exit.CheckPartialTakeProfit(" not in ea
