@@ -171,7 +171,8 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_VWAP_TREND_FLIP,   // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
-   AX_EXIT_MANUAL_CLOSE       // operator-initiated full position close
+   AX_EXIT_MANUAL_CLOSE,      // operator-initiated full position close
+   AX_EXIT_CHANDELIER_EXIT     // closed-bar Chandelier breach; full campaign liquidation, never stop modification
   };
 
 //--- VWAP Trend Engine anchoring mode - see VWAPEngine.mqh ---------------------
