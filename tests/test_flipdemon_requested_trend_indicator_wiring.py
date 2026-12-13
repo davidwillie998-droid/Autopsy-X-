@@ -48,6 +48,19 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("g_openCloseCross.Update()", EA)
         self.assertIn("AxApplyOpenCloseCrossScoreBonus(score,openCloseRead)", EA)
 
+    def test_hybrid_lot_engine_uses_survival_budget_and_final_costs(self):
+        self.assertIn("#include <AutopsyX/HybridLotSizeIntelligence.mqh>", EA)
+        self.assertIn("CHybridLotSizeIntelligence g_hybridLotSizer", EA)
+        self.assertIn("g_hybridLotSizer.Calculate(hybridRequest,hybridDecision)", EA)
+        self.assertIn("hybridSurvivalBudget=MathMin(remainingNewRiskMoney", EA)
+        self.assertIn("hybridRequest.grossRewardPerLotMoney", EA)
+        self.assertIn("hybridRequest.allInCostPerLotMoney", EA)
+        self.assertIn("hybridRequest.executionStressCostPerLotMoney", EA)
+        self.assertIn("hybridRequest.minimumNetRewardRisk=1.5", EA)
+        self.assertIn("CandidateExpectedValueR(_Symbol,dir,hybridLots", EA)
+        self.assertNotIn("InpMaxRiskPercentPerBasket", EA)
+        self.assertNotIn("InpMaxPositions", EA)
+
     def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
         self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
         self.assertGreaterEqual(EA.count("g_chandelier.Stop("), 2)
