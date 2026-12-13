@@ -55,6 +55,7 @@
 #include <AutopsyX/H4TrendBreakoutEngine.mqh>
 #include <AutopsyX/ShadowRiverEngine.mqh>
 #include <AutopsyX/AdvancedTrendSuite.mqh>
+#include <AutopsyX/MultiTimeframeMAEngine.mqh>
 #include <AutopsyX/CompositeDirection.mqh>
 #include <AutopsyX/VPMACD.mqh>
 #include <AutopsyX/NewsDefense.mqh>
@@ -488,6 +489,10 @@ input int             InpChandelierAtrPeriod = 22;
 input double          InpChandelierAtrMultiplier = 3.0;
 input double          InpShadowRiverSensitivityPoints = 100.0;
 input double          InpShadowRiverReversalMultiplier = 2.0;
+input group "=== MULTI-TIMEFRAME MOVING AVERAGE CONSENSUS ===";
+input bool            InpEnableMultiTimeframeMA = true;
+input int             InpMultiTimeframeMAPeriod = 20;
+input int             InpMultiTimeframeMAHistoryBars = 160;
 
 //====================================================================
 // GLOBAL ENGINE OBJECTS
@@ -537,6 +542,7 @@ CMFIEngine g_mfi;
 CSlingshotEMAEngine g_slingshot;
 CChandelierExitEngine g_chandelier;
 CUltimateTrendAlphaEngine g_ultimateTrendAlpha;
+CMultiTimeframeMAEngine g_multiTimeframeMA;
 CAdaptiveMarketRegimeEngine g_adaptiveMarketRegime;
 CExecutionFeedbackEngine g_executionFeedback;
 SAxRegimeIntelligence g_regimeIntelSnapshot;
@@ -3325,6 +3331,42 @@ double AxOrderFlowRegimeMultiplier(const ENUM_AX_DIR direction)
       case AX_REGIME_UNSAFE:         return(0.0);
      }
    return(0.0);
+  }
+
+// Ten-method MTF MA consensus is bounded confirmation, not standalone authority.
+void AxApplyMultiTimeframeMAScoreBonus(SAxScore &score,const SAxMultiTimeframeMARead &ma)
+  {
+   if(!InpEnableMultiTimeframeMA || !ma.available || !g_regime.TradingAllowed())
+      return;
+   const double weight=6.0;
+   double buyBonus=0.0,sellBonus=0.0;
+   if(g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+      buyBonus=AxClampD(ma.buyScore/100.0,0.0,1.0)*weight;
+   if(g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      sellBonus=AxClampD(ma.sellScore/100.0,0.0,1.0)*weight;
+   if(buyBonus<=0.0 && sellBonus<=0.0) return;
+   score.buyScore=AxClampD(score.buyScore+buyBonus,0.0,100.0);
+   score.sellScore=AxClampD(score.sellScore+sellBonus,0.0,100.0);
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging)
+      PrintFormat("AUTOPSY X MTF MA: votes bull/bear=%d/%d methods=%d score(B/S)=%.1f/%.1f",
+                  ma.bullishVotes,ma.bearishVotes,ma.methodsEvaluated,
+                  ma.buyScore,ma.sellScore);
   }
 
 // Advanced trend suite is bounded confirmation evidence, never an independent entry authority.
@@ -6807,6 +6849,16 @@ int OnInit(void)
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
    if(!g_marketSnapshotRecorder.Init(_Symbol,InpMagicNumber,InpEnableMarketSnapshots))
       Print("AUTOPSY X SNAPSHOT: recorder unavailable; strategy continues without snapshot export.");
+   bool mtfMaReady=false;
+   if(InpEnableMultiTimeframeMA)
+     {
+      mtfMaReady=g_multiTimeframeMA.Configure(_Symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,
+                                               InpMultiTimeframeMAPeriod,
+                                               InpMultiTimeframeMAHistoryBars);
+      if(mtfMaReady) g_multiTimeframeMA.Update();
+      PrintFormat("AUTOPSY X MTF MA: %s methods=SMA,EMA,DEMA,TEMA,WMA,VWMA,HMA,LSMA,ALMA,T3 timeframes=M15/H1/H4",
+                  mtfMaReady?"READY":"UNAVAILABLE");
+     }
    if(InpEnableAdvancedTrendSuite)
      {
       bool shadowReady=g_shadowRiver.ConfigurePoints(InpShadowRiverSensitivityPoints,g_md.Point(),
@@ -8499,6 +8551,12 @@ void AxProcessTick(void)
          g_h4TrendBreakout.Bias(),alphaRead,mfiRead,slingRead,g_shadowRiver.Direction());
 
       AxApplyAdvancedTrendScoreBonus(score,trendAlpha);
+      if(InpEnableMultiTimeframeMA && mtfMaReady)
+        {
+         g_multiTimeframeMA.Update();
+         SAxMultiTimeframeMARead maRead=g_multiTimeframeMA.Read();
+         AxApplyMultiTimeframeMAScoreBonus(score,maRead);
+        }
       if(InpVerboseLogging && isNewBarThisTick)
         {
          SAxUltimateTrendAlpha alphaSnapshot=g_ultimateTrendAlpha.Last();
