@@ -7092,8 +7092,7 @@ int OnInit(void)
      }
    if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
       Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
-   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
-                     InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
+   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
                      InpOpposingExitConfidence,InpUseAtrStops,
                      InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
    // sniper thresholds are configured in points but tracked internally in raw price units
