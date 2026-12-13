@@ -354,8 +354,6 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
       double entry=PositionGetDouble(POSITION_PRICE_OPEN);
       double projected=0.0;
       ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-      double projected=0.0;
-      ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
       bool valid=true;
       for(int q=0;q<ArraySize(b.tickets);q++)
         {
@@ -366,6 +364,9 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
          projected+=leg+PositionGetDouble(POSITION_SWAP)+
                     DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
         }
+      if(valid) PrintFormat("%s RETRACE_ENTRY %.5f basketNet=%.2f equityLossPct=%.3f",
+                            label,entry,projected,
+                            (equity>0.0 && projected<0.0?100.0*MathAbs(projected)/equity:0.0));
       if(valid) PrintFormat("%s RETRACE_ENTRY %.5f basketNet=%.2f equityLossPct=%.3f",
                             label,entry,projected,
                             (equity>0.0 && projected<0.0?100.0*MathAbs(projected)/equity:0.0));
