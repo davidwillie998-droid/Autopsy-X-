@@ -73,6 +73,15 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("m_maxTradesPerRollingPeriod=0", RISK)
         self.assertIn("riskPercent>0.0) ? riskPercent : 0.0", RISK)
 
+    def test_reflexive_and_broken_peg_evidence_feed_bounded_live_score(self):
+        self.assertIn("InpReflexiveScoreWeight", EA)
+        self.assertIn("InpBrokenPegScoreWeight", EA)
+        self.assertIn("AxApplyReflexiveBrokenPegScoreBonus(score)", EA)
+        self.assertIn("g_reflexiveSnapshot.state==AX_REFLEX_EXPANSION", EA)
+        self.assertIn("g_reflexiveSnapshot.directionalAlignment", EA)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", EA)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", EA)
+
     def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
         self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
         self.assertGreaterEqual(EA.count("g_chandelier.Stop("), 2)
