@@ -326,8 +326,10 @@ double RiskAtStopMoney(const STPPosition &p[],const double stopPrice)
    double loss=0.0;
    for(int i=0;i<ArraySize(p);i++)
      {
+      if(p[i].stopLoss<=0.0) return(DBL_MAX);
+      double effectiveStop=MathMax(stopPrice,p[i].stopLoss); // Higher sell stop is the worse loss.
       double profit=0.0;
-      if(!OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,stopPrice,profit))
+      if(!OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,effectiveStop,profit))
          return(DBL_MAX);
       if(profit<0.0) loss-=profit;
       if(InpIncludeSwapAndCommission && p[i].swap+p[i].commission<0.0)
@@ -368,7 +370,10 @@ double BasketStop(const STPPosition &p[])
   {
    double tightest=DBL_MAX;
    for(int i=0;i<ArraySize(p);i++)
-      if(p[i].stopLoss>0.0 && p[i].stopLoss<tightest) tightest=p[i].stopLoss;
+     {
+      if(p[i].stopLoss<=0.0) return(0.0); // Every leg must have a broker-side protective stop.
+      if(p[i].stopLoss<tightest) tightest=p[i].stopLoss;
+     }
    if(tightest==DBL_MAX) return(0.0);
    return(tightest);
   }
@@ -436,7 +441,9 @@ void LogBasket(const STPPosition &p[],const double stop)
    for(int i=0;i<ArraySize(p);i++)
      {
       double pnlAtStop=0.0;
-      OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,stop,pnlAtStop);
+      double actualStop=MathMax(stop,p[i].stopLoss);
+      if(p[i].stopLoss<=0.0 || !OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,actualStop,pnlAtStop))
+         pnlAtStop=-DBL_MAX;
       double legRisk=MathMax(0.0,-pnlAtStop);
       double legR=(g_initialRiskMoney>0.0?legRisk/g_initialRiskMoney:0.0);
       PrintFormat("CHFJPY TP LEG ticket=%I64u entry=%.5f lots=%.2f risk=%.3fR",
