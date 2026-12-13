@@ -1021,14 +1021,13 @@ void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag)
   {
    // A post-fill exposure breach latches entries until a fresh broker scan proves
-   // that all live positions and pending orders are known and back inside the cap.
+   // that all live positions and pending orders can be reconciled from broker state.
    if(g_accountRiskIntegrityLock)
      {
       SAxAccountRiskSnapshot unlockSnapshot;
-      if(!g_accountRisk.Scan(unlockSnapshot) || !unlockSnapshot.exposureKnown ||
-         unlockSnapshot.existingRiskMoney>unlockSnapshot.hardRiskBudgetMoney+0.01)
+      if(!g_accountRisk.Scan(unlockSnapshot) || !unlockSnapshot.exposureKnown)
         {
-         if(InpVerboseLogging) PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; broker exposure is unknown or above cap (%s).",unlockSnapshot.failureReason);
+         if(InpVerboseLogging) PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; broker exposure is unknown (%s).",unlockSnapshot.failureReason);
          return(false);
         }
       g_accountRiskIntegrityLock=false;
@@ -1449,7 +1448,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          else
            {
             distributedReservationActive=false;
-            if(failedOrderSnapshot.existingRiskMoney>failedOrderSnapshot.hardRiskBudgetMoney+0.01)
+            if(!failedOrderSnapshot.exposureKnown)
                g_accountRiskIntegrityLock=true;
            }
         }
@@ -1515,15 +1514,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          distributedReservationActive=false;
      }
 
-   if(!postFillScanOk || (postFillScanOk &&
-      (postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01 ||
-       !distributedWithinCap)))
+   if(!postFillScanOk || (postFillScanOk && !distributedWithinCap))
      {
       g_accountRiskIntegrityLock=true;
       string postFillReason=postFillRisk.failureReason;
       if(postFillRisk.exposureKnown)
-         postFillReason=StringFormat("POST_FILL_ACCOUNT_RISK_OVER_CAP risk=%.2f budget=%.2f",
-                                     postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+         postFillReason="DISTRIBUTED_POST_FILL_RECONCILIATION_FAILED";
       PrintFormat("FLIPDEMON POST-FILL RISK BREACH: ticket=%I64u actualLots=%.8f fill=%.8f; %s. New entries locked; attempting defensive close.",
                   newTicket,actualLots,fillPrice,postFillReason);
       if(!AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY))
@@ -1537,8 +1533,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
      }
-   PrintFormat("FLIPDEMON POST-FILL RISK VERIFIED: ticket=%I64u actualLots=%.8f aggregateRisk=%.2f budget=%.2f",
-               newTicket,actualLots,postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+   PrintFormat("FLIPDEMON POST-FILL EXPOSURE RECONCILED: ticket=%I64u actualLots=%.8f aggregateStopRiskObserved=%.2f",
+               newTicket,actualLots,postFillRisk.existingRiskMoney);
    if(!g_accountRiskCoordinator.Release())
      {
       g_accountRiskIntegrityLock=true;
@@ -2025,13 +2021,11 @@ void OnTick(void)
          else
            {
             g_accountRiskReconciliationPending=false;
-            if(transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01 ||
-               !distributedWithinCap)
+            if(!distributedWithinCap)
               {
                g_accountRiskIntegrityLock=true;
-               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central account risk breach; local=%.2f budget=%.2f centralWithinCap=%s; new entries locked.",
-                           transactionRisk.existingRiskMoney,transactionRisk.hardRiskBudgetMoney,
-                           distributedWithinCap?"true":"false");
+               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central broker snapshot was not accepted; observed stop risk=%.2f; new entries locked.",
+                           transactionRisk.existingRiskMoney);
               }
             else if(g_accountRiskIntegrityLock)
               {
