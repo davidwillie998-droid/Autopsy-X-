@@ -1,5 +1,6 @@
 from pathlib import Path
 import unittest
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +39,7 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("lockedCampaignSnapshot.score", self.ea)
 
     def test_opportunity_allocation_only_scales_approved_capacity(self):
-        self.assertIn("remainingNewRiskMoney*opportunityAllocationFraction", self.ea)
+        self.assertRegex(self.ea, r"remainingNewRiskMoney\s*\*\s*opportunityAllocationFraction")
         self.assertIn("remainingNewRiskMoney*pyramidAllocation", self.ea)
         self.assertIn("remainingCapacity*opportunityAllocation", self.ea)
         self.assertIn("CalculateKnownRemainingRiskMoney", self.ea)
