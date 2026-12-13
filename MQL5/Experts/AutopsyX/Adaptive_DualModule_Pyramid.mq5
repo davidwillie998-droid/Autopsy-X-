@@ -116,9 +116,8 @@ double NormalizeVolume(const double raw)
    double maxv=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_MAX);
    if(step<=0.0 || raw<=0.0) return(0.0);
    double v=MathFloor((MathMin(raw,maxv)+1e-10)/step)*step;
-   int digits=2;
-   if(step<0.01) digits=3;
-   if(step<0.001) digits=4;
+   int digits=0;
+   while(digits<8 && MathAbs(NormalizeDouble(step,digits)-step)>1e-10) digits++;
    v=NormalizeDouble(v,digits);
    return(v+1e-10>=minv?v:0.0);
   }
