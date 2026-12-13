@@ -1,0 +1,521 @@
+//+------------------------------------------------------------------+
+//| Adaptive_DualModule_Pyramid.mq5                                  |
+//| Independent MA-retetst continuation and Williams %R reversal     |
+//| Symbol-agnostic. Hedging-account validation build.               |
+//+------------------------------------------------------------------+
+#property strict
+#property version   "1.00"
+#property description "Two isolated adaptive-risk pyramid modules for the selected chart symbol"
+
+#include <Trade/Trade.mqh>
+
+enum ENUM_MA_TREND_FILTER
+  {
+   MA_FILTER_SLOPE_AND_SIDE=0,
+   MA_FILTER_SLOPE_SIDE_AND_HTF=1
+  };
+
+input group "Symbol and shared execution"
+input bool InpEnableModuleA=true;
+input bool InpEnableModuleB=true;
+input ulong InpMagicA=26121311;
+input ulong InpMagicB=26121312;
+input ENUM_TIMEFRAMES InpSignalTF=PERIOD_CURRENT;
+input int InpMaxSpreadPoints=40;
+input int InpDeviationPoints=20;
+input double InpDailyLossLimitPercent=3.0;
+input bool InpRequireHedgingAccount=true;
+
+input group "Module A: MA retest continuation"
+input ENUM_MA_TREND_FILTER InpMATrendFilter=MA_FILTER_SLOPE_AND_SIDE;
+input int InpMAPeriodA=50;
+input int InpMASlopeBarsA=5;
+input ENUM_TIMEFRAMES InpHigherTF=PERIOD_H4;
+input int InpHigherMAPeriod=50;
+input int InpATRPeriodA=14;
+input double InpRetestATRDistanceA=0.30;
+input double InpStopATRMultipleA=1.80;
+input double InpInitialRiskPercentA=0.40;
+input double InpAddRiskBudgetPercentA=1.20;
+input double InpAddATRStepA=1.00;
+input double InpAddStepWidenA=0.25;
+input double InpAddLotMultiplierA=1.30;
+input double InpAddLotMultiplierCapA=1.50;
+input int InpMaxAddsA=4;
+input double InpMaxTotalLotsA=10.0;
+input int InpMaxOpenBasketsPerSymbolA=1;
+
+input group "Module B: Williams %R reversal"
+input int InpWPRPeriodB=14;
+input double InpOversoldLevelB=-95.0;
+input double InpOverboughtLevelB=-5.0;
+input int InpMAPeriodB=20;
+input int InpATRPeriodB=14;
+input double InpStopATRMultipleB=1.60;
+input double InpInitialRiskPercentB=0.25;
+input double InpAddRiskBudgetPercentB=0.75;
+input double InpAddATRStepB=1.00;
+input double InpAddStepWidenB=0.25;
+input double InpAddLotMultiplierB=1.20;
+input double InpAddLotMultiplierCapB=1.50;
+input int InpMaxAddsB=2;
+input double InpMaxTotalLotsB=5.0;
+input int InpMaxOpenBasketsPerSymbolB=1;
+
+input group "Common basket protection"
+input double InpMaxRiskPercentPerBasket=2.0;
+input bool InpMoveStopToBreakEvenAfterEveryAdd=true;
+input bool InpIncludeSwapAndCommission=true;
+input bool InpEnableMAStopTrail=true;
+
+CTrade g_trade;
+string g_symbol="";
+ENUM_TIMEFRAMES g_tf=PERIOD_CURRENT;
+int g_maA=INVALID_HANDLE,g_atrA=INVALID_HANDLE,g_maB=INVALID_HANDLE,g_atrB=INVALID_HANDLE,g_wprB=INVALID_HANDLE,g_htfMA=INVALID_HANDLE;
+datetime g_lastBar=0;
+double g_dayStartEquity=0.0;
+int g_dayKey=-1;
+bool g_dailyLock=false;
+
+struct SModuleBasket
+  {
+   int count;
+   int buys;
+   int sells;
+   double lots;
+   double net;
+   double average;
+   double lastPrice;
+   double lastLots;
+   datetime lastTime;
+   double stop;
+   double initialR;
+   ulong tickets[];
+  };
+
+double PointSize(){return(SymbolInfoDouble(g_symbol,SYMBOL_POINT));}
+double PipSize()
+  {
+   int d=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
+   return(PointSize()*((d==3 || d==5)?10.0:1.0));
+  }
+
+double NormalizeVolume(const double raw)
+  {
+   double step=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_STEP);
+   double minv=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_MIN);
+   double maxv=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_MAX);
+   if(step<=0.0 || raw<=0.0) return(0.0);
+   double v=MathFloor((MathMin(raw,maxv)+1e-10)/step)*step;
+   int digits=2;
+   if(step<0.01) digits=3;
+   if(step<0.001) digits=4;
+   v=NormalizeDouble(v,digits);
+   return(v+1e-10>=minv?v:0.0);
+  }
+
+bool SpreadOK()
+  {
+   MqlTick t;
+   if(!SymbolInfoTick(g_symbol,t) || PointSize()<=0.0) return(false);
+   return((t.ask-t.bid)/PointSize()<=InpMaxSpreadPoints);
+  }
+
+bool DailyRiskOK()
+  {
+   MqlDateTime dt; TimeToStruct(TimeTradeServer(),dt);
+   int key=dt.year*1000+dt.day_of_year;
+   if(key!=g_dayKey)
+     {
+      g_dayKey=key;
+      g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+      g_dailyLock=false;
+     }
+   if(g_dayStartEquity<=0.0) return(false);
+   double dd=100.0*(g_dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY))/g_dayStartEquity;
+   if(dd>=InpDailyLossLimitPercent) g_dailyLock=true;
+   return(!g_dailyLock);
+  }
+
+bool NewBar()
+  {
+   datetime t=iTime(g_symbol,g_tf,0);
+   if(t<=0 || t==g_lastBar) return(false);
+   g_lastBar=t;
+   return(true);
+  }
+
+string RKey(const ulong magic)
+  {
+   return(StringFormat("AXDM_%s_%I64u_R",g_symbol,magic));
+  }
+
+double DealCosts(const ulong identifier)
+  {
+   if(!InpIncludeSwapAndCommission || !HistorySelectByPosition((long)identifier)) return(0.0);
+   double costs=0.0;
+   for(int i=0;i<HistoryDealsTotal();i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) continue;
+      costs+=HistoryDealGetDouble(deal,DEAL_COMMISSION)+HistoryDealGetDouble(deal,DEAL_FEE);
+     }
+   return(costs);
+  }
+
+void ReadBasket(const ulong magic,SModuleBasket &b)
+  {
+   b.count=0;b.buys=0;b.sells=0;b.lots=0.0;b.net=0.0;b.average=0.0;
+   b.lastPrice=0.0;b.lastLots=0.0;b.lastTime=0;b.stop=0.0;
+   ArrayResize(b.tickets,0);
+   double weighted=0.0;
+   datetime newest=0; ulong newestTicket=0;
+   double minStop=0.0,maxStop=0.0;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=g_symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic) continue;
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if(b.count>0 && ((b.buys>0 && type==POSITION_TYPE_SELL) || (b.sells>0 && type==POSITION_TYPE_BUY)))
+         continue;
+      if(type==POSITION_TYPE_BUY) b.buys++; else b.sells++;
+      double vol=PositionGetDouble(POSITION_VOLUME);
+      double open=PositionGetDouble(POSITION_PRICE_OPEN);
+      b.lots+=vol; weighted+=vol*open;
+      b.net+=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP)+DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+      double sl=PositionGetDouble(POSITION_SL);
+      if(sl>0.0)
+        {
+         if(minStop==0.0 || sl<minStop) minStop=sl;
+         if(maxStop==0.0 || sl>maxStop) maxStop=sl;
+        }
+      int n=ArraySize(b.tickets);ArrayResize(b.tickets,n+1);b.tickets[n]=ticket;
+      datetime ot=(datetime)PositionGetInteger(POSITION_TIME);
+      if(ot>newest || (ot==newest && ticket>newestTicket))
+        {newest=ot;newestTicket=ticket;b.lastPrice=open;b.lastLots=vol;b.lastTime=ot;}
+      b.count++;
+     }
+   if(b.lots>0.0) b.average=weighted/b.lots;
+   b.stop=(b.sells>0?minStop:maxStop);
+   string key=RKey(magic);
+   b.initialR=(GlobalVariableCheck(key)?GlobalVariableGet(key):0.0);
+   if(b.count==0 && GlobalVariableCheck(key)) GlobalVariableDel(key);
+  }
+
+bool ReadIndicator(const int handle,const int buffer,const int shift,double &value)
+  {
+   double a[];ArraySetAsSeries(a,true);
+   if(handle==INVALID_HANDLE || CopyBuffer(handle,buffer,shift,1,a)!=1) return(false);
+   value=a[0];return(MathIsValidNumber(value));
+  }
+
+bool TrendSignalA(int &direction,double &ma,double &atr)
+  {
+   direction=0;
+   if(!ReadIndicator(g_maA,0,1,ma) || !ReadIndicator(g_atrA,0,1,atr) || atr<=0.0) return(false);
+   double oldMA=0.0;
+   if(!ReadIndicator(g_maA,0,1+InpMASlopeBarsA,oldMA)) return(false);
+   MqlRates r[];ArraySetAsSeries(r,true);
+   if(CopyRates(g_symbol,g_tf,0,3,r)!=3) return(false);
+   bool up=(ma>oldMA && r[1].close>ma);
+   bool down=(ma<oldMA && r[1].close<ma);
+   if(InpMATrendFilter==MA_FILTER_SLOPE_SIDE_AND_HTF)
+     {
+      double hma=0.0;
+      if(!ReadIndicator(g_htfMA,0,1,hma)) return(false);
+      double hOld=0.0;
+      if(!ReadIndicator(g_htfMA,0,2,hOld)) return(false);
+      up=up && hma>hOld;
+      down=down && hma<hOld;
+     }
+   if(up) direction=1; else if(down) direction=-1;
+   return(direction!=0);
+  }
+
+bool RetestSignalA(const int direction,const double ma,const double atr,double &stop)
+  {
+   MqlRates r[];ArraySetAsSeries(r,true);
+   if(CopyRates(g_symbol,g_tf,0,4,r)!=4) return(false);
+   double distance=MathAbs(r[1].low-ma);
+   bool buy=(direction>0 && r[2].close<r[2].open && r[1].close>r[1].open &&
+             r[1].low<=ma+atr*InpRetestATRDistanceA && r[1].close>ma && r[1].close>r[2].high);
+   bool sell=(direction<0 && r[2].close>r[2].open && r[1].close<r[1].open &&
+              r[1].high>=ma-atr*InpRetestATRDistanceA && r[1].close<ma && r[1].close<r[2].low);
+   if(!buy && !sell) return(false);
+   stop=(buy?MathMin(r[1].low,ma)-atr*InpStopATRMultipleA:
+              MathMax(r[1].high,ma)+atr*InpStopATRMultipleA);
+   return(true);
+  }
+
+bool ReversalSignalB(int &direction,double &stop,double &atr)
+  {
+   direction=0;double wpr=0.0,ma=0.0;
+   if(!ReadIndicator(g_wprB,0,1,wpr) || !ReadIndicator(g_maB,0,1,ma) ||
+      !ReadIndicator(g_atrB,0,1,atr) || atr<=0.0) return(false);
+   MqlRates r[];ArraySetAsSeries(r,true);
+   if(CopyRates(g_symbol,g_tf,0,4,r)!=4) return(false);
+   bool higherLow=(r[1].low>r[2].low);
+   bool lowerHigh=(r[1].high<r[2].high);
+   bool reclaimUp=(r[2].close<ma && r[1].close>ma);
+   bool reclaimDown=(r[2].close>ma && r[1].close<ma);
+   bool buy=(wpr<=InpOversoldLevelB && (higherLow || reclaimUp) && r[1].close>r[1].open);
+   bool sell=(wpr>=InpOverboughtLevelB && (lowerHigh || reclaimDown) && r[1].close<r[1].open);
+   if(buy) direction=1; else if(sell) direction=-1;
+   if(direction==0) return(false);
+   stop=(direction>0?r[1].low-atr*InpStopATRMultipleB:r[1].high+atr*InpStopATRMultipleB);
+   return(true);
+  }
+
+double MoneyRiskForLots(const int direction,const double lots,const double entry,const double stop)
+  {
+   double pnl=0.0;
+   ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+   if(!OrderCalcProfit(type,g_symbol,lots,entry,stop,pnl)) return(DBL_MAX);
+   return(MathMax(0.0,-pnl));
+  }
+
+double LotsFromRisk(const int direction,const double riskMoney,const double entry,const double stop)
+  {
+   double one=MoneyRiskForLots(direction,1.0,entry,stop);
+   if(one<=0.0 || one==DBL_MAX) return(0.0);
+   return(NormalizeVolume(riskMoney/one));
+  }
+
+double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direction,const double candidateStop)
+  {
+   double total=0.0;
+   for(int i=0;i<ArraySize(b.tickets);i++)
+     {
+      if(!PositionSelectByTicket(b.tickets[i])) return(DBL_MAX);
+      double vol=PositionGetDouble(POSITION_VOLUME);
+      double open=PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl=PositionGetDouble(POSITION_SL);
+      if(sl<=0.0) return(DBL_MAX);
+      double effective=(direction>0?MathMax(sl,candidateStop):MathMin(sl,candidateStop));
+      double risk=MoneyRiskForLots(direction,vol,open,effective);
+      if(risk==DBL_MAX) return(DBL_MAX);
+      total+=risk;
+     }
+   return(total);
+  }
+
+bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
+  {
+   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return(false);
+   int digits=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
+   double point=PointSize();
+   long stopLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   double minDist=MathMax(point,(double)stopLevel*point);
+   proposed=NormalizeDouble(proposed,digits);
+   if(direction>0 && proposed>=t.bid-minDist) return(false);
+   if(direction<0 && proposed<=t.ask+minDist) return(false);
+   bool all=true;
+   for(int i=0;i<ArraySize(b.tickets);i++)
+     {
+      if(!PositionSelectByTicket(b.tickets[i])) {all=false;continue;}
+      double old=PositionGetDouble(POSITION_SL);
+      bool tighter=(direction>0?(old<=0.0 || proposed>old+point*0.5):
+                                (old<=0.0 || proposed<old-point*0.5));
+      if(tighter && !g_trade.PositionModify(b.tickets[i],proposed,0.0)) all=false;
+     }
+   return(all);
+  }
+
+void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,const int direction)
+  {
+   if(b.count==0) return;
+   double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   double risk=BasketRiskMoney(b,magic,direction,b.stop);
+   double riskR=(b.initialR>0.0 && risk<DBL_MAX?risk/b.initialR:0.0);
+   PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f BE=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
+               label,(direction>0?"BUY":"SELL"),b.count,b.lots,b.average,b.average,b.net,riskR,
+               (equity>0.0 && risk<DBL_MAX?100.0*risk/equity:0.0));
+   for(int i=0;i<ArraySize(b.tickets);i++)
+     {
+      if(!PositionSelectByTicket(b.tickets[i])) continue;
+      double entry=PositionGetDouble(POSITION_PRICE_OPEN);
+      double projected=0.0;
+      ENUM_ORDER_TYPE type=(direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+      if(OrderCalcProfit(type,g_symbol,PositionGetDouble(POSITION_VOLUME),entry,entry,projected))
+         PrintFormat("%s RETRACE_ENTRY %.5f currentAtEntry=%.2f",label,entry,projected);
+     }
+  }
+
+bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
+  {
+   if(!SpreadOK() || !DailyRiskOK()) return(false);
+   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return(false);
+   g_trade.SetExpertMagicNumber(magic);
+   g_trade.SetDeviationInPoints(InpDeviationPoints);
+   g_trade.SetTypeFillingBySymbol(g_symbol);
+   bool ok=(direction>0?g_trade.Buy(lots,g_symbol,0.0,stop,0.0,tag):
+                        g_trade.Sell(lots,g_symbol,0.0,stop,0.0,tag));
+   if(!ok) PrintFormat("%s ORDER_FAIL retcode=%u %s",tag,g_trade.ResultRetcode(),g_trade.ResultRetcodeDescription());
+   else PrintFormat("%s ORDER_SENT lots=%.2f fill=%.5f stop=%.5f deal=%I64u",tag,lots,g_trade.ResultPrice(),stop,g_trade.ResultDeal());
+   return(ok);
+  }
+
+void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
+                             const int maxAdds,const double maxLots,const double riskBudgetPercent,
+                             const double multiplier,const double multiplierCap,const double atrStep,
+                             const double widen,const int direction,const double atr,const double ma)
+  {
+   SModuleBasket b;ReadBasket(magic,b);
+   if(b.count==0) return;
+   if(b.buys>0 && b.sells>0) return;
+   int dir=(b.buys>0?1:-1);
+   LogModuleState(label,b,magic,dir);
+   if(b.stop<=0.0) {Print(label," safety: missing stop, additions blocked.");return;}
+   double proposedStop=b.stop;
+   if(moduleA && InpEnableMAStopTrail && ma>0.0)
+     {
+      double trail=(dir>0?ma-atr*InpStopATRMultipleA:ma+atr*InpStopATRMultipleA);
+      if(dir>0) proposedStop=MathMax(proposedStop,trail);
+      else proposedStop=MathMin(proposedStop,trail);
+      ModifyBasketStops(b,dir,proposedStop);
+      ReadBasket(magic,b);
+     }
+   int adds=b.count-1;
+   if(adds>=maxAdds || b.net<=0.0 || atr<=0.0 || !DailyRiskOK() || !SpreadOK()) return;
+   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
+   double favorable=(dir>0?t.bid-b.lastPrice:b.lastPrice-t.ask);
+   double required=atrStep*atr*(1.0+widen*adds);
+   if(favorable<required) return;
+   double nextStop=b.stop;
+   double riskCap=AccountInfoDouble(ACCOUNT_EQUITY)*riskBudgetPercent/100.0;
+   double basketRisk=BasketRiskMoney(b,magic,dir,nextStop);
+   if(basketRisk>=riskCap || basketRisk>=DBL_MAX) return;
+   double remaining=riskCap-basketRisk;
+   double proposedLots=MathMin(b.lastLots*MathMin(multiplier,multiplierCap),maxLots-b.lots);
+   double riskLots=LotsFromRisk(dir,remaining, (dir>0?t.ask:t.bid),nextStop);
+   double lots=NormalizeVolume(MathMin(proposedLots,riskLots));
+   if(lots<=0.0) return;
+   double addRisk=MoneyRiskForLots(dir,lots,(dir>0?t.ask:t.bid),nextStop);
+   if(addRisk<=0.0 || addRisk>remaining) return;
+   if(!OpenModuleOrder(magic,dir,lots,nextStop,label+"_ADD_"+IntegerToString(adds+1))) return;
+   PrintFormat("%s ADD_RISK %.3fR budgetRemaining=%.2f",label,
+               (b.initialR>0.0?addRisk/b.initialR:0.0),remaining);
+   if(InpMoveStopToBreakEvenAfterEveryAdd)
+     {
+      SModuleBasket after;ReadBasket(magic,after);
+      if(after.count>0)
+        {
+         double be=after.average;
+         ModifyBasketStops(after,dir,be);
+         PrintFormat("%s BASKET_BE_AFTER_ADD %.5f",label,be);
+        }
+     }
+  }
+
+void TryEntryA()
+  {
+   if(!InpEnableModuleA || !DailyRiskOK() || !SpreadOK()) return;
+   SModuleBasket b;ReadBasket(InpMagicA,b);
+   if(b.count>0 || InpMaxOpenBasketsPerSymbolA<1) return;
+   int dir=0;double ma=0.0,atr=0.0,stop=0.0;
+   if(!TrendSignalA(dir,ma,atr) || !RetestSignalA(dir,ma,atr,stop)) return;
+   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
+   double entry=(dir>0?t.ask:t.bid);
+   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentA/100.0;
+   double lots=LotsFromRisk(dir,riskMoney,entry,stop);
+   if(lots<=0.0) return;
+   double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
+   if(actualRisk>riskMoney+0.01) return;
+   if(OpenModuleOrder(InpMagicA,dir,lots,stop,"MODULE_A_INITIAL"))
+      GlobalVariableSet(RKey(InpMagicA),actualRisk);
+  }
+
+void TryEntryB()
+  {
+   if(!InpEnableModuleB || !DailyRiskOK() || !SpreadOK()) return;
+   SModuleBasket b;ReadBasket(InpMagicB,b);
+   if(b.count>0 || InpMaxOpenBasketsPerSymbolB<1) return;
+   int dir=0;double stop=0.0,atr=0.0;
+   if(!ReversalSignalB(dir,stop,atr)) return;
+   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
+   double entry=(dir>0?t.ask:t.bid);
+   double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*InpInitialRiskPercentB/100.0;
+   double lots=LotsFromRisk(dir,riskMoney,entry,stop);
+   if(lots<=0.0) return;
+   double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
+   if(actualRisk>riskMoney+0.01) return;
+   if(OpenModuleOrder(InpMagicB,dir,lots,stop,"MODULE_B_INITIAL"))
+      GlobalVariableSet(RKey(InpMagicB),actualRisk);
+  }
+
+int OnInit()
+  {
+   g_symbol=_Symbol;
+   g_tf=(InpSignalTF==PERIOD_CURRENT?(ENUM_TIMEFRAMES)_Period:InpSignalTF);
+   if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
+   if(!InpEnableModuleA && !InpEnableModuleB) return(INIT_PARAMETERS_INCORRECT);
+   if(InpMaxSpreadPoints<=0 || InpDailyLossLimitPercent<=0.0 ||
+      InpMaxRiskPercentPerBasket<=0.0 ||
+      InpAddLotMultiplierA<=1.0 || InpAddLotMultiplierA>InpAddLotMultiplierCapA ||
+      InpAddLotMultiplierCapA>1.5 || InpAddLotMultiplierB<=1.0 ||
+      InpAddLotMultiplierB>InpAddLotMultiplierCapB || InpAddLotMultiplierCapB>1.5 ||
+      InpMaxAddsA<0 || InpMaxAddsB<0 || InpMaxTotalLotsA<=0.0 || InpMaxTotalLotsB<=0.0 ||
+      InpInitialRiskPercentA<=0.0 || InpInitialRiskPercentB<=0.0 ||
+      InpOversoldLevelB>=InpOverboughtLevelB || InpOversoldLevelB<-100.0 || InpOverboughtLevelB>0.0)
+      return(INIT_PARAMETERS_INCORRECT);
+   if(InpRequireHedgingAccount &&
+      (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+     {
+      Print("Adaptive DualModule requires hedging mode to keep module positions and magic numbers isolated.");
+      return(INIT_FAILED);
+     }
+   g_maA=iMA(g_symbol,g_tf,InpMAPeriodA,0,MODE_EMA,PRICE_CLOSE);
+   g_atrA=iATR(g_symbol,g_tf,InpATRPeriodA);
+   g_maB=iMA(g_symbol,g_tf,InpMAPeriodB,0,MODE_EMA,PRICE_CLOSE);
+   g_atrB=iATR(g_symbol,g_tf,InpATRPeriodB);
+   g_wprB=iWPR(g_symbol,g_tf,InpWPRPeriodB);
+   g_htfMA=iMA(g_symbol,InpHigherTF,InpHigherMAPeriod,0,MODE_EMA,PRICE_CLOSE);
+   if(g_maA==INVALID_HANDLE || g_atrA==INVALID_HANDLE || g_maB==INVALID_HANDLE ||
+      g_atrB==INVALID_HANDLE || g_wprB==INVALID_HANDLE || g_htfMA==INVALID_HANDLE)
+      return(INIT_FAILED);
+   MqlDateTime dt;TimeToStruct(TimeTradeServer(),dt);
+   g_dayKey=dt.year*1000+dt.day_of_year;
+   g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+   g_lastBar=iTime(g_symbol,g_tf,0);
+   PrintFormat("Adaptive DualModule initialized symbol=%s timeframe=%s A=%s B=%s",
+               g_symbol,EnumToString(g_tf),string(InpEnableModuleA),string(InpEnableModuleB));
+   return(INIT_SUCCEEDED);
+  }
+
+void OnDeinit(const int reason)
+  {
+   if(g_maA!=INVALID_HANDLE) IndicatorRelease(g_maA);
+   if(g_atrA!=INVALID_HANDLE) IndicatorRelease(g_atrA);
+   if(g_maB!=INVALID_HANDLE) IndicatorRelease(g_maB);
+   if(g_atrB!=INVALID_HANDLE) IndicatorRelease(g_atrB);
+   if(g_wprB!=INVALID_HANDLE) IndicatorRelease(g_wprB);
+   if(g_htfMA!=INVALID_HANDLE) IndicatorRelease(g_htfMA);
+   Comment("");
+  }
+
+void OnTick()
+  {
+   if(NewBar())
+     {
+      double ma=0.0,atr=0.0;
+      ReadIndicator(g_maA,0,1,ma);
+      ReadIndicator(g_atrA,0,1,atr);
+      if(InpEnableModuleA)
+        {
+         ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
+                                 InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
+                                 InpAddATRStepA,InpAddStepWidenA,0,atr,ma);
+         TryEntryA();
+        }
+      if(InpEnableModuleB)
+        {
+         ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
+                                 InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
+                                 InpAddATRStepB,InpAddStepWidenB,0,0.0,0.0);
+         TryEntryB();
+        }
+     }
+  }
+//+------------------------------------------------------------------+
