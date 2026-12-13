@@ -119,6 +119,10 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn('GlobalVariableGet(g_dailyPrefix+"_LOCK")', self.source)
 
     def test_pre_order_intent_journal_is_flushed_and_reconciled(self):
+        self.assertIn("bool WriteOrderJournal(", self.source)
+        self.assertIn("if(!WriteOrderJournal(", self.source)
+        self.assertIn("durable intent journal write failed", self.source)
+        self.assertIn("if(GlobalVariableSet(RKey(magic),initialRisk)==0)", self.source)
         self.assertIn("WriteOrderJournal(", self.source)
         self.assertIn("GlobalVariablesFlush();", self.source)
         self.assertIn("ReconcileStartupModule(", self.source)
