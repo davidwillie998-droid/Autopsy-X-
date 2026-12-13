@@ -176,6 +176,113 @@ public:
    SAxAdvancedReading Read(void) const { return(m_read); }
   };
 
+// Open/Close Cross component from the moneros composite strategy.
+// Default DEMA(14) is evaluated on completed H2 bars; the read is a crossover
+// event, not a persistent direction or an order instruction.
+class COpenCloseCrossEngine
+  {
+private:
+   string m_symbol;
+   ENUM_TIMEFRAMES m_tf;
+   int m_period;
+   int m_historyBars;
+   datetime m_lastBar;
+   SAxAdvancedReading m_read;
+
+   bool BuildEMA(const double &source[],const int count,const int period,double &out[]) const
+     {
+      if(count<period || period<2 || ArrayResize(out,count)!=count)
+         return(false);
+      double alpha=2.0/((double)period+1.0);
+      out[0]=source[0];
+      for(int i=1;i<count;i++)
+         out[i]=alpha*source[i]+(1.0-alpha)*out[i-1];
+      return(true);
+     }
+
+public:
+   COpenCloseCrossEngine(void) { m_period=14; m_historyBars=0; m_lastBar=0; Reset(); }
+   void Reset(void)
+     {
+      m_read.available=false;
+      m_read.barTime=0;
+      m_read.value=0.0;
+      m_read.direction=AX_DIR_NONE;
+      m_read.state="UNAVAILABLE";
+     }
+   bool Init(const string symbol,const ENUM_TIMEFRAMES tf,const int period=14)
+     {
+      m_symbol=symbol;
+      m_tf=tf;
+      m_period=MathMax(2,period);
+      m_historyBars=MathMax(m_period*4,m_period+3);
+      m_lastBar=0;
+      Reset();
+      return(StringLen(m_symbol)>0);
+     }
+   void Deinit(void) { Reset(); m_lastBar=0; }
+   bool Update(const bool force=false)
+     {
+      datetime bar=iTime(m_symbol,m_tf,1);
+      if(bar<=0) return(false);
+      if(!force && bar==m_lastBar) return(m_read.available);
+
+      MqlRates rates[];
+      ArraySetAsSeries(rates,false);
+      int copied=CopyRates(m_symbol,m_tf,1,m_historyBars,rates);
+      if(copied<m_period+2)
+        {
+         Reset();
+         return(false);
+        }
+
+      double openSource[],closeSource[];
+      if(ArrayResize(openSource,copied)!=copied ||
+         ArrayResize(closeSource,copied)!=copied)
+         {
+          Reset();
+          return(false);
+         }
+      for(int i=0;i<copied;i++)
+        {
+         openSource[i]=rates[i].open;
+         closeSource[i]=rates[i].close;
+        }
+
+      double openEma1[],openEma2[],closeEma1[],closeEma2[];
+      if(!BuildEMA(openSource,copied,m_period,openEma1) ||
+         !BuildEMA(openEma1,copied,m_period,openEma2) ||
+         !BuildEMA(closeSource,copied,m_period,closeEma1) ||
+         !BuildEMA(closeEma1,copied,m_period,closeEma2))
+        {
+         Reset();
+         return(false);
+        }
+
+      int last=copied-1,previous=last-1;
+      double currentDiff=(2.0*closeEma1[last]-closeEma2[last])-
+                         (2.0*openEma1[last]-openEma2[last]);
+      double previousDiff=(2.0*closeEma1[previous]-closeEma2[previous])-
+                          (2.0*openEma1[previous]-openEma2[previous]);
+      if(!MathIsValidNumber(currentDiff) || !MathIsValidNumber(previousDiff))
+        {
+         Reset();
+         return(false);
+        }
+
+      m_read.available=true;
+      m_read.barTime=rates[last].time;
+      m_read.value=currentDiff;
+      m_read.direction=(previousDiff<=0.0 && currentDiff>0.0)?AX_DIR_BUY:
+                       (previousDiff>=0.0 && currentDiff<0.0)?AX_DIR_SELL:AX_DIR_NONE;
+      m_read.state=(m_read.direction==AX_DIR_BUY)?"BULLISH_OPEN_CLOSE_CROSS":
+                   (m_read.direction==AX_DIR_SELL)?"BEARISH_OPEN_CLOSE_CROSS":"NO_CROSS";
+      m_lastBar=bar;
+      return(true);
+     }
+   SAxAdvancedReading Read(void) const { return(m_read); }
+  };
+
 class CChandelierExitEngine
   {
 private:
