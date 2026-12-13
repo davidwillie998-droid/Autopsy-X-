@@ -25,7 +25,7 @@ class OnnxFeatureSchemaTests(unittest.TestCase):
                      make_bar(100.0), make_bar(98.0)]
 
     def test_schema_version_and_feature_order_are_stable(self):
-        self.assertEqual(SCHEMA_VERSION, "AX-OHLC3-DUALDIR6-v2")
+        self.assertEqual(SCHEMA_VERSION, "AX-OHLC3-DUALDIR2-v3")
         self.assertEqual(
             FEATURE_NAMES,
             tuple(f"bar_{bar}_{field}" for bar in (1, 2, 3)
