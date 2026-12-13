@@ -37,8 +37,7 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 | B add spacing | 1.00 ATR, widened by 0.25 per add | Adds only after favorable movement while the basket remains profitable. |
 | B add multiplier | 1.20, hard cap 1.50 | Lower default progression for counter-trend exposure. |
 | B max adds / total lots | 2 / 5.0 | At most three entries including the initial entry. |
-| Break-even after each add | Mandatory | After every confirmed add, request and verify a cost-aware combined break-even stop on all basket legs. Adds are blocked and execution quarantined if protection cannot be confirmed. |
-| Swap and commission | included | Used in basket net P/L and break-even diagnostics. |
+| Swap and commission | included | Used in basket net P/L and risk accounting. |
 | MA stop trail | true | Module A trails behind its EMA and ATR buffer. |
 
 ## Strategy behaviour
@@ -59,17 +58,17 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 
 - The former fixed 2% per-basket ceiling has been removed from the EA inputs, entry sizing, add sizing, post-fill checks and initialization validation. There is no replacement global 2% ceiling. Module-specific initial-risk and add-risk inputs remain configurable controls, not a universal account-wide cap.
 
+- No automatic break-even stop movement or combined break-even calculation is performed after adds. Each position retains its existing protective stop unless the separate Module A MA stop-trailing feature modifies it. Post-fill basket risk is still recalculated against the module's add-risk budget; a breach quarantines further execution.
 - Each initial position's planned 1R is calculated using `OrderCalcProfit` from the current equity-derived lot size and initial stop distance. The amount is stored in a terminal global variable keyed by symbol and module magic.
 - Open risk is calculated from each position's broker-side stop and converted to R using the stored initial 1R. The log reports open risk in R and as a percentage of current equity.
 - Lot sizing uses current equity, symbol-aware `OrderCalcProfit`, broker volume minimum/maximum/step, and the protective stop. It does not use a fixed account-balance amount.
 - No fixed universal 2% basket-risk ceiling is applied. Initial entries use each module's own equity-based initial-risk input. Additions are sized against that module's configured add-risk budget, current basket risk, lot cap, stop distance and broker constraints.
-- Spread and the shared account/server daily-loss lock gate new orders. A missing server timestamp fails closed rather than resetting the daily baseline. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
-- Break-even stop changes are requests to the broker. Freeze/stops levels, market closure, execution rejection, gaps and slippage can prevent the intended protection or cause realized loss to exceed modeled stop risk.
+- Spread and the shared account/server daily-loss lock gate new orders. A missing server timestamp fails closed rather than resetting the daily baseline. Swap and deal commission/fees are included in basket net P/L when enabled.
 - A durable terminal-global order-intent journal is flushed before each broker request. Startup reconciliation compares the recorded direction, requested volume, prior exposure and current positions. Ambiguous or incomplete recovery leaves execution quarantined.
 - Each synchronous order response is reconciled against the live position count and volume for that symbol, magic number and direction. Initial entries are also capped by the module's configured total-lot limit. Confirmed initial 1R is persisted inside the order-confirmation path, before the journal is cleared.
 - Initial and add stops are aligned to the symbol tick size and checked against broker stop/freeze distance before submission. Stop modifications preserve any existing take-profit value. Existing-position stop management is evaluated on every tick; add eligibility and new entries remain gated to completed-bar timing. If a trailing-stop modification cannot be confirmed, that module's additions are blocked for that management pass.
 - A basket is treated as having a valid aggregate stop only when every ticket has an individual broker-side stop. Partial protection is not reported as complete protection. Ambiguous placement/timeout/connection outcomes, or a mismatch between reported fill volume and observed position volume, persist an execution quarantine for that account/server/symbol. New orders remain blocked until the operator reconciles broker orders, deals and positions, then deliberately clears the corresponding `AXDM_Q_...` terminal global variable. Do not clear it merely to resume trading.
-- The current log's combined average and break-even telemetry is source-level functionality, not proof of exact broker-accounting reconciliation. Startup recovery is conservative: if an intent cannot be matched exactly to the expected position-volume delta, execution remains quarantined for operator reconciliation. Validate deal commissions, partial fills and restart recovery on the target broker before relying on it.
+- The current log's average-entry and retrace telemetry is source-level functionality, not proof of exact broker-accounting reconciliation. Startup recovery is conservative: if an intent cannot be matched exactly to the expected position-volume delta, execution remains quarantined for operator reconciliation. Validate deal commissions, partial fills and restart recovery on the target broker before relying on it.
 
 ## 3x versus capped sizing: geometric exposure illustration
 
@@ -97,7 +96,7 @@ At the same initial lot, the 1.3x stack is about 13.4 times smaller in gross lot
 ## Current evidence status
 
 - Source implementation: committed to the feature branch.
-- Initial module total-lot caps, per-tick existing-position protection checks, per-ticket stop-direction validation, broker tick-size/stop-distance checks, durable intent journaling, conservative startup reconciliation, mandatory break-even verification, post-fill risk checks, and indicator-handle cleanup on initialization failure: implemented in source, pending full regression and native compilation.
+- Initial module total-lot caps, per-tick existing-position protection checks, per-ticket stop-direction validation, broker tick-size/stop-distance checks, durable intent journaling, conservative startup reconciliation, post-fill risk checks, and indicator-handle cleanup on initialization failure: implemented in source, pending full regression and native compilation.
 - Static source-contract test: added, CI result pending.
 - MetaEditor compile: NOT RUN.
 - MT5 Strategy Tester: NOT RUN.
