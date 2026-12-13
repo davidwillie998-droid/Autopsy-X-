@@ -48,6 +48,7 @@ input double InpBaseAddDistancePips=20.0;
 input double InpAdd2DistancePips=31.0;                  // Gap from add 1 to add 2
 input double InpAdd3DistancePips=45.0;                  // Gap from add 2 to add 3
 input double InpAdd4DistancePips=46.0;                  // Gap from add 3 to add 4
+input double InpAddBeyondFourthIncrementPips=8.0;       // Further widening if max adds is raised
 input double InpMaxSingleAddLots=10.0;
 input double InpMaxBasketLots=30.0;
 
@@ -583,7 +584,7 @@ void ManageBasket()
    double required=InpBaseAddDistancePips;
    if(adds==1) required=InpAdd2DistancePips;
    else if(adds==2) required=InpAdd3DistancePips;
-   else if(adds>=3) required=InpAdd4DistancePips;
+   else if(adds>=3) required=InpAdd4DistancePips+(adds-3)*InpAddBeyondFourthIncrementPips;
    if((lastEntry-tick.bid)/pip<required) return;
    double trendHigh=0.0;
    if(!TrendDown(trendHigh)) return;
@@ -624,14 +625,15 @@ int OnInit()
    if(GlobalVariableCheck(g_initialRiskKey))
       g_initialRiskMoney=GlobalVariableGet(g_initialRiskKey);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
-   if(InpMaxAdds<0 || InpMaxAdds>4 || InpInitialRiskPercent<=0.0 ||
+   if(InpMaxAdds<0 || InpInitialRiskPercent<=0.0 ||
       InpMaxBasketRiskR<=0.0 || InpMaxSingleAddRiskR<=0.0 ||
       InpMaxSingleAddLots<=0.0 || InpMaxBasketLots<=0.0 ||
       InpFirstAddMultiplier<=1.0 || InpMinimumAddMultiplier<=1.0 ||
       InpMultiplierTaper<0.0 || InpBaseAddDistancePips<=0.0 ||
       InpAdd2DistancePips<InpBaseAddDistancePips ||
       InpAdd3DistancePips<InpAdd2DistancePips ||
-      InpAdd4DistancePips<InpAdd3DistancePips || InpDailyLossLimitPercent<=0.0)
+      InpAdd4DistancePips<InpAdd3DistancePips || InpAddBeyondFourthIncrementPips<0.0 ||
+      InpDailyLossLimitPercent<=0.0)
       return(INIT_PARAMETERS_INCORRECT);
    ENUM_ACCOUNT_MARGIN_MODE marginMode=(ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    if(InpRequireHedgingAccount && marginMode!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
