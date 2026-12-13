@@ -6420,15 +6420,11 @@ void AxUpdateOnnxShadowPortfolio(void)
       if(g_onnxIntelligence.PredictClosedBar(symbol,InpRegimeTimeframe,prediction))
         {
          if(InpVerboseLogging)
-            PrintFormat("AUTOPSY X ONNX SHADOW: symbol=%s tf=%d bar=%s up_10=%.4f up_20=%.4f trend=%.4f continuation=%.4f reversal=%.4f execution_difficulty=%.4f version=%s",
+            PrintFormat("AUTOPSY X ONNX SHADOW: symbol=%s tf=%d bar=%s up_10=%.4f up_20=%.4f version=%s",
                         symbol,(int)InpRegimeTimeframe,
                         TimeToString(prediction.barTime,TIME_DATE|TIME_MINUTES),
                         prediction.directionUp10Probability,
                         prediction.directionUp20Probability,
-                        prediction.trendingRegimeProbability,
-                        prediction.continuationProbability,
-                        prediction.reversalProbability,
-                        prediction.executionDifficultyProbability,
                         prediction.modelVersion);
         }
       else if(InpVerboseLogging)
