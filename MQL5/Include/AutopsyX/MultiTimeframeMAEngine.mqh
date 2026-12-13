@@ -17,6 +17,7 @@ struct SAxMultiTimeframeMARead
    int bullishVotes;
    int bearishVotes;
    int methodsEvaluated;
+   ENUM_AX_DIR reversalDirection;
    string state;
   };
 
@@ -30,6 +31,8 @@ private:
    int m_period;
    int m_historyBars;
    SAxMultiTimeframeMARead m_read;
+   ENUM_AX_DIR m_previousConsensus;
+   datetime m_lastExecutionBar;
 
    void Reset(void)
      {
@@ -40,6 +43,7 @@ private:
       m_read.bullishVotes=0;
       m_read.bearishVotes=0;
       m_read.methodsEvaluated=0;
+      m_read.reversalDirection=AX_DIR_NONE;
       m_read.state="UNAVAILABLE";
      }
 
@@ -216,6 +220,8 @@ public:
      {
       m_period=20;
       m_historyBars=160;
+      m_previousConsensus=AX_DIR_NONE;
+      m_lastExecutionBar=0;
       Reset();
      }
 
@@ -231,12 +237,19 @@ public:
       m_macroTf=macroTf;
       m_period=period;
       m_historyBars=historyBars;
+      m_previousConsensus=AX_DIR_NONE;
+      m_lastExecutionBar=0;
       Reset();
       return(true);
      }
 
    bool Update(void)
      {
+      datetime executionBar=iTime(m_symbol,m_executionTf,1);
+      if(executionBar<=0) return(false);
+      if(executionBar==m_lastExecutionBar)
+         return(m_read.available);
+
       Reset();
       double buy=0.0,sell=0.0;
       int bull=0,bear=0,evaluated=0;
@@ -248,7 +261,7 @@ public:
       double total=buy+sell;
       if(total<=0.0) return(false);
       m_read.available=true;
-      m_read.barTime=(datetime)MathMax((long)t1,MathMax((long)t2,(long)t3));
+      m_read.barTime=executionBar;
       m_read.buyScore=100.0*buy/total;
       m_read.sellScore=100.0*sell/total;
       m_read.bullishVotes=bull;
@@ -256,6 +269,13 @@ public:
       m_read.methodsEvaluated=evaluated;
       m_read.state=(m_read.buyScore>m_read.sellScore)?"BULLISH":
                    (m_read.sellScore>m_read.buyScore)?"BEARISH":"MIXED";
+      ENUM_AX_DIR consensus=(m_read.buyScore>m_read.sellScore)?AX_DIR_BUY:
+                            (m_read.sellScore>m_read.buyScore)?AX_DIR_SELL:AX_DIR_NONE;
+      if(m_previousConsensus!=AX_DIR_NONE && consensus!=AX_DIR_NONE &&
+         consensus!=m_previousConsensus)
+         m_read.reversalDirection=consensus;
+      if(consensus!=AX_DIR_NONE) m_previousConsensus=consensus;
+      m_lastExecutionBar=executionBar;
       return(true);
      }
 
