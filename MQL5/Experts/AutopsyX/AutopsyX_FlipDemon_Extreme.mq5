@@ -66,6 +66,7 @@
 #include <AutopsyX/RiskEngine.mqh>
 #include <AutopsyX/MultiSymbolRiskRegistry.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
+#include <AutopsyX/OpportunityRiskAllocator.mqh>
 #include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
 #include <AutopsyX/MarginGuard.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
@@ -362,7 +363,7 @@ input double InpGapRolloverSpikeMultiple = 3.0; // Current spread / prior rollin
 
 input group "=== RISK ENGINE ===";
 input double         InpDailyLossLimitPercent   = 8.0;    // Daily loss limit (%) - stops session when hit
-input int            InpMaxConsecutiveLosses    = 5;      // Max consecutive losses before pausing
+input int            InpMaxConsecutiveLosses    = 0;      // 0 disables the arbitrary loss-streak trade-count lockout; survival and execution controls remain active
 input int            InpMaxFlipsPerDay          = 0;       // 0 = no fixed daily flip-count cap; every opportunity must still pass all risk gates
 input int            InpMaxTradesPerRollingPeriod = 0;       // 0 = no fixed rolling trade-count cap; safety controls remain active
 input int            InpRollingPeriodSeconds    = 300;     // Rolling window length, seconds
@@ -622,6 +623,7 @@ CHeatmapEngine        g_heatmap;
 CAdaptiveFlipEngine   g_afe;
 CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
+COpportunityRiskAllocator g_opportunityRiskAllocator;
 CVWAPEngine           g_vwap;
 CMultiSymbolVWAPRegistry g_multiSymbolVwap; // independent closed-bar VWAP authority for every portfolio symbol
 CAdvancedVWAPIntelligence g_advancedVwap;
@@ -4028,15 +4030,38 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   survivalCapacityReason);
       return(false);
      }
+   double opportunityAllocationFraction=0.0;
+   string opportunityAllocationReason="";
+   if(!g_opportunityRiskAllocator.Calculate(score,opportunityAllocationFraction,
+                                             opportunityAllocationReason))
+     {
+      PrintFormat("FLIPDEMON OPPORTUNITY ALLOCATION BLOCK: %s",
+                  opportunityAllocationReason);
+      return(false);
+     }
+   double opportunityRiskBudgetMoney=remainingNewRiskMoney*
+                                      opportunityAllocationFraction;
+   if(!MathIsValidNumber(opportunityRiskBudgetMoney) ||
+      opportunityRiskBudgetMoney<=0.0)
+     {
+      Print("FLIPDEMON OPPORTUNITY ALLOCATION BLOCK: no positive monetary allocation.");
+      return(false);
+     }
    double lots=0.0;
    if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-         _Symbol,g_md,intendedPrice,slPrice,dir,remainingNewRiskMoney,
+         _Symbol,g_md,intendedPrice,slPrice,dir,opportunityRiskBudgetMoney,
          sizingDecision,lots))
      {
       PrintFormat("FLIPDEMON SYMBOL RISK SIZING BLOCK: %s",
                   sizingDecision.rejectionReason);
       return(false);
      }
+   if(InpVerboseLogging)
+      PrintFormat("FLIPDEMON OPPORTUNITY ALLOCATION: direction=%s score=%.2f gap=%.2f confidence=%.2f allocation=%.3f budget=%.2f of remaining=%.2f.",
+                  AxDirToString(dir),
+                  (dir==AX_DIR_BUY)?score.buyScore:score.sellScore,
+                  score.scoreGap,score.confidence,opportunityAllocationFraction,
+                  opportunityRiskBudgetMoney,remainingNewRiskMoney);
    int executionStressMinimumSamples=(int)MathMax(5,MathMin(512,InpSpreadCostMinSamples));
    double entryExecutionStressCostMoney=EMPTY_VALUE;
    SAxExecutionStressEstimate entryExecutionStress;
