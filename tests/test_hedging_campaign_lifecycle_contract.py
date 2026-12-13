@@ -105,34 +105,33 @@ def test_virtual_exit_reconciliation_accepts_missing_broker_stop_only_with_persi
     assert "saved.virtualSlPrice<=0.0 || saved.entryTime<=0" in reconcile
 
 
-def test_virtual_sl_tp_runs_before_managers_that_require_broker_stop():
+def test_virtual_sl_tp_full_close_runs_before_campaign_lifecycle_audit():
     start = EA.index("void AxProcessTick(void)")
     end = EA.index("void OnTick(void)", start)
     tick = EA[start:end]
     virtual_exit = tick.index("AxManageHedgingVirtualExitTickets()")
-    break_even = tick.index("AxManageHedgingBreakEvenTickets()")
-    assert virtual_exit < break_even
-    # Multi-leg trailing-stop orchestration is not implemented yet. Do not
-    # make this contract pretend that a missing manager is already wired.
+    lifecycle_audit = tick.index("g_hedgingCampaignLifecycle.Evaluate")
+    assert virtual_exit < lifecycle_audit
+    assert "AxManageHedgingBreakEvenTickets()" not in tick
     assert "AxManageHedgingTrailingTickets()" not in tick
     assert "AxManageHedgingPartialCloseTickets()" not in tick
 
 
-def test_unprotected_legs_keep_break_even_guard_and_partial_close_is_disabled():
-    be_start = EA.index("bool AxManageHedgingBreakEvenTickets(void)")
-    be_end = EA.index("MAIN TICK LOOP", be_start)
-    be = EA[be_start:be_end]
-    partial_start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-    partial_end = be_start
+def test_virtual_exit_keeps_full_close_protection_and_partial_close_is_disabled():
+    start = EA.index("bool AxManageHedgingVirtualExitTickets(void)")
+    end = EA.index("bool AxManageHedgingPartialCloseTickets(void)", start)
+    virtual_exit = EA[start:end]
+    partial_start = end
+    partial_end = EA.index("void AxProcessTick(void)", partial_start)
     partial = EA[partial_start:partial_end]
-    assert "if(!live.hasValidBrokerStop)" in be
-    assert "continue;" in be
-    assert "broker protection is absent" in be
+    assert "saved.virtualSlPrice<=0.0" in virtual_exit
+    assert "SymbolInfoTick(live.symbol,quote)" in virtual_exit
+    assert "AxCloseHedgingPositionByTicket(live)" in virtual_exit
     assert "return(true);" in partial
     assert "ClosePartial(" not in partial
     assert "InpPartialTriggerRR" not in EA
     assert "InpPartialClosePercent" not in EA
-    # No ticket-specific trailing manager exists in this source revision.
+    assert "AxManageHedgingBreakEvenTickets(" not in EA
     assert "AxManageHedgingTrailingTickets" not in EA
 
 
