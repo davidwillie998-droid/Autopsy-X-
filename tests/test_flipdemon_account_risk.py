@@ -213,12 +213,12 @@ class AccountRiskCalculatorTests(unittest.TestCase):
     def test_different_contract_specifications_are_symbol_specific(self):
         gold = Exposure("XAUUSD", "BUY", 0.2, 2000, 1999)
         index = Exposure("US30", "SELL", 2.0, 40000, 40010)
-        risk, _ = scan([gold, index], [], 10000, self.rates)
+        risk = scan([gold, index], [], 10000, self.rates)
         self.assertAlmostEqual(risk, 40.0)
 
     def test_currency_conversion_is_applied_to_account_currency(self):
         p = Exposure("EURUSD", "BUY", 1.0, 1.10, 1.09)
-        risk, _ = scan([p], [], 10000, self.rates,
+        risk = scan([p], [], 10000, self.rates,
                        conversions={"EURUSD": 0.92})
         self.assertAlmostEqual(risk, 920.0)
 
@@ -227,7 +227,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         # pending volume is counted, not the order's original requested volume.
         position = Exposure("EURUSD", "BUY", 0.4, 1.10, 1.099)
         remainder = Exposure("EURUSD", "BUY", 0.6, 1.10, 1.099, True)
-        risk, _ = scan([position], [remainder], 10000, self.rates)
+        risk = scan([position], [remainder], 10000, self.rates)
         self.assertAlmostEqual(risk, 100.0)
 
     def test_netting_duplicate_symbol_is_ambiguous(self):
@@ -243,7 +243,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             Exposure("EURUSD", "BUY", 0.1, 1.1, 1.099),
             Exposure("EURUSD", "SELL", 0.1, 1.1, 1.101),
         ]
-        risk, _ = scan(positions, [], 10000, self.rates, hedging=True)
+        risk = scan(positions, [], 10000, self.rates, hedging=True)
         self.assertAlmostEqual(risk, 20.0)
 
     def test_broker_minimum_cannot_override_available_budget(self):
@@ -298,10 +298,10 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         self.assertEqual(reconcile_transaction_snapshot(True, True, 225.0), (False, False))
 
     def test_transaction_reconciliation_clears_dirty_state_after_clean_snapshot(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, True, 175.0, 200.0), (False, False))
+        self.assertEqual(reconcile_transaction_snapshot(True, True, 175.0), (False, False))
 
     def test_no_transaction_does_not_trigger_unnecessary_rescan(self):
-        self.assertEqual(reconcile_transaction_snapshot(False, True, 500.0, 200.0), (False, False))
+        self.assertEqual(reconcile_transaction_snapshot(False, True, 500.0), (False, False))
 
     def test_account_mutex_allows_only_one_same_terminal_approval(self):
         mutex = TerminalRiskMutex()
