@@ -45,7 +45,7 @@ function snapshotFields(input, now, maxAgeMs) {
   return {
     equity,
     brokerRiskMoney,
-    hardCapMoney: equity * 0.02,
+    hardCapMoney: 0, // Legacy database column retained for schema compatibility; no fixed cap is enforced.
     snapshotAtMs,
     snapshotId,
   };
@@ -149,8 +149,9 @@ export function openRiskLedger(path, {
       return {
         ok: true, accountKey: identity.accountKey, snapshotId: snapshot.snapshotId,
         equity: snapshot.equity, brokerRiskMoney: snapshot.brokerRiskMoney,
-        hardCapMoney: snapshot.hardCapMoney,
-        withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
+        hardCapMoney: null,
+        withinCap: null,
+        riskBudgetEnforced: false,
         duplicate: snapshot.duplicate,
       };
     });
@@ -194,12 +195,6 @@ export function openRiskLedger(path, {
       const pending = db.prepare(`SELECT COALESCE(SUM(risk_money),0) AS total
         FROM risk_reservations WHERE account_key=? AND status='active' AND expires_at_ms>?`)
         .get(identity.accountKey, now).total;
-      const totalAfterReservation = snapshot.broker_risk_money + pending + riskMoney;
-      if (snapshot.broker_risk_money > snapshot.hard_cap_money + 0.01 ||
-          totalAfterReservation > snapshot.hard_cap_money + 0.01) {
-        fail(409, 'ACCOUNT_RISK_BUDGET_EXCEEDED', 'Broker exposure plus active reservations would exceed the immutable 2% equity risk ceiling.');
-      }
-
       const reservationId = randomUUID();
       const expiresAtMs = now + reservationTtlMs;
       db.prepare(`INSERT INTO risk_reservations
@@ -208,7 +203,8 @@ export function openRiskLedger(path, {
           instanceId, idempotencyKey, riskMoney, expiresAtMs, now, now);
       return { ok: true, duplicate: false, reservationId, expiresAtMs,
         reservedRiskMoney: riskMoney, totalReservedRiskMoney: pending + riskMoney,
-        brokerRiskMoney: snapshot.broker_risk_money, hardCapMoney: snapshot.hard_cap_money };
+        brokerRiskMoney: snapshot.broker_risk_money, hardCapMoney: null,
+        riskBudgetEnforced: false };
     });
   }
 
@@ -256,9 +252,9 @@ export function openRiskLedger(path, {
       }
       db.prepare(`UPDATE risk_reservations SET status='settled',updated_at_ms=?
         WHERE reservation_id=? AND status='active'`).run(now, reservationId);
-      return { ok: true, settled: true, withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
-        brokerRiskMoney: snapshot.brokerRiskMoney, hardCapMoney: snapshot.hardCapMoney,
-        remainingRiskMoney: Math.max(0, snapshot.hardCapMoney - snapshot.brokerRiskMoney) };
+      return { ok: true, settled: true, withinCap: null,
+        brokerRiskMoney: snapshot.brokerRiskMoney, hardCapMoney: null,
+        remainingRiskMoney: null, riskBudgetEnforced: false };
     });
   }
 
