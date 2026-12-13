@@ -368,19 +368,10 @@ public:
 
       double baseMult = stateMult*exq;
 
-      //--- VWAP alignment bonus (Zarattini & Aziz 2023, adapted - see VWAPEngine.mqh and             ---
-      //--- CExitEngine's mechanical VWAP exit). IMPORTANT: this class's own documented invariant      ---
-      //--- (see the file header) is that it only ever scales DOWN from CRiskEngine's already hard-    ---
-      //--- capped 2% max risk-per-trade ceiling, never up - a true above-1.0x multiplier here would   ---
-      //--- silently push effective risk past that ceiling, which is exactly the "just this once, a    ---
-      //--- bit more" reasoning this whole engine exists to refuse. So the bonus is implemented as a    ---
-      //--- CLAW-BACK: it can pull baseMult back TOWARD 1.0 (partially offsetting how much CAUTION/     ---
-      //--- DEFENSIVE/poor-fill state already de-risked this trade) but the result is re-clamped to     ---
-      //--- <=1.0 immediately after, so it can never exceed what RiskEngine's own sizing already        ---
-      //--- computed. Gated on BOTH vwapExitActive (the mechanical exit must actually be armed for      ---
-      //--- this specific trade - not just the input toggle, but a real agreement at entry) AND         ---
-      //--- vwapAligned (this signal's direction agrees with the current VWAP trend); either being      ---
-      //--- false makes this an exact no-op, regardless of how good anything else about the setup looks.---
+      //--- VWAP alignment bonus is a recovery from a defensive multiplier, not an independent        ---
+      //--- opportunity-size increase. This capital-protection layer never scales above the base lot  ---
+      //--- decision. The separate opportunity-adaptive lot engine must own any future size increase. ---
+      //--- It is gated on an armed VWAP exit and a signal aligned with the VWAP trend.                 ---
       if(vwapExitActive && vwapAligned && baseMult<1.0)
          baseMult = MathMin(1.0,baseMult*m_vwapAlignmentBonus);
 
@@ -431,7 +422,7 @@ private:
       // before enough realized losses exist to derive this empirically, use the EA's actual
       // configured risk-per-trade percent (from CRiskEngine) rather than an arbitrary flat
       // assumption - it can otherwise be off by up to 40x from what's really being risked
-      // (InpMode ranges from 0.05% to 2.0%), which is exactly when an accurate estimate matters most
+      // the configured base sizing input, which is exactly when an accurate estimate matters most
       return(m_configuredRiskFrac);
      }
   };
