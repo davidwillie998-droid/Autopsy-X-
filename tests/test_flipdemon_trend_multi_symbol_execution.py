@@ -56,7 +56,7 @@ class TrendAndMultiSymbolExecutionTests(unittest.TestCase):
         self.assertIn("exitCampaignId=saved.state.campaignId;", exit_manager)
         self.assertIn("candidate.symbol!=exitSymbol", exit_manager)
         self.assertIn("candidateState.state.campaignId!=exitCampaignId", exit_manager)
-        close_helper = function_body(EA, "bool AxCloseHedgingPositionByTicket(", "bool AxManageHedgingBreakEvenTickets(")
+        close_helper = function_body(EA, "bool AxCloseHedgingPositionByTicket(", "bool AxManageHedgingVirtualExitTickets(")
         self.assertIn("g_multiSymbolExecutionRouter.ClosePosition(", close_helper)
         self.assertNotIn("live.symbol!=_Symbol", close_helper)
 
