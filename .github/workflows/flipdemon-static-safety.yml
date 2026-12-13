@@ -9,6 +9,7 @@ on:
       - 'claude/autopsy-flipdemon-extreme-l4ei3d'
     paths:
       - 'MQL5/**'
+      - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - '.github/workflows/flipdemon-static-safety.yml'
       - 'tests/test_advanced_vwap_intelligence.py'
       - 'tests/test_mql5_monte_carlo_block_bootstrap.py'
@@ -139,6 +140,7 @@ on:
       - 'tests/test_shock_outcome_report.py'
       - 'docs/SHOCK_OUTCOME_RESEARCH.md'
       - 'MQL5/**'
+      - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - 'server/**'
       - 'scripts/verify_flipdemon_safety.py'
       - 'tests/test_flipdemon_adaptive_sizing_spec.py'
