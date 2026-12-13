@@ -1869,25 +1869,13 @@ bool AxRecoverLockedStopAction(const SAxManagedPosition &live,
                   ?(live.stopLoss<saved.emergencySlPrice-tickSize*0.5):false;
    if(!tighter) return(false);
 
-   bool stateRecorded=false;
-   if(saved.actionCode==1)
-     {
-      // A break-even action must be confirmed on or beyond entry.
-      bool atBreakEven=(live.direction==AX_DIR_BUY)
-                       ?(live.stopLoss+tickSize*0.5>=live.openPrice)
-                       :(live.direction==AX_DIR_SELL)
-                         ?(live.stopLoss-tickSize*0.5<=live.openPrice):false;
-      if(!atBreakEven) return(false);
-      stateRecorded=g_virtualExitRegistry.RecordBreakEven(live.positionIdentifier,
-                                                            live.stopLoss);
-     }
-   else
-     {
-      // Legacy actionCode=2 may exist in an older journal. Adopt only the
-      // broker-confirmed protective stop, without restoring trailing behaviour.
-      stateRecorded=g_virtualExitRegistry.RecordRecoveredProtectionStop(live.positionIdentifier,
-                                                                          live.stopLoss);
-     }
+   // Legacy actionCode 1/2 records may describe old break-even or trailing
+   // modifications. Do not recreate either manager. Preserve only the exact
+   // broker-confirmed protective stop as recovery state.
+   if(saved.actionCode!=1 && saved.actionCode!=2)
+      return(false);
+   bool stateRecorded=g_virtualExitRegistry.RecordRecoveredProtectionStop(
+      live.positionIdentifier,live.stopLoss);
 
    if(!stateRecorded || !g_virtualExitRegistry.IsPersisting())
       return(false);
@@ -7920,12 +7908,6 @@ bool AxManageHedgingPartialCloseTickets(void)
    return(true);
   }
 
-bool AxManageHedgingBreakEvenTickets(void)
-  {
-   // Automatic break-even stop movement is disabled by strategy policy.
-   return(true);
-  }
-
 //====================================================================
 // MAIN TICK LOOP: SCAN -> SCORE -> ATTACK -> MANAGE -> FLIP -> EXIT -> REASSESS
 //====================================================================
@@ -8043,8 +8025,6 @@ void AxProcessTick(void)
          Print("FLIPDEMON PORTFOLIO VIRTUAL EXIT: ticket-specific full-close orchestration failed; campaign quarantined.");
          return;
         }
-      if(!AxManageHedgingBreakEvenTickets())
-         return;
       if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
          !AxReconcileVirtualExitTickets(false))
         {
@@ -9535,9 +9515,6 @@ bool AxProcessOffChartPositionLifecycle(void)
    if(!AxReconcileVirtualExitTickets(false))
       return(false);
    if(!AxManageHedgingVirtualExitTickets())
-      return(false);
-   if((multiSymbolMode || hasOffChartPosition) &&
-      !AxManageHedgingBreakEvenTickets())
       return(false);
    if(!g_hedgingPositionManager.RefreshAll(InpMagicNumber) ||
       !AxReconcileVirtualExitTickets(false))
