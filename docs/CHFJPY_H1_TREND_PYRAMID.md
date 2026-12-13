@@ -23,7 +23,7 @@ The implementation is source-committed. It has **not** been compiled by native M
 | Maximum adds | 4 | One initial entry plus four adds reproduces the five-entry observed structure. |
 | Initial risk | 0.50% equity | Small test baseline. Initial stop defines 1R. |
 | Add lot factor | 2.00, taper 0.23, floor 1.20 | Target ratios approximately 2.00, 1.77, 1.54, 1.31 across four adds, close to the supplied 2.0, 1.7, 1.5, 1.3 shape. |
-| Add spacing | 20, 31, 45, 46 pips | Uses the supplied observed gaps as explicit per-tier defaults. |
+| Add spacing | 20, 31, 45, 46 pips, then +8 pips per later tier | Uses the supplied observed gaps first; later tiers continue widening if the max-add input is raised. |
 | Per-add lot cap | 10.00 lots | Matches the largest observed single leg; broker volume limits still apply. |
 | Basket lot cap | 30.00 lots | Above the observed 26.79-lot stack while retaining a hard configurable ceiling. |
 | Maximum basket risk | 3.00R | Caps total modeled loss at the common protective stop. With 0.50% initial 1R, this is initially about 1.50% of starting equity, before equity and costs change. |
@@ -34,7 +34,7 @@ The implementation is source-committed. It has **not** been compiled by native M
 | Deviation | 20 points | Requested execution tolerance; actual fills and slippage must be measured in tester/demo logs. |
 | Swap and commission | Included | Used in basket floating net, break-even, and retracement diagnostics. |
 
-All inputs are configurable in the EA. The add-count validation is intentionally limited to four because the default observed calibration specifies four explicit spacing tiers.
+All inputs are configurable in the EA. The first four add gaps use the observed calibration. If the configured maximum add count exceeds four, the fifth and later gaps widen by the configurable additional increment.
 
 ## Strategy rules
 
