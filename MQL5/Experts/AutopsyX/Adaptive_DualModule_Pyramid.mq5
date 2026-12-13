@@ -152,7 +152,7 @@ bool NewBar()
 
 string RKey(const ulong magic)
   {
-   return(StringFormat("AXDM_%s_%I64u_R",g_symbol,magic));
+   return(StringFormat("AXDM_%I64u_%s_%s_%I64u_R",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),AccountInfoString(ACCOUNT_SERVER),g_symbol,magic));
   }
 
 double DealCosts(const ulong identifier)
@@ -327,11 +327,13 @@ double CombinedBreakEven(const SModuleBasket &b,const int direction)
 
 bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
   {
-   MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return(false);
+   MqlTick t;
+   if(!SymbolInfoTick(g_symbol,t)) return(false);
    int digits=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
    double point=PointSize();
    long stopLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_STOPS_LEVEL);
-   double minDist=MathMax(point,(double)stopLevel*point);
+   long freezeLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+   double minDist=MathMax(point,(double)MathMax(stopLevel,freezeLevel)*point);
    proposed=NormalizeDouble(proposed,digits);
    if(direction>0 && proposed>=t.bid-minDist) return(false);
    if(direction<0 && proposed<=t.ask+minDist) return(false);
@@ -339,10 +341,33 @@ bool ModifyBasketStops(const SModuleBasket &b,const int direction,double propose
    for(int i=0;i<ArraySize(b.tickets);i++)
      {
       if(!PositionSelectByTicket(b.tickets[i])) {all=false;continue;}
+      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((direction>0 && type!=POSITION_TYPE_BUY) ||
+         (direction<0 && type!=POSITION_TYPE_SELL))
+        {all=false;continue;}
       double old=PositionGetDouble(POSITION_SL);
       bool tighter=(direction>0?(old<=0.0 || proposed>old+point*0.5):
                                 (old<=0.0 || proposed<old-point*0.5));
-      if(tighter && !g_trade.PositionModify(b.tickets[i],proposed,0.0)) all=false;
+      if(tighter)
+        {
+         bool sent=g_trade.PositionModify(b.tickets[i],proposed,0.0);
+         uint code=g_trade.ResultRetcode();
+         if(!sent || (code!=TRADE_RETCODE_DONE && code!=TRADE_RETCODE_NO_CHANGES))
+           {
+            PrintFormat("STOP_MODIFY_REJECTED ticket=%I64u retcode=%u %s",b.tickets[i],code,g_trade.ResultRetcodeDescription());
+            all=false;
+            continue;
+           }
+        }
+      if(!PositionSelectByTicket(b.tickets[i])) {all=false;continue;}
+      double actual=PositionGetDouble(POSITION_SL);
+      bool protectedStop=(direction>0?(actual>0.0 && actual+point*0.5>=proposed):
+                                       (actual>0.0 && actual-point*0.5<=proposed));
+      if(!protectedStop)
+        {
+         PrintFormat("STOP_VERIFY_FAILED ticket=%I64u requested=%.5f actual=%.5f",b.tickets[i],proposed,actual);
+         all=false;
+        }
      }
    return(all);
   }
@@ -428,7 +453,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    double nextStop=b.stop;
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double riskCap=equity*MathMin(riskBudgetPercent,InpMaxRiskPercentPerBasket)/100.0;
-   double basketRisk=BasketRiskMoney(b,magic,dir);
+   double basketRisk=BasketRiskMoney(b,dir);
    if(basketRisk>=riskCap || basketRisk>=DBL_MAX) return;
    double remaining=riskCap-basketRisk;
    double proposedLots=MathMin(b.lastLots*MathMin(multiplier,multiplierCap),maxLots-b.lots);
@@ -448,8 +473,25 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
       if(after.count>0)
         {
          double be=CombinedBreakEven(after,dir);
-         ModifyBasketStops(after,dir,be);
-         PrintFormat("%s BASKET_BE_AFTER_ADD %.5f",label,be);
+         bool protectedStops=ModifyBasketStops(after,dir,be);
+         SModuleBasket verified;
+         ReadBasket(magic,verified);
+         bool allAtOrBeyondBE=true;
+         for(int k=0;k<ArraySize(verified.tickets);k++)
+           {
+            if(!PositionSelectByTicket(verified.tickets[k]))
+              {allAtOrBeyondBE=false;break;}
+            double actualSL=PositionGetDouble(POSITION_SL);
+            if(dir>0 ? actualSL+PointSize()*0.5<be :
+                       actualSL-PointSize()*0.5>be)
+              {allAtOrBeyondBE=false;break;}
+           }
+         if(!protectedStops || !allAtOrBeyondBE)
+           {
+            PrintFormat("%s CRITICAL_BASKET_BE_UNCONFIRMED target=%.5f",label,be);
+            return;
+           }
+         PrintFormat("%s BASKET_BE_CONFIRMED %.5f",label,be);
         }
      }
   }
@@ -514,7 +556,7 @@ int CountModuleBaskets()
 int OnInit()
   {
    g_symbol=_Symbol;
-   g_dailyPrefix=StringFormat("AXDM_DAY_%I64u",(ulong)AccountInfoInteger(ACCOUNT_LOGIN));
+   g_dailyPrefix=StringFormat("AXDM_DAY_%I64u_%s",(ulong)AccountInfoInteger(ACCOUNT_LOGIN),AccountInfoString(ACCOUNT_SERVER));
    g_tf=(InpSignalTF==PERIOD_CURRENT?(ENUM_TIMEFRAMES)_Period:InpSignalTF);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
    if(!InpEnableModuleA && !InpEnableModuleB) return(INIT_PARAMETERS_INCORRECT);
@@ -529,8 +571,7 @@ int OnInit()
       InpMaxOpenBasketsPerSymbol<1 || InpMaxOpenBasketsPerSymbol>2 || InpMagicA==InpMagicB ||
       InpOversoldLevelB>=InpOverboughtLevelB || InpOversoldLevelB<-100.0 || InpOverboughtLevelB>0.0)
       return(INIT_PARAMETERS_INCORRECT);
-   if(!InpRequireHedgingAccount ||
-      (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+   if((ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      {
       Print("Adaptive DualModule requires hedging mode to keep module positions and magic numbers isolated.");
       return(INIT_FAILED);
