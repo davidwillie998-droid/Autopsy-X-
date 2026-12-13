@@ -132,16 +132,30 @@ bool SpreadOK()
 
 bool DailyRiskOK()
   {
-   MqlDateTime dt; TimeToStruct(TimeTradeServer(),dt);
+   datetime serverNow=TimeTradeServer();
+   if(serverNow<=0) return(false);
+   MqlDateTime dt; TimeToStruct(serverNow,dt);
    int key=dt.year*1000+dt.day_of_year;
    if(key!=g_dayKey)
      {
       g_dayKey=key;
-      g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
-      g_dailyLock=false;
-      GlobalVariableSet(g_dailyPrefix+"_KEY",(double)g_dayKey);
-      GlobalVariableSet(g_dailyPrefix+"_EQUITY",g_dayStartEquity);
-      GlobalVariableSet(g_dailyPrefix+"_LOCK",0.0);
+      if(GlobalVariableCheck(g_dailyPrefix+"_KEY") &&
+         (int)GlobalVariableGet(g_dailyPrefix+"_KEY")==g_dayKey &&
+         GlobalVariableCheck(g_dailyPrefix+"_EQUITY"))
+        {
+         g_dayStartEquity=GlobalVariableGet(g_dailyPrefix+"_EQUITY");
+         g_dailyLock=(GlobalVariableCheck(g_dailyPrefix+"_LOCK") &&
+                      GlobalVariableGet(g_dailyPrefix+"_LOCK")>0.5);
+        }
+      else
+        {
+         g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+         g_dailyLock=false;
+         GlobalVariableSet(g_dailyPrefix+"_KEY",(double)g_dayKey);
+         GlobalVariableSet(g_dailyPrefix+"_EQUITY",g_dayStartEquity);
+         GlobalVariableSet(g_dailyPrefix+"_LOCK",0.0);
+         GlobalVariablesFlush();
+        }
      }
    if(g_dayStartEquity<=0.0) return(false);
    double dd=100.0*(g_dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY))/g_dayStartEquity;
