@@ -493,6 +493,9 @@ input group "=== MULTI-TIMEFRAME MOVING AVERAGE CONSENSUS ===";
 input bool            InpEnableMultiTimeframeMA = true;
 input int             InpMultiTimeframeMAPeriod = 20;
 input int             InpMultiTimeframeMAHistoryBars = 160;
+input double          InpUltimateMFIBuyThreshold = 20.0;
+input double          InpUltimateMFIOverboughtThreshold = 80.0;
+input double          InpUltimateMFIAlertScoreWeight = 4.0;
 
 //====================================================================
 // GLOBAL ENGINE OBJECTS
@@ -3367,6 +3370,55 @@ void AxApplyMultiTimeframeMAScoreBonus(SAxScore &score,const SAxMultiTimeframeMA
       PrintFormat("AUTOPSY X MTF MA: votes bull/bear=%d/%d methods=%d score(B/S)=%.1f/%.1f",
                   ma.bullishVotes,ma.bearishVotes,ma.methodsEvaluated,
                   ma.buyScore,ma.sellScore);
+  }
+
+// Ultimate MA + MFI Alerts (Rouxam) translated to closed-bar evidence.
+// BUY requires an MTF MA direction reversal with MFI below its oversold threshold.
+// SELL requires MFI to cross down through the overbought threshold.
+// Both are bounded score evidence and remain subordinate to W1/D1 permission.
+void AxApplyUltimateMAMFIScoreBonus(SAxScore &score,
+                                   const SAxMultiTimeframeMARead &ma,
+                                   const SAxAdvancedReading &mfi)
+  {
+   if(!InpEnableAdvancedTrendSuite || !InpEnableMultiTimeframeMA ||
+      !ma.available || !mfi.available || !g_regime.TradingAllowed())
+      return;
+   double weight=AxClampD(InpUltimateMFIAlertScoreWeight,0.0,10.0);
+   if(weight<=0.0) return;
+
+   bool buyAlert=(ma.reversalDirection==AX_DIR_BUY &&
+                  mfi.value<=InpUltimateMFIBuyThreshold);
+   bool sellAlert=g_mfi.CrossedBelow(InpUltimateMFIOverboughtThreshold);
+   double buyBonus=(buyAlert &&
+                    g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+                    g_d1Institutional.AllowsDirection(AX_DIR_BUY))?weight:0.0;
+   double sellBonus=(sellAlert &&
+                     g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+                     g_d1Institutional.AllowsDirection(AX_DIR_SELL))?weight:0.0;
+   if(buyBonus<=0.0 && sellBonus<=0.0) return;
+
+   score.buyScore=AxClampD(score.buyScore+buyBonus,0.0,100.0);
+   score.sellScore=AxClampD(score.sellScore+sellBonus,0.0,100.0);
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging && (buyAlert || sellAlert))
+      PrintFormat("AUTOPSY X ULTIMATE MA/MFI ALERT: buy=%s sell=%s MFI=%.2f previous=%.2f MTF reversal=%s",
+                  buyAlert?"YES":"NO",sellAlert?"YES":"NO",mfi.value,
+                  g_mfi.PreviousValue(),
+                  ma.reversalDirection==AX_DIR_BUY?"BUY":
+                  ma.reversalDirection==AX_DIR_SELL?"SELL":"NONE");
   }
 
 // Advanced trend suite is bounded confirmation evidence, never an independent entry authority.
@@ -8575,6 +8627,7 @@ void AxProcessTick(void)
          g_multiTimeframeMA.Update();
          SAxMultiTimeframeMARead maRead=g_multiTimeframeMA.Read();
          AxApplyMultiTimeframeMAScoreBonus(score,maRead);
+         AxApplyUltimateMAMFIScoreBonus(score,maRead,mfiRead);
         }
       if(InpVerboseLogging && isNewBarThisTick)
         {
