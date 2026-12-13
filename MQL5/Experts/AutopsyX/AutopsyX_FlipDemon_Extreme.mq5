@@ -7720,9 +7720,7 @@ bool AxCloseOneHedgingPositionForRiskShutdown(void)
    return(AxCloseHedgingPositionByTicket(live));
   }
 
-// Manage break-even independently for every leg in a hedging campaign.
-// The single-position ExitEngine remains responsible for the one-position path.
-// Exact-ticket full liquidation entry point used by both signal and risk-shutdown
+// Exact-ticket full liquidation entry point used by signal and risk-shutdown
 // controllers. Every close is guarded by durable action state and broker confirmation.
 bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)
   {
