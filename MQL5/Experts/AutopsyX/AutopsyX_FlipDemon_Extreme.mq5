@@ -3415,6 +3415,49 @@ void AxApplyUltimateMAMFIScoreBonus(SAxScore &score,
                   ma.reversalDirection==AX_DIR_SELL?"SELL":"NONE");
   }
 
+// Five-engine VWAP confluence is a bounded directional score contribution.
+// It cannot override the weekly/daily institutional direction or regime gate.
+void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)
+  {
+   if(!g_advancedVwapReady || !g_advancedVwapSnapshot.available ||
+      !g_regime.TradingAllowed())
+      return;
+   int signedConfluence=g_advancedVwapSnapshot.confluenceScore;
+   if(signedConfluence==0) return;
+   double maxWeight=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0);
+   double bonus=maxWeight*AxClampD(MathAbs((double)signedConfluence)/7.0,0.0,1.0);
+   if(bonus<=0.0) return;
+
+   if(signedConfluence>0 &&
+      g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+      score.buyScore=AxClampD(score.buyScore+bonus,0.0,100.0);
+   else if(signedConfluence<0 &&
+           g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+           g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      score.sellScore=AxClampD(score.sellScore+bonus,0.0,100.0);
+   else
+      return;
+
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging)
+      PrintFormat("AUTOPSY X ADVANCED VWAP SCORE: confluence=%d bonus=%.2f BUY=%.2f SELL=%.2f",
+                  signedConfluence,bonus,score.buyScore,score.sellScore);
+  }
+
 // Open/Close DEMA crossover is a bounded directional confirmation only.
 void AxApplyOpenCloseCrossScoreBonus(SAxScore &score,const SAxAdvancedReading &cross)
   {
