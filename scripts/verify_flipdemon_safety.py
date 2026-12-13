@@ -293,6 +293,9 @@ require('#include <AutopsyX/DistributedRiskCoordinator.mqh>' in ea
 require("WebRequest(" in distributed and "x-risk-coordinator-key:" in distributed
         and 'StringFind(m_baseUrl,"https://")!=0' in distributed,
         "distributed adapter uses authenticated HTTPS WebRequest and rejects non-HTTPS endpoints")
+require("bool Settle(" in distributed and "snapshotAccepted=true;" in distributed
+        and "withinCap" not in distributed,
+        "post-fill settlement confirms broker reconciliation without a fixed percentage-cap response")
 require("TERMINAL_DATA_PATH" in distributed and "BuildInstanceId" in distributed
         and "g_distributedRiskCoordinator.InstanceId()" in ea,
         "reservation ownership and idempotency are scoped to a terminal-specific instance identity")
