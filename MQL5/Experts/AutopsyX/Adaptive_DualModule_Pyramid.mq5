@@ -236,8 +236,7 @@ bool RetestSignalA(const int direction,const double ma,const double atr,double &
   {
    MqlRates r[];ArraySetAsSeries(r,true);
    if(CopyRates(g_symbol,g_tf,0,4,r)!=4) return(false);
-   double distance=MathAbs(r[1].low-ma);
-   bool buy=(direction>0 && r[2].close<r[2].open && r[1].close>r[1].open &&
+      bool buy=(direction>0 && r[2].close<r[2].open && r[1].close>r[1].open &&
              r[1].low<=ma+atr*InpRetestATRDistanceA && r[1].close>ma && r[1].close>r[2].high);
    bool sell=(direction<0 && r[2].close>r[2].open && r[1].close<r[1].open &&
               r[1].high>=ma-atr*InpRetestATRDistanceA && r[1].close<ma && r[1].close<r[2].low);
@@ -281,7 +280,7 @@ double LotsFromRisk(const int direction,const double riskMoney,const double entr
    return(NormalizeVolume(riskMoney/one));
   }
 
-double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direction,const double candidateStop=0.0)
+double BasketRiskMoney(const SModuleBasket &b,const int direction)
   {
    double total=0.0;
    for(int i=0;i<ArraySize(b.tickets);i++)
@@ -342,7 +341,7 @@ void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,
   {
    if(b.count==0) return;
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-   double risk=BasketRiskMoney(b,magic,direction,b.stop);
+   double risk=BasketRiskMoney(b,direction);
    double riskR=(b.initialR>0.0 && risk<DBL_MAX?risk/b.initialR:0.0);
    double be=CombinedBreakEven(b,direction);
    PrintFormat("%s %s positions=%d lots=%.2f avg=%.5f BE=%.5f net=%.2f risk=%.3fR riskEquity=%.3f%%",
@@ -392,7 +391,7 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
 void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
                              const int maxAdds,const double maxLots,const double riskBudgetPercent,
                              const double multiplier,const double multiplierCap,const double atrStep,
-                             const double widen,const int direction,const double atr,const double ma)
+                             const double widen,const double atr,const double ma)
   {
    SModuleBasket b;ReadBasket(magic,b);
    if(b.count==0) return;
@@ -563,10 +562,10 @@ void OnTick()
    // Existing positions remain protected even when a module is switched off.
    ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
                            InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
-                           InpAddATRStepA,InpAddStepWidenA,0,atrA,maA);
+                           InpAddATRStepA,InpAddStepWidenA,atrA,maA);
    ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
                            InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
-                           InpAddATRStepB,InpAddStepWidenB,0,atrB,maB);
+                           InpAddATRStepB,InpAddStepWidenB,atrB,maB);
    if(InpEnableModuleA) TryEntryA();
    if(InpEnableModuleB) TryEntryB();
   }
