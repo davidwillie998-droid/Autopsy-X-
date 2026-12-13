@@ -61,9 +61,8 @@ input int InpMaxAddsB=2;
 input double InpMaxTotalLotsB=5.0;
 
 
-input group "Common basket protection"
+input group "Common basket accounting"
 input bool InpIncludeSwapAndCommission=true;
-input bool InpEnableMAStopTrail=true;
 
 CTrade g_trade;
 string g_symbol="";
@@ -394,54 +393,6 @@ double BasketRiskMoney(const SModuleBasket &b,const int direction)
    return(total);
   }
 
-bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
-  {
-   MqlTick t;
-   if(!SymbolInfoTick(g_symbol,t)) return(false);
-   double point=PointSize();
-   long stopLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_STOPS_LEVEL);
-   long freezeLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_FREEZE_LEVEL);
-   double minDist=MathMax(point,(double)MathMax(stopLevel,freezeLevel)*point);
-   proposed=NormalizeStopPrice(proposed,direction);
-   if(proposed<=0.0) return(false);
-   if(direction>0 && proposed>=t.bid-minDist) return(false);
-   if(direction<0 && proposed<=t.ask+minDist) return(false);
-   bool all=true;
-   for(int i=0;i<ArraySize(b.tickets);i++)
-     {
-      if(!PositionSelectByTicket(b.tickets[i])) {all=false;continue;}
-      ENUM_POSITION_TYPE type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      if((direction>0 && type!=POSITION_TYPE_BUY) ||
-         (direction<0 && type!=POSITION_TYPE_SELL))
-        {all=false;continue;}
-      double old=PositionGetDouble(POSITION_SL);
-      bool tighter=(direction>0?(old<=0.0 || proposed>old+point*0.5):
-                                (old<=0.0 || proposed<old-point*0.5));
-      if(tighter)
-        {
-         double existingTP=PositionGetDouble(POSITION_TP);
-         bool sent=g_trade.PositionModify(b.tickets[i],proposed,existingTP);
-         uint code=g_trade.ResultRetcode();
-         if(!sent || (code!=TRADE_RETCODE_DONE && code!=TRADE_RETCODE_NO_CHANGES))
-           {
-            PrintFormat("STOP_MODIFY_REJECTED ticket=%I64u retcode=%u %s",b.tickets[i],code,g_trade.ResultRetcodeDescription());
-            all=false;
-            continue;
-           }
-        }
-      if(!PositionSelectByTicket(b.tickets[i])) {all=false;continue;}
-      double actual=PositionGetDouble(POSITION_SL);
-      bool protectedStop=(direction>0?(actual>0.0 && actual+point*0.5>=proposed):
-                                       (actual>0.0 && actual-point*0.5<=proposed));
-      if(!protectedStop)
-        {
-         PrintFormat("STOP_VERIFY_FAILED ticket=%I64u requested=%.5f actual=%.5f",b.tickets[i],proposed,actual);
-         all=false;
-        }
-     }
-   return(all);
-  }
-
 void LogModuleState(const string label,const SModuleBasket &b,const ulong magic,const int direction)
   {
    if(b.count==0) return;
@@ -660,10 +611,10 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,dou
    return(true);
   }
 
-void ManageAddsAndProtection(const ulong magic,const string label,const bool moduleA,
+void ManageAddsAndProtection(const ulong magic,const string label,
                              const int maxAdds,const double maxLots,const double riskBudgetPercent,
                              const double multiplier,const double multiplierCap,const double atrStep,
-                             const double widen,const double atr,const double ma,const bool allowAdds)
+                             const double widen,const double atr,const bool allowAdds)
   {
    SModuleBasket b;ReadBasket(magic,b);
    if(b.count==0) return;
@@ -671,20 +622,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    int dir=(b.buys>0?1:-1);
    if(allowAdds) LogModuleState(label,b,magic,dir);
    if(b.stop<=0.0) {Print(label," safety: missing stop, additions blocked.");return;}
-   double proposedStop=b.stop;
-   if(moduleA && InpEnableMAStopTrail && ma>0.0)
-     {
-      double trail=(dir>0?ma-atr*InpStopATRMultipleA:ma+atr*InpStopATRMultipleA);
-      if(dir>0) proposedStop=MathMax(proposedStop,trail);
-      else proposedStop=MathMin(proposedStop,trail);
-      if(!ModifyBasketStops(b,dir,proposedStop))
-        {
-         PrintFormat("%s TRAIL_PROTECTION_UNCONFIRMED, additions blocked",label);
-         return;
-        }
-      ReadBasket(magic,b);
-     }
-   if(!allowAdds || (moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;
+    if(!allowAdds || (moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;
    int adds=b.count-1;
    if(adds>=maxAdds || b.net<=0.0 || atr<=0.0 || !DailyRiskOK() || !SpreadOK()) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
@@ -869,18 +807,16 @@ void OnDeinit(const int reason)
 void OnTick()
   {
    bool newBar=NewBar();
-   double maA=0.0,atrA=0.0,maB=0.0,atrB=0.0;
-   ReadIndicator(g_maA,0,1,maA);
+   double atrA=0.0,atrB=0.0;
    ReadIndicator(g_atrA,0,1,atrA);
-   ReadIndicator(g_maB,0,1,maB);
    ReadIndicator(g_atrB,0,1,atrB);
    // Existing positions remain protected even when a module is switched off.
-   ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
+   ManageAddsAndProtection(InpMagicA,"MODULE_A",InpMaxAddsA,InpMaxTotalLotsA,
                            InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
-                           InpAddATRStepA,InpAddStepWidenA,atrA,maA,newBar);
-   ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
+                           InpAddATRStepA,InpAddStepWidenA,atrA,newBar);
+   ManageAddsAndProtection(InpMagicB,"MODULE_B",InpMaxAddsB,InpMaxTotalLotsB,
                            InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
-                           InpAddATRStepB,InpAddStepWidenB,atrB,maB,newBar);
+                           InpAddATRStepB,InpAddStepWidenB,atrB,newBar);
    if(newBar && InpEnableModuleA) TryEntryA();
    if(newBar && InpEnableModuleB) TryEntryB();
   }
