@@ -7562,6 +7562,25 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
             return(false);
            }
         }
+
+      // Chandelier is a closed-bar campaign exit trigger, not a broker stop.
+      // A breach liquidates the complete matching campaign through the durable
+      // full-close ledger. No stop price is modified and no volume is scaled out.
+      if(!decision.shouldExit && live.symbol==_Symbol && InpEnableAdvancedTrendSuite)
+        {
+         g_chandelier.Update(live.direction);
+         double chandelierExitPrice=0.0;
+         double campaignMarketPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
+         if(g_chandelier.Stop(live.direction,chandelierExitPrice) &&
+            campaignMarketPrice>0.0 &&
+            ((live.direction==AX_DIR_BUY && campaignMarketPrice<=chandelierExitPrice) ||
+             (live.direction==AX_DIR_SELL && campaignMarketPrice>=chandelierExitPrice)))
+           {
+            decision.shouldExit=true;
+            decision.reason=AX_EXIT_CHANDELIER_EXIT;
+           }
+        }
+
       if(decision.shouldExit)
         {
          campaignExitTriggered=true;
@@ -8858,6 +8877,22 @@ void AxProcessTick(void)
                                                 effectiveVwapExitMode,isNewBarThisTick,g_vwapValue,
                                                 g_lastClosedBarClose,0.0,
                                                 AxHoldingThesisInvalidated(g_posState.dir));
+         // Chandelier breach closes the full position. It never modifies the
+         // initial broker protective stop and never performs a trailing-stop move.
+         if(!dec.shouldExit && InpEnableAdvancedTrendSuite)
+           {
+            g_chandelier.Update(g_posState.dir);
+            double chandelierExitPrice=0.0;
+            double currentExitPrice=(g_posState.dir==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
+            if(g_chandelier.Stop(g_posState.dir,chandelierExitPrice) &&
+               currentExitPrice>0.0 &&
+               ((g_posState.dir==AX_DIR_BUY && currentExitPrice<=chandelierExitPrice) ||
+                (g_posState.dir==AX_DIR_SELL && currentExitPrice>=chandelierExitPrice)))
+              {
+               dec.shouldExit=true;
+               dec.reason=AX_EXIT_CHANDELIER_EXIT;
+              }
+           }
          if(dec.shouldExit)
            {
             AxCloseAndRecord(dec.reason);
