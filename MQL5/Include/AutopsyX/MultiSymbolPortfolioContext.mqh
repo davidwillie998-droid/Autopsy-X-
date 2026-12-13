@@ -199,6 +199,7 @@ public:
    // Route holding-exit evaluation to the context that owns the position symbol.
    bool EvaluateHoldingExit(const string symbol,const SAxPositionState &state,
                             CExitEngine &exitEngine,const double maxSpreadPoints,
+                            const SAxMacroSwingAssessment &macroAssessment,
                             SAxExitDecision &decision) const
      {
       decision.shouldExit=false;
@@ -207,7 +208,7 @@ public:
       if(index<0 || !m_initialized)
          return(false);
       return(m_contexts[index].EvaluateHoldingExit(state,exitEngine,
-                                                     maxSpreadPoints,decision));
+                                                     maxSpreadPoints,macroAssessment,decision));
      }
 
    bool IsSymbolReady(const string symbol) const
