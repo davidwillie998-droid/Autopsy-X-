@@ -1,0 +1,69 @@
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+EA = ROOT / "MQL5/Experts/AutopsyX/Adaptive_DualModule_Pyramid.mq5"
+DOC = ROOT / "docs/ADAPTIVE_DUAL_MODULE_PYRAMID.md"
+
+
+class AdaptiveDualModuleContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = EA.read_text(encoding="utf-8")
+        cls.doc = DOC.read_text(encoding="utf-8")
+
+    def test_selected_chart_symbol_and_independent_module_switches(self):
+        self.assertIn("g_symbol=_Symbol;", self.source)
+        self.assertIn("InpEnableModuleA=true", self.source)
+        self.assertIn("InpEnableModuleB=true", self.source)
+        self.assertIn("InpMagicA=26121311", self.source)
+        self.assertIn("InpMagicB=26121312", self.source)
+
+    def test_module_a_ma_retest_trend_and_atr_pyramiding(self):
+        self.assertIn("TrendSignalA(", self.source)
+        self.assertIn("RetestSignalA(", self.source)
+        self.assertIn("InpRetestATRDistanceA=0.30", self.source)
+        self.assertIn("InpAddATRStepA=1.00", self.source)
+        self.assertIn("InpAddStepWidenA=0.25", self.source)
+        self.assertIn("InpAddLotMultiplierA=1.30", self.source)
+        self.assertIn("InpAddLotMultiplierCapA=1.50", self.source)
+
+    def test_module_b_williams_reversal_is_separate(self):
+        self.assertIn("ReversalSignalB(", self.source)
+        self.assertIn("iWPR(", self.source)
+        self.assertIn("InpOversoldLevelB=-95.0", self.source)
+        self.assertIn("InpOverboughtLevelB=-5.0", self.source)
+        self.assertIn("InpMagicB", self.source)
+        self.assertIn("InpAddRiskBudgetPercentB", self.source)
+
+    def test_equity_and_stop_distance_size_orders(self):
+        self.assertIn("ACCOUNT_EQUITY", self.source)
+        self.assertIn("OrderCalcProfit", self.source)
+        self.assertIn("LotsFromRisk(", self.source)
+        self.assertIn("InpMaxRiskPercentPerBasket=2.0", self.source)
+
+    def test_limits_and_costs_are_explicit(self):
+        self.assertIn("InpMaxTotalLotsA=10.0", self.source)
+        self.assertIn("InpMaxTotalLotsB=5.0", self.source)
+        self.assertIn("InpMaxAddsA=4", self.source)
+        self.assertIn("InpMaxAddsB=2", self.source)
+        self.assertIn("InpMaxSpreadPoints=40", self.source)
+        self.assertIn("InpDailyLossLimitPercent=3.0", self.source)
+        self.assertIn("POSITION_SWAP", self.source)
+        self.assertIn("DEAL_COMMISSION", self.source)
+        self.assertIn("DEAL_FEE", self.source)
+
+    def test_disabled_module_positions_remain_managed(self):
+        self.assertIn("Existing positions remain protected even when a module is switched off", self.source)
+        self.assertIn("if((moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;", self.source)
+
+    def test_documentation_discloses_validation_gaps(self):
+        self.assertIn("MetaEditor compile: NOT RUN", self.doc)
+        self.assertIn("Strategy Tester: NOT RUN", self.doc)
+        self.assertIn("No performance metrics are claimed", self.doc)
+        self.assertIn("3x", self.doc)
+        self.assertIn("1.3x", self.doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
