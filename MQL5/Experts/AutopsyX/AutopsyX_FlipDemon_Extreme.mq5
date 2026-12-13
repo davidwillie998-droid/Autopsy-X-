@@ -327,7 +327,7 @@ double AxRiskPercentForMode(void)
   {
    if(InpMode==AX_MODE_NORMAL)      return(0.5);
    if(InpMode==AX_MODE_AGGRESSIVE)  return(1.0);
-   return(AxClampD(InpExtremeRiskPercent,0.05,2.0));
+   return((MathIsValidNumber(InpExtremeRiskPercent) && InpExtremeRiskPercent>=0.05) ? InpExtremeRiskPercent : 0.05);
   }
 
 // Full Margin Mode is eligible only when the live tick stream shows strong momentum
@@ -2227,44 +2227,9 @@ void OnTick(void)
            {
             double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
 
-            if(InpEnablePartialTP && !g_posState.partialTaken)
-              {
-               double volToClose;
-               if(g_exit.CheckPartialTakeProfit(g_posState,g_md,curPrice,InpPartialTriggerRR,
-                                                 InpPartialClosePercent,volToClose))
-                  AxExecutePartialClose(volToClose);
-              }
-
-            double newSl;
-            bool wantModify=false;
-            bool isBreakEvenMove=false;
-            if(g_exit.CheckBreakEven(g_posState,g_md,curPrice,newSl))
-              {
-               wantModify=true;
-               isBreakEvenMove=true;
-              }
-            else if(g_exit.CheckTrailing(g_posState,g_md,curPrice,g_posState.initialSlPrice,g_mom,newSl))
-              {
-               wantModify=true;
-              }
-            if(wantModify)
-              {
-               string modErr;
-               if(g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr))
-                 {
-                  g_posState.initialSlPrice = newSl;
-                  if(isBreakEvenMove) g_posState.breakEvenDone = true;
-                  g_posState.modifyFailCount = 0;
-                 }
-               else
-                 {
-                  g_posState.modifyFailCount++;
-                  if(InpVerboseLogging) PrintFormat("AUTOPSY X: stop modify failed (%s) - streak=%d",modErr,g_posState.modifyFailCount);
-                  // stops that can't be reliably managed are unsafe to hold - cut rather than run naked
-                  if(g_posState.modifyFailCount>=InpMaxModifyFailures)
-                     AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY);
-                 }
-              }
+            // Full-position campaign management only. No scale-out, break-even movement,
+            // or trailing-stop modification is permitted. The original protective stop remains
+            // in place; Evaluate() above handles full exits on invalidation/reversal.
            }
         }
      }
