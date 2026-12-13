@@ -168,6 +168,9 @@ require("Existing positions will still be managed; new entries are blocked." in 
 require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
         and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
         "no EA-imposed open-position count cap remains")
+require("InpMaxHoldSeconds" not in ea and "InpMaxHoldExtensionMultiplier" not in ea
+        and "InpProjectedHoldSecondsForCost" in ea and "AX_EXIT_MAX_HOLD_TIME" not in exit_engine,
+        "no unconditional or timed maximum-hold exit remains; projected hold is cost-model only")
 require("InpBreakEvenTriggerPoints" not in ea and "InpTrailStartPoints" not in ea
         and "InpEnablePartialTP" not in ea and "CheckBreakEven(" not in exit_engine
         and "CheckTrailing(" not in exit_engine and "CheckPartialTakeProfit(" not in exit_engine
