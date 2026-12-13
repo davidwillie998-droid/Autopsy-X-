@@ -1,3 +1,5 @@
+> **Supersession notice, 13 December 2026:** The fixed 2% per-entry/account ceiling and fixed gross-lot/position-count targets described in this legacy specification are not current requirements. Do not implement or restore a universal 2% ceiling, a fixed gross-lot cap, or an arbitrary position-count cap. The target is opportunity-adaptive sizing with broker-valid volume, actual margin, protective-stop and execution checks, plus campaign-level aggregate-risk reconciliation. This notice records the required design direction, not a claim that the adaptive lot engine or multi-ticket campaign controller is complete. The live EA still has a single-position state model, so its one-position guard must not be removed until per-ticket lifecycle and restart recovery are implemented and tested.
+
 # FlipDemon Extreme HFT — Adaptive Aggressive Compounding Specification
 
 Status: **DESIGN / NOT YET WIRED INTO THE EA**  
