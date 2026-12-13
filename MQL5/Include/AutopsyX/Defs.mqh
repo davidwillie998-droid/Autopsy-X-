@@ -56,14 +56,14 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_MOMENTUM_COLLAPSE,
    AX_EXIT_OPPOSITE_SIGNAL,
    AX_EXIT_MICROSTRUCTURE_REVERSAL,
-   AX_EXIT_MAX_HOLD_TIME,
+   AX_EXIT_RESERVED_LEGACY_MAX_HOLD_TIME,
    AX_EXIT_SPREAD_ABNORMAL,
    AX_EXIT_EXECUTION_QUALITY,
    AX_EXIT_RISK_SHUTDOWN,
    AX_EXIT_FLIP,
    AX_EXIT_MANUAL_KILL,
-   AX_EXIT_BREAKEVEN_STOP,
-   AX_EXIT_TRAIL_STOP,
+   AX_EXIT_RESERVED_LEGACY_BREAKEVEN_STOP,
+   AX_EXIT_RESERVED_LEGACY_TRAIL_STOP,
    AX_EXIT_VWAP_TREND_FLIP    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
@@ -548,14 +548,14 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_MOMENTUM_COLLAPSE:       return("MOMENTUM_COLLAPSE");
       case AX_EXIT_OPPOSITE_SIGNAL:         return("OPPOSITE_SIGNAL");
       case AX_EXIT_MICROSTRUCTURE_REVERSAL: return("MICROSTRUCTURE_REVERSAL");
-      case AX_EXIT_MAX_HOLD_TIME:           return("MAX_HOLD_TIME");
+      case AX_EXIT_RESERVED_LEGACY_MAX_HOLD_TIME: return("LEGACY_MAX_HOLD_TIME");
       case AX_EXIT_SPREAD_ABNORMAL:         return("SPREAD_ABNORMAL");
       case AX_EXIT_EXECUTION_QUALITY:       return("EXECUTION_QUALITY");
       case AX_EXIT_RISK_SHUTDOWN:           return("RISK_SHUTDOWN");
       case AX_EXIT_FLIP:                    return("FLIP");
       case AX_EXIT_MANUAL_KILL:             return("MANUAL_KILL");
-      case AX_EXIT_BREAKEVEN_STOP:          return("BREAKEVEN_STOP");
-      case AX_EXIT_TRAIL_STOP:              return("TRAIL_STOP");
+      case AX_EXIT_RESERVED_LEGACY_BREAKEVEN_STOP: return("LEGACY_BREAKEVEN_STOP");
+      case AX_EXIT_RESERVED_LEGACY_TRAIL_STOP: return("LEGACY_TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
      }
    return("NONE");
