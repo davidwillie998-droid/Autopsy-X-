@@ -563,6 +563,8 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
                       const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,const ulong lastDealTicket)
   {
    SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots);
+   rec.dealIdOut = lastDealTicket;
+   g_posState.lastAccountedDealTicket = lastDealTicket;
 
    g_autopsy.RecordTrade(rec);
    // Persist the exit-side registry update before clearing in-memory campaign state. A failed
@@ -696,7 +698,7 @@ void AxRecordExternalClose(void)
    double distToSl = MathAbs(closePrice-g_posState.initialSlPrice);
    double distToTp = MathAbs(closePrice-g_posState.initialTpPrice);
    reason = (distToTp<distToSl) ? AX_EXIT_TP : AX_EXIT_SL;
-   AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,reason);
+   AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,reason,lastTicket);
   }
 
 void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double lots,const double fillPrice,
