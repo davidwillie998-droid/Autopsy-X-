@@ -34,8 +34,9 @@ Execution default remains `AX_EXEC_ANALYSIS_ONLY`. This document is a design req
 - No partial profit-taking or scale-out.
 - No automatic break-even stop movement.
 - No trailing stop.
+- No fixed maximum holding-time exit.
 - Keep the original protective stop verified after entry.
-- Close the entire managed position when the thesis is invalidated, structure breaks, reversal is confirmed, or the full campaign exit condition fires.
+- Close the entire managed position when the thesis is invalidated, structure breaks, reversal is confirmed, or the full campaign exit condition fires. Do not close solely because a timer expired.
 - Manual close remains available.
 - Broker partial fills are execution events, not scale-out decisions. Account for their actual deal volumes and costs.
 
@@ -43,7 +44,7 @@ Execution default remains `AX_EXEC_ANALYSIS_ONLY`. This document is a design req
 
 The fixed 2% clamp, distributed 2% aggregate ceiling, EA gross-lot/directional-lot caps, and configurable position-count gates have been removed in the active change branch. Automatic partial-close, break-even and trailing-stop execution paths have also been deleted.
 
-The base lot calculation is still percentage-derived. Opportunity-adaptive sizing is not yet complete. The EA still owns one runtime position state and one chart-symbol management path, so removing count gates does not create a safe multi-ticket controller. A durable per-ticket/campaign manager, netting aggregation, hedging lifecycle, deal attribution and restart recovery remain required before independent multiple-position execution is enabled.
+The base lot calculation is still percentage-derived. Opportunity-adaptive sizing is not yet complete. The old maximum-hold timer exit has been removed; the projected hold duration remains only in the swap-cost estimate. The EA still owns one runtime position state and one chart-symbol management path, so removing count gates does not create a safe multi-ticket controller. A durable per-ticket/campaign manager, netting aggregation, hedging lifecycle, deal attribution and restart recovery remain required before independent multiple-position execution is enabled.
 
 ## Validation requirements
 
