@@ -37,7 +37,6 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 | B add spacing | 1.00 ATR, widened by 0.25 per add | Adds only after favorable movement while the basket remains profitable. |
 | B add multiplier | 1.20, hard cap 1.50 | Lower default progression for counter-trend exposure. |
 | B max adds / total lots | 2 / 5.0 | At most three entries including the initial entry. |
-| Maximum risk per basket | 2.0% equity | Hard upper ceiling; each module's own smaller budget normally binds first. |
 | Break-even after each add | Mandatory | After every confirmed add, request and verify a cost-aware combined break-even stop on all basket legs. Adds are blocked and execution quarantined if protection cannot be confirmed. |
 | Swap and commission | included | Used in basket net P/L and break-even diagnostics. |
 | MA stop trail | true | Module A trails behind its EMA and ATR buffer. |
@@ -58,10 +57,12 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 
 ## Risk accounting and execution limits
 
+- The former fixed 2% per-basket ceiling has been removed from the EA inputs, entry sizing, add sizing, post-fill checks and initialization validation. There is no replacement global 2% ceiling. Module-specific initial-risk and add-risk inputs remain configurable controls, not a universal account-wide cap.
+
 - Each initial position's planned 1R is calculated using `OrderCalcProfit` from the current equity-derived lot size and initial stop distance. The amount is stored in a terminal global variable keyed by symbol and module magic.
 - Open risk is calculated from each position's broker-side stop and converted to R using the stored initial 1R. The log reports open risk in R and as a percentage of current equity.
 - Lot sizing uses current equity, symbol-aware `OrderCalcProfit`, broker volume minimum/maximum/step, and the protective stop. It does not use a fixed account-balance amount.
-- Add multipliers are sizing targets only. The risk budget and lot caps can reduce an add or reject it.
+- No fixed universal 2% basket-risk ceiling is applied. Initial entries use each module's own equity-based initial-risk input. Additions are sized against that module's configured add-risk budget, current basket risk, lot cap, stop distance and broker constraints.
 - Spread and the shared account/server daily-loss lock gate new orders. A missing server timestamp fails closed rather than resetting the daily baseline. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
 - Break-even stop changes are requests to the broker. Freeze/stops levels, market closure, execution rejection, gaps and slippage can prevent the intended protection or cause realized loss to exceed modeled stop risk.
 - A durable terminal-global order-intent journal is flushed before each broker request. Startup reconciliation compares the recorded direction, requested volume, prior exposure and current positions. Ambiguous or incomplete recovery leaves execution quarantined.
