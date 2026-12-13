@@ -438,8 +438,10 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    double addRisk=MoneyRiskForLots(dir,lots,(dir>0?t.ask:t.bid),nextStop);
    if(addRisk<=0.0 || addRisk>remaining) return;
    if(!OpenModuleOrder(magic,dir,lots,nextStop,label+"_ADD_"+IntegerToString(adds+1))) return;
-   PrintFormat("%s ADD_RISK %.3fR budgetRemaining=%.2f",label,
-               (b.initialR>0.0?addRisk/b.initialR:0.0),remaining);
+   double filledAddRisk=MoneyRiskForLots(dir,g_trade.ResultVolume(),g_trade.ResultPrice(),nextStop);
+   PrintFormat("%s ADD_RISK %.3fR budgetRemaining=%.2f filledLots=%.2f",label,
+               (b.initialR>0.0 && filledAddRisk<DBL_MAX?filledAddRisk/b.initialR:0.0),
+               remaining,g_trade.ResultVolume());
    if(InpMoveStopToBreakEvenAfterEveryAdd)
      {
       SModuleBasket after;ReadBasket(magic,after);
@@ -527,7 +529,7 @@ int OnInit()
       InpMaxOpenBasketsPerSymbol<1 || InpMaxOpenBasketsPerSymbol>2 || InpMagicA==InpMagicB ||
       InpOversoldLevelB>=InpOverboughtLevelB || InpOversoldLevelB<-100.0 || InpOverboughtLevelB>0.0)
       return(INIT_PARAMETERS_INCORRECT);
-   if(InpRequireHedgingAccount &&
+   if(!InpRequireHedgingAccount ||
       (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      {
       Print("Adaptive DualModule requires hedging mode to keep module positions and magic numbers isolated.");
