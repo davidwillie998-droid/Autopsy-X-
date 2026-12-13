@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //| MacroSwingHoldingIntelligence.mqh                                |
 //| Point-in-time macro evidence contract for swing holding review.  |
-//| Advisory only: no entry, order, stop, or exit authority.           |
+//| Corroborative only: no standalone entry, order, stop, or exit authority.|
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_MACROSWINGHOLDINGINTELLIGENCE_MQH
