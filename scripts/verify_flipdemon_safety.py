@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
+EXIT = ROOT / "MQL5/Include/AutopsyX/ExitEngine.mqh"
 INTENT = ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh"
 HISTORY_RECONCILER = ROOT / "MQL5/Include/AutopsyX/CampaignHistoryReconciler.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
@@ -24,12 +25,13 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
+for path in (EA, RISK, EXEC, EXIT, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
+exit_engine = EXIT.read_text(encoding="utf-8")
 history_reconciler = HISTORY_RECONCILER.read_text(encoding="utf-8")
 intent_journal = INTENT.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
@@ -66,11 +68,9 @@ require("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in ea and "return(INIT_FAILED)" in 
 require("bool AxHasForeignPositionOnSymbol(string &reasonOut)" in ea
         and "if(AxHasForeignPositionOnSymbol(gateReason))" in ea,
         "entries refuse to trade against a foreign position on the same netting symbol")
-require("void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)" in ea,
-        "account-wide open positions and gross lots are measured")
-require("PreTradeAllowed(accountOpenPositions,accountExposureLots" in ea
-        and not re.search(r"PreTradeAllowed\(\s*0\s*,\s*0\.0", ea),
-        "account-wide counts reach the hard pre-trade risk gate")
+require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
+        "no EA-imposed position-count ceiling remains")
 require("remainingExposureLots" not in ea and "InpMaxExposureLots-accountExposureLots" not in ea,
         "no fixed EA-imposed gross-lot exposure ceiling remains")
 require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
