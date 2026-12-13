@@ -95,8 +95,13 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("#include <AutopsyX/AdvancedVWAPIntelligence.mqh>", self.ea)
         self.assertIn("g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe", self.ea)
         self.assertIn("g_advancedVwap.Update(true)", self.ea)
-        self.assertIn("OBSERVATIONAL ONLY.", self.ea)
-        self.assertNotIn("g_advancedVwapSnapshot.confluenceScore", self.ea[self.ea.find("bool AxCanEnter"):]) if "bool AxCanEnter" in self.ea else None
+        self.assertIn("g_advancedVwap.Update(true)", self.ea)
+        self.assertIn("void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)", self.ea)
+        self.assertIn("AxApplyAdvancedVWAPScoreBonus(score);", self.ea)
+        self.assertIn("g_advancedVwapSnapshot.confluenceScore", self.ea)
+        self.assertIn("InpAdvancedVWAPScoreWeight", self.ea)
+        self.assertIn("g_w1Institutional.AllowsDirection(AX_DIR_BUY)", self.ea)
+        self.assertIn("g_d1Institutional.AllowsDirection(AX_DIR_SELL)", self.ea)
 
 
 if __name__ == "__main__":
