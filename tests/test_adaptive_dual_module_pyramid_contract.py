@@ -91,6 +91,27 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.source)
         self.assertNotIn("if(!InpRequireHedgingAccount ||", self.source)
 
+    def test_initial_entries_respect_module_total_lot_caps(self):
+        self.assertIn("InpMaxTotalLotsA-existingLots", self.source)
+        self.assertIn("InpMaxTotalLotsB-existingLots", self.source)
+
+    def test_protection_is_checked_each_tick_and_adds_remain_new_bar_gated(self):
+        self.assertIn("bool newBar=NewBar();", self.source)
+        self.assertIn("const bool allowAdds", self.source)
+        self.assertIn("if(!allowAdds", self.source)
+        self.assertIn("TRAIL_PROTECTION_UNCONFIRMED", self.source)
+
+    def test_missing_ticket_stop_invalidates_basket_stop(self):
+        self.assertIn("everyTicketHasStop", self.source)
+        self.assertIn("b.stop=(everyTicketHasStop?", self.source)
+
+    def test_initial_and_add_stop_prices_are_validated(self):
+        self.assertIn("INVALID_INITIAL_OR_ADD_STOP", self.source)
+        self.assertIn("SYMBOL_TRADE_STOPS_LEVEL", self.source)
+
+    def test_indicator_initialization_failure_releases_created_handles(self):
+        self.assertIn("if(g_maA!=INVALID_HANDLE) IndicatorRelease(g_maA);", self.source)
+
     def test_documentation_discloses_validation_gaps(self):
         self.assertIn("MetaEditor compile: NOT RUN", self.doc)
         self.assertIn("Strategy Tester: NOT RUN", self.doc)
