@@ -521,11 +521,13 @@ class FullMarginModeSourceTests(unittest.TestCase):
 
     def test_execution_close_rechecks_magic_before_initial_and_retry_close(self):
         close_start = self.execution.index("bool              ClosePosition(")
-        close_end = self.execution.index("//--- close part of an open position", close_start)
+        close_end = self.execution.index("//--- flip = close, confirm flat", close_start)
         close_method = self.execution[close_start:close_end]
         self.assertGreaterEqual(close_method.count("POSITION_MAGIC"), 2)
         self.assertIn("!=m_magic", close_method)
         self.assertIn("Position ownership changed before close", close_method)
+        self.assertNotIn("ClosePartial(", self.execution)
+        self.assertNotIn("PositionClosePartial(", self.execution)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
