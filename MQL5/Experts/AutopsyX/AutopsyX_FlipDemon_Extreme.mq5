@@ -422,9 +422,6 @@ input double         InpOpposingExitConfidence  = 55.0;    // Confidence require
 input bool           InpUseAtrStops             = true;    // Widen the emergency SL by ATR when volatility warrants it
 input double          InpAtrStopMultiplier      = 1.8;     // ATR multiple compared against the fixed SL floor
 
-// Full-volume directional campaigns: partial-profit exits are not user-configurable.
-#define AX_ENABLE_PARTIAL_PROFIT_EXITS false
-
 input group "=== HIGHER-TIMEFRAME CONFLUENCE ===";
 input ENUM_TIMEFRAMES InpHtfTimeframe           = PERIOD_H1; // Higher timeframe used for the confluence filter
 input bool            InpRequireHtfConfluence   = true;      // Block entries that fight a clear HTF trend
@@ -1537,121 +1534,6 @@ bool AxCommitPartialClose(const double volumeClosed,const double closePrice,cons
       return(false);
      }
    return(true);
-  }
-
-void AxExecutePartialClose(const double volumeToClose)
-  {
-   // Hard enforcement of the full-volume campaign policy. Keep this guard inside
-   // the broker-action function so an accidental future caller cannot submit
-   // an EA-initiated scale-out while partial-profit exits are disabled.
-   if(!AX_ENABLE_PARTIAL_PROFIT_EXITS)
-      return;
-
-   if(g_partialClosePending)
-     {
-      if(InpVerboseLogging) Print("FLIPDEMON: partial close reconciliation pending; refusing another scale-out.");
-      return;
-     }
-   SAxVirtualExitRecord partialState;
-   if(!g_virtualExitReady || !g_virtualExitRegistry.IsPersisting() ||
-      !g_virtualExitRegistry.Find(g_positionIdentifier,partialState) || partialState.actionLocked)
-     {
-      g_virtualExitReady=false;
-      g_hedgingLifecycleLock=true;
-      g_engineState=AX_ENGINE_PAUSED;
-      Print("FLIPDEMON PARTIAL CLOSE BLOCKED: durable unlocked position state is unavailable.");
-      return;
-     }
-   if(!PositionSelectByTicket(g_posState.ticket) ||
-      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=g_positionIdentifier ||
-      (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber ||
-      MathAbs(PositionGetDouble(POSITION_VOLUME)-g_posState.lots)>
-         MathMax(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5,0.0000001))
-     {
-      g_virtualExitReady=false;
-      g_hedgingLifecycleLock=true;
-      g_engineState=AX_ENGINE_PAUSED;
-      Print("FLIPDEMON PARTIAL CLOSE BLOCKED: broker position changed before baseline capture.");
-      return;
-     }
-   double partialBaselineVolume=PositionGetDouble(POSITION_VOLUME);
-   if(!g_virtualExitRegistry.BeginPartialCloseAction(g_positionIdentifier,partialBaselineVolume) ||
-      !g_virtualExitRegistry.IsPersisting())
-     {
-      g_virtualExitReady=false;
-      g_hedgingLifecycleLock=true;
-      g_engineState=AX_ENGINE_PAUSED;
-      Print("FLIPDEMON PARTIAL CLOSE BLOCKED: action lock could not be persisted; no broker request sent.");
-      return;
-     }
-
-   string partErr;
-   bool outcomeUncertain=false;
-   if(!g_exec.ClosePartial(_Symbol,g_posState.ticket,g_positionIdentifier,InpMagicNumber,volumeToClose,partErr,outcomeUncertain))
-     {
-      if(outcomeUncertain)
-        {
-         // The request may have reached the broker. Lock out another scale-out
-         // and let the existing history/volume reconciliation path determine
-         // what actually happened. Never resend an ambiguous close.
-         g_partialClosePending=true;
-         g_pendingPartialCloseVolume=volumeToClose;
-         g_accountRiskReconciliationPending=true;
-         if(InpVerboseLogging)
-            PrintFormat("FLIPDEMON: partial close outcome uncertain; retry blocked pending broker reconciliation (%s)",partErr);
-        }
-      else
-        {
-         // A definite rejection is the only failure path that may release the lock.
-         if(!g_virtualExitRegistry.ResolveAction(g_positionIdentifier,3) ||
-            !g_virtualExitRegistry.IsPersisting())
-           {
-            g_virtualExitReady=false;
-            g_hedgingLifecycleLock=true;
-            g_engineState=AX_ENGINE_PAUSED;
-            Print("FLIPDEMON PARTIAL CLOSE ERROR: rejected request lock could not be cleared.");
-           }
-         else if(InpVerboseLogging)
-            PrintFormat("AUTOPSY X: partial close failed (%s)",partErr);
-        }
-      return;
-     }
-
-   g_partialClosePending=true;
-   g_pendingPartialCloseVolume=volumeToClose;
-   // Do not fabricate a partial-close result if the broker history cache lags.
-   double pClosePrice=0,pGross=0,pComm=0,pSwap=0,closedVolume=0.0;
-   datetime pTime=0;
-   ulong pLastTicket=g_posState.lastAccountedDealTicket;
-   if(!AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket,
-                              pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket,closedVolume))
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial close confirmed but deal history is not ready; accounting deferred.");
-      return;
-     }
-
-   if(!PositionSelectByTicket(g_posState.ticket))
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial-close position snapshot unavailable; accounting deferred.");
-      return;
-     }
-   double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME);
-   double volumeTolerance=MathMax(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5,0.0000001);
-   if(actualClosed<=0.0 || MathAbs(actualClosed-closedVolume)>volumeTolerance)
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial close deal found but broker volume has not reconciled; accounting deferred.");
-      return;
-     }
-   if(!AxCommitPartialClose(actualClosed,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket))
-      return;
-   g_partialClosePending=false;
-   g_pendingPartialCloseVolume=0.0;
   }
 
 // Retry accounting only. Never submit a second close order while reconciliation is pending.
@@ -8131,14 +8013,6 @@ bool AxManageHedgingVirtualExitTickets(void)
 
 // Execute one profitable-only scale-out per hedging leg. This path is deliberately
 // separate from the legacy g_posState journal and is only called for multi-leg accounts.
-// Profit scale-outs are intentionally disabled. Historical partial-close
-// recovery remains available in AxRecoverLockedPartialCloseActions, but this
-// manager must never originate a new partial-close request.
-bool AxManageHedgingPartialCloseTickets(void)
-  {
-   return(true);
-  }
-
 //====================================================================
 // MAIN TICK LOOP: SCAN -> SCORE -> ATTACK -> MANAGE -> FLIP -> EXIT -> REASSESS
 //====================================================================
