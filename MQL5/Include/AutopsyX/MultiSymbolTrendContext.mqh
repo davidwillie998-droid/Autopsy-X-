@@ -342,10 +342,22 @@ public:
 
       // Holding authority requires all three independent higher-timeframe
       // structure readers to reject the held direction on their own symbol.
+      SAxW1Snapshot w1Snapshot=m_w1.Snapshot();
+      SAxD1Snapshot d1Snapshot=m_d1.Snapshot();
+      ENUM_AX_DIR h4Bias=m_h4.Bias();
       int opposingStructureCount=0;
-      if(!m_w1.AllowsDirection(state.dir)) opposingStructureCount++;
-      if(!m_d1.AllowsDirection(state.dir)) opposingStructureCount++;
-      if(!m_h4.AllowsDirection(state.dir)) opposingStructureCount++;
+      if(state.dir==AX_DIR_BUY)
+        {
+         if(w1Snapshot.bias==AX_W1_BEARISH) opposingStructureCount++;
+         if(d1Snapshot.bias==AX_D1_BEARISH) opposingStructureCount++;
+         if(h4Bias==AX_DIR_SELL) opposingStructureCount++;
+        }
+      else
+        {
+         if(w1Snapshot.bias==AX_W1_BULLISH) opposingStructureCount++;
+         if(d1Snapshot.bias==AX_D1_BULLISH) opposingStructureCount++;
+         if(h4Bias==AX_DIR_BUY) opposingStructureCount++;
+        }
       bool structureConfirmsReversal=(opposingStructureCount==3);
       bool macroConfirmsReversal=AxMacroConfirmsStructuralReversal(
          macroAssessment,opposingStructureCount);
