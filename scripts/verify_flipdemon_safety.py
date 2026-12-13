@@ -13,6 +13,7 @@ EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
 EXIT = ROOT / "MQL5/Include/AutopsyX/ExitEngine.mqh"
+DEFS = ROOT / "MQL5/Include/AutopsyX/Defs.mqh"
 INTENT = ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh"
 HISTORY_RECONCILER = ROOT / "MQL5/Include/AutopsyX/CampaignHistoryReconciler.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
@@ -25,13 +26,14 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, EXIT, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
+for path in (EA, RISK, EXEC, EXIT, DEFS, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
 exit_engine = EXIT.read_text(encoding="utf-8")
+defs = DEFS.read_text(encoding="utf-8")
 history_reconciler = HISTORY_RECONCILER.read_text(encoding="utf-8")
 intent_journal = INTENT.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
@@ -169,7 +171,9 @@ require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
         and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
         "no EA-imposed open-position count cap remains")
 require("InpMaxHoldSeconds" not in ea and "InpMaxHoldExtensionMultiplier" not in ea
-        and "InpProjectedHoldSecondsForCost" in ea and "AX_EXIT_MAX_HOLD_TIME" not in exit_engine,
+        and "InpProjectedHoldSecondsForCost" in ea
+        and "AX_EXIT_MAX_HOLD_TIME" not in defs
+        and "AX_EXIT_BREAKEVEN_STOP" not in defs and "AX_EXIT_TRAIL_STOP" not in defs,
         "no unconditional or timed maximum-hold exit remains; projected hold is cost-model only")
 require("InpBreakEvenTriggerPoints" not in ea and "InpTrailStartPoints" not in ea
         and "InpEnablePartialTP" not in ea and "CheckBreakEven(" not in exit_engine
