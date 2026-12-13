@@ -396,13 +396,13 @@ require("if(InpExecutionMode==AX_EXEC_PAPER)" in ea
         and "PAPER_CAMPAIGN_EXCEEDS_REMAINING_MONETARY_CAPACITY" in paper_execution,
         "multi-symbol PAPER and LIVE each route through their own isolated execution lifecycle")
 
-partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
-partial_manager_end = ea.index("void AxProcessTick(void)", partial_manager_start)
-partial_manager = ea[partial_manager_start:partial_manager_end]
-require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false" in ea
-        and "return(true);" in partial_manager
-        and "ClosePartial(" not in partial_manager,
-        "hedging partial-close manager is inert and cannot submit broker scale-out requests")
+require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS" not in ea
+        and "void AxExecutePartialClose(" not in ea
+        and "bool AxManageHedgingPartialCloseTickets(" not in ea
+        and "g_exec.ClosePartial(" not in ea
+        and "AxRetryPendingPartialClose();" in ea
+        and "AxRecoverLockedPartialCloseActions()" in ea,
+        "no EA-initiated partial close exists; legacy partial deals are reconciliation-only")
 
 require("g_restartRecovery.Init(" in ea
         and ("g_restartRecovery.Reconcile(" in ea or
@@ -421,19 +421,12 @@ require("g_restartRecovery.RemoveOpenSetup(g_posState.ticket)" in ea
 require("Existing positions will still be managed; new entries are blocked." in ea,
         "recovery failure preserves existing-position management while blocking new entries")
 
-partial_start = ea.index("void AxExecutePartialClose(")
-partial_end = ea.index("void AxInitPositionState(", partial_start)
-partial = ea[partial_start:partial_end]
-require(partial_start >= 0 and partial_end > partial_start,
-        "partial-close execution and retry functions are present")
-require("partial close confirmed but deal history is not ready; accounting deferred." in partial
-        and "AxRecordPartialClose(volumeToClose,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket)" not in partial,
-        "partial-close history misses defer accounting instead of recording fabricated zero-PnL results")
-require("if(g_partialClosePending)" in partial
-        and "refusing another scale-out" in partial,
-        "a pending partial close blocks duplicate scale-out requests")
-require("g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in partial,
-        "partial-close accounting reconciles against actual broker remaining volume")
+require("void AxExecutePartialClose(" not in ea
+        and "g_exec.ClosePartial(" not in ea
+        and "AxRetryPendingPartialClose(void)" in ea
+        and "AxRecoverLockedPartialCloseActions(void)" in ea
+        and "AxCommitPartialClose(" in ea,
+        "partial-close order submission is absent while legacy deal accounting and restart reconciliation remain")
 require("AxRetryPendingPartialClose();" in ea,
         "pending partial-close accounting is retried from the tick lifecycle")
 
