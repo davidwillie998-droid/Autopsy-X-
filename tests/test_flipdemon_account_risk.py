@@ -125,7 +125,7 @@ def approve(equity: float, existing: float, proposed: float,
 
 
 def post_fill_exposure_known(equity: float, broker_confirmed_risk: float,
-                         snapshot_known: bool, ) -> bool:
+                         snapshot_known: bool) -> bool:
     """Accept only a known, valid broker snapshot; no fixed aggregate cap is applied."""
     if not snapshot_known or not all(isfinite(x) for x in (equity, broker_confirmed_risk)):
         return False
@@ -133,7 +133,7 @@ def post_fill_exposure_known(equity: float, broker_confirmed_risk: float,
 
 
 def reconcile_transaction_snapshot(dirty: bool, snapshot_known: bool,
-                                   actual_risk: float, ) -> tuple[bool, bool]:
+                                   actual_risk: float) -> tuple[bool, bool]:
     """Return (retry_next_tick, lock_new_entries) from the broker-confirmed snapshot."""
     if not dirty:
         return False, False
@@ -278,13 +278,13 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "INVALID_PROPOSED_ENTRY"):
             proposed_entry_risk("BUY", 1.0, 1.1, 1.099, 100000.0, 1, 0.0)
 
-    def test_post_fill_actual_exposure_inside_cap_is_retained(self):
+    def test_post_fill_actual_exposure_is_accepted_when_snapshot_is_valid(self):
         self.assertTrue(post_fill_exposure_known(10000, 199.99, True))
 
     def test_post_fill_exposure_is_reported_without_fixed_aggregate_cap(self):
         self.assertTrue(post_fill_exposure_known(10000, 205.0, True))
 
-    def test_post_fill_unknown_broker_snapshot_triggers_defensive_close(self):
+    def test_post_fill_unknown_broker_snapshot_blocks_new_entries(self):
         self.assertFalse(post_fill_exposure_known(10000, 50.0, False))
 
     def test_post_fill_invalid_equity_or_risk_fails_closed(self):
