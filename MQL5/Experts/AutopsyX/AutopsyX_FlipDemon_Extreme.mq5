@@ -63,7 +63,7 @@ enum ENUM_AX_RISK_PROFILE
 input group "=== MODE ===";
 input ENUM_AX_RISK_PROFILE InpRiskProfile = AX_RISK_PROFILE_MEDIUM; // High profile may request Full Margin, subject to every qualification and broker-safety gate
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Aggression mode
-input double         InpExtremeRiskPercent      = 2.0;                // EXTREME mode base sizing input; no fixed percentage ceiling
+input double         InpExtremeRiskPercent      = 1.0;                // EXTREME mode baseline sizing input; not a hard ceiling
 
 input group "=== SNIPER ENTRY (PRECISION TIMING) ===";
 input bool            InpUseSniperEntry           = true; // Wait for a precise pullback-then-resume before entering, instead of firing immediately
