@@ -95,6 +95,15 @@ struct SModuleBasket
   };
 
 double PointSize(){return(SymbolInfoDouble(g_symbol,SYMBOL_POINT));}
+
+double NormalizeStopPrice(const double price,const int direction)
+  {
+   double tick=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(tick<=0.0) return(0.0);
+   double units=price/tick;
+   double aligned=(direction>0?MathFloor(units+1e-9):MathCeil(units-1e-9))*tick;
+   return(NormalizeDouble(aligned,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
+  }
 double PipSize()
   {
    int d=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
@@ -389,7 +398,8 @@ bool ModifyBasketStops(const SModuleBasket &b,const int direction,double propose
    long stopLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_STOPS_LEVEL);
    long freezeLevel=(long)SymbolInfoInteger(g_symbol,SYMBOL_TRADE_FREEZE_LEVEL);
    double minDist=MathMax(point,(double)MathMax(stopLevel,freezeLevel)*point);
-   proposed=NormalizeDouble(proposed,digits);
+   proposed=NormalizeStopPrice(proposed,direction);
+   if(proposed<=0.0) return(false);
    if(direction>0 && proposed>=t.bid-minDist) return(false);
    if(direction<0 && proposed<=t.ask+minDist) return(false);
    bool all=true;
@@ -405,7 +415,8 @@ bool ModifyBasketStops(const SModuleBasket &b,const int direction,double propose
                                 (old<=0.0 || proposed<old-point*0.5));
       if(tighter)
         {
-         bool sent=g_trade.PositionModify(b.tickets[i],proposed,0.0);
+         double existingTP=PositionGetDouble(POSITION_TP);
+         bool sent=g_trade.PositionModify(b.tickets[i],proposed,existingTP);
          uint code=g_trade.ResultRetcode();
          if(!sent || (code!=TRADE_RETCODE_DONE && code!=TRADE_RETCODE_NO_CHANGES))
            {
@@ -478,6 +489,72 @@ double ModuleLots(const ulong magic,const int direction,int &count)
    return(total);
   }
 
+void ReconcileStartupModule(const ulong magic,const string label)
+  {
+   string stateKey=JournalKey(magic,"STATE");
+   bool pending=(GlobalVariableCheck(stateKey) && GlobalVariableGet(stateKey)>0.5);
+   if(pending)
+     {
+      int dir=(int)GlobalVariableGet(JournalKey(magic,"DIR"));
+      double requested=GlobalVariableGet(JournalKey(magic,"LOTS"));
+      double stop=GlobalVariableGet(JournalKey(magic,"STOP"));
+      double beforeLots=GlobalVariableGet(JournalKey(magic,"BEFORELOTS"));
+      int beforeCount=(int)GlobalVariableGet(JournalKey(magic,"BEFORECOUNT"));
+      bool initial=(GlobalVariableGet(JournalKey(magic,"INITIAL"))>0.5);
+      int afterCount=0;
+      double afterLots=ModuleLots(magic,dir,afterCount);
+      double observed=afterLots-beforeLots;
+      double step=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_STEP);
+      double tolerance=MathMax(step*0.5,0.0000001);
+      if(afterCount>beforeCount && observed+tolerance>=requested &&
+         observed-requested<=tolerance)
+        {
+         if(initial)
+           {
+            ulong oldest=0;datetime oldestTime=0;double oldestPrice=0.0;
+            for(int i=PositionsTotal()-1;i>=0;i--)
+              {
+               ulong ticket=PositionGetTicket(i);
+               if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+               if(PositionGetString(POSITION_SYMBOL)!=g_symbol ||
+                  (ulong)PositionGetInteger(POSITION_MAGIC)!=magic ||
+                  (int)PositionGetInteger(POSITION_TYPE)!=(dir>0?POSITION_TYPE_BUY:POSITION_TYPE_SELL)) continue;
+               datetime opened=(datetime)PositionGetInteger(POSITION_TIME);
+               if(oldest==0 || opened<oldestTime || (opened==oldestTime && ticket<oldest))
+                 {oldest=ticket;oldestTime=opened;oldestPrice=PositionGetDouble(POSITION_PRICE_OPEN);}
+              }
+            double risk=(oldest>0?MoneyRiskForLots(dir,observed,oldestPrice,stop):DBL_MAX);
+            if(risk<=0.0 || risk>=DBL_MAX)
+              {
+               GlobalVariableSet(g_quarantineKey,1.0);
+               PrintFormat("%s STARTUP_RECONCILIATION_FAILED initial R recovery unavailable",label);
+               return;
+              }
+            GlobalVariableSet(RKey(magic),risk);
+           }
+         ClearOrderJournal(magic);
+         PrintFormat("%s STARTUP_ORDER_RECONCILED volume=%.4f",label,observed);
+        }
+      else
+        {
+         GlobalVariableSet(g_quarantineKey,1.0);
+         GlobalVariablesFlush();
+         PrintFormat("%s STARTUP_ORDER_AMBIGUOUS requested=%.4f observed=%.4f, quarantine retained",
+                     label,requested,observed);
+         return;
+        }
+     }
+   int count=0;
+   ModuleLots(magic,1,count);
+   if(count==0) ModuleLots(magic,-1,count);
+   if(count>0 && !GlobalVariableCheck(RKey(magic)))
+     {
+      GlobalVariableSet(g_quarantineKey,1.0);
+      GlobalVariablesFlush();
+      PrintFormat("%s STARTUP_INITIAL_R_MISSING, execution quarantined",label);
+     }
+  }
+
 bool OpenModuleOrder(const ulong magic,const int direction,const double lots,const double stop,const string tag)
   {
    if(GlobalVariableCheck(g_quarantineKey) && GlobalVariableGet(g_quarantineKey)>0.5)
@@ -487,14 +564,19 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
      }
    if(!SpreadOK() || !DailyRiskOK()) return(false);
    double minStop=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_STOPS_LEVEL)*PointSize();
+   double freezeDist=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_FREEZE_LEVEL)*PointSize();
+   minStop=MathMax(minStop,freezeDist);
    MqlTick validationTick;
    if(!SymbolInfoTick(g_symbol,validationTick) || stop<=0.0) return(false);
-   if((direction>0 && (stop>=validationTick.bid-minStop || stop>=validationTick.ask)) ||
-      (direction<0 && (stop<=validationTick.ask+minStop || stop<=validationTick.bid)))
+   double alignedStop=NormalizeStopPrice(stop,direction);
+   if(alignedStop<=0.0 ||
+      (direction>0 && (alignedStop>=validationTick.bid-minStop || alignedStop>=validationTick.ask)) ||
+      (direction<0 && (alignedStop<=validationTick.ask+minStop || alignedStop<=validationTick.bid)))
      {
       PrintFormat("%s INVALID_INITIAL_OR_ADD_STOP stop=%.5f",tag,stop);
       return(false);
      }
+   stop=alignedStop;
    int beforeCount=0;
    double beforeLots=ModuleLots(magic,direction,beforeCount);
    bool initialOrder=(StringFind(tag,"_INITIAL")>=0);
@@ -765,6 +847,8 @@ int OnInit()
       GlobalVariableSet(g_dailyPrefix+"_EQUITY",g_dayStartEquity);
       GlobalVariableSet(g_dailyPrefix+"_LOCK",0.0);
      }
+   ReconcileStartupModule(InpMagicA,"MODULE_A");
+   ReconcileStartupModule(InpMagicB,"MODULE_B");
    g_lastBar=iTime(g_symbol,g_tf,0);
    PrintFormat("Adaptive DualModule initialized symbol=%s timeframe=%s A=%s B=%s",
                g_symbol,EnumToString(g_tf),string(InpEnableModuleA),string(InpEnableModuleB));
