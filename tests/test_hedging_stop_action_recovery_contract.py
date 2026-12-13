@@ -27,14 +27,12 @@ class HedgingStopActionRecoveryTests(unittest.TestCase):
         self.assertIn("MathAbs(live.stopLoss-saved.emergencySlPrice)", self.recovery)
         self.assertIn("ResolveAction(live.positionIdentifier,saved.actionCode)", self.recovery)
 
-    def test_tighter_break_even_stop_is_validated_against_entry(self):
-        self.assertIn("atBreakEven", self.recovery)
-        self.assertIn("RecordBreakEven(live.positionIdentifier", self.recovery)
-
-    def test_legacy_trailing_action_recovers_only_the_existing_broker_protection(self):
-        self.assertIn("RecordRecoveredProtectionStop(live.positionIdentifier", self.recovery)
+    def test_legacy_stop_actions_only_preserve_broker_confirmed_protection(self):
+        self.assertIn("saved.actionCode!=1 && saved.actionCode!=2", self.recovery)
+        self.assertIn("RecordRecoveredProtectionStop(", self.recovery)
+        self.assertNotIn("atBreakEven", self.recovery)
+        self.assertNotIn("RecordBreakEven(", self.recovery)
         self.assertNotIn("RecordTrailingStop(", self.recovery)
-        self.assertIn("without restoring trailing behaviour", self.recovery)
 
     def test_persisted_state_precedes_action_lock_release(self):
         persist = self.recovery.index("stateRecorded=g_virtualExitRegistry.Record")
