@@ -8717,12 +8717,36 @@ void AxProcessTick(void)
       SAxAdvancedReading alphaRead=g_alphaTrend.Read();
       SAxAdvancedReading mfiRead=g_mfi.Read();
       SAxAdvancedReading slingRead=g_slingshot.Read();
-      g_ultimateTrendAlpha.Evaluate(
+      SAxUltimateTrendAlpha trendAlpha=g_ultimateTrendAlpha.Evaluate(
          g_w1Institutional.AllowsDirection(AX_DIR_BUY),
          g_w1Institutional.AllowsDirection(AX_DIR_SELL),
          g_d1Institutional.AllowsDirection(AX_DIR_BUY),
          g_d1Institutional.AllowsDirection(AX_DIR_SELL),
          g_h4TrendBreakout.Bias(),alphaRead,mfiRead,slingRead,g_shadowRiver.Direction());
+
+      // Advanced trend evidence now contributes to the live scorer, but cannot
+      // override W1/D1 direction permission. Keep the contribution bounded.
+      if(trendAlpha.available)
+        {
+         double trendBuyBonus=AxClampD(trendAlpha.buyScore*0.08,0.0,8.0);
+         double trendSellBonus=AxClampD(trendAlpha.sellScore*0.08,0.0,8.0);
+         score.buyScore=AxClampD(score.buyScore+trendBuyBonus,0.0,100.0);
+         score.sellScore=AxClampD(score.sellScore+trendSellBonus,0.0,100.0);
+         score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+         score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+         score.action=AX_DIR_NONE;
+         if(score.scoreGap>=score.minimumGapToAct)
+           {
+            if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+               g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+               g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+               score.action=AX_DIR_BUY;
+            else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+                    g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+                    g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+               score.action=AX_DIR_SELL;
+           }
+        }
       if(InpVerboseLogging && isNewBarThisTick)
         {
          SAxUltimateTrendAlpha alphaSnapshot=g_ultimateTrendAlpha.Last();
