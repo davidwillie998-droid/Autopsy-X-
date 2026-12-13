@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openRiskLedger, RiskLedgerError } from '../risk-ledger.js';
 
 function fixture(options = {}) {
@@ -38,9 +39,6 @@ test('reconciles and reports broker risk without imposing a fixed account percen
   const f = fixture();
   try {
     const result = f.ledger.reconcile({ ...f.base, existingRiskMoney: 300 });
-    assert.equal(result.hardCapMoney, null);
-    assert.equal(result.withinCap, null);
-    assert.equal(result.riskBudgetEnforced, false);
     assert.equal(result.brokerRiskMoney, 300);
   } finally { f.close(); }
 });
@@ -67,7 +65,6 @@ test('atomically records broker exposure and active reservations without a fixed
       idempotencyKey: 'entry-00000002', riskMoney: 510 });
     assert.equal(second.ok, true);
     assert.equal(second.totalReservedRiskMoney, 610);
-    assert.equal(second.riskBudgetEnforced, false);
   } finally { f.close(); }
 });
 
@@ -130,9 +127,6 @@ test('settlement updates broker exposure and consumes its reservation in one tra
     const settled = f.ledger.settle({ ...f.base, snapshotAtMs: f.base.snapshotAtMs + 100,
       snapshotId: 'snapshot-0002', existingRiskMoney: 100, reservationId: reservation.reservationId, instanceId: 'terminal-a' });
     assert.equal(settled.settled, true);
-    assert.equal(settled.withinCap, null);
-    assert.equal(settled.hardCapMoney, null);
-    assert.equal(settled.riskBudgetEnforced, false);
     expectCode(() => f.ledger.release({ ...f.base, reservationId: reservation.reservationId, instanceId: 'terminal-a' }),
       'RESERVATION_ALREADY_SETTLED');
   } finally { f.close(); }
@@ -158,8 +152,6 @@ test('settlement reports actual broker exposure without applying a fixed percent
     f.setNow(f.base.snapshotAtMs + 100);
     const result = f.ledger.settle({ ...f.base, snapshotAtMs: f.base.snapshotAtMs + 100,
       snapshotId: 'snapshot-0002', existingRiskMoney: 205, reservationId: reservation.reservationId, instanceId: 'terminal-a' });
-    assert.equal(result.withinCap, null);
-    assert.equal(result.hardCapMoney, null);
     assert.equal(result.brokerRiskMoney, 205);
   } finally { f.close(); }
 });
@@ -201,14 +193,32 @@ test('expired reservations block new risk until a newer broker reconciliation re
   } finally { f.close(); }
 });
 
-test('client-supplied legacy cap fields are ignored and do not control reservation approval', () => {
-  const f = fixture();
+test('legacy SQLite fixed-risk column is removed during startup migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ax-risk-ledger-legacy-'));
+  const path = join(dir, 'risk.sqlite');
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    CREATE TABLE risk_account_snapshots (
+      account_key TEXT PRIMARY KEY,
+      login TEXT NOT NULL,
+      server TEXT NOT NULL,
+      equity REAL NOT NULL CHECK (equity > 0),
+      broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+      hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
+      snapshot_at_ms INTEGER NOT NULL,
+      snapshot_id TEXT NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+  `);
+  legacy.close();
+  const ledger = openRiskLedger(path);
+  const migrated = new DatabaseSync(path);
   try {
-    const reconciled = f.ledger.reconcile({ ...f.base, hardCapMoney: 1 });
-    assert.equal(reconciled.hardCapMoney, null);
-    const reservation = f.ledger.reserve({ ...f.base, hardCapMoney: 1,
-      instanceId: 'terminal-a', idempotencyKey: 'entry-00000001', riskMoney: 201 });
-    assert.equal(reservation.ok, true);
-    assert.equal(reservation.riskBudgetEnforced, false);
-  } finally { f.close(); }
+    const columns = migrated.prepare('PRAGMA table_info(risk_account_snapshots)').all();
+    assert.equal(columns.some(column => column.name === 'hard_cap_money'), false);
+  } finally {
+    migrated.close();
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
