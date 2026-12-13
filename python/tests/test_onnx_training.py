@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from autopsy_research.onnx_train import _fit_logistic, train_from_csv
+from autopsy_research.onnx_train import _fit_logistic, export_onnx, train_from_csv
 
 
 class OnnxTrainingTests(unittest.TestCase):
@@ -38,6 +38,22 @@ class OnnxTrainingTests(unittest.TestCase):
             self.assertEqual([m["horizon_bars"] for m in result.metrics], [10, 20])
             self.assertLess(result.train_end_timestamp, result.validation_start_timestamp)
             self.assertEqual(len(result.input_sha256), 64)
+
+            # Validate the exported graph and its CPU inference contract.
+            import onnx
+            import onnxruntime as ort
+            model_path = export_onnx(result, Path(directory) / "model.onnx")
+            graph = onnx.load(model_path)
+            onnx.checker.check_model(graph)
+            self.assertEqual([dim.dim_value for dim in graph.graph.input[0].type.tensor_type.shape.dim], [1, 12])
+            self.assertEqual([dim.dim_value for dim in graph.graph.output[0].type.tensor_type.shape.dim], [1, 2])
+            self.assertEqual([node.op_type for node in graph.graph.node], ["Gemm", "Sigmoid"])
+            session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+            sample = np.zeros((1, 12), dtype=np.float32)
+            actual = session.run(None, {"features": sample})[0]
+            expected = np.asarray([[1.0 / (1.0 + np.exp(-model.bias)) for model in result.models]], dtype=np.float32)
+            self.assertEqual(actual.shape, (1, 2))
+            np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6)
 
     def test_rejects_non_chronological_csv(self):
         with tempfile.TemporaryDirectory() as directory:
