@@ -48,10 +48,11 @@ private:
    int m_period;
    int m_handle;
    datetime m_lastBar;
+   double m_previousValue;
    SAxAdvancedReading m_read;
 public:
-   CMFIEngine(void) { m_handle=INVALID_HANDLE; m_lastBar=0; Reset(); }
-   void Reset(void) { m_read.available=false; m_read.barTime=0; m_read.value=EMPTY_VALUE; m_read.direction=AX_DIR_NONE; m_read.state="UNAVAILABLE"; }
+   CMFIEngine(void) { m_handle=INVALID_HANDLE; m_lastBar=0; m_previousValue=EMPTY_VALUE; Reset(); }
+   void Reset(void) { m_read.available=false; m_read.barTime=0; m_read.value=EMPTY_VALUE; m_read.direction=AX_DIR_NONE; m_read.state="UNAVAILABLE"; m_previousValue=EMPTY_VALUE; }
    bool Init(const string symbol,const ENUM_TIMEFRAMES tf,const int period=14)
      {
       Deinit(); m_symbol=symbol; m_tf=tf; m_period=MathMax(2,period);
@@ -67,11 +68,19 @@ public:
       double b[]; ArraySetAsSeries(b,true);
       if(CopyBuffer(m_handle,0,1,1,b)!=1 || !MathIsValidNumber(b[0]) || b[0]<0.0 || b[0]>100.0)
         { Reset(); return(false); }
+      m_previousValue=(m_read.available)?m_read.value:EMPTY_VALUE;
       m_lastBar=bar; m_read.available=true; m_read.barTime=bar; m_read.value=b[0];
       m_read.direction=(b[0]>50.0)?AX_DIR_BUY:(b[0]<50.0)?AX_DIR_SELL:AX_DIR_NONE;
       m_read.state=(b[0]>50.0)?"BULLISH":(b[0]<50.0)?"BEARISH":"NEUTRAL";
       return(true);
      }
+   bool CrossedBelow(const double threshold) const
+     {
+      return(m_read.available && MathIsValidNumber(m_previousValue) &&
+             MathIsValidNumber(threshold) && threshold>0.0 && threshold<=100.0 &&
+             m_previousValue>=threshold && m_read.value<threshold);
+     }
+   double PreviousValue(void) const { return(m_previousValue); }
    SAxAdvancedReading Read(void) const { return(m_read); }
   };
 
