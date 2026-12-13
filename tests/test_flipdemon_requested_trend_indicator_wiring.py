@@ -58,6 +58,7 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("hybridRequest.executionStressCostPerLotMoney", EA)
         self.assertIn("hybridRequest.minimumNetRewardRisk=1.5", EA)
         self.assertIn("CandidateExpectedValueR(_Symbol,dir,hybridLots", EA)
+        self.assertIn("finalNetRewardRisk<1.5", EA)
         self.assertNotIn("InpMaxRiskPercentPerBasket", EA)
         self.assertNotIn("InpMaxPositions", EA)
 
