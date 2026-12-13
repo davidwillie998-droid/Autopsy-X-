@@ -312,8 +312,9 @@ double ProfitAtPrice(const STPPosition &p[],const double price)
    for(int i=0;i<ArraySize(p);i++)
      {
       double profit=0.0;
-      if(OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,price,profit))
-         total+=profit;
+      if(!OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,p[i].volume,p[i].openPrice,price,profit))
+         return(DBL_MAX);
+      total+=profit;
       if(InpIncludeSwapAndCommission) total+=p[i].swap+p[i].commission;
      }
    return(total);
@@ -365,9 +366,6 @@ double LastEntryLots(const STPPosition &p[])
 
 double BasketStop(const STPPosition &p[])
   {
-   double stop=0.0;
-   for(int i=0;i<ArraySize(p);i++)
-      if(p[i].stopLoss>stop) stop=p[i].stopLoss; // tightest sell stop is lowest, handled below
    double tightest=DBL_MAX;
    for(int i=0;i<ArraySize(p);i++)
       if(p[i].stopLoss>0.0 && p[i].stopLoss<tightest) tightest=p[i].stopLoss;
@@ -444,6 +442,7 @@ void LogBasket(const STPPosition &p[],const double stop)
       PrintFormat("CHFJPY TP LEG ticket=%I64u entry=%.5f lots=%.2f risk=%.3fR",
                   p[i].ticket,p[i].openPrice,p[i].volume,legR);
      }
+   if(stop<=0.0) { Print("CHFJPY TP SAFETY: missing protective stop, new adds blocked."); return; }
    double totalRisk=RiskAtStopMoney(p,stop);
    PrintFormat("CHFJPY TP BASKET lots=%.2f risk=%.3fR riskPctEquity=%.3f%%",
                TotalLots(p),InitialRiskR(p,stop),
@@ -469,8 +468,11 @@ void UpdateDashboard(const STPPosition &p[],const double stop)
    s+="Lots: "+DoubleToString(TotalLots(p),2)+" / "+DoubleToString(InpMaxBasketLots,2)+"\n";
    s+="Basket net: "+DoubleToString(BasketFloatingNet(p),2)+"\n";
    s+="Break-even: "+DoubleToString(BasketBreakEven(p),5)+"\n";
-   s+="Risk: "+DoubleToString(InitialRiskR(p,stop),3)+"R, "+
-      DoubleToString(equity>0.0?100.0*risk/equity:0.0,3)+"% equity\n";
+   if(stop<=0.0 || risk==DBL_MAX)
+      s+="Risk: STOP MISSING, ADDITIONS BLOCKED\n";
+   else
+      s+="Risk: "+DoubleToString(InitialRiskR(p,stop),3)+"R, "+
+         DoubleToString(equity>0.0?100.0*risk/equity:0.0,3)+"% equity\n";
    for(int i=0;i<ArraySize(p);i++)
       double retrace=ProfitAtPrice(p,p[i].openPrice);
       double ddPct=(equity>0.0 && retrace<0.0)?100.0*MathAbs(retrace)/equity:0.0;
