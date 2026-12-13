@@ -91,7 +91,7 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
         self.assertIn("g_multiSymbolVwap.Init(portfolioSymbols", self.ea)
         self.assertIn("g_multiSymbolVwap.Release();", self.ea)
 
-    def test_ea_wires_module_as_observational_only(self):
+    def test_ea_wires_module_as_bounded_score_evidence(self):
         self.assertIn("#include <AutopsyX/AdvancedVWAPIntelligence.mqh>", self.ea)
         self.assertIn("g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe", self.ea)
         self.assertIn("g_advancedVwap.Update(true)", self.ea)
