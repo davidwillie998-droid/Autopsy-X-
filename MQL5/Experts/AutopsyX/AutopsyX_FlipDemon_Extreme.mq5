@@ -14,6 +14,10 @@
 #property version   "1.00"
 #property strict
 
+#ifdef AX_ONNX_EMBEDDED_MODEL
+#resource "Models/autopsy_x_shadow.onnx" as uchar AxOnnxEmbeddedModel[]
+#endif
+
 #include <AutopsyX/Defs.mqh>
 #include <AutopsyX/MarketData.mqh>
 #include <AutopsyX/MultiSymbolPortfolioContext.mqh>
@@ -46,6 +50,7 @@
 #include <AutopsyX/FairValueGapEngine.mqh>
 #include <AutopsyX/OrderBlockEngine.mqh>
 #include <AutopsyX/MarketMakerModelEngine.mqh>
+#include <AutopsyX/OnnxIntelligenceEngine.mqh>
 #include <AutopsyX/DailyExtremeProjectionEngine.mqh>
 #include <AutopsyX/H4TrendBreakoutEngine.mqh>
 #include <AutopsyX/ShadowRiverEngine.mqh>
@@ -124,6 +129,7 @@
 // INPUTS
 //====================================================================
 input group "=== MODE ===";
+input bool InpEnableOnnxShadowInference = false; // Requires a reviewed embedded ONNX model; observational only, never grants trade permission
 input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
 input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
 input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Completed-bar synchronized returns, observation only
@@ -561,6 +567,7 @@ CInstitutionalEvidenceAdapter g_institutionalEvidenceAdapter;
 CEvidenceArbitrationEngine g_evidenceArbitrator;
 CPremiumDiscountEngine g_premiumDiscount;
 CMarketMakerModelEngine g_marketMakerModel;
+CAxOnnxIntelligenceEngine g_onnxIntelligence;
 CFairValueGapEngine g_fvg;
 COrderBlockEngine g_orderBlock;
 CDailyExtremeProjectionEngine g_dailyExtremeProjection;
@@ -6367,6 +6374,68 @@ void AxObserveGapHour(void)
 //====================================================================
 // LIFECYCLE
 //====================================================================
+
+// Run shadow inference independently for every configured portfolio symbol.
+// The engine checks each symbol's closed-bar timestamp and only infers once
+// per new completed bar. Predictions are logged, never passed to the scorer.
+void AxUpdateOnnxShadowPortfolio(void)
+  {
+   if(!InpEnableOnnxShadowInference || !g_onnxIntelligence.IsReady())
+      return;
+
+   string symbols[];
+   int count=0;
+   if(StringLen(InpPortfolioSymbols)==0)
+     {
+      if(ArrayResize(symbols,1)!=1) return;
+      symbols[0]=_Symbol;
+      count=1;
+     }
+   else
+     {
+      string tokens[];
+      ushort separator=StringGetCharacter(",",0);
+      int tokenCount=StringSplit(InpPortfolioSymbols,separator,tokens);
+      if(tokenCount<=0) return;
+      if(ArrayResize(symbols,tokenCount)!=tokenCount) return;
+      for(int i=0;i<tokenCount;i++)
+        {
+         string symbol=tokens[i];
+         StringTrimLeft(symbol);
+         StringTrimRight(symbol);
+         if(symbol=="") continue;
+         bool duplicate=false;
+         for(int j=0;j<count;j++)
+            if(symbols[j]==symbol) duplicate=true;
+         if(duplicate) continue;
+         symbols[count++]=symbol;
+        }
+     }
+
+   for(int i=0;i<count;i++)
+     {
+      string symbol=symbols[i];
+      if(symbol=="") continue;
+      SAxOnnxPrediction prediction;
+      if(g_onnxIntelligence.PredictClosedBar(symbol,InpRegimeTimeframe,prediction))
+        {
+         if(InpVerboseLogging)
+            PrintFormat("AUTOPSY X ONNX SHADOW: symbol=%s tf=%d bar=%s up=%.4f trend=%.4f continuation=%.4f reversal=%.4f execution_difficulty=%.4f version=%s",
+                        symbol,(int)InpRegimeTimeframe,
+                        TimeToString(prediction.barTime,TIME_DATE|TIME_MINUTES),
+                        prediction.directionUpProbability,
+                        prediction.trendingRegimeProbability,
+                        prediction.continuationProbability,
+                        prediction.reversalProbability,
+                        prediction.executionDifficultyProbability,
+                        prediction.modelVersion);
+        }
+      else if(InpVerboseLogging)
+         PrintFormat("AUTOPSY X ONNX SHADOW UNAVAILABLE: symbol=%s tf=%d reason=%s",
+                     symbol,(int)InpRegimeTimeframe,prediction.reason);
+     }
+  }
+
 int AxConfiguredPortfolioSymbolCount(void)
   {
    string configured=InpPortfolioSymbols;
@@ -6401,6 +6470,16 @@ int OnInit(void)
      {
       Print("FLIPDEMON INIT FAILED: legacy base-size input must be finite and positive.");
       return(INIT_PARAMETERS_INCORRECT);
+     }
+   if(InpEnableOnnxShadowInference)
+     {
+#ifdef AX_ONNX_EMBEDDED_MODEL
+      if(!g_onnxIntelligence.InitFromBuffer(AxOnnxEmbeddedModel,AX_ONNX_MODEL_VERSION))
+         return(INIT_FAILED);
+#else
+      Print("AUTOPSY X ONNX: shadow inference requested, but AX_ONNX_EMBEDDED_MODEL is not defined and no model is embedded.");
+      return(INIT_FAILED);
+#endif
      }
    // Configure the account-wide calculator before startup reconciliation or any Scan call.
 
@@ -7202,6 +7281,7 @@ int OnInit(void)
 
 void OnDeinit(const int reason)
   {
+   g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
@@ -7853,6 +7933,7 @@ void AxProcessTick(void)
    bool snapshotCaptured=false;
    bool multiPositionLifecycleActive=false;
    if(!g_md.OnTickUpdate()) return;
+   AxUpdateOnnxShadowPortfolio();
 
    // Resolve broker-confirmed fill markouts from the accepted quote stream.
    // This telemetry never changes execution, exits, or risk sizing.
