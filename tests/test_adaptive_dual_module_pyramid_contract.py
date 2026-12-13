@@ -161,6 +161,21 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("3x", self.doc)
         self.assertIn("1.3x", self.doc)
 
+    def test_sell_combined_break_even_accounts_for_signed_price_direction(self):
+        self.assertIn("double priceDelta=(direction>0?1.0:-1.0);", self.source)
+        self.assertIn("double profitPerPrice=unit/priceDelta;", self.source)
+        self.assertIn("double be=b.average-costs/profitPerPrice;", self.source)
+        self.assertNotIn("b.average+costs/unit", self.source)
+
+    def test_stop_is_tick_aligned_before_initial_and_add_risk_sizing(self):
+        entry_a = self.source.split("void TryEntryA()", 1)[1].split("void TryEntryB()", 1)[0]
+        entry_b = self.source.split("void TryEntryB()", 1)[1].split("int CountModuleBaskets()", 1)[0]
+        add_path = self.source.split("void ManageAddsAndProtection(", 1)[1]
+        self.assertLess(entry_a.index("stop=NormalizeStopPrice(stop,dir);"), entry_a.index("LotsFromRisk("))
+        self.assertLess(entry_b.index("stop=NormalizeStopPrice(stop,dir);"), entry_b.index("LotsFromRisk("))
+        self.assertIn("double nextStop=NormalizeStopPrice(b.stop,dir);", add_path)
+        self.assertLess(add_path.index("double nextStop=NormalizeStopPrice(b.stop,dir);"), add_path.index("LotsFromRisk("))
+
 
 if __name__ == "__main__":
     unittest.main()
