@@ -554,7 +554,13 @@ void ReconcileStartupModule(const ulong magic,const string label)
                PrintFormat("%s STARTUP_RECONCILIATION_FAILED initial R recovery unavailable",label);
                return;
               }
-            GlobalVariableSet(RKey(magic),risk);
+            if(GlobalVariableSet(RKey(magic),risk)==0)
+              {
+               GlobalVariableSet(g_quarantineKey,1.0);
+               GlobalVariablesFlush();
+               PrintFormat("%s STARTUP_INITIAL_R_PERSIST_FAILED, quarantine retained",label);
+               return;
+              }
            }
          ClearOrderJournal(magic);
          PrintFormat("%s STARTUP_ORDER_RECONCILED volume=%.4f",label,observed);
