@@ -7,15 +7,11 @@ The MQL5 inference adapter is implemented as a shadow-only component. No trained
 ## Model interface
 
 - One input tensor: float32, shape `[1, 12]`.
-- One output tensor: float32, shape `[1, 6]`.
+- One output tensor: float32, shape `[1, 2]`.
 - Output values must each be finite and within [0, 1].
-- The six output positions are fixed by schema `AX-OHLC3-DUALDIR6-v2`:
+- The two output positions are fixed by schema `AX-OHLC3-DUALDIR2-v3`:
   1. upward-direction model output for the 10-bar horizon
   2. upward-direction model output for the 20-bar horizon
-  3. trending-regime model output
-  4. continuation model output
-  5. reversal model output
-  6. execution-difficulty model output
 
 These are model outputs, not trade permissions or calibrated probabilities until calibration evidence proves that property.
 
@@ -100,8 +96,10 @@ reported per symbol/timeframe. Costs must reflect the relevant broker,
 instrument, spread, commission and expected slippage. The target generator
 does not create a profitability claim or authorize execution.
 
-The MQL5 serving adapter now exposes separate 10-bar and 20-bar direction
-outputs under the six-output `AX-OHLC3-DUALDIR6-v2` contract. This is an
+The MQL5 serving adapter exposes only the two supervised direction outputs
+under the two-output `AX-OHLC3-DUALDIR2-v3` contract. Trend, continuation,
+reversal and execution-difficulty outputs are deliberately excluded until
+independent, leakage-safe target definitions and validation tests exist. This is an
 interface alignment only, not a trained model or native-terminal validation.
 No ONNX model should be promoted until an artifact is trained against this
 exact output order, loaded in MetaTrader 5, and validated against identical
