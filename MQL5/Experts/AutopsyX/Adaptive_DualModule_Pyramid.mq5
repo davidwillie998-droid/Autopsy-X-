@@ -405,6 +405,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
       ModifyBasketStops(b,dir,proposedStop);
       ReadBasket(magic,b);
      }
+   if((moduleA && !InpEnableModuleA) || (!moduleA && !InpEnableModuleB)) return;
    int adds=b.count-1;
    if(adds>=maxAdds || b.net<=0.0 || atr<=0.0 || !DailyRiskOK() || !SpreadOK()) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
@@ -542,28 +543,20 @@ void OnDeinit(const int reason)
 
 void OnTick()
   {
-   if(NewBar())
-     {
-      double ma=0.0,atr=0.0;
-      ReadIndicator(g_maA,0,1,ma);
-      ReadIndicator(g_atrA,0,1,atr);
-      if(InpEnableModuleA)
-        {
-         ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
-                                 InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
-                                 InpAddATRStepA,InpAddStepWidenA,0,atr,ma);
-         TryEntryA();
-        }
-      if(InpEnableModuleB)
-        {
-         double maB=0.0,atrB=0.0;
-         ReadIndicator(g_maB,0,1,maB);
-         ReadIndicator(g_atrB,0,1,atrB);
-         ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
-                                 InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
-                                 InpAddATRStepB,InpAddStepWidenB,0,atrB,maB);
-         TryEntryB();
-        }
-     }
+   if(!NewBar()) return;
+   double maA=0.0,atrA=0.0,maB=0.0,atrB=0.0;
+   ReadIndicator(g_maA,0,1,maA);
+   ReadIndicator(g_atrA,0,1,atrA);
+   ReadIndicator(g_maB,0,1,maB);
+   ReadIndicator(g_atrB,0,1,atrB);
+   // Existing positions remain protected even when a module is switched off.
+   ManageAddsAndProtection(InpMagicA,"MODULE_A",true,InpMaxAddsA,InpMaxTotalLotsA,
+                           InpAddRiskBudgetPercentA,InpAddLotMultiplierA,InpAddLotMultiplierCapA,
+                           InpAddATRStepA,InpAddStepWidenA,0,atrA,maA);
+   ManageAddsAndProtection(InpMagicB,"MODULE_B",false,InpMaxAddsB,InpMaxTotalLotsB,
+                           InpAddRiskBudgetPercentB,InpAddLotMultiplierB,InpAddLotMultiplierCapB,
+                           InpAddATRStepB,InpAddStepWidenB,0,atrB,maB);
+   if(InpEnableModuleA) TryEntryA();
+   if(InpEnableModuleB) TryEntryB();
   }
 //+------------------------------------------------------------------+
