@@ -321,6 +321,8 @@ public:
       return(true);
      }
 
+   bool IsReady(void) const { return(m_ready && m_handle!=INVALID_HANDLE); }
+
    bool GetLatest(const string symbol,const ENUM_TIMEFRAMES timeframe,
                   SAxOnnxPrediction &prediction) const
      {
