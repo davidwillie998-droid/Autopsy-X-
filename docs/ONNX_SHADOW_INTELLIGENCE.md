@@ -61,3 +61,10 @@ The binary is deliberately absent in this change. A placeholder or random model 
 6. Compare the baseline EA against ONNX shadow output using ablation. Do not grant score or execution authority without evidence of stable incremental value.
 
 ONNX failure means no ONNX evidence. It must never bypass existing execution eligibility, protective stops, adaptive monetary sizing, account-wide reservations, campaign lifecycle or recovery locks.
+
+
+## Python training/serving feature parity
+
+The reference implementation is `python/autopsy_research/onnx_features.py`. It accepts exactly four CLOSED bars ordered newest first and returns a float32 tensor of shape `[1,12]`. Unit tests in `python/tests/test_onnx_features.py` lock the feature order, normalisation, shape and invalid-data behavior.
+
+This is a reference contract, not yet proof of terminal parity. Before approving a model, export identical timestamped OHLC fixtures from MT5 and Python and compare all twelve float32 features exactly (or within a documented float32 tolerance). The model training pipeline must import this function rather than duplicate feature calculations.
