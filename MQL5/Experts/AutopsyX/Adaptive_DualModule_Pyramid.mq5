@@ -300,6 +300,23 @@ double BasketRiskMoney(const SModuleBasket &b,const ulong magic,const int direct
    return(total);
   }
 
+double CombinedBreakEven(const SModuleBasket &b,const int direction)
+  {
+   if(b.lots<=0.0) return(0.0);
+   double costs=0.0;
+   for(int i=0;i<ArraySize(b.tickets);i++)
+     {
+      if(!PositionSelectByTicket(b.tickets[i])) continue;
+      costs+=PositionGetDouble(POSITION_SWAP)+DealCosts((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+     }
+   if(!InpIncludeSwapAndCommission) costs=0.0;
+   double unit=0.0;
+   double testPrice=b.average+(direction>0?1.0:-1.0);
+   if(!OrderCalcProfit((direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL),g_symbol,b.lots,b.average,testPrice,unit) || MathAbs(unit)<0.000001)
+      return(b.average);
+   return(NormalizeDouble(b.average-costs/unit,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
+  }
+
 bool ModifyBasketStops(const SModuleBasket &b,const int direction,double proposed)
   {
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return(false);
