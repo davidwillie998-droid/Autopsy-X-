@@ -8875,8 +8875,10 @@ void AxProcessTick(void)
                double survivalAllowedLots=0.0;
                double pyramidAllocation=0.0;
                string pyramidAllocationReason="";
-               bool opportunityReady=(lockedCampaignSnapshot.signalReady &&
-                  g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
+               SAxPortfolioSymbolSnapshot pyramidSnapshot;
+               bool opportunityReady=(g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,pyramidSnapshot) &&
+                  pyramidSnapshot.signalReady &&
+                  g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
                      pyramidAllocation,pyramidAllocationReason));
                double pyramidRiskBudget=remainingNewRiskMoney*pyramidAllocation;
                bool symbolSizingReady=false;
