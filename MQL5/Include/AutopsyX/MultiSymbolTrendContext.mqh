@@ -172,17 +172,17 @@ public:
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
       datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
-      if(m_advancedTrendReady && advancedBar>0 &&
-         (force || advancedBar!=m_lastAdvancedTrendBar))
+      if(advancedBar>0 &&
+         (force || advancedBar!=m_lastAdvancedTrendBar || !m_advancedTrendReady))
         {
          bool alphaUpdated=m_alphaTrend.Update(true);
          bool mfiUpdated=m_mfi.Update(true);
          bool slingshotUpdated=m_slingshot.Update(true);
-         if(alphaUpdated && mfiUpdated && slingshotUpdated)
+         m_advancedTrendReady=(alphaUpdated && mfiUpdated && slingshotUpdated);
+         if(m_advancedTrendReady)
             m_lastAdvancedTrendBar=advancedBar;
-         // Keep the symbol-owned handles alive after a temporary history or
-         // CopyBuffer failure. The next update retries; entries remain blocked
-         // until all three completed-bar readings are available.
+         // Retry failed history/buffer reads on subsequent updates. Entries
+         // remain blocked until all three completed-bar readings are ready.
         }
       datetime signalBar=iTime(m_symbol,m_regimeTimeframe,0);
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
