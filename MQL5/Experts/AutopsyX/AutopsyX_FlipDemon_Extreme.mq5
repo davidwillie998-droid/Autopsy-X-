@@ -4559,7 +4559,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
 
    double oneLotStopRiskMoney=MathAbs(oneLotStopPnl);
    if(!MathIsValidNumber(candidateWinProbability) ||
-      candidateWinProbability<=0.0 || candidateWinProbability>1.0)
+      candidateWinProbability<=0.0 || candidateWinProbability>=1.0)
      {
       Print("FLIPDEMON HYBRID LOT BLOCK: calibrated win probability is invalid.");
       return(false);
@@ -4636,6 +4636,15 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                                      hybridStressCostMoney))
      {
       Print("FLIPDEMON HYBRID LOT BLOCK: final-volume expectancy/cost recalculation failed.");
+      return(false);
+     }
+   double finalNetRewardRisk=(hybridExpectedValueR+
+                              (1.0-candidateWinProbability))/
+                             candidateWinProbability;
+   if(!MathIsValidNumber(finalNetRewardRisk) || finalNetRewardRisk<1.5)
+     {
+      PrintFormat("FLIPDEMON HYBRID LOT BLOCK: final-volume net R:R %.3f is below 1.5.",
+                  finalNetRewardRisk);
       return(false);
      }
 
