@@ -122,7 +122,7 @@ public:
                                 const double maxMarginUsagePercent=50.0,
                                 const int maxExecutionFailures=5)
      {
-      m_riskPercent               = AxClampD(riskPercent,0.05,2.0);   // hard ceiling: never >2% (spec section 2)
+      m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0; // No fixed percentage ceiling; invalid sizing input fails closed.
       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
       m_maxOpenPositions          = maxOpenPositions;
@@ -217,10 +217,6 @@ public:
       double lots=md.NormalizeVolume(rawLots);
       if(lots<=0.0)
         { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_VOLUME_INVALID"; return(0.0); }
-      lots=md.NormalizeVolume(MathMin(lots,m_maxExposureLots));
-      if(lots<=0.0)
-        { decision.rejectionReason="EXPOSURE_CAP_BELOW_BROKER_MINIMUM"; return(0.0); }
-
       double sizedProfit=0.0;
       if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
