@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from math import isfinite
 import unittest
 
-HARD_CAP_PCT = None  # No fixed account-wide percentage ceiling.
 
 
 @dataclass(frozen=True)
@@ -105,7 +104,7 @@ def proposed_entry_risk(side: str, volume: float, quote_entry: float, stop: floa
 
 def scan(positions: list[Exposure], pending: list[Exposure], equity: float,
          rates: dict[str, float], hedging: bool = False,
-         conversions: dict[str, float] | None = None) -> tuple[float, float]:
+         conversions: dict[str, float] | None = None) -> float:
     if not isfinite(equity) or equity <= 0:
         raise ValueError("INVALID_EQUITY")
     if not hedging:
@@ -113,7 +112,7 @@ def scan(positions: list[Exposure], pending: list[Exposure], equity: float,
         if len(symbols) != len(set(symbols)):
             raise ValueError("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL")
     total = sum(exposure_risk(p, rates, conversions) for p in positions + pending)
-    return total, -1.0  # -1 denotes no fixed aggregate budget.
+    return total
 
 
 def approve(equity: float, existing: float, proposed: float,
@@ -125,8 +124,8 @@ def approve(equity: float, existing: float, proposed: float,
     return proposed <= equity * per_entry_pct / 100.0 + 0.01
 
 
-def post_fill_within_cap(equity: float, broker_confirmed_risk: float,
-                         snapshot_known: bool, hard_cap_pct: float | None = None) -> bool:
+def post_fill_exposure_known(equity: float, broker_confirmed_risk: float,
+                         snapshot_known: bool, ) -> bool:
     """Accept only a known, valid broker snapshot; no fixed aggregate cap is applied."""
     if not snapshot_known or not all(isfinite(x) for x in (equity, broker_confirmed_risk)):
         return False
@@ -134,11 +133,11 @@ def post_fill_within_cap(equity: float, broker_confirmed_risk: float,
 
 
 def reconcile_transaction_snapshot(dirty: bool, snapshot_known: bool,
-                                   actual_risk: float, hard_budget: float) -> tuple[bool, bool]:
+                                   actual_risk: float, ) -> tuple[bool, bool]:
     """Return (retry_next_tick, lock_new_entries) from the broker-confirmed snapshot."""
     if not dirty:
         return False, False
-    if not snapshot_known or not all(isfinite(x) for x in (actual_risk, hard_budget)):
+    if not snapshot_known or not isfinite(actual_risk):
         return True, True
     if actual_risk < 0:
         return True, True
@@ -151,20 +150,19 @@ class AccountRiskCalculatorTests(unittest.TestCase):
 
     def test_one_position_uses_stop_downside(self):
         p = Exposure("EURUSD", "BUY", 0.1, 1.10, 1.099)
-        risk, remaining = scan([p], [], 10000, self.rates)
+        risk = scan([p], [], 10000, self.rates)
         self.assertAlmostEqual(risk, 10.0)
-        self.assertEqual(remaining, -1.0)
 
     def test_multiple_symbols_aggregate_above_two_percent(self):
         positions = [
             Exposure("EURUSD", "BUY", 1.0, 1.10, 1.09),
             Exposure("XAUUSD", "SELL", 1.0, 2000, 2002),
         ]
-        risk, _ = scan(positions, [], 10000, self.rates)
+        risk = scan(positions, [], 10000, self.rates)
         self.assertGreater(risk, 200.0)
         self.assertTrue(approve(10000, risk, 1.0))
 
-    def test_proposed_entry_exceeding_remaining_budget_is_rejected(self):
+    def test_proposed_entry_is_checked_against_its_calculated_sizing_budget(self):
         self.assertTrue(approve(10000, 190, 20, per_entry_pct=1.0))
         self.assertFalse(approve(10000, 190, 120, per_entry_pct=1.0))
 
@@ -281,23 +279,23 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             proposed_entry_risk("BUY", 1.0, 1.1, 1.099, 100000.0, 1, 0.0)
 
     def test_post_fill_actual_exposure_inside_cap_is_retained(self):
-        self.assertTrue(post_fill_within_cap(10000, 199.99, True))
+        self.assertTrue(post_fill_exposure_known(10000, 199.99, True))
 
     def test_post_fill_exposure_is_reported_without_fixed_aggregate_cap(self):
-        self.assertTrue(post_fill_within_cap(10000, 205.0, True))
+        self.assertTrue(post_fill_exposure_known(10000, 205.0, True))
 
     def test_post_fill_unknown_broker_snapshot_triggers_defensive_close(self):
-        self.assertFalse(post_fill_within_cap(10000, 50.0, False))
+        self.assertFalse(post_fill_exposure_known(10000, 50.0, False))
 
     def test_post_fill_invalid_equity_or_risk_fails_closed(self):
-        self.assertFalse(post_fill_within_cap(0, 10.0, True))
-        self.assertFalse(post_fill_within_cap(10000, float("nan"), True))
+        self.assertFalse(post_fill_exposure_known(0, 10.0, True))
+        self.assertFalse(post_fill_exposure_known(10000, float("nan"), True))
 
     def test_transaction_reconciliation_retries_unknown_broker_snapshot(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, False, 0.0, 200.0), (True, True))
+        self.assertEqual(reconcile_transaction_snapshot(True, False, 0.0), (True, True))
 
     def test_transaction_reconciliation_reports_known_exposure_without_fixed_cap_lockout(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, True, 225.0, 200.0), (False, False))
+        self.assertEqual(reconcile_transaction_snapshot(True, True, 225.0), (False, False))
 
     def test_transaction_reconciliation_clears_dirty_state_after_clean_snapshot(self):
         self.assertEqual(reconcile_transaction_snapshot(True, True, 175.0, 200.0), (False, False))
@@ -402,7 +400,7 @@ class FullMarginModeSourceTests(unittest.TestCase):
         cls.account_risk = (root / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text()
         cls.execution = (root / "MQL5/Include/AutopsyX/ExecutionEngine.mqh").read_text()
 
-    def test_mode_is_disabled_by_default_and_risk_remains_capped(self):
+    def test_mode_is_disabled_by_default_and_fixed_risk_cap_is_absent(self):
         self.assertIn("InpEnableFullMarginMode    = true", self.ea)
         self.assertIn("InpRiskProfile = AX_RISK_PROFILE_MEDIUM", self.ea)
         self.assertIn("riskPercent>0.0", self.risk)
@@ -423,7 +421,7 @@ class FullMarginModeSourceTests(unittest.TestCase):
         self.assertIn("fullMarginActive?100.0:-1.0", entry)
         self.assertIn("fullMarginActive?0.0:-1.0", entry)
 
-    def test_full_margin_permission_does_not_change_account_risk_hard_cap(self):
+    def test_full_margin_permission_does_not_restore_a_fixed_account_risk_cap(self):
         self.assertNotIn("AX_ACCOUNT_RISK_HARD_CAP_PCT", self.account_risk)
         self.assertIn("g_accountRisk.Evaluate(", self.ea)
 
