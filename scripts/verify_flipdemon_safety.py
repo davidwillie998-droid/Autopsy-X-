@@ -624,10 +624,10 @@ require("PositionRisk(const ulong ticket" in account_risk
 require("POSITION_STOP_CROSSED_OR_INVALID" in account_risk
         and "stop>=tick.bid" in account_risk and "stop<=tick.ask" in account_risk,
         "removed, crossed or invalid live stops make account exposure unknown and block new entries")
-require("g_exec.ModifyStopsByTicket(_Symbol,managed.ticket,managed.positionIdentifier" in ea
-        and "g_hedgingPositionManager.RefreshAll(InpMagicNumber)" in ea
+require("ModifyStopsByTicket(" not in ea
+        and "ComputeInitialStops" in ea
         and "AxReconcileVirtualExitTickets(false)" in ea,
-        "stop modifications target the stable broker position and require a fresh post-modification snapshot")
+        "initial protective stops are set at entry; no post-entry break-even or trailing stop modification path exists")
 require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
         "partial-close accounting reads broker-confirmed remaining position volume")
 
