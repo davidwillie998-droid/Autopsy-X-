@@ -44,6 +44,16 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("remainingCapacity*opportunityAllocation", self.ea)
         self.assertIn("CalculateKnownRemainingRiskMoney", self.ea)
 
+    def test_pyramid_tier_growth_is_scaled_by_live_opportunity_evidence(self):
+        self.assertIn("double AxOpportunityPyramidMultiplier(", self.ea)
+        self.assertIn("score.action!=campaignDirection", self.ea)
+        self.assertIn("0.60*AxClampD(directional/100.0", self.ea)
+        self.assertIn("0.40*AxClampD(score.scoreGap/100.0", self.ea)
+        self.assertGreaterEqual(self.ea.count("AxOpportunityPyramidMultiplier("), 3)
+        self.assertIn("MathMin(tierLots,allowedLots)", self.ea)
+        self.assertIn("MathMin(candidateLots,survivalAllowedLots)", self.ea)
+        self.assertIn("pyramidSnapshot.score.action==campaign.dir", self.ea)
+
     def test_monetary_stop_distance_sizer_remains_volume_authority(self):
         self.assertIn("CalculateLotSizeFromMoney(", self.ea)
         self.assertIn("OrderCalcProfit", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
