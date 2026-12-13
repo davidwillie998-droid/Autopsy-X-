@@ -4558,6 +4558,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
 
    double oneLotStopRiskMoney=MathAbs(oneLotStopPnl);
+   if(!MathIsValidNumber(candidateWinProbability) ||
+      candidateWinProbability<=0.0 || candidateWinProbability>1.0)
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: calibrated win probability is invalid.");
+      return(false);
+     }
    double grossRewardRisk=(executionThesis.expectedValueR+
                            (1.0-candidateWinProbability)+candidateCostR)/
                           candidateWinProbability;
@@ -4587,7 +4593,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    hybridRequest.grossRewardPerLotMoney=grossRewardPerLotMoney;
    hybridRequest.allInCostPerLotMoney=allInCostPerLotMoney;
    hybridRequest.executionStressCostPerLotMoney=executionStressPerLot;
-   hybridRequest.minimumNetRewardRisk=0.01;
+   hybridRequest.minimumNetRewardRisk=1.5;
 
    SAxHybridLotDecision hybridDecision;
    if(!g_hybridLotSizer.Calculate(hybridRequest,hybridDecision))
