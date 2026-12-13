@@ -236,3 +236,13 @@ No production model should be newly activated until that audit identifies the tr
 At the audited baseline, the main EA has 83 direct AutopsyX include directives and calls component methods across its initialization, tick, timer, trade-transaction and deinitialization paths. Inclusion alone does not prove that a component changes the trade score or grants execution permission. The current wiring map distinguishes the primary score path from shadow, observational and research components. The repository's own status documentation distinguishes source-built, Python-tested, real-data-tested, MetaEditor-compiled, Strategy-Tested, forward-tested and live-validated states. This registry preserves those distinctions.
 
 No profitability, HFT throughput, native MQL5 compilation, Strategy Tester, demo-forward, or live-broker result is asserted by this document.
+
+
+## ONNX shadow intelligence
+
+- Status: INCLUDED-UNVERIFIED. The MQL5 inference adapter and guarded embedded-resource integration are present; no trained ONNX binary is committed.
+- Serving contract: one float32 input tensor `[1,12]`, one float32 output tensor `[1,5]`. The exact closed-bar OHLC feature order and normalisation are specified in `docs/ONNX_SHADOW_INTELLIGENCE.md`.
+- Outputs are observational only: direction-up, trending-regime, continuation, reversal and execution-difficulty scores.
+- The option is disabled by default. Enabling it without the embedded model build definition fails initialization rather than silently running without the requested model.
+- The adapter has no trade, position, stop, lot-sizing, campaign-exit or risk authority. Its predictions are not connected to the primary scorer.
+- Promotion requires a real artifact, tensor/operator compatibility on the target MT5 terminal, Python/MQL5 feature parity, chronological walk-forward and untouched out-of-sample evidence, calibration, latency and drift checks.
