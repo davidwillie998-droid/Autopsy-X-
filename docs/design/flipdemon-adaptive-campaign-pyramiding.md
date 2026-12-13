@@ -34,8 +34,9 @@ No arbitrary addition counter is used. Duplicate signals, stale data, unknown po
 - No partial profit-taking or scale-out.
 - No automatic break-even stop movement.
 - No trailing stop.
+- No fixed maximum holding-time exit.
 - Keep the original protective stop verified at entry.
-- Exit the full managed position when the thesis is invalidated, structure breaks, reversal is confirmed, or the campaign's full-exit condition fires.
+- Exit the full managed position when the thesis is invalidated, structure breaks, reversal is confirmed, or the campaign's full-exit condition fires. Never close solely because a timer expired.
 - Manual close remains available.
 
 Broker partial fills are not partial profit-taking. They are execution events and must be reconciled using actual filled volume and deal history.
