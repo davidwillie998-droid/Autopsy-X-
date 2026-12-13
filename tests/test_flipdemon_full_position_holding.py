@@ -10,7 +10,7 @@ class FullPositionHoldingTests(unittest.TestCase):
     def test_partial_profit_exits_are_disabled_and_legacy_recovery_is_not_an_entry_path(self):
         self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
         start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("bool AxManageHedgingBreakEvenTickets(void)", start)
+        end = EA.index("void AxProcessTick(void)", start)
         manager = EA[start:end]
         self.assertIn("return(true);", manager)
         self.assertNotIn("ClosePartial(", manager)
@@ -22,10 +22,12 @@ class FullPositionHoldingTests(unittest.TestCase):
         self.assertNotIn("g_exit.CheckPartialTakeProfit(", EA)
         self.assertNotIn("AxExecutePartialClose(volToClose)", EA)
 
-    def test_full_exit_and_break_even_management_remain_without_trailing(self):
+    def test_full_exit_uses_initial_protection_without_break_even_or_trailing(self):
         self.assertIn("if(dec.shouldExit)", EA)
         self.assertIn("AxCloseAndRecord(dec.reason)", EA)
-        self.assertIn("g_exit.CheckBreakEven(", EA)
+        self.assertNotIn("g_exit.CheckBreakEven(", EA)
+        self.assertNotIn("AxManageHedgingBreakEvenTickets(", EA)
+        self.assertNotIn("RecordBreakEven(", EA)
         self.assertNotIn("g_exit.CheckTrailing(", EA)
         self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
         self.assertNotIn("InpTrailStartPoints", EA)
