@@ -215,7 +215,7 @@ public:
       m_symbol=symbol;
       m_tf=tf;
       m_period=MathMax(2,period);
-      m_historyBars=MathMax(m_period*4,m_period+3);
+      m_historyBars=(int)MathMax(m_period*4,m_period+3);
       m_lastBar=0;
       Reset();
       return(StringLen(m_symbol)>0);
