@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //| AdvancedVWAPIntelligence.mqh                                     |
 //| Five closed-bar VWAP research engines for AUTOPSY X FlipDemon.    |
-//| Signal evidence only. No order, sizing, stop, or risk authority.  |
+//| Bounded score evidence only. No order, sizing, stop, or risk authority.  |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_ADVANCED_VWAP_INTELLIGENCE_MQH
