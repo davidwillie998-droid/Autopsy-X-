@@ -406,10 +406,12 @@ double CombinedBreakEven(const SModuleBasket &b,const int direction)
      }
    if(!InpIncludeSwapAndCommission) costs=0.0;
    double unit=0.0;
-   double testPrice=b.average+(direction>0?1.0:-1.0);
+   double priceDelta=(direction>0?1.0:-1.0);
+   double testPrice=b.average+priceDelta;
    if(!OrderCalcProfit((direction>0?ORDER_TYPE_BUY:ORDER_TYPE_SELL),g_symbol,b.lots,b.average,testPrice,unit) || MathAbs(unit)<0.000001)
       return(b.average);
-   double be=(direction>0?b.average-costs/unit:b.average+costs/unit);
+   double profitPerPrice=unit/priceDelta;
+   double be=b.average-costs/profitPerPrice;
    return(NormalizeDouble(be,(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS)));
   }
 
@@ -711,7 +713,8 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    double favorable=(dir>0?t.bid-b.lastPrice:b.lastPrice-t.ask);
    double required=atrStep*atr*(1.0+widen*adds);
    if(favorable<required) return;
-   double nextStop=b.stop;
+   double nextStop=NormalizeStopPrice(b.stop,dir);
+   if(nextStop<=0.0) return;
    double equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double riskCap=equity*MathMin(riskBudgetPercent,InpMaxRiskPercentPerBasket)/100.0;
    double basketRisk=BasketRiskMoney(b,dir);
@@ -777,6 +780,8 @@ void TryEntryA()
    if(b.count>0 || CountModuleBaskets()>=InpMaxOpenBasketsPerSymbol) return;
    int dir=0;double ma=0.0,atr=0.0,stop=0.0;
    if(!TrendSignalA(dir,ma,atr) || !RetestSignalA(dir,ma,atr,stop)) return;
+   stop=NormalizeStopPrice(stop,dir);
+   if(stop<=0.0) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
    double entry=(dir>0?t.ask:t.bid);
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentA,InpMaxRiskPercentPerBasket)/100.0;
@@ -798,6 +803,8 @@ void TryEntryB()
    if(b.count>0 || CountModuleBaskets()>=InpMaxOpenBasketsPerSymbol) return;
    int dir=0;double stop=0.0,atr=0.0;
    if(!ReversalSignalB(dir,stop,atr)) return;
+   stop=NormalizeStopPrice(stop,dir);
+   if(stop<=0.0) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
    double entry=(dir>0?t.ask:t.bid);
    double riskMoney=AccountInfoDouble(ACCOUNT_EQUITY)*MathMin(InpInitialRiskPercentB,InpMaxRiskPercentPerBasket)/100.0;
