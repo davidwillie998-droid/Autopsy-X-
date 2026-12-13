@@ -90,13 +90,15 @@ class ReflexiveMetricsTests(unittest.TestCase):
         self.assertEqual(wide_spread, "RESTRICTED")
         self.assertEqual(unsafe_regime, "RESTRICTED")
 
-    def test_snapshot_is_observational_and_has_no_execution_authority(self):
+    def test_snapshot_is_bounded_score_evidence_without_execution_authority(self):
         self.assertNotIn("CTrade", self.module)
         self.assertNotIn("OrderSend", self.module)
         self.assertNotIn("PositionClose", self.module)
         self.assertNotIn("PositionModify", self.module)
         self.assertIn("g_reflexiveMetrics.Evaluate(g_md,g_orderFlow,g_regime,g_reflexiveRates,", self.ea)
-        self.assertIn("Observational reflexive snapshot", self.ea)
+        self.assertIn("AxApplyReflexiveBrokenPegScoreBonus(score)", self.ea)
+        self.assertIn("g_reflexiveSnapshot.directionalAlignment", self.ea)
+        self.assertIn("g_reflexiveSnapshot.state==AX_REFLEX_EXPANSION", self.ea)
         self.assertIn("InpEnablePyramidExecution    = false", self.ea)
 
 
