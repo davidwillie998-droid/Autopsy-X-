@@ -396,7 +396,7 @@ require("if(InpExecutionMode==AX_EXEC_PAPER)" in ea
         "multi-symbol PAPER and LIVE each route through their own isolated execution lifecycle")
 
 partial_manager_start = ea.index("bool AxManageHedgingPartialCloseTickets(void)")
-partial_manager_end = ea.index("bool AxManageHedgingBreakEvenTickets(void)", partial_manager_start)
+partial_manager_end = ea.index("void AxProcessTick(void)", partial_manager_start)
 partial_manager = ea[partial_manager_start:partial_manager_end]
 require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false" in ea
         and "return(true);" in partial_manager
@@ -720,13 +720,15 @@ require("existing.initialSlPrice" in ea
         "restart restores the original stop and original risk distance instead of substituting a trailed stop")
 require("AxSaveVirtualExitState(newTicket,true)" in ea
         and "PositionSelectByTicket(expectedTicket)" in ea
-        and "g_virtualExitRegistry.RecordBreakEven(live.positionIdentifier" in ea
         and "RecordRecoveredProtectionStop" in ea
+        and "g_virtualExitRegistry.RecordBreakEven(" not in ea
+        and "g_exit.CheckBreakEven(" not in ea
+        and "AxManageHedgingBreakEvenTickets(" not in ea
         and "AxManageHedgingTrailingTickets(" not in ea
         and "g_exit.CheckTrailing(" not in ea
         and "InpTrailStartPoints" not in ea
         and "InpTrailDistancePoints" not in ea,
-        "confirmed fills retain durable break-even protection while all active trailing-stop paths remain disabled")
+        "confirmed fills retain initial broker protection with no break-even or trailing-stop manager")
 require("g_virtualExitRegistry.Remove(g_positionIdentifier)" in ea
         and "position closed but state removal failed" in ea,
         "virtual-exit state is removed only after the broker position has been finalized")
