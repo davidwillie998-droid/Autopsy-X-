@@ -43,7 +43,7 @@ input double InpAddLotMultiplierA=1.30;
 input double InpAddLotMultiplierCapA=1.50;
 input int InpMaxAddsA=4;
 input double InpMaxTotalLotsA=10.0;
-input int InpMaxOpenBasketsPerSymbolA=1;
+input int InpMaxOpenBasketsPerSymbol=2; // Across the two modules on this symbol
 
 input group "Module B: Williams %R reversal"
 input int InpWPRPeriodB=14;
@@ -60,7 +60,7 @@ input double InpAddLotMultiplierB=1.20;
 input double InpAddLotMultiplierCapB=1.50;
 input int InpMaxAddsB=2;
 input double InpMaxTotalLotsB=5.0;
-input int InpMaxOpenBasketsPerSymbolB=1;
+
 
 input group "Common basket protection"
 input double InpMaxRiskPercentPerBasket=2.0;
@@ -402,7 +402,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
       SModuleBasket after;ReadBasket(magic,after);
       if(after.count>0)
         {
-         double be=after.average;
+         double be=CombinedBreakEven(after,dir);
          ModifyBasketStops(after,dir,be);
          PrintFormat("%s BASKET_BE_AFTER_ADD %.5f",label,be);
         }
@@ -413,7 +413,7 @@ void TryEntryA()
   {
    if(!InpEnableModuleA || !DailyRiskOK() || !SpreadOK()) return;
    SModuleBasket b;ReadBasket(InpMagicA,b);
-   if(b.count>0 || InpMaxOpenBasketsPerSymbolA<1) return;
+   if(b.count>0 || CountModuleBaskets()>=InpMaxOpenBasketsPerSymbol) return;
    int dir=0;double ma=0.0,atr=0.0,stop=0.0;
    if(!TrendSignalA(dir,ma,atr) || !RetestSignalA(dir,ma,atr,stop)) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
@@ -431,7 +431,7 @@ void TryEntryB()
   {
    if(!InpEnableModuleB || !DailyRiskOK() || !SpreadOK()) return;
    SModuleBasket b;ReadBasket(InpMagicB,b);
-   if(b.count>0 || InpMaxOpenBasketsPerSymbolB<1) return;
+   if(b.count>0 || CountModuleBaskets()>=InpMaxOpenBasketsPerSymbol) return;
    int dir=0;double stop=0.0,atr=0.0;
    if(!ReversalSignalB(dir,stop,atr)) return;
    MqlTick t;if(!SymbolInfoTick(g_symbol,t)) return;
@@ -443,6 +443,21 @@ void TryEntryB()
    if(actualRisk>riskMoney+0.01) return;
    if(OpenModuleOrder(InpMagicB,dir,lots,stop,"MODULE_B_INITIAL"))
       GlobalVariableSet(RKey(InpMagicB),actualRisk);
+  }
+
+int CountModuleBaskets()
+  {
+   bool hasA=false,hasB=false;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL)!=g_symbol) continue;
+      ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+      if(magic==InpMagicA) hasA=true;
+      if(magic==InpMagicB) hasB=true;
+     }
+   return((hasA?1:0)+(hasB?1:0));
   }
 
 int OnInit()
