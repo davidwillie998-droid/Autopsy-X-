@@ -241,9 +241,9 @@ public:
      }
 
    bool Settle(const string reservationId,const string instanceId,
-               const SAxAccountRiskSnapshot &snapshot,bool &withinCap,string &error)
+               const SAxAccountRiskSnapshot &snapshot,bool &snapshotAccepted,string &error)
      {
-      withinCap=false;
+      snapshotAccepted=false;
       string snapshotBody,response;
       if(!SnapshotBody(snapshot,snapshotBody,error)) return(false);
       string body=StringSubstr(snapshotBody,0,StringLen(snapshotBody)-1)+","+
@@ -255,7 +255,7 @@ public:
          error="DISTRIBUTED_RISK_SETTLEMENT_REJECTED "+response;
          return(false);
         }
-      withinCap=JsonTrue(response,"withinCap");
+      snapshotAccepted=true;
       return(true);
      }
   };
