@@ -74,6 +74,14 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
         self.assertIn("BASKET_BE_CONFIRMED", self.source)
         self.assertIn("CRITICAL_BASKET_BE_UNCONFIRMED", self.source)
 
+    def test_order_fills_are_reconciled_against_live_positions(self):
+        self.assertIn("double ModuleLots(", self.source)
+        self.assertIn("afterLots-beforeLots", self.source)
+        self.assertIn("EXECUTION_QUARANTINED", self.source)
+        self.assertIn("TRADE_RETCODE_TIMEOUT", self.source)
+        self.assertIn("TRADE_RETCODE_CONNECTION", self.source)
+        self.assertIn("BLOCKED_EXECUTION_QUARANTINE", self.source)
+
     def test_terminal_state_keys_are_account_and_server_scoped(self):
         self.assertIn('AXDM_D_%I64u_%I64u', self.source)
         self.assertIn('AXDM_R_%I64u_%I64u_%I64u', self.source)
