@@ -234,8 +234,13 @@ public:
          return(false);
       if(!m_advancedTrendReady)
          return(false);
+      SAxAdvancedReading alpha=m_alphaTrend.Read();
+      SAxAdvancedReading mfi=m_mfi.Read();
       SAxAdvancedReading slingshot=m_slingshot.Read();
-      if(!slingshot.available || slingshot.direction!=direction)
+      if(!alpha.available || !mfi.available || !slingshot.available ||
+         slingshot.direction!=direction ||
+         (alpha.direction!=AX_DIR_NONE && alpha.direction!=direction) ||
+         (mfi.direction!=AX_DIR_NONE && mfi.direction!=direction))
          return(false);
       return(m_w1.AllowsDirection(direction) &&
              m_d1.AllowsDirection(direction) &&
