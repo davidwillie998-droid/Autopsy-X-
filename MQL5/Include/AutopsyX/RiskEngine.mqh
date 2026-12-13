@@ -344,8 +344,6 @@ public:
         { reason=StringFormat("Max consecutive execution failures reached (%d)",m_consecutiveExecutionFailures); return(false); }
       if(openPositions>=m_maxOpenPositions) { reason="Max open positions reached"; return(false); }
       if(posForSymbol>=m_maxPositionsPerSymbol) { reason="Max positions for this symbol reached"; return(false); }
-      if(currentExposureLots>=m_maxExposureLots) { reason="Max exposure reached"; return(false); }
-      if(dirExposure>=m_maxDirectionalExposureLots) { reason="Max directional exposure reached"; return(false); }
       if(m_flipsToday>=m_maxFlipsPerDay) { reason="Max flips per day reached"; return(false); }
       if(TradesInRollingWindow()>=m_maxTradesPerRollingPeriod) { reason="Max trades in rolling window reached"; return(false); }
       if(spreadPts>m_maxSpreadPts) { reason="Spread above maximum allowed"; return(false); }
