@@ -45,7 +45,6 @@ function snapshotFields(input, now, maxAgeMs) {
   return {
     equity,
     brokerRiskMoney,
-    hardCapMoney: 0, // Legacy database column retained for schema compatibility; no fixed cap is enforced.
     snapshotAtMs,
     snapshotId,
   };
@@ -85,7 +84,6 @@ export function openRiskLedger(path, {
       server TEXT NOT NULL,
       equity REAL NOT NULL CHECK (equity > 0),
       broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
-      hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
       snapshot_at_ms INTEGER NOT NULL,
       snapshot_id TEXT NOT NULL,
       updated_at_ms INTEGER NOT NULL
@@ -106,14 +104,20 @@ export function openRiskLedger(path, {
       ON risk_reservations(account_key, status, expires_at_ms);
   `);
 
+  // Drop the retired fixed-percentage ceiling column from databases created by older releases.
+  const snapshotColumns = db.prepare('PRAGMA table_info(risk_account_snapshots)').all();
+  if (snapshotColumns.some(column => column.name === 'hard_cap_money')) {
+    db.exec('ALTER TABLE risk_account_snapshots DROP COLUMN hard_cap_money');
+  }
+
   const getSnapshot = db.prepare('SELECT * FROM risk_account_snapshots WHERE account_key = ?');
   const insertSnapshot = db.prepare(`
     INSERT INTO risk_account_snapshots
-      (account_key, login, server, equity, broker_risk_money, hard_cap_money, snapshot_at_ms, snapshot_id, updated_at_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (account_key, login, server, equity, broker_risk_money, snapshot_at_ms, snapshot_id, updated_at_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(account_key) DO UPDATE SET
       login=excluded.login, server=excluded.server, equity=excluded.equity,
-      broker_risk_money=excluded.broker_risk_money, hard_cap_money=excluded.hard_cap_money,
+      broker_risk_money=excluded.broker_risk_money,
       snapshot_at_ms=excluded.snapshot_at_ms, snapshot_id=excluded.snapshot_id,
       updated_at_ms=excluded.updated_at_ms
   `);
@@ -130,8 +134,7 @@ export function openRiskLedger(path, {
       fail(409, 'OUT_OF_ORDER_SNAPSHOT', 'Snapshot is not newer than the last accepted broker snapshot.');
     }
     insertSnapshot.run(identity.accountKey, identity.login, identity.server,
-      fields.equity, fields.brokerRiskMoney, fields.hardCapMoney,
-      fields.snapshotAtMs, fields.snapshotId, now);
+      fields.equity, fields.brokerRiskMoney, fields.snapshotAtMs, fields.snapshotId, now);
     return { ...fields, duplicate: false };
   }
 
@@ -149,9 +152,6 @@ export function openRiskLedger(path, {
       return {
         ok: true, accountKey: identity.accountKey, snapshotId: snapshot.snapshotId,
         equity: snapshot.equity, brokerRiskMoney: snapshot.brokerRiskMoney,
-        hardCapMoney: null,
-        withinCap: null,
-        riskBudgetEnforced: false,
         duplicate: snapshot.duplicate,
       };
     });
@@ -203,8 +203,7 @@ export function openRiskLedger(path, {
           instanceId, idempotencyKey, riskMoney, expiresAtMs, now, now);
       return { ok: true, duplicate: false, reservationId, expiresAtMs,
         reservedRiskMoney: riskMoney, totalReservedRiskMoney: pending + riskMoney,
-        brokerRiskMoney: snapshot.broker_risk_money, hardCapMoney: null,
-        riskBudgetEnforced: false };
+        brokerRiskMoney: snapshot.broker_risk_money };
     });
   }
 
@@ -252,9 +251,7 @@ export function openRiskLedger(path, {
       }
       db.prepare(`UPDATE risk_reservations SET status='settled',updated_at_ms=?
         WHERE reservation_id=? AND status='active'`).run(now, reservationId);
-      return { ok: true, settled: true, withinCap: null,
-        brokerRiskMoney: snapshot.brokerRiskMoney, hardCapMoney: null,
-        remainingRiskMoney: null, riskBudgetEnforced: false };
+      return { ok: true, settled: true, brokerRiskMoney: snapshot.brokerRiskMoney };
     });
   }
 
