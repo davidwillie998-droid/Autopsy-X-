@@ -7,6 +7,7 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 TREND = (ROOT / "MQL5/Include/AutopsyX/AdvancedTrendSuite.mqh").read_text(encoding="utf-8-sig")
 MTF = (ROOT / "MQL5/Include/AutopsyX/MultiTimeframeMAEngine.mqh").read_text(encoding="utf-8-sig")
 DEFS = (ROOT / "MQL5/Include/AutopsyX/Defs.mqh").read_text(encoding="utf-8-sig")
+RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
 
 
 class RequestedTrendIndicatorWiringTests(unittest.TestCase):
@@ -61,6 +62,16 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("finalNetRewardRisk<1.5", EA)
         self.assertNotIn("InpMaxRiskPercentPerBasket", EA)
         self.assertNotIn("InpMaxPositions", EA)
+
+    def test_no_fixed_two_percent_ceiling_or_position_count_cap(self):
+        self.assertNotIn("AxClampD(riskPercent,0.05,2.0)", RISK)
+        self.assertNotIn("m_maxOpenPositions", RISK)
+        self.assertNotIn("m_maxPositionsPerSymbol", RISK)
+        self.assertNotIn("m_maxExposureLots", RISK)
+        self.assertNotIn("m_maxDirectionalExposureLots", RISK)
+        self.assertIn("m_maxFlipsPerDay=0", RISK)
+        self.assertIn("m_maxTradesPerRollingPeriod=0", RISK)
+        self.assertIn("riskPercent>0.0) ? riskPercent : 0.0", RISK)
 
     def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
         self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
