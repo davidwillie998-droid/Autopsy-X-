@@ -125,9 +125,9 @@ public:
       return(true);
      }
 
-   // COT direction must be derived from the correct market-specific category
-   // upstream. This contract validates provenance, not category semantics.
-   // Quarterly and seasonal periodEndTime/sampleCount must describe completed history only.
+   // COT evidence is accepted only when its source explicitly identifies
+   // Commercial positioning. Quarterly and seasonal observations must describe
+   // completed history, never an in-progress reporting period.
    bool Evaluate(const int swingDirection,
                  const datetime asOf,
                  const SAxMacroSwingObservation &interest,
@@ -154,6 +154,13 @@ public:
          bool requiresCompletedHistory=(i>=2);
          if(!ValidObservation(items[i],asOf,requiresCompletedHistory))
             continue;
+         if(i==1)
+           {
+            string cotSource=items[i].source;
+            StringToUpper(cotSource);
+            if(StringFind(cotSource,"COMMERCIAL")<0)
+               continue;
+           }
          double weight=items[i].confidence/100.0;
          if(items[i].direction==swingDirection)
            {
