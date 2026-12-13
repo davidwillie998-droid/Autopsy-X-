@@ -344,20 +344,22 @@ double InitialRiskR(const STPPosition &p[],const double stopPrice)
 double LastEntryPrice(const STPPosition &p[])
   {
    datetime newest=0;
+   ulong newestTicket=0;
    double price=0.0;
    for(int i=0;i<ArraySize(p);i++)
-      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>0))
-        { newest=p[i].openTime; price=p[i].openPrice; }
+      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>newestTicket))
+        { newest=p[i].openTime; newestTicket=p[i].ticket; price=p[i].openPrice; }
    return(price);
   }
 
 double LastEntryLots(const STPPosition &p[])
   {
    datetime newest=0;
+   ulong newestTicket=0;
    double lots=0.0;
    for(int i=0;i<ArraySize(p);i++)
-      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>0))
-        { newest=p[i].openTime; lots=p[i].volume; }
+      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>newestTicket))
+        { newest=p[i].openTime; newestTicket=p[i].ticket; lots=p[i].volume; }
    return(lots);
   }
 
@@ -544,9 +546,7 @@ void ManageBasket()
       if(atr>0.0)
         {
          double structureStop=swingHigh+atr*InpStructureStopATRBuffer;
-         double currentStop=BasketStop(p);
-         if(currentStop<=0.0 || structureStop<currentStop || structureStop>currentStop)
-            ApplyBasketStop(p,structureStop);
+         ApplyBasketStop(p,structureStop); // Per-ticket logic tightens only, never widens.
         }
      }
    // Re-read positions after stop modification.
