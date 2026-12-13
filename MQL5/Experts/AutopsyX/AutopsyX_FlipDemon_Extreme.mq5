@@ -122,7 +122,6 @@ input group "=== RISK ENGINE ===";
 input double         InpDailyLossLimitPercent   = 8.0;    // Daily loss limit (%) - stops session when hit
 input int            InpMaxConsecutiveLosses    = 5;      // Max consecutive losses before pausing
 input int            InpMaxOpenPositions        = 1;      // Max simultaneously open positions
-input double         InpMaxExposureLots         = 1.0;    // Max total exposure, lots
 input int            InpMaxFlipsPerDay          = 20;      // Max direction flips per day
 input int            InpMaxTradesPerRollingPeriod = 10;    // Max trades within rolling window
 input int            InpRollingPeriodSeconds    = 300;     // Rolling window length, seconds
@@ -131,7 +130,6 @@ input double         InpMaxSlippagePoints       = 30;      // Max acceptable sli
 input double         InpMinFreeMarginPercent    = 150.0;   // Min margin level %, refuse new entries below this
 input double         InpWeeklyLossLimitPercent  = 15.0;    // Weekly loss limit (%), Monday-anchored - stops the week when hit
 input int            InpMaxPositionsPerSymbol   = 1;       // Max simultaneously open positions on this symbol specifically
-input double         InpMaxDirectionalExposureLots = 1.0;  // Max exposure lots in one direction (BUY or SELL) at once
 input double         InpMaxMarginUsagePercent   = 50.0;     // Standard-mode max ACCOUNT_MARGIN / ACCOUNT_EQUITY, percent
 input bool           InpEnableFullMarginMode    = true;     // Master permission; Full Margin remains exclusive to HIGH profile and all qualification gates
 input double         InpFullMarginMinPersistence = 0.70;    // Directional tick persistence required, 0..1
@@ -1823,11 +1821,11 @@ int OnInit(void)
    g_flip.Configure(InpFlipRequiredConfirmations,InpFlipMinConfidence);
    g_chop.Configure(InpAntiChopBaseCooldownSec,InpAntiChopMaxCooldownSec);
    g_risk.Configure(AxRiskPercentForMode(),InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
-                     InpMaxOpenPositions,InpMaxExposureLots,InpMaxFlipsPerDay,
+                     InpMaxOpenPositions,InpMaxFlipsPerDay,
                      InpMaxTradesPerRollingPeriod,InpRollingPeriodSeconds,
                      InpMaxSpreadPoints,InpMaxSlippagePoints,InpMinFreeMarginPercent,
                      InpWeeklyLossLimitPercent,InpMaxPositionsPerSymbol,
-                     InpMaxDirectionalExposureLots,InpMaxMarginUsagePercent,InpMaxExecutionFailures);
+                     InpMaxMarginUsagePercent,InpMaxExecutionFailures);
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
    //--- IMMEDIATE and CONFIRMED_CROSS_PLUS_STRUCTURE VWAP exit modes need live-price and structure-
