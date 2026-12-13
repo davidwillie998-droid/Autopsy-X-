@@ -7,7 +7,6 @@
 #ifndef AX_ACCOUNTRISKCALCULATOR_MQH
 #define AX_ACCOUNTRISKCALCULATOR_MQH
 
-#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0
 
 struct SAxAccountRiskSnapshot
   {
@@ -239,7 +238,8 @@ public:
          snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
          return(false);
         }
-      snapshot.hardRiskBudgetMoney=snapshot.equity*(AX_ACCOUNT_RISK_HARD_CAP_PCT/100.0);
+      // No fixed account-wide percentage ceiling. Aggregate stop risk is observed and reported only.
+      snapshot.hardRiskBudgetMoney=0.0;
 
       bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       string seenSymbols[];
@@ -305,8 +305,7 @@ public:
          return(false);
         }
       snapshot.existingRiskPercent=snapshot.existingRiskMoney/snapshot.equity*100.0;
-      snapshot.remainingRiskBudgetMoney=MathMax(0.0,
-                                         snapshot.hardRiskBudgetMoney-snapshot.existingRiskMoney);
+      snapshot.remainingRiskBudgetMoney=-1.0; // -1 denotes no fixed aggregate budget.
       snapshot.exposureKnown=true;
       snapshot.failureReason="";
       return(true);
@@ -329,7 +328,7 @@ public:
       decision.proposedRiskMoney=0.0;
       decision.adverseSlippagePoints=maxAdverseSlippagePoints;
       decision.worstCaseEntryPrice=0.0;
-      decision.remainingRiskBudgetMoney=0.0;
+      decision.remainingRiskBudgetMoney=-1.0; // -1 denotes no fixed aggregate budget.
       decision.positionCount=0;
       decision.pendingOrderCount=0;
       decision.approved=false;
@@ -349,7 +348,7 @@ public:
          decision.equity=snapshot.equity;
          decision.existingRiskMoney=snapshot.existingRiskMoney;
          decision.existingRiskPercent=snapshot.existingRiskPercent;
-         decision.remainingRiskBudgetMoney=snapshot.remainingRiskBudgetMoney;
+         decision.remainingRiskBudgetMoney=-1.0;
          decision.positionCount=snapshot.positionCount;
          decision.pendingOrderCount=snapshot.pendingOrderCount;
 
@@ -357,8 +356,6 @@ public:
             reason="INVALID_PROPOSED_DIRECTION";
          else if(!ValidNumber(perEntryRiskPercent) || perEntryRiskPercent<=0.0)
             reason="INVALID_PER_ENTRY_RISK_LIMIT";
-         else if(perEntryRiskPercent>AX_ACCOUNT_RISK_HARD_CAP_PCT)
-            reason="PER_ENTRY_RISK_LIMIT_EXCEEDS_ABSOLUTE_CAP";
          else
            {
             MqlTick tick;
@@ -390,14 +387,9 @@ public:
                      reason="PROPOSED_ORDER_RISK_UNKNOWN";
                      decision.calculationError=calcError;
                     }
-                  else if(snapshot.existingRiskMoney>snapshot.hardRiskBudgetMoney+0.01)
-                     reason="EXISTING_ACCOUNT_RISK_ALREADY_EXCEEDS_2_PERCENT";
                   else if(decision.proposedRiskMoney>
                           snapshot.equity*perEntryRiskPercent/100.0+0.01)
                      reason="PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT";
-                  else if(snapshot.existingRiskMoney+decision.proposedRiskMoney>
-                          snapshot.hardRiskBudgetMoney+0.01)
-                     reason="PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP";
                  }
               }
            }
@@ -427,15 +419,14 @@ public:
       if(!decision.approved)
         {
          reason=decision.rejectionReason;
-         PrintFormat("FLIPDEMON ACCOUNT RISK BLOCK: %s existing=%.2f proposed=%.2f remaining=%.2f equity=%.2f",
-                     reason,decision.existingRiskMoney,decision.proposedRiskMoney,
-                     decision.remainingRiskBudgetMoney,decision.equity);
+         PrintFormat("FLIPDEMON ACCOUNT RISK BLOCK: %s existing=%.2f proposed=%.2f equity=%.2f",
+                     reason,decision.existingRiskMoney,decision.proposedRiskMoney,decision.equity);
          return(false);
         }
 
-      PrintFormat("FLIPDEMON ACCOUNT RISK APPROVED: existing=%.2f proposed=%.2f remaining=%.2f equity=%.2f",
+      PrintFormat("FLIPDEMON ACCOUNT RISK OBSERVED: existing=%.2f proposed=%.2f per-entry-budget=%.2f equity=%.2f",
                   decision.existingRiskMoney,decision.proposedRiskMoney,
-                  decision.remainingRiskBudgetMoney,decision.equity);
+                  decision.equity*perEntryRiskPercent/100.0,decision.equity);
       return(true);
      }
   };
