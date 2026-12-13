@@ -16,8 +16,6 @@ class CExitEngine
 private:
    double            m_emergencySlPts;
    double            m_dynamicTpRR;         // reward:risk multiple applied to emergency SL distance
-   double            m_breakEvenTriggerPts;
-   double            m_breakEvenLockPts;
    int               m_maxHoldSeconds;
    double            m_maxHoldExtensionMultiplier; // how far past m_maxHoldSeconds a still-favorable,
                                                     // still-trending position may run before the
@@ -31,20 +29,17 @@ public:
                      CExitEngine(void)
      {
       m_emergencySlPts=300; m_dynamicTpRR=1.6;
-      m_breakEvenTriggerPts=150; m_breakEvenLockPts=20;
       m_maxHoldSeconds=900; m_maxHoldExtensionMultiplier=1.0; m_spreadAbnormalMult=2.2;
       m_opposingExitConfidence=55.0;
       m_useAtrStops=true; m_atrMultiplier=1.8;
      }
 
    void              Configure(const double emergencySlPts,const double dynamicTpRR,
-                                const double breakEvenTriggerPts,const double breakEvenLockPts,
                                 const int maxHoldSeconds,const double spreadAbnormalMult,
                                 const double opposingExitConfidence,const bool useAtrStops,
                                 const double atrMultiplier,const double maxHoldExtensionMultiplier=1.0)
      {
       m_emergencySlPts=emergencySlPts; m_dynamicTpRR=dynamicTpRR;
-      m_breakEvenTriggerPts=breakEvenTriggerPts; m_breakEvenLockPts=breakEvenLockPts;
       m_maxHoldSeconds=maxHoldSeconds; m_spreadAbnormalMult=spreadAbnormalMult;
       m_opposingExitConfidence=opposingExitConfidence;
       m_useAtrStops=useAtrStops; m_atrMultiplier=atrMultiplier;
@@ -99,26 +94,6 @@ public:
 
       bool improved = (st.dir==AX_DIR_BUY) ? (price>st.bestFavorablePrice) : (price<st.bestFavorablePrice);
       if(st.bestFavorablePrice==0 || improved) st.bestFavorablePrice = price;
-     }
-
-   //--- profit-management stage 2: move to break-even once triggered, only ever tightens ---
-   //--- does NOT mutate st.breakEvenDone - caller sets it only after the broker confirms the modify ---
-   bool              CheckBreakEven(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
-                                     double &newSlOut) const
-     {
-      if(st.breakEvenDone) return(false);
-      double point = md.Point();
-      double favorablePts = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice)/point : (st.entryPrice-currentPrice)/point;
-      if(favorablePts < m_breakEvenTriggerPts) return(false);
-
-      double lockDist = m_breakEvenLockPts*point;
-      double candidate = (st.dir==AX_DIR_BUY) ? st.entryPrice+lockDist : st.entryPrice-lockDist;
-
-      bool improvesOnCurrent = (st.dir==AX_DIR_BUY) ? (candidate>st.initialSlPrice) : (candidate<st.initialSlPrice);
-      if(!improvesOnCurrent) return(false);
-
-      newSlOut = md.NormalizePrice(candidate);
-      return(true);
      }
 
    //--- fast defensive exits: profit-management stage 4 + spec section 9 ---
