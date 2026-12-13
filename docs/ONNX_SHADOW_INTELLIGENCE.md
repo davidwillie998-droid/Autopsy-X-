@@ -2,7 +2,7 @@
 
 ## Status
 
-The MQL5 inference adapter is implemented as a shadow-only component. No trained model binary is committed yet. The EA option remains disabled by default. Do not enable it until a reviewed ONNX artifact has been trained against the exact serving schema below and embedded in the EA.
+The MQL5 inference adapter is implemented as a shadow-only component. No trained model binary is committed yet. The EA option remains disabled by default. Do not enable it until a reviewed ONNX artifact has been trained against the exact serving schema below and installed in the terminal's MQL5\\Files directory.
 
 ## Model interface
 
@@ -29,7 +29,7 @@ Python training and offline replay must reproduce this ordering, bar selection, 
 
 ## Runtime behavior
 
-- The model is loaded from an embedded byte array using `OnnxCreateFromBuffer`.
+- The model is loaded from the configured file in `MQL5\\Files` using `OnnxCreate`. The default file name is `AutopsyX_Directional_v3.onnx`.
 - Input/output counts, tensor kinds and float32 types are checked.
 - Tensor shapes are explicitly set.
 - Inference uses `ONNX_NO_CONVERSION`, `matrixf` and `vectorf`.
@@ -38,15 +38,15 @@ Python training and offline replay must reproduce this ordering, bar selection, 
 - The model has no order, position, stop, lot-sizing, campaign-exit or risk-coordinator calls.
 - The adapter does not feed the primary scorer. It is observational until a separately reviewed promotion.
 
-## Embedding the approved artifact
+## Installing the approved artifact
 
-After training and validation, place the approved binary at:
+After training and validation, copy the approved binary to:
 
-`MQL5/Experts/AutopsyX/Models/autopsy_x_shadow.onnx`
+`MQL5/Files/AutopsyX_Directional_v3.onnx`
 
-Define `AX_ONNX_EMBEDDED_MODEL` in the MetaEditor project build definitions. The EA's guarded resource declaration embeds the file. Recompile the EA whenever the model changes. Record the model SHA-256, training data window, feature-schema version, training code revision, validation report and calibration report in the model registry.
+The EA input `InpOnnxModelFile` selects the file name. The file loader validates the model's input/output counts, tensor ranks, data types and shapes before enabling inference. A missing or incompatible file leaves ONNX unavailable and does not prevent the core EA from initializing. Record the model SHA-256, training data window, feature-schema version, training code revision, validation report and calibration report in the model registry.
 
-The binary is deliberately absent in this change. A placeholder or random model would create false confidence and cannot validate inference behavior.
+The binary is deliberately absent from this repository. A placeholder or random model would create false confidence and cannot validate inference behavior.
 
 ## Promotion gates
 
