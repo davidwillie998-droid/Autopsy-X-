@@ -299,6 +299,7 @@ input bool            InpRequireVWAPDirection = true;   // Paper rule: only ente
 input bool            InpUseVWAPExit         = false;  // Swing holding authority ignores VWAP crosses; kept for preset compatibility
 input ENUM_AX_VWAP_EXIT_MODE InpVWAPExitMode  = AX_VWAP_EXIT_CONFIRMED_CROSS; // Only relevant when InpUseVWAPExit is on. CONFIRMED_CROSS is the original/default behavior (closed-bar confirmation) - see ExitEngine.mqh for all four modes
 input double          InpVWAPAlignmentBonus  = 1.15;   // Sizing bonus applied ONLY when InpUseVWAPExit is on and this signal agrees with VWAP trend - see AdaptiveFlipEngine.mqh for how this is bounded
+input double          InpAdvancedVWAPScoreWeight = 8.0; // Maximum directional score contribution from the five-engine VWAP confluence
 
 input group "=== VWAP / ADX / OVERNIGHT / TWIN CONTINUATION INTELLIGENCE ===";
 input bool InpUseContinuationIntelligence = true; // Bounded confirmation evidence only
@@ -3326,6 +3327,40 @@ double AxOrderFlowRegimeMultiplier(const ENUM_AX_DIR direction)
       case AX_REGIME_UNSAFE:         return(0.0);
      }
    return(0.0);
+  }
+
+// Five-engine VWAP confluence is bounded confirmation evidence, not an independent entry trigger.
+void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)
+  {
+   if(!g_advancedVwapReady || !g_advancedVwapSnapshot.available ||
+      !g_regime.TradingAllowed() || InpAdvancedVWAPScoreWeight<=0.0)
+      return;
+   int confluence=g_advancedVwapSnapshot.confluenceScore;
+   if(confluence==0) return;
+   double weight=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0);
+   double bonus=(MathAbs((double)confluence)/7.0)*weight;
+   if(confluence>0 && g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_BUY))
+      score.buyScore=AxClampD(score.buyScore+bonus,0.0,100.0);
+   else if(confluence<0 && g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+           g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      score.sellScore=AxClampD(score.sellScore+bonus,0.0,100.0);
+   else
+      return;
+   score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+   score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+   score.action=AX_DIR_NONE;
+   if(score.scoreGap>=score.minimumGapToAct)
+     {
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct)
+         score.action=AX_DIR_BUY;
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct)
+         score.action=AX_DIR_SELL;
+     }
+   if(InpVerboseLogging)
+      PrintFormat("AUTOPSY X ADVANCED VWAP SCORE: confluence=%d bonus=%.2f BUY=%.2f SELL=%.2f action=%s",
+                  confluence,bonus,score.buyScore,score.sellScore,
+                  score.action==AX_DIR_BUY?"BUY":score.action==AX_DIR_SELL?"SELL":"WAIT");
   }
 
 void AxApplyOrderFlowBonus(SAxScore &score)
@@ -8702,6 +8737,7 @@ void AxProcessTick(void)
                      chandelierAvailable?"READY":"UNAVAILABLE",chandelierStop);
         }
      }
+   AxApplyAdvancedVWAPScoreBonus(score);
    AxApplyOrderFlowBonus(score);
    AxApplyH4BreakoutBonus(score);
    AxApplyAdvancedORBScoreBonus(score);
