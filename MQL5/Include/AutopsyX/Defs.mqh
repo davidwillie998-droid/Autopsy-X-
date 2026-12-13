@@ -11,7 +11,7 @@ enum ENUM_AX_MODE
   {
    AX_MODE_NORMAL = 0,      // 0.5% risk per trade
    AX_MODE_AGGRESSIVE = 1,  // 1.0% risk per trade
-   AX_MODE_EXTREME = 2      // up to 2.0% risk per trade (configurable)
+   AX_MODE_EXTREME = 2      // user-configured baseline sizing input, not a percentage ceiling
   };
 
 //--- Trade direction ---------------------------------------------------------
@@ -396,8 +396,7 @@ struct SAxTradeRecord
    double              netProfit;
    ENUM_AX_TRADE_CLASS tradeClass;
    int                 flipSeq;          // 0 = not a flip result, >0 = flip generation number
-   bool                isPartial;        // true = a scale-out slice, not a full trade outcome -
-                                          // excluded from win/loss and adaptive-tuning statistics
+   bool                isPartial;        // legacy journal compatibility only; new runtime records are always false
 
    //--- Adaptive Flip Engine readings AT ENTRY TIME - carried through so the autopsy CSV shows ---
    //--- why AFE allowed/scaled this specific trade, not just what happened to it afterward ---
