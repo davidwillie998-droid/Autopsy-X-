@@ -49,6 +49,30 @@ private:
       return(-1);
      }
 
+   void StoreFailedAttempt(const string symbol,const ENUM_TIMEFRAMES timeframe,
+                           const datetime barTime,const string reason,
+                           SAxOnnxPrediction &prediction)
+     {
+      prediction.available=false;
+      prediction.symbol=symbol;
+      prediction.timeframe=timeframe;
+      prediction.barTime=barTime;
+      prediction.modelVersion=m_modelVersion;
+      prediction.reason=reason;
+      int index=FindCache(symbol,timeframe);
+      if(index<0)
+        {
+         int next=ArraySize(m_cache)+1;
+         if(ArrayResize(m_cache,next)!=next)
+            return;
+         index=next-1;
+        }
+      m_cache[index].symbol=symbol;
+      m_cache[index].timeframe=timeframe;
+      m_cache[index].barTime=barTime;
+      m_cache[index].prediction=prediction;
+     }
+
    bool BuildFeatures(const string symbol,const ENUM_TIMEFRAMES timeframe,
                       matrixf &features,datetime &barTime,string &reason) const
      {
@@ -228,12 +252,13 @@ public:
       ResetLastError();
       if(!OnnxRun(m_handle,ONNX_NO_CONVERSION,features,output))
         {
-         prediction.reason=StringFormat("ONNX_RUN_FAILED error=%d",GetLastError());
+         string failure=StringFormat("ONNX_RUN_FAILED error=%d",GetLastError());
+         StoreFailedAttempt(symbol,timeframe,featureBarTime,failure,prediction);
          return(false);
         }
       if(!ValidateOutputs(output))
         {
-         prediction.reason="ONNX_OUTPUT_INVALID";
+         StoreFailedAttempt(symbol,timeframe,featureBarTime,"ONNX_OUTPUT_INVALID",prediction);
          return(false);
         }
 
