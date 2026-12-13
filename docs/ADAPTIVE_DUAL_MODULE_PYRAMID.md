@@ -4,7 +4,7 @@
 
 The EA is `MQL5/Experts/AutopsyX/Adaptive_DualModule_Pyramid.mq5`. It trades only the chart's selected symbol (`_Symbol`) and uses the selected chart timeframe by default. Attach it to the desired instrument and timeframe. No instrument name is embedded in its trading logic.
 
-Module A and Module B use separate magic numbers, indicator handles, initial-R terminal globals, basket scans, lot budgets and log labels. The account must be a hedging account when `InpRequireHedgingAccount=true`; netting merges exposure and cannot preserve the intended independent module identity. Turning a module off blocks its new entries and additions, but the EA continues managing existing positions from that module.
+Module A and Module B use separate magic numbers, indicator handles, initial-R terminal globals, basket scans, lot budgets and log labels. The account must be a hedging account. The EA rejects netting accounts because netting merges exposure and cannot preserve the intended independent module identity. Turning a module off blocks its new entries and additions, but the EA continues managing existing positions from that module.
 
 ## Inputs and defaults
 
@@ -64,8 +64,10 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 - Add multipliers are sizing targets only. The risk budget and lot caps can reduce an add or reject it.
 - Spread and daily-loss checks gate new orders. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
 - Break-even stop changes are requests to the broker. Freeze/stops levels, market closure, execution rejection, gaps and slippage can prevent the intended protection or cause realized loss to exceed modeled stop risk.
-- Each synchronous order response is reconciled against the live position count and volume for that symbol, magic number and direction. Ambiguous placement/timeout/connection outcomes, or a mismatch between reported fill volume and observed position volume, persist an execution quarantine for that account/server/symbol. New orders remain blocked until the operator reconciles broker orders, deals and positions, then deliberately clears the corresponding `AXDM_Q_...` terminal global variable. Do not clear it merely to resume trading.
-- The current log's combined average and break-even telemetry is source-level functionality, not proof of exact broker-accounting reconciliation. Validate deal commissions, partial fills and restart recovery on the target broker before relying on it.
+- Each synchronous order response is reconciled against the live position count and volume for that symbol, magic number and direction. Initial entries are also capped by the module's configured total-lot limit.
+- Initial and add stops are checked against the broker's current stop-distance requirement before submission. Existing-position stop management is evaluated on every tick; add eligibility and new entries remain gated to completed-bar timing. If a trailing-stop modification cannot be confirmed, that module's additions are blocked for that management pass.
+- A basket is treated as having a valid aggregate stop only when every ticket has an individual broker-side stop. Partial protection is not reported as complete protection. Ambiguous placement/timeout/connection outcomes, or a mismatch between reported fill volume and observed position volume, persist an execution quarantine for that account/server/symbol. New orders remain blocked until the operator reconciles broker orders, deals and positions, then deliberately clears the corresponding `AXDM_Q_...` terminal global variable. Do not clear it merely to resume trading.
+- The current log's combined average and break-even telemetry is source-level functionality, not proof of exact broker-accounting reconciliation. The initial-R terminal global is written after the synchronous fill response; crash-safe atomic request journaling and complete restart reconstruction remain unimplemented. Validate deal commissions, partial fills and restart recovery on the target broker before relying on it.
 
 ## 3x versus capped sizing: geometric exposure illustration
 
@@ -93,6 +95,7 @@ At the same initial lot, the 1.3x stack is about 13.4 times smaller in gross lot
 ## Current evidence status
 
 - Source implementation: committed to the feature branch.
+- Initial module total-lot caps, per-tick existing-position protection checks, per-ticket stop completeness checks, broker stop-distance prechecks, and indicator-handle cleanup on initialization failure: implemented in source, pending full regression and native compilation.
 - Static source-contract test: added, CI result pending.
 - MetaEditor compile: NOT RUN.
 - MT5 Strategy Tester: NOT RUN.
