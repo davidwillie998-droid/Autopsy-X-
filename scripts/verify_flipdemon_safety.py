@@ -333,11 +333,12 @@ require("g_exec.ClosePosition(_Symbol,ticket,g_positionIdentifier,InpMagicNumber
         and "g_recoveryReady=false;" in ea
         and "g_accountRiskReconciliationPending=true;" in ea,
         "ambiguous full closes quarantine the campaign and request account-risk reconciliation")
-require("ModifyStopsByTicket(" in ea
+require("ModifyStopsByTicket(" not in ea
+        and "RecordRecoveredProtectionStop(" in ea
         and "action lock retained, no retry" in ea
         and "g_hedgingLifecycleLock=true;" in ea
         and "g_engineState=AX_ENGINE_PAUSED;" in ea,
-        "uncertain stop modifications retain their durable action lock and quarantine instead of retrying")
+        "no post-entry stop modification path exists; legacy stop records are recovered without break-even or trailing")
 require("not a martingale" in readme.lower() and "never averages down" in readme.lower(),
         "documentation explicitly prohibits martingale and averaging down")
 
