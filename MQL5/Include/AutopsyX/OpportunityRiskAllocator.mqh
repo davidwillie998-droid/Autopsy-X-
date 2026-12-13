@@ -40,8 +40,14 @@ public:
       // never a percentage of equity and never an independent risk budget.
       double directionalStrength=AxClampD(selectedScore/100.0,0.0,1.0);
       double separationStrength=AxClampD(score.scoreGap/100.0,0.0,1.0);
-      allocationFraction=AxClampD(0.60*directionalStrength+
-                                  0.40*separationStrength,0.0,1.0);
+      double confidenceStrength=AxClampD(score.confidence/100.0,0.0,1.0);
+
+      // High-conviction setups receive a larger share of the already-approved
+      // monetary capacity. A perfect normalized score can use the full approved
+      // capacity, but a score is not a forecast of 100% win probability.
+      allocationFraction=AxClampD(0.50*directionalStrength+
+                                  0.30*separationStrength+
+                                  0.20*confidenceStrength,0.0,1.0);
       if(!MathIsValidNumber(allocationFraction) || allocationFraction<=0.0)
         {
          allocationFraction=0.0;
