@@ -17,6 +17,7 @@ struct SAxAIOpportunity
    double        confidence;
    double        directionalScore;
    double        trendConfluence;
+   SAxScore      score;
    datetime      signalTime;
    string        rejectionReason;
   };
@@ -115,6 +116,7 @@ public:
       candidate.confidence=AxClampD(score.confidence,0.0,100.0);
       candidate.directionalScore=AxClampD(directionalScore,0.0,100.0);
       candidate.trendConfluence=trendConfluence;
+      candidate.score=score;
       candidate.intelligenceScore=AxClampD(
          0.50*candidate.confidence+
          0.35*candidate.directionalScore+
