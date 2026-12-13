@@ -153,9 +153,9 @@ symbol of the chart it is attached to.
 - `InpFlipRequiredConfirmations` / `InpFlipMinConfidence` — how much
   evidence the Flipdemon Reversal Engine needs before it closes and
   reverses a held position. Higher = fewer, more confident flips.
-- `InpMaxHoldSeconds`, `InpEmergencySlPoints`, `InpDynamicTpRR` — the hard
-  ceiling on how long a position is held and how far the emergency stop
-  and take-profit sit from entry.
+- `InpEmergencySlPoints`, `InpDynamicTpRR` — initial protective stop
+  and take-profit geometry. There is no time-based maximum-hold exit.
+  `InpProjectedHoldSecondsForCost` is used only by the swap-cost estimate.
 - `InpDailyLossLimitPercent`, `InpMaxConsecutiveLosses` — the two
   session-ending brakes. Once tripped, the EA stops trading for the
   session; it never attempts to "win back" a loss automatically.
@@ -580,21 +580,7 @@ apply here directly:
   originally-intended size is recorded on the dashboard (next to the
   HEATMAP line) and as a new `ImpactCostPct` autopsy CSV column.
 
-- **Momentum profits rise with holding period, once the formation
-  period is short.** The paper's Table 6: for the same short formation
-  window, profits at a 250-day hold run roughly 3-4x those at a 25-day
-  hold. An *unconditional* time-based exit throws away exactly the
-  trades that finding says are worth holding onto. `CExitEngine::Evaluate`'s
-  `MaxHoldSeconds` check is now two-tiered: a **soft** cutoff at
-  `InpMaxHoldSeconds` that's skippable only while the position is both
-  currently in profit *and* momentum is still persistent/not exhausted
-  in its own direction, and a **hard**, unconditional backstop at
-  `InpMaxHoldSeconds × InpMaxHoldExtensionMultiplier` (default 2.0) that
-  fires no matter what. Every other defensive exit (momentum collapse,
-  microstructure reversal, opposing signal, abnormal spread) stays fully
-  active regardless — a position that's genuinely turning still gets cut
-  fast. `InpMaxHoldExtensionMultiplier=1.0` collapses soft into hard and
-  restores the exact prior unconditional-cutoff behavior.
+- **No time-based maximum-hold exit.** A position remains open while its thesis and structure remain valid. Full exits come from the protective stop, thesis invalidation, reversal, abnormal execution conditions, or manual closure. `InpProjectedHoldSecondsForCost` feeds the expected swap-cost estimate only; it never triggers a close.
 
 - **Not implemented, and why**: the paper's third major finding — that
   momentum profits are driven roughly 50-80% by cross-sectional
