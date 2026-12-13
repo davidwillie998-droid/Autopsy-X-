@@ -113,7 +113,7 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("m_levels[0].touches=2", liquidity)
         self.assertIn("m_levels[1].touches=2", liquidity)
 
-    def test_ea_integration_remains_shadow_only(self):
+    def test_ea_integration_is_bounded_score_evidence(self):
         ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
         self.assertIn('#include <AutopsyX/BrokenPegDetector.mqh>', ea)
         self.assertIn("InpEnableBrokenPegAnalysis", ea)
@@ -121,11 +121,14 @@ class BrokenPegDetectorTests(unittest.TestCase):
         self.assertIn("g_brokenPegDetector.EvaluateClosedBar", ea)
         self.assertIn("g_liq,g_reflexiveSnapshot", ea)
         self.assertIn("g_regime.CurrentAtr()", ea)
-        self.assertIn("No score, entry permission, sizing, order or position state is modified.", ea)
+        self.assertIn("AxApplyReflexiveBrokenPegScoreBonus(score)", ea)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", ea)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", ea)
+        self.assertIn("Only its bounded score evidence is consumed", ea)
         self.assertIn("g_brokenPegRatesReady=(brokenPegBarsCopied>=brokenPegRequiredBars)", ea)
         for forbidden in ("g_pendingScore.buyScore", "g_pendingScore.sellScore",
                           "g_entryEngine.Configure", "g_risk.SetRisk"):
-            detector_block = ea.split("// Broken-peg classification is a shadow observation only.", 1)[1].split(
+            detector_block = ea.split("// Broken Peg consumes the same closed-bar clock", 1)[1].split(
                 "datetime orbServerTime", 1
             )[0]
             self.assertNotIn(forbidden, detector_block)
