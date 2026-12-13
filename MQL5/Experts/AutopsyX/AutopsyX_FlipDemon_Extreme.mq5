@@ -3329,39 +3329,42 @@ double AxOrderFlowRegimeMultiplier(const ENUM_AX_DIR direction)
    return(0.0);
   }
 
-// Five-engine VWAP confluence is bounded confirmation evidence, not an independent entry trigger.
-void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)
+// Advanced trend suite is bounded confirmation evidence, never an independent entry authority.
+void AxApplyAdvancedTrendScoreBonus(SAxScore &score,const SAxUltimateTrendAlpha &trend)
   {
-   if(!g_advancedVwapReady || !g_advancedVwapSnapshot.available ||
-      !g_regime.TradingAllowed() || InpAdvancedVWAPScoreWeight<=0.0)
+   if(!InpEnableAdvancedTrendSuite || !trend.available || !g_regime.TradingAllowed())
       return;
-   int confluence=g_advancedVwapSnapshot.confluenceScore;
-   if(confluence==0) return;
-   double weight=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0);
-   double bonus=(MathAbs((double)confluence)/7.0)*weight;
-   if(confluence>0 && g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+   const double weight=8.0;
+   double buyBonus=0.0,sellBonus=0.0;
+   if(g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
       g_d1Institutional.AllowsDirection(AX_DIR_BUY))
-      score.buyScore=AxClampD(score.buyScore+bonus,0.0,100.0);
-   else if(confluence<0 && g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
-           g_d1Institutional.AllowsDirection(AX_DIR_SELL))
-      score.sellScore=AxClampD(score.sellScore+bonus,0.0,100.0);
-   else
-      return;
+      buyBonus=AxClampD(trend.buyScore/100.0,0.0,1.0)*weight;
+   if(g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+      g_d1Institutional.AllowsDirection(AX_DIR_SELL))
+      sellBonus=AxClampD(trend.sellScore/100.0,0.0,1.0)*weight;
+   if(buyBonus<=0.0 && sellBonus<=0.0) return;
+   score.buyScore=AxClampD(score.buyScore+buyBonus,0.0,100.0);
+   score.sellScore=AxClampD(score.sellScore+sellBonus,0.0,100.0);
    score.scoreGap=MathAbs(score.buyScore-score.sellScore);
    score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
    score.action=AX_DIR_NONE;
    if(score.scoreGap>=score.minimumGapToAct)
      {
-      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct)
+      if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
+         g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
+         g_d1Institutional.AllowsDirection(AX_DIR_BUY))
          score.action=AX_DIR_BUY;
-      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct)
+      else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
+              g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
+              g_d1Institutional.AllowsDirection(AX_DIR_SELL))
          score.action=AX_DIR_SELL;
      }
    if(InpVerboseLogging)
-      PrintFormat("AUTOPSY X ADVANCED VWAP SCORE: confluence=%d bonus=%.2f BUY=%.2f SELL=%.2f action=%s",
-                  confluence,bonus,score.buyScore,score.sellScore,
+      PrintFormat("AUTOPSY X ADVANCED TREND SCORE: bonus(B/S)=%.2f/%.2f BUY=%.2f SELL=%.2f action=%s",
+                  buyBonus,sellBonus,score.buyScore,score.sellScore,
                   score.action==AX_DIR_BUY?"BUY":score.action==AX_DIR_SELL?"SELL":"WAIT");
   }
+
 
 void AxApplyOrderFlowBonus(SAxScore &score)
   {
@@ -8724,29 +8727,7 @@ void AxProcessTick(void)
          g_d1Institutional.AllowsDirection(AX_DIR_SELL),
          g_h4TrendBreakout.Bias(),alphaRead,mfiRead,slingRead,g_shadowRiver.Direction());
 
-      // Advanced trend evidence now contributes to the live scorer, but cannot
-      // override W1/D1 direction permission. Keep the contribution bounded.
-      if(trendAlpha.available)
-        {
-         double trendBuyBonus=AxClampD(trendAlpha.buyScore*0.08,0.0,8.0);
-         double trendSellBonus=AxClampD(trendAlpha.sellScore*0.08,0.0,8.0);
-         score.buyScore=AxClampD(score.buyScore+trendBuyBonus,0.0,100.0);
-         score.sellScore=AxClampD(score.sellScore+trendSellBonus,0.0,100.0);
-         score.scoreGap=MathAbs(score.buyScore-score.sellScore);
-         score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
-         score.action=AX_DIR_NONE;
-         if(score.scoreGap>=score.minimumGapToAct)
-           {
-            if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct &&
-               g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
-               g_d1Institutional.AllowsDirection(AX_DIR_BUY))
-               score.action=AX_DIR_BUY;
-            else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct &&
-                    g_w1Institutional.AllowsDirection(AX_DIR_SELL) &&
-                    g_d1Institutional.AllowsDirection(AX_DIR_SELL))
-               score.action=AX_DIR_SELL;
-           }
-        }
+      AxApplyAdvancedTrendScoreBonus(score,trendAlpha);
       if(InpVerboseLogging && isNewBarThisTick)
         {
          SAxUltimateTrendAlpha alphaSnapshot=g_ultimateTrendAlpha.Last();
