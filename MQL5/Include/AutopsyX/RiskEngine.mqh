@@ -34,7 +34,6 @@ private:
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
    int               m_maxOpenPositions;
-   double            m_maxExposureLots;
    int               m_maxFlipsPerDay;
    int               m_maxTradesPerRollingPeriod;
    int               m_rollingPeriodSec;
@@ -45,7 +44,6 @@ private:
    //--- FLIPDEMON EXTREME upgrade (spec section 18): additional hard circuit breakers ---
    double            m_weeklyLossLimitPercent;
    int               m_maxPositionsPerSymbol;
-   double            m_maxDirectionalExposureLots;
    double            m_maxMarginUsagePercent;   // ACCOUNT_MARGIN / ACCOUNT_EQUITY * 100 - distinct
                                                   // from margin LEVEL (which is the broker's own
                                                   // equity/margin ratio, already checked above)
@@ -100,10 +98,10 @@ public:
                      CRiskEngine(void)
      {
       m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
-      m_maxOpenPositions=1; m_maxExposureLots=1.0; m_maxFlipsPerDay=20;
+      m_maxOpenPositions=1; m_maxFlipsPerDay=20;
       m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
-      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1; m_maxDirectionalExposureLots=1.0;
+      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1;
       m_maxMarginUsagePercent=50.0; m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
@@ -112,13 +110,12 @@ public:
 
    void              Configure(const double riskPercent,const double dailyLossLimitPercent,
                                 const int maxConsecutiveLosses,const int maxOpenPositions,
-                                const double maxExposureLots,const int maxFlipsPerDay,
+                                const int maxFlipsPerDay,
                                 const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
                                 const double maxSpreadPts,const double maxSlippagePts,
                                 const double minFreeMarginPercent,
                                 const double weeklyLossLimitPercent=15.0,
                                 const int maxPositionsPerSymbol=1,
-                                const double maxDirectionalExposureLots=1.0,
                                 const double maxMarginUsagePercent=50.0,
                                 const int maxExecutionFailures=5)
      {
@@ -126,7 +123,6 @@ public:
       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
       m_maxOpenPositions          = maxOpenPositions;
-      m_maxExposureLots           = maxExposureLots;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
       m_rollingPeriodSec          = rollingPeriodSec;
@@ -135,7 +131,6 @@ public:
       m_minFreeMarginPercent      = minFreeMarginPercent;
       m_weeklyLossLimitPercent    = weeklyLossLimitPercent;
       m_maxPositionsPerSymbol     = maxPositionsPerSymbol;
-      m_maxDirectionalExposureLots= maxDirectionalExposureLots;
       m_maxMarginUsagePercent     = maxMarginUsagePercent;
       m_maxExecutionFailures      = maxExecutionFailures;
      }
