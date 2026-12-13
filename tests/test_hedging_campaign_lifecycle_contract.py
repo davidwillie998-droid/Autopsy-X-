@@ -117,20 +117,17 @@ def test_virtual_sl_tp_full_close_runs_before_campaign_lifecycle_audit():
     assert "AxManageHedgingPartialCloseTickets()" not in tick
 
 
-def test_virtual_exit_keeps_full_close_protection_and_partial_close_is_disabled():
+def test_virtual_exit_keeps_full_close_protection_without_partial_execution():
     start = EA.index("bool AxManageHedgingVirtualExitTickets(void)")
-    end = EA.index("bool AxManageHedgingPartialCloseTickets(void)", start)
+    end = EA.index("bool AxManageHedgingSignalExitTickets(", start)
     virtual_exit = EA[start:end]
-    partial_start = end
-    partial_end = EA.index("void AxProcessTick(void)", partial_start)
-    partial = EA[partial_start:partial_end]
     assert "saved.virtualSlPrice<=0.0" in virtual_exit
     assert "SymbolInfoTick(live.symbol,quote)" in virtual_exit
     assert "AxCloseHedgingPositionByTicket(live)" in virtual_exit
-    assert "return(true);" in partial
-    assert "ClosePartial(" not in partial
-    assert "InpPartialTriggerRR" not in EA
-    assert "InpPartialClosePercent" not in EA
+    assert "void AxExecutePartialClose(" not in EA
+    assert "bool AxManageHedgingPartialCloseTickets(" not in EA
+    assert "g_exec.ClosePartial(" not in EA
+    assert "AX_ENABLE_PARTIAL_PROFIT_EXITS" not in EA
     assert "AxManageHedgingBreakEvenTickets(" not in EA
     assert "AxManageHedgingTrailingTickets" not in EA
 
