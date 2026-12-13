@@ -45,15 +45,17 @@ input double InpFirstAddMultiplier=2.00;                // First add target = pr
 input double InpMultiplierTaper=0.23;                   // Factor reduction per filled add
 input double InpMinimumAddMultiplier=1.20;
 input double InpBaseAddDistancePips=20.0;
-input double InpAddDistanceIncrementPips=8.0;           // Gap grows after each filled add
+input double InpAdd2DistancePips=31.0;                  // Gap from add 1 to add 2
+input double InpAdd3DistancePips=45.0;                  // Gap from add 2 to add 3
+input double InpAdd4DistancePips=46.0;                  // Gap from add 3 to add 4
 input double InpMaxSingleAddLots=10.0;
-input double InpMaxBasketLots=25.0;
+input double InpMaxBasketLots=30.0;
 
 input group "R-based portfolio protection"
 input double InpMaxBasketRiskR=3.00;                    // Sum of open loss at basket stop / initial 1R
 input double InpMaxSingleAddRiskR=0.75;
 input double InpDailyLossLimitPercent=3.0;
-input double InpBreakEvenAfterAddNumber=2;              // Move basket stop to net BE after add #2
+input int InpBreakEvenAfterAddNumber=2;                  // Move basket stop to net BE after add #2
 input bool InpIncludeSwapAndCommission=true;
 
 input group "Diagnostics"
@@ -65,6 +67,7 @@ int g_maHandle=INVALID_HANDLE;
 int g_atrHandle=INVALID_HANDLE;
 datetime g_lastBar=0;
 double g_initialRiskMoney=0.0;
+string g_initialRiskKey="";
 double g_dayStartEquity=0.0;
 int g_dayOfYear=-1;
 bool g_dailyLocked=false;
@@ -443,12 +446,13 @@ void LogBasket(const STPPosition &p[],const double stop)
                (equity>0.0?100.0*totalRisk/equity:0.0));
    double be=BasketBreakEven(p);
    PrintFormat("CHFJPY TP BASKET BE=%.5f floatingNet=%.2f",be,BasketFloatingNet(p));
-   double levels[];
-   ArrayResize(levels,ArraySize(p));
-   for(int i=0;i<ArraySize(p);i++) levels[i]=p[i].openPrice;
-   for(int i=0;i<ArraySize(levels);i++)
-      PrintFormat("CHFJPY TP RETRACE_TO_ENTRY %.5f projectedNet=%.2f",
-                  levels[i],ProfitAtPrice(p,levels[i]));
+   for(int i=0;i<ArraySize(p);i++)
+     {
+      double projected=ProfitAtPrice(p,p[i].openPrice);
+      double ddPct=(equity>0.0 && projected<0.0)?100.0*MathAbs(projected)/equity:0.0;
+      PrintFormat("CHFJPY TP RETRACE_TO_ENTRY %.5f projectedNet=%.2f equityDrawdown=%.3f%%",
+                  p[i].openPrice,projected,ddPct);
+     }
   }
 
 void UpdateDashboard(const STPPosition &p[],const double stop)
@@ -464,8 +468,10 @@ void UpdateDashboard(const STPPosition &p[],const double stop)
    s+="Risk: "+DoubleToString(InitialRiskR(p,stop),3)+"R, "+
       DoubleToString(equity>0.0?100.0*risk/equity:0.0,3)+"% equity\n";
    for(int i=0;i<ArraySize(p);i++)
+      double retrace=ProfitAtPrice(p,p[i].openPrice);
+      double ddPct=(equity>0.0 && retrace<0.0)?100.0*MathAbs(retrace)/equity:0.0;
       s+="Retrace "+DoubleToString(p[i].openPrice,5)+": "+
-         DoubleToString(ProfitAtPrice(p,p[i].openPrice),2)+"\n";
+         DoubleToString(retrace,2)+" ("+DoubleToString(ddPct,3)+"% eq)\n";
    Comment(s);
   }
 
@@ -509,7 +515,11 @@ void TryInitialEntry()
    double actualRisk=0.0;
    if(!OrderCalcProfit(ORDER_TYPE_SELL,g_symbol,lots,tick.bid,stop,actualRisk)) return;
    g_initialRiskMoney=MathAbs(actualRisk);
-   if(OpenSell(lots,stop,"TP_INITIAL")) return;
+   if(OpenSell(lots,stop,"TP_INITIAL"))
+     {
+      if(g_initialRiskKey!="") GlobalVariableSet(g_initialRiskKey,g_initialRiskMoney);
+      return;
+     }
    g_initialRiskMoney=0.0;
   }
 
@@ -517,7 +527,13 @@ void ManageBasket()
   {
    STPPosition p[];
    int count=CollectPositions(p);
-   if(count<=0) { g_initialRiskMoney=0.0; return; }
+   if(count<=0)
+     {
+      g_initialRiskMoney=0.0;
+      if(g_initialRiskKey!="" && GlobalVariableCheck(g_initialRiskKey))
+         GlobalVariableDel(g_initialRiskKey);
+      return;
+     }
    if(!DailyLossAllowed()) return; // Existing broker stops remain active during lockout.
    double swingHigh=0.0;
    if(StructureDown(swingHigh))
@@ -553,7 +569,10 @@ void ManageBasket()
    if(!SymbolInfoTick(g_symbol,tick)) return;
    double pip=PipSize();
    double lastEntry=LastEntryPrice(p);
-   double required=InpBaseAddDistancePips+adds*InpAddDistanceIncrementPips;
+   double required=InpBaseAddDistancePips;
+   if(adds==1) required=InpAdd2DistancePips;
+   else if(adds==2) required=InpAdd3DistancePips;
+   else if(adds>=3) required=InpAdd4DistancePips;
    if((lastEntry-tick.bid)/pip<required) return;
    double trendHigh=0.0;
    if(!TrendDown(trendHigh)) return;
@@ -590,13 +609,18 @@ void ManageBasket()
 int OnInit()
   {
    g_symbol=(InpTradeSymbol==""?_Symbol:InpTradeSymbol);
+   g_initialRiskKey=StringFormat("CHJTP_%s_%I64u_R",g_symbol,InpMagic);
+   if(GlobalVariableCheck(g_initialRiskKey))
+      g_initialRiskMoney=GlobalVariableGet(g_initialRiskKey);
    if(!SymbolSelect(g_symbol,true)) return(INIT_FAILED);
    if(InpMaxAdds<0 || InpInitialRiskPercent<=0.0 ||
       InpMaxBasketRiskR<=0.0 || InpMaxSingleAddRiskR<=0.0 ||
       InpMaxSingleAddLots<=0.0 || InpMaxBasketLots<=0.0 ||
       InpFirstAddMultiplier<=1.0 || InpMinimumAddMultiplier<=1.0 ||
       InpMultiplierTaper<0.0 || InpBaseAddDistancePips<=0.0 ||
-      InpAddDistanceIncrementPips<0.0 || InpDailyLossLimitPercent<=0.0)
+      InpAdd2DistancePips<InpBaseAddDistancePips ||
+      InpAdd3DistancePips<InpAdd2DistancePips ||
+      InpAdd4DistancePips<InpAdd3DistancePips || InpDailyLossLimitPercent<=0.0)
       return(INIT_PARAMETERS_INCORRECT);
    ENUM_ACCOUNT_MARGIN_MODE marginMode=(ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE);
    if(InpRequireHedgingAccount && marginMode!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
