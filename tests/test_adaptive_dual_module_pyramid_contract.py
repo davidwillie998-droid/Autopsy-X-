@@ -112,6 +112,12 @@ class AdaptiveDualModuleContractTests(unittest.TestCase):
     def test_indicator_initialization_failure_releases_created_handles(self):
         self.assertIn("if(g_maA!=INVALID_HANDLE) IndicatorRelease(g_maA);", self.source)
 
+    def test_daily_loss_baseline_is_shared_across_instances(self):
+        self.assertIn("datetime serverNow=TimeTradeServer();", self.source)
+        self.assertIn("if(serverNow<=0) return(false);", self.source)
+        self.assertIn('GlobalVariableGet(g_dailyPrefix+"_EQUITY")', self.source)
+        self.assertIn('GlobalVariableGet(g_dailyPrefix+"_LOCK")', self.source)
+
     def test_pre_order_intent_journal_is_flushed_and_reconciled(self):
         self.assertIn("WriteOrderJournal(", self.source)
         self.assertIn("GlobalVariablesFlush();", self.source)
