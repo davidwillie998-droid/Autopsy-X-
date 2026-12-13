@@ -7766,16 +7766,37 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
          const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
             InpUseVWAPExit?g_effectiveVwapExitMode:AX_VWAP_EXIT_OFF;
+         bool structureThesisInvalidated=AxHoldingThesisInvalidated(live.direction);
          decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
             InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
-            g_lastClosedBarClose,currentPrice,AxHoldingThesisInvalidated(live.direction));
+            g_lastClosedBarClose,currentPrice,structureThesisInvalidated);
+         int opposingStructureCount=0;
+         if(live.direction==AX_DIR_BUY)
+           {
+            if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+            if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+            if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+           }
+         else
+           {
+            if(g_holdingStructureW1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+            if(g_holdingStructureD1.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+            if(g_holdingStructureH4.Trend()==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+           }
+         if(!decision.shouldExit &&
+            AxMacroConfirmsStructuralReversal(g_macroHoldingAssessment,opposingStructureCount))
+           {
+            decision.shouldExit=true;
+            decision.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
+           }
         }
       else
         {
          // Macro evidence is advisory. Symbol-owned W1/D1/H4 retain exit authority.
          AxUpdateMacroHoldingAssessment(live.symbol,live.direction);
          if(!g_multiSymbolPortfolio.EvaluateHoldingExit(
-               live.symbol,saved.state,g_exit,InpMaxSpreadPoints,decision))
+               live.symbol,saved.state,g_exit,InpMaxSpreadPoints,
+               g_macroHoldingAssessment,decision))
            {
             g_recoveryReady=false;
             PrintFormat("FLIPDEMON PORTFOLIO EXIT: symbol-owned W1/D1/H4 context unavailable for %s position=%I64u; broker protection retained and new entries blocked.",
