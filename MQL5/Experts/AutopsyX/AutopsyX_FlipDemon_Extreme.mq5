@@ -3373,8 +3373,9 @@ void AxApplyUltimateMAMFIScoreBonus(SAxScore &score,
    double weight=AxClampD(InpUltimateMFIAlertScoreWeight,0.0,10.0);
    if(weight<=0.0) return;
 
+   double buyThreshold=AxClampD(InpUltimateMFIBuyThreshold,0.0,100.0);
    bool buyAlert=(ma.reversalDirection==AX_DIR_BUY &&
-                  mfi.value<=InpUltimateMFIBuyThreshold);
+                  mfi.value<=buyThreshold);
    bool sellAlert=g_mfi.CrossedBelow(InpUltimateMFIOverboughtThreshold);
    double buyBonus=(buyAlert &&
                     g_w1Institutional.AllowsDirection(AX_DIR_BUY) &&
