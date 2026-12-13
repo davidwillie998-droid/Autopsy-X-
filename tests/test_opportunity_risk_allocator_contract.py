@@ -1,0 +1,54 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+SELECTOR = ROOT / "MQL5/Include/AutopsyX/MultiSymbolAIOpportunitySelector.mqh"
+ALLOCATOR = ROOT / "MQL5/Include/AutopsyX/OpportunityRiskAllocator.mqh"
+
+
+class OpportunityRiskAllocatorContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ea = EA.read_text(encoding="utf-8")
+        cls.selector = SELECTOR.read_text(encoding="utf-8")
+        cls.allocator = ALLOCATOR.read_text(encoding="utf-8")
+
+    def test_ranked_portfolio_candidate_retains_full_score_evidence(self):
+        self.assertIn("SAxScore      score;", self.selector)
+        self.assertIn("candidate.score=score;", self.selector)
+
+    def test_allocator_uses_evidence_not_win_probability(self):
+        self.assertIn("0.50*directionalStrength", self.allocator)
+        self.assertIn("0.30*separationStrength", self.allocator)
+        self.assertIn("0.20*confidenceStrength", self.allocator)
+        self.assertIn("not win probabilities", self.allocator.lower())
+
+    def test_all_entry_and_pyramid_paths_allocate_before_monetary_sizing(self):
+        self.assertGreaterEqual(self.ea.count("g_opportunityRiskAllocator.Calculate("), 6)
+        for budget in (
+            "opportunityRiskBudgetMoney",
+            "pyramidRiskBudget",
+            "opportunityBudget",
+        ):
+            self.assertIn(budget, self.ea)
+        self.assertIn("selectedOpportunity.score", self.ea)
+        self.assertIn("entrySnapshot.score", self.ea)
+        self.assertIn("pyramidSnapshot.score", self.ea)
+        self.assertIn("lockedCampaignSnapshot.score", self.ea)
+
+    def test_opportunity_allocation_only_scales_approved_capacity(self):
+        self.assertIn("remainingNewRiskMoney*opportunityAllocationFraction", self.ea)
+        self.assertIn("remainingNewRiskMoney*pyramidAllocation", self.ea)
+        self.assertIn("remainingCapacity*opportunityAllocation", self.ea)
+        self.assertIn("CalculateKnownRemainingRiskMoney", self.ea)
+
+    def test_hybrid_monetary_sizer_remains_volume_authority(self):
+        self.assertIn("CalculateLotSizeFromMoney(", self.ea)
+        self.assertIn("OrderCalcProfit", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
+        self.assertIn("NormalizeVolume", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
