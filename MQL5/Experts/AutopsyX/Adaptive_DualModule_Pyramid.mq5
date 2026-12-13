@@ -138,6 +138,8 @@ bool DailyRiskOK()
    if(g_dayStartEquity<=0.0) return(false);
    double dd=100.0*(g_dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY))/g_dayStartEquity;
    if(dd>=InpDailyLossLimitPercent) g_dailyLock=true;
+   if(GlobalVariableCheck(g_dailyPrefix+"_LOCK") && GlobalVariableGet(g_dailyPrefix+"_LOCK")>0.5)
+      g_dailyLock=true;
    if(g_dailyLock) GlobalVariableSet(g_dailyPrefix+"_LOCK",1.0);
    return(!g_dailyLock);
   }
@@ -167,6 +169,39 @@ string RKey(const ulong magic)
                        (ulong)AccountInfoInteger(ACCOUNT_LOGIN),
                        TextHash(AccountInfoString(ACCOUNT_SERVER)+"|"+g_symbol),
                        magic));
+  }
+
+string JournalKey(const ulong magic,const string field)
+  {
+   return(StringFormat("AXDM_J_%I64u_%I64u_%I64u_%s",
+                       (ulong)AccountInfoInteger(ACCOUNT_LOGIN),
+                       TextHash(AccountInfoString(ACCOUNT_SERVER)+"|"+g_symbol),
+                       magic,field));
+  }
+
+void ClearOrderJournal(const ulong magic)
+  {
+   string fields[]={"STATE","DIR","LOTS","STOP","BEFORELOTS","BEFORECOUNT","INITIAL"};
+   for(int i=0;i<ArraySize(fields);i++)
+     {
+      string key=JournalKey(magic,fields[i]);
+      if(GlobalVariableCheck(key)) GlobalVariableDel(key);
+     }
+   GlobalVariablesFlush();
+  }
+
+void WriteOrderJournal(const ulong magic,const int direction,const double lots,
+                       const double stop,const double beforeLots,const int beforeCount,
+                       const bool initial)
+  {
+   GlobalVariableSet(JournalKey(magic,"DIR"),(double)direction);
+   GlobalVariableSet(JournalKey(magic,"LOTS"),lots);
+   GlobalVariableSet(JournalKey(magic,"STOP"),stop);
+   GlobalVariableSet(JournalKey(magic,"BEFORELOTS"),beforeLots);
+   GlobalVariableSet(JournalKey(magic,"BEFORECOUNT"),(double)beforeCount);
+   GlobalVariableSet(JournalKey(magic,"INITIAL"),(initial?1.0:0.0));
+   GlobalVariableSet(JournalKey(magic,"STATE"),1.0);
+   GlobalVariablesFlush();
   }
 
 double DealCosts(const ulong identifier)
@@ -462,6 +497,8 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
      }
    int beforeCount=0;
    double beforeLots=ModuleLots(magic,direction,beforeCount);
+   bool initialOrder=(StringFind(tag,"_INITIAL")>=0);
+   WriteOrderJournal(magic,direction,lots,stop,beforeLots,beforeCount,initialOrder);
    g_trade.SetExpertMagicNumber(magic);
    g_trade.SetDeviationInPoints(InpDeviationPoints);
    g_trade.SetTypeFillingBySymbol(g_symbol);
@@ -476,6 +513,9 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
          GlobalVariableSet(g_quarantineKey,1.0);
          PrintFormat("%s EXECUTION_QUARANTINED ambiguous retcode=%u",tag,code);
         }
+      if(code!=TRADE_RETCODE_PLACED && code!=TRADE_RETCODE_TIMEOUT &&
+         code!=TRADE_RETCODE_CONNECTION)
+         ClearOrderJournal(magic);
       PrintFormat("%s ORDER_NOT_CONFIRMED retcode=%u %s",tag,code,g_trade.ResultRetcodeDescription());
       return(false);
      }
@@ -493,6 +533,19 @@ bool OpenModuleOrder(const ulong magic,const int direction,const double lots,con
                   tag,filled,observed,beforeCount,afterCount);
       return(false);
      }
+   if(initialOrder)
+     {
+      double initialRisk=MoneyRiskForLots(direction,filled,g_trade.ResultPrice(),stop);
+      if(initialRisk<=0.0 || initialRisk>=DBL_MAX)
+        {
+         GlobalVariableSet(g_quarantineKey,1.0);
+         PrintFormat("%s EXECUTION_QUARANTINED initial R could not be persisted",tag);
+         return(false);
+        }
+      GlobalVariableSet(RKey(magic),initialRisk);
+     }
+   GlobalVariableSet(JournalKey(magic,"STATE"),0.0);
+   GlobalVariablesFlush();
    PrintFormat("%s ORDER_FILLED requested=%.2f filled=%.2f observed=%.2f price=%.5f stop=%.5f deal=%I64u",
                tag,lots,filled,observed,g_trade.ResultPrice(),stop,g_trade.ResultDeal());
    return(true);
@@ -547,8 +600,7 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
    PrintFormat("%s ADD_RISK %.3fR budgetRemaining=%.2f filledLots=%.2f",label,
                (b.initialR>0.0 && filledAddRisk<DBL_MAX?filledAddRisk/b.initialR:0.0),
                remaining,g_trade.ResultVolume());
-   if(InpMoveStopToBreakEvenAfterEveryAdd)
-     {
+   {
       SModuleBasket after;ReadBasket(magic,after);
       if(after.count>0)
         {
@@ -568,10 +620,23 @@ void ManageAddsAndProtection(const ulong magic,const string label,const bool mod
            }
          if(!protectedStops || !allAtOrBeyondBE)
            {
-            PrintFormat("%s CRITICAL_BASKET_BE_UNCONFIRMED target=%.5f",label,be);
+            GlobalVariableSet(g_quarantineKey,1.0);
+            GlobalVariablesFlush();
+            PrintFormat("%s CRITICAL_BASKET_BE_UNCONFIRMED target=%.5f, execution quarantined",label,be);
             return;
            }
-         PrintFormat("%s BASKET_BE_CONFIRMED %.5f",label,be);
+         double postFillRisk=BasketRiskMoney(verified,dir);
+         double postFillCap=AccountInfoDouble(ACCOUNT_EQUITY)*
+                            MathMin(riskBudgetPercent,InpMaxRiskPercentPerBasket)/100.0;
+         if(postFillRisk==DBL_MAX || postFillRisk>postFillCap+0.01)
+           {
+            GlobalVariableSet(g_quarantineKey,1.0);
+            GlobalVariablesFlush();
+            PrintFormat("%s POST_FILL_RISK_CAP_BREACH risk=%.2f cap=%.2f, execution quarantined",
+                        label,postFillRisk,postFillCap);
+            return;
+           }
+         PrintFormat("%s BASKET_BE_CONFIRMED %.5f POST_FILL_RISK=%.2f",label,be,postFillRisk);
         }
      }
   }
