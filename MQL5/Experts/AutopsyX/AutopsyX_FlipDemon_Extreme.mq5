@@ -5136,9 +5136,20 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      }
    SAxRiskSizingDecision pyramidSizingDecision;
    double survivalAllowedLots=0.0;
-   if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+   double pyramidAllocation=0.0;
+   string pyramidAllocationReason="";
+   if(!g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
+                                             pyramidAllocation,pyramidAllocationReason))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PYRAMID OPPORTUNITY BLOCKED: %s",pyramidAllocationReason);
+      return(false);
+     }
+   double pyramidRiskBudget=remainingNewRiskMoney*pyramidAllocation;
+   if(!MathIsValidNumber(pyramidRiskBudget) || pyramidRiskBudget<=0.0 ||
+      !g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
          campaign.symbol,(campaign.dir==AX_DIR_BUY)?lockedQuote.ask:lockedQuote.bid,
-         stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
+         stop,campaign.dir,pyramidRiskBudget,pyramidSizingDecision,
          survivalAllowedLots))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -5776,10 +5787,20 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
 
       double price=(group.direction==AX_DIR_BUY)?quote.ask:quote.bid;
       double stop=PositionGetDouble(POSITION_SL);
+      SAxPortfolioSymbolSnapshot pyramidSnapshot;
+      double pyramidAllocation=0.0;
+      string pyramidAllocationReason="";
+      if(!g_multiSymbolPortfolio.GetSnapshot(group.symbol,pyramidSnapshot) ||
+         !pyramidSnapshot.signalReady ||
+         !g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
+                                                pyramidAllocation,pyramidAllocationReason))
+         continue;
+      double pyramidRiskBudget=remainingCapacity*pyramidAllocation;
       SAxRiskSizingDecision sizing;
       double allowedLots=0.0;
-      if(!g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-            group.symbol,price,stop,group.direction,remainingCapacity,
+      if(!MathIsValidNumber(pyramidRiskBudget) || pyramidRiskBudget<=0.0 ||
+         !g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
+            group.symbol,price,stop,group.direction,pyramidRiskBudget,
             sizing,allowedLots))
          continue;
       double candidateLots=MathFloor((MathMin(tierLots,allowedLots)+1e-10)/step)*step;
@@ -8852,11 +8873,18 @@ void AxProcessTick(void)
                      reservedSurvivalRiskMoney,pyramidRiskReason);
                SAxRiskSizingDecision pyramidSizingDecision;
                double survivalAllowedLots=0.0;
+               double pyramidAllocation=0.0;
+               string pyramidAllocationReason="";
+               bool opportunityReady=(lockedCampaignSnapshot.signalReady &&
+                  g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
+                     pyramidAllocation,pyramidAllocationReason));
+               double pyramidRiskBudget=remainingNewRiskMoney*pyramidAllocation;
                bool symbolSizingReady=false;
-               if(survivalCapacityReady)
+               if(survivalCapacityReady && opportunityReady &&
+                  MathIsValidNumber(pyramidRiskBudget) && pyramidRiskBudget>0.0)
                   symbolSizingReady=g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
                      _Symbol,g_md,(campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
-                     stop,campaign.dir,remainingNewRiskMoney,pyramidSizingDecision,
+                     stop,campaign.dir,pyramidRiskBudget,pyramidSizingDecision,
                      survivalAllowedLots);
                if(!survivalCapacityReady)
                   pyramidRiskReason="MONETARY_SURVIVAL_CAPACITY_UNAVAILABLE: "+pyramidRiskReason;
@@ -9834,9 +9862,27 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                  requireReservations,capacityAge,grossCapacity,remainingCapacity,
                  reservedCapacity,failureReason))
          failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
-      else if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
-                 g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
-                 remainingCapacity,sizing,lots))
+      else
+        {
+         SAxPortfolioSymbolSnapshot entrySnapshot;
+         double opportunityAllocation=0.0;
+         string opportunityAllocationReason="";
+         if(!g_multiSymbolPortfolio.GetSnapshot(symbol,entrySnapshot) ||
+            !entrySnapshot.signalReady ||
+            !g_opportunityRiskAllocator.Calculate(entrySnapshot.score,
+               opportunityAllocation,opportunityAllocationReason))
+            failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
+         else
+           {
+            double opportunityBudget=remainingCapacity*opportunityAllocation;
+            if(!MathIsValidNumber(opportunityBudget) || opportunityBudget<=0.0 ||
+               !g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                  g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
+                  opportunityBudget,sizing,lots))
+               failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
+           }
+        }
+      if(failureReason=="")
          failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
       else
         {
@@ -10467,12 +10513,24 @@ void OnTimer(void)
          if(InpExecutionMode==AX_EXEC_PAPER)
             remainingCapacity=MathMax(0.0,remainingCapacity-paperOpenRiskMoney);
 
+         double opportunityAllocation=0.0;
+         string opportunityAllocationReason="";
+         if(!g_opportunityRiskAllocator.Calculate(selectedOpportunity.score,
+               opportunityAllocation,opportunityAllocationReason))
+           {
+            if(reportPortfolioScan && InpVerboseLogging)
+               PrintFormat("FLIPDEMON SYMBOL OPPORTUNITY ALLOCATION BLOCKED symbol=%s reason=%s",
+                           selectedOpportunity.symbol,opportunityAllocationReason);
+            continue;
+           }
+         double opportunityBudget=remainingCapacity*opportunityAllocation;
          SAxRiskSizingDecision symbolSizing;
          double candidateLots=0.0;
-         if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+         if(!MathIsValidNumber(opportunityBudget) || opportunityBudget<=0.0 ||
+            !g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
                g_multiSymbolRiskRegistry,selectedOpportunity.symbol,
                candidateEntry,candidateStop,selectedOpportunity.direction,
-               remainingCapacity,symbolSizing,candidateLots))
+               opportunityBudget,symbolSizing,candidateLots))
            {
             if(reportPortfolioScan && InpVerboseLogging)
                PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
