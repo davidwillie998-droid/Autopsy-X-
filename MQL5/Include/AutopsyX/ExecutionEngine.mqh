@@ -19,16 +19,14 @@ private:
    ulong             m_magic;
    ulong             m_lastConfirmedOrderTicket;
 
-   bool              RetryableRetcode(const uint code) const
+   bool              RequiresFreshQuote(const uint code) const
      {
-      // Retry only broker-declared price/quote rejections. TIMEOUT and CONNECTION
-      // are ambiguous: the server may have accepted the request before the reply
-      // was lost. Those outcomes must never trigger a second market submission.
+      // A later tick may rebuild the request after an explicit price rejection.
+      // Market-closed and generic REJECT outcomes are not price retries.
+      // TIMEOUT/CONNECTION are ambiguous and must be reconciled before any retry.
       return(code==TRADE_RETCODE_REQUOTE ||
              code==TRADE_RETCODE_PRICE_CHANGED ||
-             code==TRADE_RETCODE_PRICE_OFF ||
-             code==TRADE_RETCODE_MARKET_CLOSED ||
-             code==TRADE_RETCODE_REJECT);
+             code==TRADE_RETCODE_PRICE_OFF);
      }
 
    bool              AmbiguousRetcode(const uint code) const
@@ -532,7 +530,7 @@ public:
 
          errorReason=StringFormat("OrderSend failed: %u %s",
                                   retcode,m_trade.ResultRetcodeDescription());
-         if(RetryableRetcode(retcode))
+         if(RequiresFreshQuote(retcode))
             errorReason+="; definitive rejection, re-evaluate only on a later fresh tick";
       latencyMsOut=(int)(GetTickCount()-startTick);
       return(false);
