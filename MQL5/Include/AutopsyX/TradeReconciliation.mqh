@@ -96,13 +96,49 @@ private:
              entryLabel,trans.deal,posId,dealVolume,dealProfit));
      }
 
+   string            RetcodeClass(const uint code) const
+     {
+      // Classify server outcomes independently from GetLastError()/terminal errors.
+      if(code==TRADE_RETCODE_DONE) return("CONFIRMED_DONE");
+      if(code==TRADE_RETCODE_PLACED) return("ACCEPTED_ORDER_PENDING");
+      if(code==TRADE_RETCODE_DONE_PARTIAL) return("PARTIAL_FILL_RECONCILE_REMAINDER");
+      if(code==TRADE_RETCODE_TIMEOUT || code==TRADE_RETCODE_CONNECTION)
+         return("TRANSPORT_AMBIGUOUS_RECONCILE_BEFORE_RETRY");
+      if(code==TRADE_RETCODE_REQUOTE || code==TRADE_RETCODE_PRICE_CHANGED ||
+         code==TRADE_RETCODE_PRICE_OFF)
+         return("PRICE_REJECTED_REFRESH_AND_REVALIDATE");
+      if(code==TRADE_RETCODE_TOO_MANY_REQUESTS || code==TRADE_RETCODE_LOCKED)
+         return("SERVER_THROTTLE_WAIT_AND_RECONCILE");
+      if(code==TRADE_RETCODE_NO_MONEY || code==TRADE_RETCODE_LIMIT_VOLUME ||
+         code==TRADE_RETCODE_LIMIT_POSITIONS || code==TRADE_RETCODE_LIMIT_ORDERS)
+         return("BROKER_CAPACITY_CONSTRAINT");
+      if(code==TRADE_RETCODE_INVALID || code==TRADE_RETCODE_INVALID_VOLUME ||
+         code==TRADE_RETCODE_INVALID_PRICE || code==TRADE_RETCODE_INVALID_STOPS ||
+         code==TRADE_RETCODE_INVALID_EXPIRATION || code==TRADE_RETCODE_INVALID_FILL ||
+         code==TRADE_RETCODE_INVALID_ORDER || code==TRADE_RETCODE_INVALID_CLOSE_VOLUME)
+         return("REQUEST_INVALID_FIX_PREFLIGHT");
+      if(code==TRADE_RETCODE_REJECT || code==TRADE_RETCODE_CANCEL ||
+         code==TRADE_RETCODE_ERROR || code==TRADE_RETCODE_REJECT_CANCEL)
+         return("DEFINITIVE_SERVER_REJECTION");
+      if(code==TRADE_RETCODE_MARKET_CLOSED || code==TRADE_RETCODE_TRADE_DISABLED ||
+         code==TRADE_RETCODE_SERVER_DISABLES_AT || code==TRADE_RETCODE_CLIENT_DISABLES_AT ||
+         code==TRADE_RETCODE_ONLY_REAL || code==TRADE_RETCODE_LONG_ONLY ||
+         code==TRADE_RETCODE_SHORT_ONLY || code==TRADE_RETCODE_CLOSE_ONLY ||
+         code==TRADE_RETCODE_FIFO_CLOSE || code==TRADE_RETCODE_HEDGE_PROHIBITED)
+         return("TRADING_PERMISSION_OR_SESSION_BLOCK");
+      if(code==TRADE_RETCODE_ORDER_CHANGED || code==TRADE_RETCODE_NO_CHANGES ||
+         code==TRADE_RETCODE_POSITION_CLOSED || code==TRADE_RETCODE_CLOSE_ORDER_EXIST ||
+         code==TRADE_RETCODE_FROZEN)
+         return("STATE_CHANGED_RECONCILE");
+      return("UNCLASSIFIED_SERVER_RESULT");
+     }
+
    string            ClassifyRequestResult(const MqlTradeRequest &request,const MqlTradeResult &result) const
      {
-      if(result.retcode==TRADE_RETCODE_DONE || result.retcode==TRADE_RETCODE_DONE_PARTIAL)
-         return(StringFormat("REQUEST_DONE symbol=%s action=%s retcode=%u order=%I64u deal=%I64u",
-                request.symbol,EnumToString(request.action),result.retcode,result.order,result.deal));
-      return(StringFormat("REQUEST_FAILED symbol=%s action=%s retcode=%u comment=%s",
-             request.symbol,EnumToString(request.action),result.retcode,result.comment));
+      string classification=RetcodeClass(result.retcode);
+      return(StringFormat("REQUEST_RESULT class=%s symbol=%s action=%s retcode=%u external=%u order=%I64u deal=%I64u request_id=%u comment=%s",
+             classification,request.symbol,EnumToString(request.action),result.retcode,
+             result.retcode_external,result.order,result.deal,result.request_id,result.comment));
      }
   };
 //+------------------------------------------------------------------+
