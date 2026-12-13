@@ -312,7 +312,9 @@ double AxRiskPercentForMode(void)
   {
    if(InpMode==AX_MODE_NORMAL)      return(0.5);
    if(InpMode==AX_MODE_AGGRESSIVE)  return(1.0);
-   return((MathIsValidNumber(InpExtremeRiskPercent) && InpExtremeRiskPercent>=0.05) ? InpExtremeRiskPercent : 0.05);
+   if(MathIsValidNumber(InpExtremeRiskPercent) && InpExtremeRiskPercent>0.0)
+      return(InpExtremeRiskPercent);
+   return(0.0); // Invalid sizing input fails closed; no forced minimum risk floor.
   }
 
 // Full Margin Mode is eligible only when the live tick stream shows strong momentum
