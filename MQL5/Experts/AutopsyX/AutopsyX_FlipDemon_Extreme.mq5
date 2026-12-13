@@ -1095,7 +1095,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // the standard 50% cap and 150% minimum margin-level requirement.
    bool fullMarginActive=fullMarginCandidate;
    if(fullMarginActive && InpVerboseLogging)
-      PrintFormat("FLIPDEMON FULL MARGIN QUALIFIED: confidence=%.2f%% direction=%s; applying 100%% ceiling subject to stop-out buffer and 2%% account risk cap.",
+      PrintFormat("FLIPDEMON FULL MARGIN QUALIFIED: confidence=%.2f%% direction=%s; applying the qualified margin path subject to broker stop-out and live margin checks.",
                   score.confidence,dir==AX_DIR_BUY?"BUY":"SELL");
 
    if(!g_risk.PreTradeAllowed(accountOpenPositions,accountExposureLots,g_md.CurrentSpreadPts(),gateReason,
