@@ -321,7 +321,7 @@ double ProfitAtPrice(const STPPosition &p[],const double price)
 
 double RiskAtStopMoney(const STPPosition &p[],const double stopPrice)
   {
-   if(stopPrice<=0.0) return(0.0);
+   if(stopPrice<=0.0) return(DBL_MAX);
    double loss=0.0;
    for(int i=0;i<ArraySize(p);i++)
      {
@@ -346,7 +346,8 @@ double LastEntryPrice(const STPPosition &p[])
    datetime newest=0;
    double price=0.0;
    for(int i=0;i<ArraySize(p);i++)
-      if(p[i].openTime>=newest) { newest=p[i].openTime; price=p[i].openPrice; }
+      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>0))
+        { newest=p[i].openTime; price=p[i].openPrice; }
    return(price);
   }
 
@@ -355,7 +356,8 @@ double LastEntryLots(const STPPosition &p[])
    datetime newest=0;
    double lots=0.0;
    for(int i=0;i<ArraySize(p);i++)
-      if(p[i].openTime>=newest) { newest=p[i].openTime; lots=p[i].volume; }
+      if(p[i].openTime>newest || (p[i].openTime==newest && p[i].ticket>0))
+        { newest=p[i].openTime; lots=p[i].volume; }
    return(lots);
   }
 
@@ -543,7 +545,7 @@ void ManageBasket()
         {
          double structureStop=swingHigh+atr*InpStructureStopATRBuffer;
          double currentStop=BasketStop(p);
-         if(currentStop<=0.0 || structureStop<currentStop)
+         if(currentStop<=0.0 || structureStop<currentStop || structureStop>currentStop)
             ApplyBasketStop(p,structureStop);
         }
      }
