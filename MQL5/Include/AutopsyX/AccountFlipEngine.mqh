@@ -37,14 +37,10 @@ private:
 
    double            MultiplierForMilestone(const int milestone) const
      {
-      // These are capital-preservation scalers, not risk increases.
-      // The configured account-wide stop-risk ceiling remains authoritative.
-      if(milestone>=6) return(0.50); // 100x and beyond
-      if(milestone>=5) return(0.55); // 50x
-      if(milestone>=4) return(0.60); // 25x
-      if(milestone>=3) return(0.70); // 10x
-      if(milestone>=2) return(0.80); // 5x
-      if(milestone>=1) return(0.90); // 2x
+      // Equity milestones are telemetry and compounding progress markers only.
+      // They must not impose an arbitrary reduction on opportunity allocation.
+      // Monetary survival capacity, margin, broker limits and execution integrity
+      // remain authoritative for every new entry and pyramid addition.
       return(1.00);
      }
 
