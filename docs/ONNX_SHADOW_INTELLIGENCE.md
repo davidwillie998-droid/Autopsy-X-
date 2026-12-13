@@ -1,0 +1,63 @@
+# AUTOPSY X ONNX Shadow Intelligence
+
+## Status
+
+The MQL5 inference adapter is implemented as a shadow-only component. No trained model binary is committed yet. The EA option remains disabled by default. Do not enable it until a reviewed ONNX artifact has been trained against the exact serving schema below and embedded in the EA.
+
+## Model interface
+
+- One input tensor: float32, shape `[1, 12]`.
+- One output tensor: float32, shape `[1, 5]`.
+- Output values must each be finite and within [0, 1].
+- The five output positions are:
+  1. upward-direction probability
+  2. trending-regime probability
+  3. continuation probability
+  4. reversal probability
+  5. execution-difficulty probability
+
+These are model outputs, not trade permissions or calibrated probabilities until calibration evidence proves that property.
+
+## Exact feature schema
+
+The adapter reads four completed bars using `CopyRates(symbol, timeframe, 1, 4, rates)`. It constructs twelve float features from the three most recent completed bars, newest first. For each bar, in this order: open, high, low, close.
+
+Each price is normalised as:
+
+`price / previous_older_bar_close - 1`
+
+The preceding close is the next older bar in the copied series. The fourth copied bar supplies the denominator for the oldest of the three feature bars. The current forming bar is never used.
+
+Python training and offline replay must reproduce this ordering, bar selection, normalisation and float32 conversion exactly. Any schema change requires a new schema version and retraining.
+
+## Runtime behavior
+
+- The model is loaded from an embedded byte array using `OnnxCreateFromBuffer`.
+- Input/output counts, tensor kinds and float32 types are checked.
+- Tensor shapes are explicitly set.
+- Inference uses `ONNX_NO_CONVERSION`, `matrixf` and `vectorf`.
+- Successful predictions are cached by symbol, timeframe and closed-bar timestamp.
+- Failed data reads, inference failures, invalid values and stale bars produce no prediction.
+- The model has no order, position, stop, lot-sizing, campaign-exit or risk-coordinator calls.
+- The adapter does not feed the primary scorer. It is observational until a separately reviewed promotion.
+
+## Embedding the approved artifact
+
+After training and validation, place the approved binary at:
+
+`MQL5/Experts/AutopsyX/Models/autopsy_x_shadow.onnx`
+
+Define `AX_ONNX_EMBEDDED_MODEL` in the MetaEditor project build definitions. The EA's guarded resource declaration embeds the file. Recompile the EA whenever the model changes. Record the model SHA-256, training data window, feature-schema version, training code revision, validation report and calibration report in the model registry.
+
+The binary is deliberately absent in this change. A placeholder or random model would create false confidence and cannot validate inference behavior.
+
+## Promotion gates
+
+1. Verify the exported graph's operators against the target MT5 terminal's ONNX runtime.
+2. Load the actual artifact in MetaEditor/MT5 and verify metadata and tensor shapes.
+3. Reproduce Python predictions with MQL5 features on identical historical timestamps.
+4. Run chronological walk-forward and untouched out-of-sample tests with spread, commission, swap and slippage.
+5. Record calibration, inference latency, missing-data rate and out-of-distribution behavior.
+6. Compare the baseline EA against ONNX shadow output using ablation. Do not grant score or execution authority without evidence of stable incremental value.
+
+ONNX failure means no ONNX evidence. It must never bypass existing execution eligibility, protective stops, adaptive monetary sizing, account-wide reservations, campaign lifecycle or recovery locks.
