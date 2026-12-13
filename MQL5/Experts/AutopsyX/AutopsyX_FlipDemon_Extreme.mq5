@@ -4532,6 +4532,132 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   _Symbol);
       return(false);
      }
+   // Final lot volume is recalculated by the hybrid engine using the
+   // already-approved monetary survival capacity, the independent opportunity
+   // allocator, calibrated win probability, and measured execution costs.
+   double directionalOpportunityScore=(dir==AX_DIR_BUY)?score.buyScore:score.sellScore;
+   double hybridOpportunityFactor=(directionalOpportunityScore/100.0)*
+                                  (score.confidence/100.0);
+   if(!MathIsValidNumber(hybridOpportunityFactor) || hybridOpportunityFactor<=0.0)
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: invalid opportunity/confidence allocation factor.");
+      return(false);
+     }
+   double hybridSurvivalBudget=MathMin(remainingNewRiskMoney,
+                                      opportunityRiskBudgetMoney/hybridOpportunityFactor);
+   double oneLotStopPnl=0.0;
+   ENUM_ORDER_TYPE hybridOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+   if(!MathIsValidNumber(hybridSurvivalBudget) || hybridSurvivalBudget<=0.0 ||
+      !OrderCalcProfit(hybridOrderType,_Symbol,1.0,intendedPrice,slPrice,oneLotStopPnl) ||
+      !MathIsValidNumber(oneLotStopPnl) || oneLotStopPnl>=0.0 ||
+      !MathIsValidNumber(finalExecutionStressCostMoney) ||
+      finalExecutionStressCostMoney<0.0 || lots<=0.0)
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: monetary stop-risk or execution-cost inputs unavailable.");
+      return(false);
+     }
+
+   double oneLotStopRiskMoney=MathAbs(oneLotStopPnl);
+   double grossRewardRisk=(executionThesis.expectedValueR+
+                           (1.0-candidateWinProbability)+candidateCostR)/
+                          candidateWinProbability;
+   double executionStressPerLot=finalExecutionStressCostMoney/lots;
+   double grossRewardPerLotMoney=oneLotStopRiskMoney*grossRewardRisk;
+   double allInCostPerLotMoney=MathMax(0.0,
+      candidateCostR*oneLotStopRiskMoney-executionStressPerLot);
+   if(!MathIsValidNumber(grossRewardRisk) || grossRewardRisk<=0.0 ||
+      !MathIsValidNumber(grossRewardPerLotMoney) || grossRewardPerLotMoney<=0.0 ||
+      !MathIsValidNumber(allInCostPerLotMoney) ||
+      !MathIsValidNumber(executionStressPerLot))
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: expectancy could not be converted to per-lot reward and costs.");
+      return(false);
+     }
+
+   SAxHybridLotRequest hybridRequest;
+   hybridRequest.symbol=_Symbol;
+   hybridRequest.direction=dir;
+   hybridRequest.entryPrice=intendedPrice;
+   hybridRequest.stopPrice=slPrice;
+   hybridRequest.survivalRiskBudgetMoney=hybridSurvivalBudget;
+   hybridRequest.opportunityScore=directionalOpportunityScore;
+   hybridRequest.confidenceScore=score.confidence;
+   hybridRequest.minimumOpportunityScore=score.minimumScoreToAct;
+   hybridRequest.minimumConfidenceScore=InpMinConfidenceToEnter;
+   hybridRequest.grossRewardPerLotMoney=grossRewardPerLotMoney;
+   hybridRequest.allInCostPerLotMoney=allInCostPerLotMoney;
+   hybridRequest.executionStressCostPerLotMoney=executionStressPerLot;
+   hybridRequest.minimumNetRewardRisk=0.01;
+
+   SAxHybridLotDecision hybridDecision;
+   if(!g_hybridLotSizer.Calculate(hybridRequest,hybridDecision))
+     {
+      PrintFormat("FLIPDEMON HYBRID LOT BLOCK: %s",
+                  hybridDecision.rejectionReason);
+      return(false);
+     }
+
+   double provisionalLots=lots;
+   double hybridLots=hybridDecision.normalizedLots;
+   double hybridStressCostMoney=finalExecutionStressCostMoney*
+                                (hybridLots/provisionalLots);
+   SAxExecutionStressEstimate hybridStress;
+   hybridStress.rejectionReason="PROPORTIONAL_FALLBACK_FROM_VALIDATED_STRESS";
+   if(g_executionStressEstimator.EstimateCandidate(
+         _Symbol,entryStressOrderType,hybridLots,executionStressMinimumSamples,
+         InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,hybridStress))
+     {
+      finalExecutionStress=hybridStress;
+      hybridStressCostMoney=hybridStress.totalStressMoney;
+     }
+
+   double hybridStopPnl=0.0;
+   if(!OrderCalcProfit(hybridOrderType,_Symbol,hybridLots,intendedPrice,slPrice,hybridStopPnl) ||
+      !MathIsValidNumber(hybridStopPnl) || hybridStopPnl>=0.0)
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: final normalized stop risk could not be recalculated.");
+      return(false);
+     }
+
+   double hybridExpectedValueR=EMPTY_VALUE;
+   double hybridCostR=EMPTY_VALUE;
+   if(!g_afe.CandidateExpectedValueR(_Symbol,dir,hybridLots,point,
+                                     g_md.TickSize(),g_md.TickValue(),
+                                     afeVolatilityPts,InpMaxHoldSeconds,
+                                     afeSessionVolumeLots,MathAbs(hybridStopPnl),
+                                     executionThesis.initialRR,candidateWinProbability,
+                                     hybridExpectedValueR,hybridCostR,
+                                     hybridStressCostMoney))
+     {
+      Print("FLIPDEMON HYBRID LOT BLOCK: final-volume expectancy/cost recalculation failed.");
+      return(false);
+     }
+
+   lots=hybridLots;
+   candidateStopPnl=hybridStopPnl;
+   finalExecutionStressCostMoney=hybridStressCostMoney;
+   candidateCostR=hybridCostR;
+   executionThesis.expectedValueR=hybridExpectedValueR;
+   sizingDecision.equity=hybridDecision.equity;
+   sizingDecision.riskBudgetMoney=hybridSurvivalBudget*
+                                  hybridDecision.opportunityAllocationFactor;
+   sizingDecision.oneLotStopLossMoney=hybridDecision.oneLotStopLossMoney;
+   sizingDecision.rawLots=hybridDecision.rawLots;
+   sizingDecision.normalizedLots=hybridLots;
+   sizingDecision.projectedRiskMoney=hybridDecision.projectedStopRiskMoney;
+   sizingDecision.projectedRiskPercent=(hybridDecision.equity>0.0)
+      ?100.0*hybridDecision.projectedStopRiskMoney/hybridDecision.equity:0.0;
+   sizingDecision.rejectionReason="HYBRID_OPPORTUNITY_SIZING_APPROVED";
+
+   if(InpVerboseLogging)
+      PrintFormat("FLIPDEMON HYBRID LOT APPROVED: score=%.2f confidence=%.2f allocation=%.4f survivalBudget=%.2f lots=%.8f stopRisk=%.2f netRewardRisk=%.3f stress=%.2f.",
+                  directionalOpportunityScore,score.confidence,
+                  hybridDecision.opportunityAllocationFactor,
+                  hybridDecision.survivalRiskBudgetMoney,lots,
+                  hybridDecision.projectedStopRiskMoney,
+                  hybridDecision.projectedNetRewardRisk,
+                  hybridDecision.projectedExecutionStressMoney);
+
    if(InpVerboseLogging)
       PrintFormat("FLIPDEMON SETUP EV: model=%s p=%.3f RR=%.3f finalLots=%.8f stopRisk=%.2f cost=%.3fR EV=%.3fR",
                   tag,candidateWinProbability,executionThesis.initialRR,lots,
