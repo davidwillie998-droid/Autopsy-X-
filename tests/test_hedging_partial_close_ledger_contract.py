@@ -100,15 +100,13 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertNotIn("HasMultiplePositions()", recovery)
         self.assertIn("g_engineState=AX_ENGINE_PAUSED", recovery)
 
-    def test_partial_close_manager_is_inert_and_cannot_scale_out_positions(self):
-        start = EA.index("bool AxManageHedgingPartialCloseTickets(void)")
-        end = EA.index("void AxProcessTick(void)", start)
-        manager = EA[start:end]
-        self.assertIn("return(true);", manager)
-        self.assertNotIn("ClosePartial(", manager)
-        self.assertNotIn("BeginPartialCloseAction(", manager)
-        self.assertNotIn("InpPartialTriggerRR", EA)
-        self.assertNotIn("InpPartialClosePercent", EA)
+    def test_no_ea_initiated_partial_close_path_exists(self):
+        self.assertNotIn("void AxExecutePartialClose(", EA)
+        self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
+        self.assertNotIn("g_exec.ClosePartial(", EA)
+        self.assertNotIn("AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
+        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
 
     def test_multi_position_tick_never_invokes_partial_close_manager(self):
         start = EA.index("void AxProcessTick(void)")
