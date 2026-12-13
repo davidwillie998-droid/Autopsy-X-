@@ -7,8 +7,8 @@
 #define AX_ONNXINTELLIGENCEENGINE_MQH
 
 #define AX_ONNX_INPUT_FEATURES 12
-#define AX_ONNX_OUTPUTS 6
-#define AX_ONNX_MODEL_VERSION "AX-OHLC3-DUALDIR6-v2"
+#define AX_ONNX_OUTPUTS 2
+#define AX_ONNX_MODEL_VERSION "AX-OHLC3-DUALDIR2-v3"
 
 struct SAxOnnxPrediction
   {
@@ -19,10 +19,6 @@ struct SAxOnnxPrediction
    string modelVersion;
    float directionUp10Probability;
    float directionUp20Probability;
-   float trendingRegimeProbability;
-   float continuationProbability;
-   float reversalProbability;
-   float executionDifficultyProbability;
    string reason;
   };
 
@@ -199,7 +195,7 @@ public:
          (outputInfo.tensor.dimensions[0]>0 && outputInfo.tensor.dimensions[0]!=1) ||
          (outputInfo.tensor.dimensions[1]>0 && outputInfo.tensor.dimensions[1]!=AX_ONNX_OUTPUTS))
         {
-         Print("AUTOPSY X ONNX: rejected model, expected rank-2 float tensors with compatible [1,12] input and [1,6] output.");
+         Print("AUTOPSY X ONNX: rejected model, expected rank-2 float tensors with compatible [1,12] input and [1,2] output.");
          Release();
          return(false);
         }
@@ -272,14 +268,9 @@ public:
 
       prediction.available=true;
       prediction.barTime=featureBarTime;
-      // Output contract v2: direction at 10 bars, direction at 20 bars,
-      // then shared trend, continuation, reversal and execution diagnostics.
+      // Output contract v3: separately supervised 10-bar and 20-bar direction.
       prediction.directionUp10Probability=output[0];
       prediction.directionUp20Probability=output[1];
-      prediction.trendingRegimeProbability=output[2];
-      prediction.continuationProbability=output[3];
-      prediction.reversalProbability=output[4];
-      prediction.executionDifficultyProbability=output[5];
       prediction.reason="SHADOW_PREDICTION_VALID";
 
       if(cacheIndex<0)
