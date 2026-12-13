@@ -179,11 +179,12 @@ def test_pretrade_allowed_checks_every_required_hard_gate():
     required_checks = [
         "m_killed", "DailyLossLimitBreached", "WeeklyLossLimitBreached",
         "ConsecutiveLossLimitBreached", "ExecutionFailureLimitBreached",
-        "m_maxOpenPositions", "m_maxExposureLots", "m_maxSpreadPts",
-        "MarginUsageAcceptable",
+        "m_maxSpreadPts", "MarginUsageAcceptable",
     ]
     missing = [c for c in required_checks if c not in body]
     assert not missing, f"PreTradeAllowed() is missing expected gate(s): {missing}"
+    assert "m_maxOpenPositions" not in text and "m_maxPositionsPerSymbol" not in text
+    assert "m_maxExposureLots" not in text and "m_maxDirectionalExposureLots" not in text
 
 
 def test_no_import_or_webrequest_anywhere_in_mql5():
