@@ -453,7 +453,6 @@ input int            InpMaxExecRetries          = 2;        // Legacy compatibil
 input group "=== LIVE EXECUTION QUALITY ===";
 input int             InpMaxFillLatencyMs        = 800;     // Fill considered "slow" past this, ms
 input int             InpMaxConsecutivePoorFills = 4;       // Kill switch after this many consecutive slow/high-slippage fills
-input int             InpMaxModifyFailures       = 3;       // Force-exit a position after this many failed SL/TP modifies
 
 input group "=== STATISTICS / GATE ===";
 input int            InpMinTradesForGateSignal  = 20;      // Min trades before the gate reports anything but INSUFFICIENT_DATA
