@@ -63,7 +63,7 @@ enum ENUM_AX_RISK_PROFILE
 input group "=== MODE ===";
 input ENUM_AX_RISK_PROFILE InpRiskProfile = AX_RISK_PROFILE_MEDIUM; // High profile may request Full Margin, subject to every qualification and broker-safety gate
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Aggression mode
-input double         InpExtremeRiskPercent      = 2.0;                // EXTREME mode risk % per trade (hard-capped at 2.0)
+input double         InpExtremeRiskPercent      = 2.0;                // EXTREME mode base sizing input; no fixed percentage ceiling
 
 input group "=== SNIPER ENTRY (PRECISION TIMING) ===";
 input bool            InpUseSniperEntry           = true; // Wait for a precise pullback-then-resume before entering, instead of firing immediately
@@ -1498,12 +1498,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    SAxAccountRiskSnapshot postFillRisk;
    bool postFillScanOk=(g_accountRisk.Scan(postFillRisk) && postFillRisk.exposureKnown);
    bool distributedSettlementOk=true;
-   bool distributedWithinCap=true;
+   bool distributedSnapshotAccepted=true;
    string settlementError="";
    if(postFillScanOk && distributedReservationActive)
      {
       if(!g_distributedRiskCoordinator.Settle(distributedReservationId,distributedInstanceId,
-                                               postFillRisk,distributedWithinCap,settlementError))
+                                               postFillRisk,distributedSnapshotAccepted,settlementError))
         {
          distributedSettlementOk=false;
          g_accountRiskIntegrityLock=true;
@@ -1514,7 +1514,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          distributedReservationActive=false;
      }
 
-   if(!postFillScanOk || (postFillScanOk && !distributedWithinCap))
+   if(!postFillScanOk || (postFillScanOk && !distributedSnapshotAccepted))
      {
       g_accountRiskIntegrityLock=true;
       string postFillReason=postFillRisk.failureReason;
@@ -1771,10 +1771,10 @@ int OnInit(void)
          return(INIT_FAILED);
         }
       SAxAccountRiskSnapshot startupRisk;
-      bool startupWithinCap=false;
+      bool startupSnapshotAccepted=false;
       if(!g_accountRisk.Scan(startupRisk) || !startupRisk.exposureKnown ||
-         !g_distributedRiskCoordinator.Reconcile(startupRisk,startupWithinCap,coordinatorInitError) ||
-         !startupWithinCap)
+         !g_distributedRiskCoordinator.Reconcile(startupRisk,startupSnapshotAccepted,coordinatorInitError) ||
+         !startupSnapshotAccepted)
         {
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: startup reconciliation failed; LIVE mode refused (%s).",
                      coordinatorInitError);
@@ -2007,10 +2007,10 @@ void OnTick(void)
         }
       else
         {
-         bool distributedWithinCap=true;
+         bool distributedSnapshotAccepted=true;
          string distributedReconcileError="";
          bool distributedReconciled=(InpExecutionMode!=AX_EXEC_LIVE ||
-            g_distributedRiskCoordinator.Reconcile(transactionRisk,distributedWithinCap,distributedReconcileError));
+            g_distributedRiskCoordinator.Reconcile(transactionRisk,distributedSnapshotAccepted,distributedReconcileError));
          if(!distributedReconciled)
            {
             g_accountRiskIntegrityLock=true;
@@ -2021,7 +2021,7 @@ void OnTick(void)
          else
            {
             g_accountRiskReconciliationPending=false;
-            if(!distributedWithinCap)
+            if(!distributedSnapshotAccepted)
               {
                g_accountRiskIntegrityLock=true;
                PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central broker snapshot was not accepted; observed stop risk=%.2f; new entries locked.",
