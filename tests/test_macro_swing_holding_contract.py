@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "MQL5/Include/AutopsyX/MacroSwingHoldingIntelligence.mqh"
 ADAPTER = ROOT / "MQL5/Include/AutopsyX/MacroSwingBridgeAdapter.mqh"
 REGISTRY = ROOT / "MQL5/Include/AutopsyX/MultiSymbolMacroHoldingRegistry.mqh"
+TREND = ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh"
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 
 
@@ -16,6 +17,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         cls.source = HEADER.read_text(encoding="utf-8-sig")
         cls.adapter = ADAPTER.read_text(encoding="utf-8-sig")
         cls.registry = REGISTRY.read_text(encoding="utf-8-sig")
+        cls.trend = TREND.read_text(encoding="utf-8-sig")
         cls.ea = EA.read_text(encoding="utf-8-sig")
 
     def test_header_guard_and_observational_scope(self):
@@ -101,6 +103,15 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("assessment.opposingScore>=1.0", self.source)
         self.assertIn("assessment.opposingScore>assessment.supportingScore*1.5", self.source)
         self.assertIn("AX_EXIT_MACRO_STRUCTURE_REVERSAL", self.ea)
+
+    def test_neutral_or_missing_timeframes_never_count_as_opposition(self):
+        self.assertIn("w1Snapshot.bias==AX_W1_BEARISH", self.trend)
+        self.assertIn("d1Snapshot.bias==AX_D1_BEARISH", self.trend)
+        self.assertIn("h4Bias==AX_DIR_SELL", self.trend)
+        self.assertIn("w1Snapshot.bias==AX_W1_BULLISH", self.trend)
+        self.assertIn("d1Snapshot.bias==AX_D1_BULLISH", self.trend)
+        self.assertIn("h4Bias==AX_DIR_BUY", self.trend)
+        self.assertIn("availableStructureCount!=3", self.ea)
 
 
 if __name__ == "__main__":
