@@ -457,7 +457,10 @@ void TryEntryA()
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
    if(OpenModuleOrder(InpMagicA,dir,lots,stop,"MODULE_A_INITIAL"))
-      GlobalVariableSet(RKey(InpMagicA),actualRisk);
+     {
+      double filledRisk=MoneyRiskForLots(dir,g_trade.ResultVolume(),g_trade.ResultPrice(),stop);
+      if(filledRisk>0.0 && filledRisk<DBL_MAX) GlobalVariableSet(RKey(InpMagicA),filledRisk);
+     }
   }
 
 void TryEntryB()
@@ -475,7 +478,10 @@ void TryEntryB()
    double actualRisk=MoneyRiskForLots(dir,lots,entry,stop);
    if(actualRisk>riskMoney+0.01) return;
    if(OpenModuleOrder(InpMagicB,dir,lots,stop,"MODULE_B_INITIAL"))
-      GlobalVariableSet(RKey(InpMagicB),actualRisk);
+     {
+      double filledRisk=MoneyRiskForLots(dir,g_trade.ResultVolume(),g_trade.ResultPrice(),stop);
+      if(filledRisk>0.0 && filledRisk<DBL_MAX) GlobalVariableSet(RKey(InpMagicB),filledRisk);
+     }
   }
 
 int CountModuleBaskets()
@@ -507,6 +513,7 @@ int OnInit()
       InpMaxAddsA<0 || InpMaxAddsB<0 || InpMaxTotalLotsA<=0.0 || InpMaxTotalLotsB<=0.0 ||
       InpInitialRiskPercentA<=0.0 || InpInitialRiskPercentB<=0.0 ||
       InpAddRiskBudgetPercentA<=0.0 || InpAddRiskBudgetPercentB<=0.0 ||
+      InpMaxOpenBasketsPerSymbol<1 || InpMaxOpenBasketsPerSymbol>2 || InpMagicA==InpMagicB ||
       InpOversoldLevelB>=InpOverboughtLevelB || InpOversoldLevelB<-100.0 || InpOverboughtLevelB>0.0)
       return(INIT_PARAMETERS_INCORRECT);
    if(InpRequireHedgingAccount &&
