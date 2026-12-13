@@ -40,7 +40,10 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
     def test_no_fixed_target_or_holding_clock_and_no_partial_profit_exit(self):
         self.assertIn("InpDynamicTpRR             = 0.0", EA)
         self.assertIn("InpMaxHoldSeconds          = 0", EA)
-        self.assertIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS false", EA)
+        self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
+        self.assertNotIn("void AxExecutePartialClose(", EA)
+        self.assertNotIn("g_exec.ClosePartial(", EA)
+        self.assertIn("AxRetryPendingPartialClose();", EA)
 
     def test_initial_broker_protective_stop_is_preserved(self):
         self.assertIn("InpEmergencySlPoints", EA)
