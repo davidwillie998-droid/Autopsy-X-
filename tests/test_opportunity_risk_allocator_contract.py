@@ -20,9 +20,9 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("candidate.score=score;", self.selector)
 
     def test_allocator_uses_evidence_not_win_probability(self):
-        self.assertIn("0.50*directionalStrength", self.allocator)
-        self.assertIn("0.30*separationStrength", self.allocator)
-        self.assertIn("0.20*confidenceStrength", self.allocator)
+        self.assertIn("0.60*directionalStrength", self.allocator)
+        self.assertIn("0.40*separationStrength", self.allocator)
+        self.assertIn("0.00*confidenceStrength", self.allocator)
         self.assertIn("not win probabilities", self.allocator.lower())
 
     def test_all_entry_and_pyramid_paths_allocate_before_monetary_sizing(self):
@@ -44,7 +44,7 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("remainingCapacity*opportunityAllocation", self.ea)
         self.assertIn("CalculateKnownRemainingRiskMoney", self.ea)
 
-    def test_hybrid_monetary_sizer_remains_volume_authority(self):
+    def test_monetary_stop_distance_sizer_remains_volume_authority(self):
         self.assertIn("CalculateLotSizeFromMoney(", self.ea)
         self.assertIn("OrderCalcProfit", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
         self.assertIn("NormalizeVolume", (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8"))
