@@ -19,6 +19,8 @@ on:
       - 'tests/test_flipdemon_*.py'
       - 'tests/test_flipdemon_model_wiring_contract.py'
       - 'tests/test_onnx_shadow_contract.py'
+      - 'python/autopsy_research/onnx_features.py'
+      - 'python/tests/test_onnx_features.py'
       - 'tests/test_adaptive_survival_capacity_contract.py'
       - 'tests/test_adaptive_monetary_lot_sizing_contract.py'
       - 'tests/test_execution_stress_estimator_contract.py'
@@ -212,6 +214,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_swing_holding_authority_contract.py' -v
       - name: Run ONNX shadow inference contracts
         run: python -m unittest discover -s tests -p 'test_onnx_shadow_contract.py' -v
+      - name: Run ONNX feature schema tests
+        run: PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_onnx_features.py' -v
       - name: Run adaptive sizing reference tests
         run: python -m unittest discover -s tests -p 'test_flipdemon_*.py' -v
       - name: Run adaptive survival-capacity source contracts
