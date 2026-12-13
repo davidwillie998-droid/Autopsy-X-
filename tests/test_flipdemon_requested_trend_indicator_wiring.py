@@ -13,8 +13,9 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
     def test_ten_method_multi_timeframe_ma_is_closed_bar_and_detects_reversal(self):
         for method in ("BuildEMA", "BuildWMA", "BuildMA", "EvaluateTimeframe"):
             self.assertIn(method, MTF)
-        for ma in ("SMA", "EMA", "DEMA", "TEMA", "WMA", "VWMA", "HMA", "LSMA", "ALMA", "T3"):
-            self.assertIn(ma, EA)
+        for method in range(10):
+            self.assertIn(f"if(method=={method})", MTF)
+        self.assertIn("for(int method=0;method<10;method++)", MTF)
         self.assertIn("reversalDirection", MTF)
         self.assertIn("m_lastExecutionBar", MTF)
         self.assertIn("CopyRates(m_symbol,tf,1,m_historyBars,rates)", MTF)
