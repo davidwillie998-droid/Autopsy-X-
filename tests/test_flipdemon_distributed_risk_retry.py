@@ -338,7 +338,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
 
     def test_ambiguous_market_retcode_is_not_retried(self):
         retry = self.execution[
-            self.execution.index("bool              RetryableRetcode"):
+            self.execution.index("bool              RequiresFreshQuote"):
             self.execution.index("bool              AmbiguousRetcode")
         ]
         self.assertNotIn("TRADE_RETCODE_TIMEOUT", retry)
