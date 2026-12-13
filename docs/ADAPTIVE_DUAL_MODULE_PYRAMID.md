@@ -62,7 +62,7 @@ Module A and Module B use separate magic numbers, indicator handles, initial-R t
 - Open risk is calculated from each position's broker-side stop and converted to R using the stored initial 1R. The log reports open risk in R and as a percentage of current equity.
 - Lot sizing uses current equity, symbol-aware `OrderCalcProfit`, broker volume minimum/maximum/step, and the protective stop. It does not use a fixed account-balance amount.
 - Add multipliers are sizing targets only. The risk budget and lot caps can reduce an add or reject it.
-- Spread and daily-loss checks gate new orders. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
+- Spread and the shared account/server daily-loss lock gate new orders. A missing server timestamp fails closed rather than resetting the daily baseline. Swap and deal commission/fees are included in basket net and break-even estimates when enabled.
 - Break-even stop changes are requests to the broker. Freeze/stops levels, market closure, execution rejection, gaps and slippage can prevent the intended protection or cause realized loss to exceed modeled stop risk.
 - A durable terminal-global order-intent journal is flushed before each broker request. Startup reconciliation compares the recorded direction, requested volume, prior exposure and current positions. Ambiguous or incomplete recovery leaves execution quarantined.
 - Each synchronous order response is reconciled against the live position count and volume for that symbol, magic number and direction. Initial entries are also capped by the module's configured total-lot limit. Confirmed initial 1R is persisted inside the order-confirmation path, before the journal is cleared.
