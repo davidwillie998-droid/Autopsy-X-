@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                             ReflexiveMetrics.mqh |
-//|  Observational reflexive-state snapshot using existing AX engines|
-//|  No order submission, permission override, or risk authority.     |
+//|  Reflexive-state snapshot using existing AX engines.             |
+//|  Bounded score evidence only; no order or risk authority.         |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_REFLEXIVEMETRICS_MQH
