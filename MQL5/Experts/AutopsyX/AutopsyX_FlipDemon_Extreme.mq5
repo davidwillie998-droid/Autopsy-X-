@@ -502,7 +502,7 @@ string AxBuildEntryReason(const SAxScore &score,const ENUM_AX_DIR dir)
 //--- builds a trade record from the current position state; does NOT touch g_posState or file it ---
 SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProfit,const double commission,
                                    const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,
-                                   const double lotsForRecord,const bool isPartial)
+                                   const double lotsForRecord)
   {
    SAxTradeRecord rec;
    rec.ticket        = g_posState.ticket;
@@ -528,10 +528,8 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
    rec.commission    = commission;
    rec.swap          = swap;
    rec.netProfit     = grossProfit+commission+swap;
-   // a partial is never itself the flip's outcome - only the leg's eventual full close is,
-   // so tag it flipSeq=0 to keep it out of CORRECT_FLIP/FALSE_FLIP classification entirely
-   rec.flipSeq       = isPartial ? 0 : g_posState.flipSeq;
-   rec.isPartial     = isPartial;
+   rec.flipSeq       = g_posState.flipSeq;
+   rec.isPartial     = false; // New runtime records are always complete position outcomes.
    rec.afeCapitalState   = g_posState.afeCapitalState;
    rec.afeRiskOfRuinPct  = g_posState.afeRiskOfRuinPct;
    rec.afeExpectedValueR = g_posState.afeExpectedValueR;
@@ -539,14 +537,9 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
    rec.afeRiskMultiplier = g_posState.afeRiskMultiplier;
    rec.impactCostPct     = g_posState.impactCostPct;
 
-   //--- R-multiple (Journal v2, spec section 27) - only computed for a full close, never a partial  ---
-   //--- slice (a partial's netProfit isn't the whole original risk's outcome, and GetDatasetRecords  ---
-   //--- excludes isPartial records from Monte Carlo/Kelly input anyway, so 0 here is correct, not a   ---
-   //--- placeholder). Uses g_posState.originalSlPrice - the AS-PLACED stop, never mutated by break-   ---
-   //--- even/trailing - so this is always measured against the true original risk, same invariant    ---
-   //--- the existing partial-take-profit R-multiple trigger already relies on. ---
+   // R-multiple is measured against the original protective stop as placed at entry.
    rec.rMultiple = 0.0;
-   if(!isPartial && g_posState.originalSlPrice>0)
+   if(g_posState.originalSlPrice>0)
      {
       double riskPricePts = MathAbs(g_posState.entryPrice-g_posState.originalSlPrice);
       double tickSize = g_md.TickSize();
@@ -568,7 +561,7 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
 void AxFinalizeTrade(const double closePrice,const double grossProfit,const double commission,
                       const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,const ulong lastDealTicket)
   {
-   SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots,false);
+   SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots);
 
    g_autopsy.RecordTrade(rec);
    // Persist the exit-side registry update before clearing in-memory campaign state. A failed
@@ -1456,9 +1449,7 @@ void AxReconcileExistingPosition(void)
    g_posState.vwapAlignedAtEntry = false;
 
    // baseline to any OUT deals that already happened on this position before this EA session
-   // started (e.g. a partial close from before a restart), so they are never re-reported -
-   // and if any such deal exists, a partial must already have fired (the position is still
-   // open, so a full close would have left PositionSelect() false above) - never re-arm it
+   // started, so they are never re-reported.
    double rClosePrice=0,rGross=0,rComm=0,rSwap=0; datetime rTime=0; ulong rLastTicket=0;
    bool priorDealFound = AxFetchCloseFinancials(g_posState.ticket,0,rClosePrice,rGross,rComm,rSwap,rTime,rLastTicket);
    // A history high-water mark is NOT proof that earlier exit deals were durably journaled.
