@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                      ExecutionAnomalyMonitor.mqh |
-//| Bounded broker-response anomaly surveillance. Observational only.|
+//| Bounded broker-response surveillance and entry circuit breaker. |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_EXECUTION_ANOMALY_MONITOR_MQH
