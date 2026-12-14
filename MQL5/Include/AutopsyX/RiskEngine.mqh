@@ -102,7 +102,7 @@ public:
       m_dailyLockout=false; m_weeklyLockout=false; m_tradeTimeCount=0; m_killed=false;
      }
 
-   void              Configure(const double riskPercent,const double dailyLossLimitPercent,
+   void              Configure(const double dailyLossLimitPercent,
                                 const int maxConsecutiveLosses,
                                 const int maxFlipsPerDay,
                                 const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
@@ -111,8 +111,7 @@ public:
                                 const double weeklyLossLimitPercent=15.0,
                                 const int maxExecutionFailures=5)
      {
-      // Legacy percentage parameter is retained only for API compatibility. It is ignored.
-        m_dailyLossLimitPercent     = dailyLossLimitPercent;
+      m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
