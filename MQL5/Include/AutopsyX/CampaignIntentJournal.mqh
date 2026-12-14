@@ -21,6 +21,7 @@ struct SAxCampaignIntent
    double   riskBudgetMoney;
    datetime createdAt;
    ulong    orderTicket;
+   string   reservationId;
    string   status; // PREPARED, BOUND, REJECTED
   };
 
