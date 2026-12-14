@@ -56,10 +56,13 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("FindByRequestId(const uint requestId", self.registry)
         self.assertIn("m_journals[i].FindByRequestId(requestId,candidate)", self.registry)
 
-    def test_async_submission_is_not_misrepresented_as_implemented(self):
+    def test_async_adapter_is_explicit_and_does_not_change_legacy_sync_mode(self):
         engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionEngine.mqh").read_text(encoding="utf-8")
         self.assertIn("m_trade.SetAsyncMode(false);", engine)
-        self.assertNotIn("OrderSendAsync(", engine)
+        self.assertIn("bool              SubmitMarketAsync(", engine)
+        self.assertIn("OrderSendAsync(request,result)", engine)
+        self.assertIn("intentRegistry.AttachRequestId(symbol,intentId,result.request_id)", engine)
+        self.assertIn("request queued for broker processing", engine)
 
 
 if __name__ == "__main__":
