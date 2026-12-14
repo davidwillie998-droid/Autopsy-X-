@@ -705,10 +705,18 @@ public:
                   "\"reservationId\":\""+JsonEscape(reservationId)+"\","+
                   "\"instanceId\":\""+JsonEscape(instanceId)+"\"}";
       if(!Post("/risk/release",body,response,error)) return(false);
+      // The server commits the release before the terminal receives its
+      // response. After a crash, the same release request is intentionally
+      // replayed. The ledger reports released:false/status:released for that
+      // already-completed transition; accept only that exact terminal state.
       if(!JsonTrue(response,"released"))
         {
-         error="DISTRIBUTED_RISK_RELEASE_REJECTED "+response;
-         return(false);
+         string releaseStatus="";
+         if(!JsonString(response,"status",releaseStatus) || releaseStatus!="released")
+           {
+            error="DISTRIBUTED_RISK_RELEASE_REJECTED "+response;
+            return(false);
+           }
         }
       if(m_journalPending && m_pendingReservationId==reservationId &&
          !ClearPendingJournal())
