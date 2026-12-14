@@ -4865,7 +4865,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
          requireDistributedReservations,survivalSnapshotMaximumAge,
          finalGrossSurvivalCapacityMoney,finalRemainingNewRiskMoney,
-         finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason))
+         finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason,
+          (InpExecutionMode==AX_EXEC_LIVE)))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON FINAL MONETARY GATE BLOCK: survival snapshot unavailable (%s).",
