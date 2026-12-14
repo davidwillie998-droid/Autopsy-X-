@@ -27,6 +27,16 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('ORDER_SL', JOURNAL)
         self.assertIn('tokenMatches!=1', JOURNAL)
 
+    def test_trade_request_callback_correlates_durable_async_request_ids(self):
+        callback = EA[EA.index("void OnTradeTransaction("):]
+        self.assertIn("result.request_id>0", callback)
+        self.assertIn("FindByRequestId(result.request_id", callback)
+        self.assertIn("requestIntent.symbol==request.symbol", callback)
+        self.assertIn("requestIntent.requestId==result.request_id", callback)
+        self.assertIn("requestIntent.requestedVolume", callback)
+        self.assertIn("Fill and protection verification remain pending", callback)
+        self.assertIn("g_campaignIntentRecoveryBlocked=true;", callback)
+
     def test_order_submission_is_bracketed_by_prepare_and_broker_binding(self):
         prepare = EA.index("g_multiSymbolCampaignIntentRegistry.CreateIntent(preparedCampaignIntent)")
         submit = EA.index("g_exec.OpenMarket(_Symbol,dir,lots,slPrice,tpPrice,brokerIntentComment")
