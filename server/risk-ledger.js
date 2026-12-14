@@ -349,11 +349,28 @@ export function openRiskLedger(path, {
     return transaction(db, () => {
       const reservation = db.prepare('SELECT * FROM risk_reservations WHERE reservation_id=? AND account_key=?')
         .get(reservationId, identity.accountKey);
-      if (!reservation || reservation.status !== 'active') {
-        fail(409, 'RESERVATION_NOT_ACTIVE', 'Only an active reservation can be settled. Expiry alone does not prove an order outcome.');
+      if (!reservation) {
+        fail(404, 'RESERVATION_NOT_FOUND', 'Reservation was not found for this account.');
       }
       if (String(input?.instanceId ?? '').trim() !== reservation.instance_id) {
         fail(403, 'RESERVATION_OWNER_MISMATCH', 'Only the originating terminal instance may settle this reservation.');
+      }
+      if (reservation.status === 'settled') {
+        // The first settlement may have committed while its HTTP response was
+        // lost. Accept a retry for this exact reservation owner, but require a
+        // fresh broker snapshot and report current capacity without settling twice.
+        const snapshot = storeSnapshot(identity, input, now);
+        if (snapshot.duplicate || snapshot.snapshotAtMs <= reservation.created_at_ms) {
+          fail(409, 'POST_FILL_SNAPSHOT_NOT_NEW', 'Settlement replay requires a new broker snapshot captured after the reservation.');
+        }
+        return { ok: true, settled: true, duplicate: true, status: 'settled',
+          withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
+          brokerRiskMoney: snapshot.brokerRiskMoney, survivalBudgetMoney: snapshot.survivalBudgetMoney,
+          hardCapMoney: snapshot.hardCapMoney,
+          remainingRiskMoney: Math.max(0, snapshot.hardCapMoney - snapshot.brokerRiskMoney) };
+      }
+      if (reservation.status !== 'active') {
+        fail(409, 'RESERVATION_NOT_ACTIVE', 'Only an active reservation can be settled. Expiry alone does not prove an order outcome.');
       }
       const snapshot = storeSnapshot(identity, input, now);
       if (snapshot.duplicate || snapshot.snapshotAtMs <= reservation.created_at_ms) {
@@ -361,7 +378,8 @@ export function openRiskLedger(path, {
       }
       db.prepare(`UPDATE risk_reservations SET status='settled',updated_at_ms=?
         WHERE reservation_id=? AND status='active'`).run(now, reservationId);
-      return { ok: true, settled: true, withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
+      return { ok: true, settled: true, duplicate: false, status: 'settled',
+        withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
         brokerRiskMoney: snapshot.brokerRiskMoney, survivalBudgetMoney: snapshot.survivalBudgetMoney,
         hardCapMoney: snapshot.hardCapMoney,
         remainingRiskMoney: Math.max(0, snapshot.hardCapMoney - snapshot.brokerRiskMoney) };
