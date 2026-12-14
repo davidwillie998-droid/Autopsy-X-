@@ -32,6 +32,8 @@ class AccountFlipOutcomeCalibrationTests(unittest.TestCase):
         self.assertIn('rate=(double)wins/(double)samples;', TRACKER)
         self.assertIn('targetMultipleBucket', TRACKER)
         self.assertIn('qualityBand', TRACKER)
+        self.assertIn('horizonDays==horizonDays', TRACKER)
+        self.assertIn('m_targetWindowMaxDays,', ENGINE)
 
     def test_active_episode_survives_restart_and_is_not_restarted_by_new_signal(self):
         self.assertIn('m_outcomes.HasActiveEpisode()', ENGINE)
@@ -43,6 +45,10 @@ class AccountFlipOutcomeCalibrationTests(unittest.TestCase):
         self.assertIn('m_outcomes.Init(magic)', ENGINE)
         self.assertIn('m_outcomes.Observe()', ENGINE)
         self.assertIn('m_outcomes.Deinit()', ENGINE)
+
+    def test_target_completion_uses_realized_balance_not_unrealized_peak(self):
+        self.assertIn('m_targetReached=(AccountInfoDouble(ACCOUNT_BALANCE)>=m_targetEquity);', ENGINE)
+        self.assertIn('if(balance>=m_activeTarget)', TRACKER)
 
     def test_empirical_rate_is_reported_as_historical_not_forecast(self):
         self.assertIn('EmpiricalTargetRate', ENGINE)
