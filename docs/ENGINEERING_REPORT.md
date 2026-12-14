@@ -16,23 +16,26 @@ index and the verdict, not a duplicate.
 
 ---
 
-## Section A summary — Risk Invariant Audit: PASS
+## Current status on the removal branch
 
-`CRiskEngine`'s risk-per-trade clamp (0.05%-2.0% of equity, write-once at
-`Configure()`) holds end-to-end through `CAdaptiveFlipEngine`'s sizing
-multiplier and every `.mq5` call site. Traced worst-case per path, not
-inferred from architecture description: the AFE multiplier is applied to
-the lot size (never to the risk percent, never as a divisor), the AFE
-scaler is bounded `<=1.0` by four independent mechanisms, and no
-reciprocal/`1/x` path exists anywhere `afeRiskMultiplier` is used.
+This historical report is superseded by the source changes on
+`fix/remove-fixed-risk-and-legacy-exits`. Its earlier claim that risk was
+hard-clamped to 0.05%-2.0% is no longer current. The universal 2% clamp and
+aggregate percentage ceiling have been removed. The account exposure
+calculator observes broker-confirmed stop risk and no longer rejects a
+proposal against a fixed per-entry or account-wide percentage ceiling.
 
-One finding, already fixed (commit `bfd079e`, ahead of the audit
-writeup): `CalculateLotSize()`'s broker-volume normalization ran before
-the `m_maxExposureLots` exposure clamp, not after, so a non-step-aligned
-configured exposure cap could have produced a non-broker-valid return
-value. Latent under the default config (`1.0`, which is step-aligned for
-virtually every broker), not live — fixed regardless, so the guarantee no
-longer depends on the config being well-behaved.
+The legacy break-even, trailing-stop, partial-profit and maximum-hold exit
+paths have been removed from the active EA path. Configurable open-position,
+gross-lot and directional-lot admission ceilings have also been removed.
+
+This does not establish completed adaptive lot intelligence or multi-ticket
+execution. The base lot calculation remains percentage-derived, and the
+main EA still has one runtime position state. Multi-position execution must
+remain blocked until independent ticket lifecycle, netting aggregation,
+hedging recovery and campaign reconciliation are implemented and tested.
+Native MetaEditor compilation and broker-side Strategy Tester evidence remain
+outstanding.
 
 ## Section B summary — Module Wiring Map
 
