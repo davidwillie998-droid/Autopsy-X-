@@ -32,7 +32,7 @@ class AsyncSubmissionAdapterTests(unittest.TestCase):
 
     def test_queued_request_is_never_reported_as_a_confirmed_fill(self):
         method = EXECUTION[EXECUTION.index("bool              SubmitMarketAsync"):EXECUTION.index("// Verify broker-retained protection")]
-        self.assertIn("request queued for broker processing", method)
+        self.assertIn("FLIPDEMON ASYNC SUBMISSION QUEUED", method)
         self.assertIn("No order ticket, deal ticket, fill price or position is inferred", method)
         self.assertNotIn("ConfirmMarketOrder", method)
         self.assertNotIn("EnsurePostFillProtection", method)
