@@ -29,7 +29,7 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertLess(create, submit)
 
     def test_request_id_is_durable_and_recoverable(self):
-        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 2", self.journal)
+        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 3", self.journal)
         self.assertIn("uint     requestId;", self.journal)
         self.assertIn('WriteEvent(item,"REQUEST")', self.journal)
         self.assertIn("FindByRequestId(const uint requestId", self.journal)
@@ -37,8 +37,18 @@ class AsyncIntentFoundationTests(unittest.TestCase):
 
     def test_schema_one_journals_remain_readable(self):
         self.assertIn("fileHeader!=Header(1)", self.journal)
+        self.assertIn("fileHeader!=Header(2)", self.journal)
+        self.assertIn("recordSchema==2 && fieldCount!=21", self.journal)
         self.assertIn("recordSchema!=1", self.journal)
         self.assertIn("(fieldCount==20)?f[18]:f[17]", self.journal)
+
+    def test_broker_response_code_and_order_ticket_are_persisted(self):
+        self.assertIn("uint     requestRetcode;", self.journal)
+        self.assertIn("ulong    requestOrderTicket;", self.journal)
+        self.assertIn('WriteEvent(item,"ACK")', self.journal)
+        self.assertIn("AttachRequestResponse(const string intentId", self.journal)
+        self.assertIn("item.requestOrderTicket", self.journal)
+        self.assertIn("item.requestRetcode", self.journal)
 
     def test_portfolio_registry_exposes_request_correlation(self):
         self.assertIn("AttachRequestId(const string symbol", self.registry)
