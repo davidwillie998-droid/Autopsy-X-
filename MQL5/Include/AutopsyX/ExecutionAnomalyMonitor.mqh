@@ -24,6 +24,9 @@ private:
    ulong    m_lastOrder;
    datetime m_lastEventTime;
    bool     m_quarantineActive;
+   bool     m_enabled;
+   int      m_windowSeconds;
+   int      m_quarantineThreshold;
 
    bool IsSuccess(const uint retcode) const
      {
@@ -67,8 +70,50 @@ public:
       m_lastOrder=0;
       m_lastEventTime=0;
       m_quarantineActive=false;
+      m_enabled=true;
+      m_windowSeconds=AX_EXEC_ANOMALY_WINDOW_SECONDS;
+      m_quarantineThreshold=AX_EXEC_ANOMALY_QUARANTINE_THRESHOLD;
       for(int i=0;i<AX_EXEC_ANOMALY_CAPACITY;i++) m_criticalTimes[i]=0;
      }
+
+   bool Configure(const bool enabled,const int threshold,const int windowSeconds)
+     {
+      if(threshold<1 || threshold>AX_EXEC_ANOMALY_CAPACITY ||
+         windowSeconds<1 || windowSeconds>3600)
+         return(false);
+      m_enabled=enabled;
+      m_quarantineThreshold=threshold;
+      m_windowSeconds=windowSeconds;
+      m_quarantineActive=false;
+      m_criticalHead=0;
+      m_criticalCount=0;
+      for(int i=0;i<AX_EXEC_ANOMALY_CAPACITY;i++) m_criticalTimes[i]=0;
+      return(true);
+     }
+
+   // Entry-only circuit breaker. Existing positions and protective exits are
+   // deliberately not blocked while broker transport is degraded.
+   bool CanSubmitNewEntry(const datetime now,string &reason) const
+     {
+      reason="";
+      if(!m_enabled) return(true);
+      if(now<=0)
+        {
+         reason="EXECUTION_GUARD_CLOCK_UNAVAILABLE";
+         return(false);
+        }
+      if(IsQuarantineActive(now))
+        {
+         reason=StringFormat("EXECUTION_TRANSPORT_QUARANTINE_%d_FAILURES_WITHIN_%d_SECONDS",
+                             m_quarantineThreshold,m_windowSeconds);
+         return(false);
+        }
+      return(true);
+     }
+
+   bool Enabled(void) const { return(m_enabled); }
+   int WindowSeconds(void) const { return(m_windowSeconds); }
+   int QuarantineThreshold(void) const { return(m_quarantineThreshold); }
 
    // Observe only completed request callbacks. This class never submits, modifies,
    // retries or closes orders. The rolling quarantine is diagnostic evidence for
@@ -95,7 +140,7 @@ public:
          if(m_criticalCount<AX_EXEC_ANOMALY_CAPACITY) m_criticalCount++;
         }
 
-      bool shouldQuarantine=(CriticalEventsInWindow(observedAt)>=AX_EXEC_ANOMALY_QUARANTINE_THRESHOLD);
+      bool shouldQuarantine=(m_enabled && CriticalEventsInWindow(observedAt)>=m_quarantineThreshold);
       bool newlyQuarantined=(shouldQuarantine && !m_quarantineActive);
       m_quarantineActive=shouldQuarantine;
       return(newlyQuarantined);
