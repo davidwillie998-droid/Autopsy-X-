@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "FlipDemon Extreme HFT"
 #property link      ""
-#property version   "1.00"
+#property version   "1.01"
 #property strict
 
 #include <AutopsyX/Defs.mqh>
@@ -138,9 +138,8 @@ input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Complete
 input int InpPortfolioCorrelationLookback = 64; // Historical bars requested per instrument
 input int InpPortfolioCorrelationMinimumSamples = 32; // Minimum timestamp-matched returns required
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
-input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression and stop-risk sizing mode
+input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression only; never a fixed risk percentage
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
-input double         InpExtremeRiskPercent      = 5.0;                // Legacy base-size input; monetary survival approval remains independent
 input group "=== MARKET-CLASS EXECUTION POLICY ===";
 input double InpForexMaxSpreadToAtr = 0.10; // Initial configurable threshold, requires broker-specific replay calibration
 input double InpMetalsMaxSpreadToAtr = 0.15;
@@ -418,7 +417,6 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
-input double         InpDynamicTpRR             = 0.0;     // Disabled: profit exits are trend/thesis driven, never a fixed RR target
 input int            InpMaxHoldSeconds          = 0;       // 0 = no time-based exit; trend, structure and protective exits govern holding duration
 input double         InpMaxHoldExtensionMultiplier = 2.0;  // Optional extension multiplier when a positive maximum holding time is configured
 input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
@@ -871,9 +869,9 @@ bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
 
 double AxRiskPercentForMode(void)
   {
-   if(InpMode==AX_MODE_NORMAL)      return(0.5);
-   if(InpMode==AX_MODE_AGGRESSIVE)  return(1.0);
-   return(InpExtremeRiskPercent);
+   // Legacy percentage sizing is intentionally disabled. All live volume is
+   // derived from adaptive account-currency survival capacity and opportunity.
+   return(0.0);
   }
 
 // Margin utilisation is selected independently from strategy aggression and stop-loss risk.
@@ -7538,7 +7536,7 @@ int OnInit(void)
      }
    if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
       Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
-   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
+   g_exit.Configure(InpEmergencySlPoints,0.0,InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
                      InpOpposingExitConfidence,InpUseAtrStops,
                      InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
    // sniper thresholds are configured in points but tracked internally in raw price units
@@ -7825,8 +7823,7 @@ int OnInit(void)
      }
 
    g_engineState = AX_ENGINE_ACTIVE;
-   PrintFormat("AUTOPSY X FLIPDEMON EXTREME initialized on %s | mode=%d | risk=%.2f%%",
-               _Symbol,(int)InpMode,g_risk.RiskPercent());
+   PrintFormat("AUTOPSY X FLIPDEMON EXTREME initialized on %s | mode=%d | sizing=adaptive monetary survival",_Symbol,(int)InpMode);
    return(INIT_SUCCEEDED);
   }
 
@@ -7967,26 +7964,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
             return(false);
            }
         }
-
-      // Chandelier is a closed-bar campaign exit trigger, not a broker stop.
-      // A breach liquidates the complete matching campaign through the durable
-      // full-close ledger. No stop price is modified and no volume is scaled out.
-      if(!decision.shouldExit && live.symbol==_Symbol && InpEnableAdvancedTrendSuite)
-        {
-         g_chandelier.Update(live.direction);
-         double chandelierExitPrice=0.0;
-         double campaignMarketPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
-         if(g_chandelier.Stop(live.direction,chandelierExitPrice) &&
-            campaignMarketPrice>0.0 &&
-            ((live.direction==AX_DIR_BUY && campaignMarketPrice<=chandelierExitPrice) ||
-             (live.direction==AX_DIR_SELL && campaignMarketPrice>=chandelierExitPrice)))
-           {
-            decision.shouldExit=true;
-            decision.reason=AX_EXIT_CHANDELIER_EXIT;
-           }
-        }
-
-      if(decision.shouldExit)
+if(decision.shouldExit)
         {
          campaignExitTriggered=true;
          exitSymbol=live.symbol;
@@ -9275,23 +9253,7 @@ void AxProcessTick(void)
             dec.shouldExit=true;
             dec.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
            }
-         // Chandelier breach closes the full position. It never modifies the
-         // initial broker protective stop and never performs a trailing-stop move.
-         if(!dec.shouldExit && InpEnableAdvancedTrendSuite)
-           {
-            g_chandelier.Update(g_posState.dir);
-            double chandelierExitPrice=0.0;
-            double currentExitPrice=(g_posState.dir==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
-            if(g_chandelier.Stop(g_posState.dir,chandelierExitPrice) &&
-               currentExitPrice>0.0 &&
-               ((g_posState.dir==AX_DIR_BUY && currentExitPrice<=chandelierExitPrice) ||
-                (g_posState.dir==AX_DIR_SELL && currentExitPrice>=chandelierExitPrice)))
-              {
-               dec.shouldExit=true;
-               dec.reason=AX_EXIT_CHANDELIER_EXIT;
-              }
-           }
-         if(dec.shouldExit)
+if(dec.shouldExit)
            {
             AxCloseAndRecord(dec.reason);
            }
