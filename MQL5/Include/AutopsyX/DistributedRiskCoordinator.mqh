@@ -746,6 +746,22 @@ public:
 
    string PendingIntentId(void) const { return(m_pendingIntentId); }
 
+   bool ResolveExactIntentRejection(const string intentId,
+                                    const SAxAccountRiskSnapshot &snapshot,
+                                    string &error)
+     {
+      if(!m_journalPending || intentId=="" || intentId!=m_pendingIntentId ||
+         StringLen(m_pendingReservationId)==0 || !snapshot.exposureKnown ||
+         snapshot.equity<=0.0 || !MathIsValidNumber(snapshot.existingRiskMoney))
+        {
+         error="DISTRIBUTED_RISK_EXACT_INTENT_REJECTION_EVIDENCE_INVALID";
+         return(false);
+        }
+      if(!MarkExecutionRejected(error))
+         return(false);
+      return(Release(m_pendingReservationId,m_pendingInstance,snapshot,error));
+     }
+
    // Resolve only after the caller has reconciled one durable intent, its exact
    // broker order, and every opening deal to terminal broker history.
    bool ResolveExactIntentOutcome(const string intentId,const ulong orderTicket,
