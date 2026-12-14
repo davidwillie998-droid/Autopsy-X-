@@ -297,7 +297,7 @@ public:
       // stop-risk. Do not substitute a historical average-loss percentage or a
       // fixed fallback: ruin and cost-in-R calculations must use the same
       // approved account-currency amount that produced the proposed lots.
-      double riskFrac=stats_RiskFractionEstimate();
+      double riskFrac=ApprovedRiskFraction();
       if(!MathIsValidNumber(riskFrac) || riskFrac<=0.0 || riskFrac>=1.0)
         {
          reasonOut="APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE";
@@ -509,29 +509,21 @@ public:
    bool                  IsEnabled(void)       const { return(m_enabled); }
 
 private:
-   //--- converts a currency cost figure into the same R-multiple units the rest of the EV math     ---
-   //--- uses, dividing by the estimated currency amount actually risked per trade (reusing          ---
-   //--- stats_RiskFractionEstimate rather than a second, competing notion of "risk per trade"). ---
+   // Converts execution cost into R using the exact approved monetary risk
+   // fraction supplied for this candidate, not a historical or fixed proxy.
    double            CostInR(const double costCurrency) const
      {
       if(costCurrency<=0) return(0.0);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       if(equity<=0) return(0.0);
-      double riskAmountCurrency = equity*stats_RiskFractionEstimate();
+      double riskAmountCurrency = equity*ApprovedRiskFraction();
       if(riskAmountCurrency<=0) return(0.0);
       return(costCurrency/riskAmountCurrency);
      }
 
-   //--- estimates the fraction of equity actually risked per trade, for the risk-of-ruin "loss-   ---
-   //--- equivalents to reach ruin" calculation. Falls back to a conservative 1% assumption before  ---
-   //--- there's a real risk-percent reading available to this class (it deliberately doesn't take  ---
-   //--- CRiskEngine as a dependency - risk percent is read from the stats snapshot's own trade      ---
-   //--- history where possible so this class stays a pure function of score+stats+fills, easy to   ---
-   //--- reason about and test in isolation) ---
-   // The live EA must supply the approved monetary stop-risk fraction before
-   // this engine evaluates a candidate. Historical average loss is not a
-   // substitute for the current ticket's approved risk budget.
-   double            stats_RiskFractionEstimate(void) const
+   // Returns only the current candidate's approved monetary risk fraction.
+   // Unknown sizing state is zero and is rejected by Evaluate().
+   double            ApprovedRiskFraction(void) const
      {
       if(!MathIsValidNumber(m_configuredRiskFrac) ||
          m_configuredRiskFrac<=0.0 || m_configuredRiskFrac>=1.0)
