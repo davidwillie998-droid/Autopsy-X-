@@ -9218,6 +9218,13 @@ void AxProcessTick(void)
                               g_md.TickValue(),g_md.TickSize());
       bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
       SAxExitDecision dec=g_exit.Evaluate(g_posState,holdingStructureInvalidated);
+      // Apply the same macro-confirmed W1/D1/H4 reversal rule used by the
+      // ticket-owned portfolio lifecycle to the legacy single-position path.
+      if(!dec.shouldExit && AxMacroConfirmedStructureExit(g_posState.dir))
+        {
+         dec.shouldExit=true;
+         dec.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
+        }
       if(dec.shouldExit)
          AxCloseAndRecord(dec.reason);
      }
