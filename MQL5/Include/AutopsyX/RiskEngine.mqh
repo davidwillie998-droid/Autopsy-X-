@@ -30,7 +30,6 @@ class CRiskEngine
   {
 private:
    //--- configuration ---
-   double            m_riskPercent;
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
    int               m_maxFlipsPerDay;
@@ -92,7 +91,7 @@ private:
 public:
                      CRiskEngine(void)
      {
-      m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
+      m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
       m_maxFlipsPerDay=0;
       m_maxTradesPerRollingPeriod=0; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
@@ -112,11 +111,8 @@ public:
                                 const double weeklyLossLimitPercent=15.0,
                                 const int maxExecutionFailures=5)
      {
-      // Legacy sizing input remains temporarily for compatibility. No fixed
-       // upper percentage ceiling is imposed here; monetary survival approval
-       // is a separate account-wide authority.
-       m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;
-       m_dailyLossLimitPercent     = dailyLossLimitPercent;
+      // Legacy percentage parameter is retained only for API compatibility. It is ignored.
+        m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
@@ -155,73 +151,22 @@ public:
       if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
      }
 
-   //--- position sizing: risk-percent based, never martingale, never scaled by loss streak. ---
-   //--- legacy percentage sizing; final approval remains with the monetary account-risk gate. ---
+   // Legacy percentage sizing is deliberately disabled. Active EA entries must
+   // use CalculateLotSizeFromMoney with a current survival-capacity allowance.
    double            CalculateLotSize(const CMarketData &md,const double entryPrice,
                                       const double stopPrice,const ENUM_AX_DIR direction,
                                       SAxRiskSizingDecision &decision) const
      {
       decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      decision.baseRiskPercent=m_riskPercent;
+      decision.baseRiskPercent=0.0;
       decision.riskBudgetMoney=0.0;
       decision.oneLotStopLossMoney=0.0;
       decision.rawLots=0.0;
       decision.normalizedLots=0.0;
       decision.projectedRiskMoney=0.0;
       decision.projectedRiskPercent=0.0;
-      decision.rejectionReason="UNSET";
-
-      if(!MathIsValidNumber(entryPrice) || !MathIsValidNumber(stopPrice) ||
-         entryPrice<=0.0 || stopPrice<=0.0 || direction==AX_DIR_NONE)
-        { decision.rejectionReason="INVALID_ENTRY_STOP_OR_DIRECTION"; return(0.0); }
-      if((direction==AX_DIR_BUY && stopPrice>=entryPrice) ||
-         (direction==AX_DIR_SELL && stopPrice<=entryPrice))
-        { decision.rejectionReason="STOP_NOT_ON_LOSS_SIDE"; return(0.0); }
-
-      double equity=decision.equity;
-      if(!MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0)
-        { decision.rejectionReason="INVALID_EQUITY_OR_RISK_PERCENT"; return(0.0); }
-      double riskAmount=equity*(m_riskPercent/100.0);
-      decision.riskBudgetMoney=riskAmount;
-      if(!MathIsValidNumber(riskAmount) || riskAmount<=0.0)
-        { decision.rejectionReason="INVALID_RISK_BUDGET"; return(0.0); }
-
-      double oneLotProfit=0.0;
-      ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit))
-        { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
-      if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
-        { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
-      double oneLotStopLoss=MathAbs(oneLotProfit);
-      decision.oneLotStopLossMoney=oneLotStopLoss;
-      if(!MathIsValidNumber(oneLotStopLoss) || oneLotStopLoss<=0.0)
-        { decision.rejectionReason="NON_POSITIVE_ONE_LOT_STOP_LOSS"; return(0.0); }
-
-      double rawLots=riskAmount/oneLotStopLoss;
-      decision.rawLots=rawLots;
-      if(!MathIsValidNumber(rawLots) || rawLots<=0.0)
-        { decision.rejectionReason="INVALID_RAW_VOLUME"; return(0.0); }
-      // NormalizeVolume applies the broker's live minimum, maximum and step rules.
-      // There is no EA-imposed gross-lot ceiling; stop-risk and margin checks govern size.
-      double lots=md.NormalizeVolume(rawLots);
-      if(lots<=0.0)
-        { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_BROKER_VOLUME_INVALID"; return(0.0); }
-
-      double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit))
-        { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
-      if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
-        { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
-      double projectedRisk=MathAbs(sizedProfit);
-      decision.projectedRiskMoney=projectedRisk;
-      decision.projectedRiskPercent=(equity>0.0) ? projectedRisk/equity*100.0 : 0.0;
-      if(projectedRisk>riskAmount+0.01)
-        { decision.rejectionReason="NORMALIZED_VOLUME_EXCEEDS_RISK_BUDGET"; return(0.0); }
-
-      decision.normalizedLots=lots;
-      decision.rejectionReason="BASE_SIZE_APPROVED";
-      return(lots);
+      decision.rejectionReason="LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE";
+      return(0.0);
      }
 
    // Adaptive monetary sizing. The caller must supply a freshly calculated
@@ -443,7 +388,7 @@ public:
    bool              IsKilled(void) const { return(m_killed); }
    string            KillReason(void) const { return(m_killReason); }
 
-   double            RiskPercent(void) const { return(m_riskPercent); }
+   double            RiskPercent(void) const { return(0.0); }
    int               ConsecutiveLosses(void) const { return(m_consecutiveLosses); }
    int               FlipsToday(void) const { return(m_flipsToday); }
    bool              DailyLockout(void) const { return(m_dailyLockout); }
