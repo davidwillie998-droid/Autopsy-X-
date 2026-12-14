@@ -974,9 +974,16 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // one-lot and normalized-volume loss calculation and rejects invalid sizing itself.
    double actualSlDistPts = (point>0) ? MathAbs(intendedPrice-slPrice)/point : InpEmergencySlPoints;
 
+   // Confidence is a bounded strategy-strength score, not a win-probability estimate.
+   // At the configured entry threshold it preserves the baseline size; stronger qualified
+   // signals scale the sizing budget proportionally. No 2% ceiling or position-count cap.
+   double confidenceThreshold = MathMax(1.0,InpMinConfidenceToEnter);
+   double opportunityMultiplier = (score.action==dir) ?
+                                  AxClampD(score.confidence,0.0,100.0)/confidenceThreshold : 0.0;
    SAxRiskSizingDecision sizingDecision;
-   double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
-   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
+   double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,
+                                         opportunityMultiplier,sizingDecision);
+   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f base=%.2f%% opportunity=%.3f effective=%.2f%% budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.baseRiskPercent,sizingDecision.opportunityMultiplier,sizingDecision.effectiveRiskPercent,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
 
    // No EA-imposed percentage, gross-lot or position-count ceiling. The sizing
    // decision is made once by CRiskEngine; broker volume and margin checks remain.
