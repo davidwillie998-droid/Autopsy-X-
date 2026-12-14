@@ -235,3 +235,18 @@ def test_no_python_mql5_ipc_bridge():
             if re.search(r"\bsocket\.|named.?pipe|DllImport|zmq|subprocess\.|os\.system\(", text, re.IGNORECASE):
                 offenders.append(str(path.relative_to(REPO_ROOT)))
     assert not offenders, f"Potential Python<->MQL5 IPC bridge found: {offenders}"
+
+
+def test_adaptive_flip_uses_the_current_approved_monetary_risk_fraction():
+    afe = (INCLUDE_DIR / "AdaptiveFlipEngine.mqh").read_text(errors="replace")
+    assert "SetAdaptiveRiskFraction(const double approvedRiskMoney" in afe
+    assert "approvedRiskMoney/accountEquity" in afe
+    assert "double riskFrac=stats_RiskFractionEstimate();" in afe
+    assert "APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE" in afe
+    helper_start = afe.index("double            stats_RiskFractionEstimate(void) const")
+    helper_end = afe.index("\n     }", helper_start)
+    helper = afe[helper_start:helper_end]
+    assert "return(m_configuredRiskFrac);" in helper
+    assert "stats.avgLoss" not in helper
+    assert "0.01" not in helper and "0.0001" not in helper
+    assert "double costR = CostInR(costCurrency);" in afe
