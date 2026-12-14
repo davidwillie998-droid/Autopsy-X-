@@ -399,6 +399,42 @@ public:
                metadataMismatch=true;
            }
 
+         // Active orders are not returned by HistorySelect. Include them in the
+         // candidate count so an old terminal order cannot be bound while a
+         // duplicate request carrying the same intent token is still working.
+         // A sole active match remains unresolved below because OrderSelect()
+         // confirms that its residual broker order is still live.
+         for(int n=0;n<OrdersTotal();n++)
+           {
+            ulong orderTicket=OrderGetTicket(n);
+            if(orderTicket==0) continue;
+            string brokerComment=OrderGetString(ORDER_COMMENT);
+            if(!CommentContainsToken(brokerComment,token))
+               continue;
+            tokenMatches++;
+            long magic=OrderGetInteger(ORDER_MAGIC);
+            string symbol=OrderGetString(ORDER_SYMBOL);
+            ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+            ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)OrderGetInteger(ORDER_STATE);
+            datetime setupTime=(datetime)OrderGetInteger(ORDER_TIME_SETUP);
+            double volume=OrderGetDouble(ORDER_VOLUME_INITIAL);
+            double stop=OrderGetDouble(ORDER_SL);
+            bool sideMatches=(intent.direction=="BUY" && orderType==ORDER_TYPE_BUY) ||
+                             (intent.direction=="SELL" && orderType==ORDER_TYPE_SELL);
+            bool metadataMatches=(magic==(long)m_magic && symbol==intent.symbol && sideMatches &&
+                                  MathAbs(volume-intent.requestedVolume)<=volumeStep*0.51 &&
+                                  MathAbs(stop-intent.intendedStop)<=tickSize*0.51 &&
+                                  setupTime>=intent.createdAt-10 &&
+                                  setupTime<=intent.createdAt+300);
+            if(metadataMatches)
+              {
+               matchedTicket=orderTicket;
+               matchedState=state;
+              }
+            else
+               metadataMismatch=true;
+           }
+
          if(intent.requestOrderTicket>0 && matchedTicket!=intent.requestOrderTicket)
             metadataMismatch=true;
          if(tokenMatches!=1 || matchedTicket==0 || metadataMismatch)
