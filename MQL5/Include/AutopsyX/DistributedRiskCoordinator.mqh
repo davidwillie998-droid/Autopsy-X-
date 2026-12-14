@@ -745,6 +745,7 @@ public:
      }
 
    string PendingIntentId(void) const { return(m_pendingIntentId); }
+   string PendingReservationId(void) const { return(m_pendingReservationId); }
 
    bool ResolveExactIntentRejection(const string intentId,
                                     const SAxAccountRiskSnapshot &snapshot,
