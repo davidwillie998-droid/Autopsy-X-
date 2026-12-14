@@ -308,7 +308,6 @@ public:
    bool              Evaluate(const string symbol,const ENUM_AX_DIR direction,
                               const double volume,const double stopPrice,
                               const int maxAdverseSlippagePoints,
-                              const double perEntryRiskPercent,
                               SAxAccountRiskDecision &decision,string &reason) const
      {
       decision.evaluatedAt=TimeCurrent();
@@ -344,8 +343,6 @@ public:
 
          if(direction!=AX_DIR_BUY && direction!=AX_DIR_SELL)
             reason="INVALID_PROPOSED_DIRECTION";
-         else if(!ValidNumber(perEntryRiskPercent) || perEntryRiskPercent<=0.0)
-            reason="INVALID_PER_ENTRY_RISK_LIMIT";
          else
            {
             MqlTick tick;
@@ -377,9 +374,6 @@ public:
                      reason="PROPOSED_ORDER_RISK_UNKNOWN";
                      decision.calculationError=calcError;
                     }
-                  else if(decision.proposedRiskMoney>
-                          snapshot.equity*perEntryRiskPercent/100.0+0.01)
-                     reason="PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT";
                  }
               }
            }
@@ -414,9 +408,8 @@ public:
          return(false);
         }
 
-      PrintFormat("FLIPDEMON ACCOUNT RISK OBSERVED: existing=%.2f proposed=%.2f per-entry-budget=%.2f equity=%.2f",
-                  decision.existingRiskMoney,decision.proposedRiskMoney,
-                  decision.equity*perEntryRiskPercent/100.0,decision.equity);
+      PrintFormat("FLIPDEMON ACCOUNT RISK OBSERVED: existing=%.2f proposed=%.2f equity=%.2f",
+                  decision.existingRiskMoney,decision.proposedRiskMoney,decision.equity);
       return(true);
      }
   };
