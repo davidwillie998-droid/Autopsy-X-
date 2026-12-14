@@ -11177,15 +11177,26 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
 
-      // Correlate only requests whose IDs were durably attached before submission.
-      // A match is not a fill confirmation: order/deal history and protective
-      // broker-side SL verification remain mandatory before campaign handover.
+      // The adapter persists request_id immediately after OrderSendAsync returns.
+      // If this callback wins that race, fail closed. Broker comment/order/deal history
+      // reconciliation can still recover the request, but no campaign handover is allowed.
       if(result.request_id>0 && request.action==TRADE_ACTION_DEAL &&
          magic==InpMagicNumber && g_multiSymbolCampaignIntentRegistry.IsReady())
         {
          SAxCampaignIntent requestIntent;
-         if(g_multiSymbolCampaignIntentRegistry.FindByRequestId(result.request_id,
+         if(!g_multiSymbolCampaignIntentRegistry.FindByRequestId(result.request_id,
                                                                   requestIntent))
+           {
+            if(g_multiSymbolPortfolio.ContainsSymbol(request.symbol))
+              {
+               g_campaignIntentRecoveryBlocked=true;
+               g_recoveryReady=false;
+               g_accountRiskIntegrityLock=true;
+               PrintFormat("FLIPDEMON ASYNC REQUEST ID NOT YET DURABLE: request_id=%u symbol=%s. Callback race quarantined; history reconciliation required.",
+                           result.request_id,request.symbol);
+              }
+           }
+         else
            {
             bool requestSideMatches=
                (requestIntent.direction=="BUY" && request.type==ORDER_TYPE_BUY) ||
