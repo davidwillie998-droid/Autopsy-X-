@@ -710,20 +710,23 @@ require('#include <AutopsyX/VirtualExitRegistry.mqh>' in ea
         and ("CVirtualExitRegistry   g_virtualExitRegistry;" in ea
              or "CMultiSymbolVirtualExitRegistry g_virtualExitRegistry;" in ea),
         "virtual-exit registry is included and instantiated by the EA")
-require("AX_VIRTUAL_EXIT_FIELD_COUNT 23" in virtual_exit
+require("AX_VIRTUAL_EXIT_FIELD_COUNT 20" in virtual_exit
         and "AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT 12" in virtual_exit
-        and "fieldCount!=20" in virtual_exit
-        and "fieldCount!=21" in virtual_exit
+        and "fieldCount!=AX_VIRTUAL_EXIT_FIELD_COUNT" in virtual_exit
+        and "VirtualExits_v1.csv" in virtual_exit
+        and "VirtualExits_v2.csv" in virtual_exit
+        and "migratingLegacy" in virtual_exit
+        and "v1 journal retained" in virtual_exit
         and "positionIdentifier" in virtual_exit
         and "FindIndex(record.positionIdentifier)" in virtual_exit,
-        "virtual-exit persistence reads legacy 12/20/21-field rows and writes the 23-field identity record")
+        "virtual-exit persistence reads legacy 12/20/21-field rows and migrates legacy 12/20/21/23-field v1 rows into a distinct v2 journal")
 virtual_format = re.search(r'string line=StringFormat\("([^"]+)"', virtual_exit)
 require(virtual_format is not None
-        and len(re.findall(r"%I64u|%d|%s", virtual_format.group(1))) == 23
+        and len(re.findall(r"%I64u|%d|%s", virtual_format.group(1))) == 20
         and "Number(r.actionBaselineVolume)" in virtual_exit
         and "Number(r.entryPrice)" in virtual_exit
         and "Number(r.entryVolume)" in virtual_exit,
-        "23-field virtual-exit serializer persists the action baseline and original entry facts")
+        "20-field v2 serializer persists action locks and original entry facts without break-even or trailing metadata")
 require("BeginPartialCloseAction" in virtual_exit
         and "record.actionBaselineVolume=baselineVolume" in virtual_exit
         and "record.actionBaselineVolume=0.0" in virtual_exit,
