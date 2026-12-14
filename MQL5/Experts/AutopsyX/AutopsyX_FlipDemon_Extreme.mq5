@@ -3760,7 +3760,12 @@ void AxApplyContinuationIntelligenceBonus(SAxScore &score)
   {
    if(!InpUseContinuationIntelligence || !g_regime.TradingAllowed()) return;
    SAxContinuationSnapshot r=g_continuationIntelligence.Read();
-   if(!r.available) return;
+   datetime completedRegimeBar=iTime(_Symbol,InpRegimeTimeframe,1);
+   if(!r.available || completedRegimeBar<=0 || r.barTime!=completedRegimeBar)
+      return;
+   if(!MathIsValidNumber(r.adx) || !MathIsValidNumber(r.plusDI) ||
+      !MathIsValidNumber(r.minusDI) || r.adx<0.0 || r.plusDI<0.0 || r.minusDI<0.0)
+      return;
    double buy=0.0,sell=0.0;
    if(r.vwapPullbackDirection==AX_DIR_BUY && g_w1Institutional.AllowsDirection(AX_DIR_BUY) && g_d1Institutional.AllowsDirection(AX_DIR_BUY)) buy+=(r.vwapPullbackScore/100.0)*AxClampD(InpVWAPPullbackScoreWeight,0.0,8.0);
    if(r.vwapPullbackDirection==AX_DIR_SELL && g_w1Institutional.AllowsDirection(AX_DIR_SELL) && g_d1Institutional.AllowsDirection(AX_DIR_SELL)) sell+=(r.vwapPullbackScore/100.0)*AxClampD(InpVWAPPullbackScoreWeight,0.0,8.0);
