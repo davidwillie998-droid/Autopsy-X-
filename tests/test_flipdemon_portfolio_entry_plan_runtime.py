@@ -61,9 +61,11 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("h4Bias==AX_DIR_BUY", evaluator)
         self.assertIn("opposingStructureCount==3", evaluator)
         self.assertIn("AxMacroConfirmsStructuralReversal", evaluator)
-        self.assertIn("iClose(m_symbol,m_regimeTimeframe,1)", evaluator)
-        self.assertIn("exitEngine.Evaluate(state,m_market,m_momentum,m_microstructure,m_score", evaluator)
-        self.assertIn("AX_VWAP_EXIT_OFF", evaluator)
+        self.assertNotIn("iClose(m_symbol,m_regimeTimeframe,1)", evaluator)
+        self.assertIn("exitEngine.Evaluate(state,thesisInvalidated)", evaluator)
+        self.assertNotIn("AX_VWAP_EXIT_OFF", evaluator)
+        self.assertIn("alignedStructureCount<2 && opposingStructureCount<2", evaluator)
+        self.assertIn("macroConfirmedReversal", evaluator)
 
     def test_portfolio_routes_exit_evaluation_to_matching_symbol_context(self):
         self.assertIn("m_contexts[index].EvaluateHoldingExit(state,exitEngine", PORTFOLIO)
@@ -83,7 +85,7 @@ class PortfolioEntryPlanRuntimeTests(unittest.TestCase):
         self.assertIn("AxManageHedgingVirtualExitTickets()", timer_manager)
         self.assertIn("g_risk.IsKilled() || g_risk.DailyLossLimitBreached()", timer_manager)
         self.assertIn("AxCloseOneHedgingPositionForRiskShutdown()", timer_manager)
-        self.assertIn("AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,", timer_manager)
+        self.assertIn("AxManageHedgingSignalExitTickets(closeAttempted,!multiSymbolMode)", timer_manager)
         self.assertIn("!multiSymbolMode)", timer_manager)
         self.assertIn("g_multiSymbolPortfolio.EvaluateHoldingExit(", EA)
         self.assertIn("if(!AxProcessOffChartPositionLifecycle())", timer)
