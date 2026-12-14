@@ -7,6 +7,7 @@ class DistributedRiskRetryContractTests(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[1]
         source = (root / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text()
+        cls.coordinator = source
         start = source.index("   bool Reserve(")
         end = source.index("   bool Release(", start)
         cls.reserve_method = source[start:end]
