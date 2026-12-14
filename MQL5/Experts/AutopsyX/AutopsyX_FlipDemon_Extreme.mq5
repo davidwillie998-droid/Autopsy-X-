@@ -449,11 +449,9 @@ bool AxFullMarginStopoutSafe(const double additionalMargin,string &reasonOut)
    return(true);
   }
 
-//--- sums only OUT deals with a ticket strictly greater than sinceTicketExclusive - lets partial ---
-//--- closes and the eventual final close each claim their own slice of a position's deal history ---
-//--- with no double count. Filtering by ticket (not DEAL_TIME) matters: MT5 deal time only has    ---
-//--- 1-second resolution, so a fast scalper's entry-to-exit could land in the same wall-clock      ---
-//--- second - deal tickets are strictly increasing in chronological order regardless.              ---
+//--- aggregates confirmed OUT deals strictly newer than the durable deal-ticket boundary.       ---
+//--- Ticket ordering prevents double counting when exit history is replayed after a restart.      ---
+//--- DEAL_TIME has only 1-second resolution, so timestamps cannot safely replace deal tickets.    ---
 bool AxFetchCloseFinancials(const ulong posTicket,const ulong sinceTicketExclusive,double &closePrice,
                              double &grossProfit,double &commission,double &swap,datetime &closeTime,
                              ulong &lastDealTicketOut)
@@ -1361,22 +1359,22 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    return(true);
   }
 
-//--- self-tuning: nudges the entry confidence bar from trailing live performance, bounded so ---
-//--- it can never widen or narrow the gate beyond the configured min/max multiplier. This is  ---
-//--- the only thing adaptive tuning touches - never position size, never risk limits. ---
+//--- self-tuning: nudges the entry confidence bar from completed campaign outcomes.             ---
+//--- Legacy journal rows marked as partial slices are excluded from this sample.                 ---
+//--- This changes entry selectivity only, never position size or risk limits.                     ---
 double AxAdaptiveConfidenceMultiplier(void)
   {
    if(!InpAdaptiveTuning) return(1.0);
    int n = g_autopsy.Count();
    if(n<=0) return(1.0);
 
-   // Ignore legacy partial-slice rows from older journal versions. New runtime records
-   // are complete-position outcomes and never create a scale-out row.
+   // Legacy journal rows marked as partial slices are not completed campaign outcomes.
+   // New runtime records always set isPartial=false.
    int wins=0,counted=0; double netSum=0;
    for(int i=n-1;i>=0 && counted<InpAdaptiveLookbackTrades;i--)
      {
       SAxTradeRecord r;
-      if(!g_autopsy.GetRecord(i,r)) continue;
+      if(!g_autopsy.GetRecord(i,r) || r.isPartial) continue;
       if(r.netProfit>0) wins++;
       netSum += r.netProfit;
       counted++;
@@ -1438,9 +1436,9 @@ void AxReconcileExistingPosition(void)
    double rClosePrice=0,rGross=0,rComm=0,rSwap=0; datetime rTime=0; ulong rLastTicket=0;
    bool priorDealFound = AxFetchCloseFinancials(g_posState.ticket,0,rClosePrice,rGross,rComm,rSwap,rTime,rLastTicket);
    // A history high-water mark is NOT proof that earlier exit deals were durably journaled.
-   // This build has no persistent deal-by-deal accounting ledger, so silently baselining those
-   // deals can hide partial-close PnL after a restart. Keep the known boundary to avoid double
-   // counting already-journaled deals, but fail closed and report the unresolved history explicitly.
+   // This build has no persistent deal-by-deal accounting ledger, so silently baselining unjournaled
+   // exit deals could lose realized PnL after a restart. Preserve the confirmed journal boundary,
+   // and fail closed when broker history extends beyond it.
    g_posState.lastAccountedDealTicket = rLastTicket;
    ulong journalBoundary=g_autopsy.LastAccountedDealTicket(g_positionIdentifier);
    if(priorDealFound && rLastTicket>journalBoundary)
