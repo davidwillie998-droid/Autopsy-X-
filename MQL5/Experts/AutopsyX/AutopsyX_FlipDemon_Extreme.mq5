@@ -1681,15 +1681,11 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    record.virtualSlPrice=brokerSl;
    record.virtualTpPrice=brokerTp;
    record.originalRiskDistance=riskDistance;
-   // Retain this legacy serialized field until a versioned registry migration retires it.
    // Preserve lifecycle evidence when the current broker snapshot refreshes
    // ordinary position fields. Never clear an unresolved action lock on restart.
    if(found)
      {
-      // Legacy trailing metadata is not carried into the active position model.
       // Broker-confirmed SL remains the protection source during migration.
-      record.trailingActive=false;
-      record.trailingStopPrice=0.0;
       record.partialCloseCount=existing.partialCloseCount;
       record.partialClosedVolume=existing.partialClosedVolume;
       record.partialLastDealTicket=existing.partialLastDealTicket;
@@ -1700,8 +1696,6 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
      }
    else
      {
-      record.trailingActive=false;
-      record.trailingStopPrice=0.0;
       record.partialCloseCount=0;
       record.partialClosedVolume=0.0;
       record.partialLastDealTicket=0;
