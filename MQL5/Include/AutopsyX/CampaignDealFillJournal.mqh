@@ -46,7 +46,7 @@ private:
    bool Safe(const string value) const
      {
       return(value!="" && StringFind(value,"|")<0 &&
-             StringFind(value,"\\r")<0 && StringFind(value,"\\n")<0);
+             StringFind(value,"\r")<0 && StringFind(value,"\n")<0);
      }
 
    bool AllowedSymbol(const string symbol) const
@@ -82,10 +82,8 @@ private:
       string f[];
       if(StringSplit(line,'|',f)!=13 || f[0]!="AXDF" || f[1]!="1")
          return(false);
-      int delimiter=StringFind(line,"|",StringLen(line)-1);
-      if(delimiter<0) return(false);
       int last=StringLen(line)-1;
-      delimiter=-1;
+      int delimiter=-1;
       for(int i=last;i>=0;i--)
          if(StringGetCharacter(line,i)=='|') { delimiter=i; break; }
       if(delimiter<0 ||
@@ -154,7 +152,7 @@ public:
         {
          int create=FileOpen(m_fileName,FILE_WRITE|FILE_TXT|FILE_ANSI);
          if(create==INVALID_HANDLE) { Deinit(); return(false); }
-         string header=Header()+"\\r\\n";
+         string header=Header()+"\r\n";
          uint expected=(uint)StringLen(header);
          uint written=FileWriteString(create,header);
          FileFlush(create);
@@ -206,7 +204,7 @@ public:
                 old.volume==fill.volume && old.price==fill.price &&
                 old.timeMsc==fill.timeMsc && old.intentId==fill.intentId);
         }
-      string line=Serialize(fill,m_sequence+1)+"\\r\\n";
+      string line=Serialize(fill,m_sequence+1)+"\r\n";
       FileSeek(m_handle,0,SEEK_END);
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(m_handle,line);
