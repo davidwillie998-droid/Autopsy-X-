@@ -4289,7 +4289,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
          requireDistributedReservations,survivalSnapshotMaximumAge,
          grossSurvivalCapacityMoney,remainingNewRiskMoney,
-         reservedSurvivalRiskMoney,survivalCapacityReason))
+         reservedSurvivalRiskMoney,survivalCapacityReason,
+          (InpExecutionMode==AX_EXEC_LIVE)))
      {
       PrintFormat("FLIPDEMON MONETARY SIZING BLOCK: adaptive survival capacity unavailable (%s).",
                   survivalCapacityReason);
