@@ -134,6 +134,37 @@ public:
       return(true);
      }
 
+   bool AttachRequestId(const string symbol,const string intentId,const uint requestId)
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0 || requestId==0)
+         return(false);
+      if(!m_journals[index].AttachRequestId(intentId,requestId))
+        {
+         m_failureReason=StringFormat("SYMBOL_INTENT_REQUEST_BIND_FAILED:%s",symbol);
+         return(false);
+        }
+      return(true);
+     }
+
+   bool FindByRequestId(const uint requestId,SAxCampaignIntent &out) const
+     {
+      if(!IsReady() || requestId==0)
+         return(false);
+      bool found=false;
+      SAxCampaignIntent candidate;
+      for(int i=0;i<m_count;i++)
+        {
+         if(!m_journals[i].FindByRequestId(requestId,candidate))
+            continue;
+         if(found)
+            return(false);
+         out=candidate;
+         found=true;
+        }
+      return(found);
+     }
+
    bool BindOrder(const string symbol,const string intentId,const ulong orderTicket)
      {
       int index=FindSymbol(symbol);
