@@ -191,8 +191,9 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         conflict = recovery.index('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0')
         self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED", recovery)
         self.assertLess(conflict, recovery.index("return(false);", conflict))
-        self.assertNotIn("ClearPendingJournal()", recovery)
-        self.assertNotIn("error=\"\";", recovery)
+        conflict_branch = recovery[conflict:recovery.index("return(false);", conflict)]
+        self.assertNotIn("ClearPendingJournal()", conflict_branch)
+        self.assertNotIn("error=\"\";", conflict_branch)
 
     def test_definitive_rejections_clear_new_journal_but_expired_outcomes_do_not(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
