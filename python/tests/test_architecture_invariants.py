@@ -262,13 +262,13 @@ def test_live_entry_and_pyramid_paths_require_complete_survival_policy():
     assert "stressedExecutionCapacityKnown" in capacity
     assert "concentrationCapacityKnown" in capacity
     strict_call_tails = (
-        "reservedSurvivalRiskMoney,survivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
-        "finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
-        "remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
-        "remainingCapacity,reservedCapacity,capacityReason,\\n             (InpExecutionMode==AX_EXEC_LIVE)))",
-        "reservedSurvivalRiskMoney,pyramidRiskReason,\\n                      (InpExecutionMode==AX_EXEC_LIVE));",
-        "reservedCapacity,failureReason,\\n                  (InpExecutionMode==AX_EXEC_LIVE)))",
-        "remainingCapacity,reservedCapacity,capacityReason,\\n                (InpExecutionMode==AX_EXEC_LIVE)))",
+        "reservedSurvivalRiskMoney,survivalCapacityReason,\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason,\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason,\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingCapacity,reservedCapacity,capacityReason,\n             (InpExecutionMode==AX_EXEC_LIVE)))",
+        "reservedSurvivalRiskMoney,pyramidRiskReason,\n                      (InpExecutionMode==AX_EXEC_LIVE));",
+        "reservedCapacity,failureReason,\n                  (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingCapacity,reservedCapacity,capacityReason,\n                (InpExecutionMode==AX_EXEC_LIVE)))",
     )
     for tail in strict_call_tails:
         assert tail in ea, f"Live sizing path missing complete-survival gate: {tail}"
