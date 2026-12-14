@@ -743,6 +743,47 @@ public:
         }
       return(true);
      }
+
+   string PendingIntentId(void) const { return(m_pendingIntentId); }
+
+   // Resolve only after the caller has reconciled one durable intent, its exact
+   // broker order, and every opening deal to terminal broker history.
+   bool ResolveExactIntentOutcome(const string intentId,const ulong orderTicket,
+                                  const double filledVolume,const double requestedVolume,
+                                  const bool orderTerminal,const bool zeroFillTerminal,
+                                  const SAxAccountRiskSnapshot &snapshot,
+                                  bool &withinCap,string &error)
+     {
+      withinCap=false;
+      if(!m_journalPending || !m_pendingExecutionUncertain ||
+         StringLen(m_pendingReservationId)==0 ||
+         intentId=="" || intentId!=m_pendingIntentId || orderTicket==0 ||
+         !orderTerminal || !snapshot.exposureKnown || snapshot.equity<=0.0 ||
+         !MathIsValidNumber(snapshot.existingRiskMoney) ||
+         !MathIsValidNumber(filledVolume) || !MathIsValidNumber(requestedVolume) ||
+         requestedVolume<=0.0 || filledVolume<0.0)
+        {
+         error="DISTRIBUTED_RISK_EXACT_INTENT_EVIDENCE_INVALID_OR_MISMATCHED";
+         return(false);
+        }
+      double tolerance=MathMax(0.00000001,requestedVolume*0.0000005);
+      if(filledVolume>requestedVolume+tolerance)
+        {
+         error="DISTRIBUTED_RISK_EXACT_INTENT_FILL_EXCEEDS_REQUEST";
+         return(false);
+        }
+      if(filledVolume<=tolerance)
+        {
+         if(!zeroFillTerminal)
+           {
+            error="DISTRIBUTED_RISK_ZERO_FILL_WITHOUT_REJECTED_CANCELED_OR_EXPIRED_ORDER";
+            return(false);
+           }
+         return(Release(m_pendingReservationId,m_pendingInstance,snapshot,error));
+        }
+      return(Settle(m_pendingReservationId,m_pendingInstance,snapshot,withinCap,error));
+     }
+
   };
 
 #endif
