@@ -21,6 +21,7 @@ private:
    string m_pendingKey;
    string m_pendingInstance;
    string m_pendingReservationId;
+   string m_pendingIntentId;
    double m_pendingRiskMoney;
    double m_pendingBaselineRisk;
    bool   m_journalPending;
@@ -39,7 +40,8 @@ private:
                   DoubleToString(m_pendingRiskMoney,8)+"|"+
                   DoubleToString(m_pendingBaselineRisk,8)+"|"+
                   m_pendingReservationId+"|"+
-                  (m_pendingExecutionUncertain?"1":"0")+"\r\n";
+                  (m_pendingExecutionUncertain?"1":"0")+"|"+
+                  m_pendingIntentId+"\r\n";
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(handle,line);
       FileFlush(handle);
@@ -72,15 +74,21 @@ private:
       double pendingRisk=(count>=5)?StringToDouble(fields[4]):0.0;
       double baselineRisk=(count>=6)?StringToDouble(fields[5]):-1.0;
       bool executionMarkerValid=(count==7 ||
-                                (count==8 && (fields[7]=="0" || fields[7]=="1")));
-      if((count!=7 && count!=8) ||
+                                ((count==8 || count==9) &&
+                                 (fields[7]=="0" || fields[7]=="1")));
+      bool intentIdentityValid=(count<9 ||
+                                (StringLen(fields[8])<=128 &&
+                                 StringFind(fields[8],"|")<0 &&
+                                 StringFind(fields[8],"\r")<0 &&
+                                 StringFind(fields[8],"\n")<0));
+      if((count!=7 && count!=8 && count!=9) ||
          fields[0]!=(string)AccountInfoInteger(ACCOUNT_LOGIN) ||
          fields[1]!=AccountInfoString(ACCOUNT_SERVER) ||
          StringLen(fields[2])==0 || StringLen(fields[2])>128 ||
          StringLen(fields[3])<8 || StringLen(fields[3])>128 ||
          !MathIsValidNumber(pendingRisk) || pendingRisk<=0.0 ||
          !MathIsValidNumber(baselineRisk) || baselineRisk<0.0 ||
-         !executionMarkerValid)
+         !executionMarkerValid || !intentIdentityValid)
         {
          error="DISTRIBUTED_RISK_JOURNAL_INVALID_OR_WRONG_ACCOUNT";
          return(false);
@@ -90,6 +98,7 @@ private:
       m_pendingRiskMoney=pendingRisk;
       m_pendingBaselineRisk=baselineRisk;
       m_pendingReservationId=fields[6];
+      m_pendingIntentId=(count==9)?fields[8]:"";
       // Legacy seven-field journals predate the execution-state marker. Treat
       // them as ambiguous rather than risking release of an in-flight order.
       m_pendingExecutionUncertain=(count==7 || fields[7]=="1");
@@ -108,6 +117,7 @@ private:
       m_pendingKey="";
       m_pendingInstance="";
       m_pendingReservationId="";
+      m_pendingIntentId="";
       m_pendingRiskMoney=0.0;
       m_pendingBaselineRisk=0.0;
       m_pendingExecutionUncertain=false;
@@ -282,6 +292,7 @@ public:
       m_pendingKey="";
       m_pendingInstance="";
       m_pendingReservationId="";
+      m_pendingIntentId="";
       m_pendingRiskMoney=0.0;
       m_pendingBaselineRisk=0.0;
       m_journalPending=false;
@@ -419,6 +430,32 @@ public:
         }
 
       if(!Release(reservationId,m_pendingInstance,snapshot,error)) return(false);
+      return(true);
+     }
+
+   // Bind the pending distributed reservation to the durable local broker intent.
+   // This identity is written before any broker send can be marked uncertain.
+   bool AttachIntentIdentity(const string intentId,string &error)
+     {
+      if(!m_journalPending || StringLen(intentId)==0 || StringLen(intentId)>128 ||
+         StringFind(intentId,"|")>=0 || StringFind(intentId,"\r")>=0 ||
+         StringFind(intentId,"\n")>=0)
+        {
+         error="DISTRIBUTED_RISK_INTENT_IDENTITY_INVALID_OR_NO_PENDING_RESERVATION";
+         return(false);
+        }
+      if(m_pendingIntentId!="" && m_pendingIntentId!=intentId)
+        {
+         error="DISTRIBUTED_RISK_PENDING_INTENT_IDENTITY_CONFLICT";
+         return(false);
+        }
+      m_pendingIntentId=intentId;
+      if(!SavePendingJournal())
+        {
+         error="DISTRIBUTED_RISK_INTENT_IDENTITY_JOURNAL_WRITE_FAILED";
+         return(false);
+        }
+      error="";
       return(true);
      }
 
@@ -601,6 +638,7 @@ public:
       m_pendingRiskMoney=decision.proposedRiskMoney;
       m_pendingBaselineRisk=snapshot.existingRiskMoney;
       m_pendingReservationId="";
+      m_pendingIntentId="";
       m_journalPending=true;
       if(!SavePendingJournal())
         {
