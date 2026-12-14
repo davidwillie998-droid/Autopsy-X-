@@ -288,6 +288,8 @@ public:
               {
                if(item.status!="BOUND" || item.orderTicket==0 ||
                   item.reservationId!=old.reservationId ||
+                  (old.requestOrderTicket>0 &&
+                   old.requestOrderTicket!=item.orderTicket) ||
                   (old.status=="BOUND" && old.orderTicket!=item.orderTicket))
                  { Deinit(); return(false); }
                m_items[index]=item;
