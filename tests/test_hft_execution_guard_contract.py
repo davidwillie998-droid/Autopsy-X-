@@ -12,6 +12,7 @@ def test_execution_transport_guard_is_configurable_and_time_bounded():
     assert "m_quarantineThreshold=threshold;" in source
     assert "m_windowSeconds=windowSeconds;" in source
     assert "now-eventTime<=m_windowSeconds" in source
+    assert "return(m_enabled && CriticalEventsInWindow(now)>=m_quarantineThreshold);" in source
     assert "TRADE_RETCODE_TIMEOUT" in source
     assert "TRADE_RETCODE_CONNECTION" in source
     assert "TRADE_RETCODE_TOO_MANY_REQUESTS" in source
