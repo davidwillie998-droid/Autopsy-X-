@@ -71,7 +71,9 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertNotIn("m_maxDirectionalExposureLots", RISK)
         self.assertIn("m_maxFlipsPerDay=0", RISK)
         self.assertIn("m_maxTradesPerRollingPeriod=0", RISK)
-        self.assertIn("riskPercent>0.0) ? riskPercent : 0.0", RISK)
+        self.assertIn("LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE", RISK)
+        self.assertNotIn("m_riskPercent", RISK)
+        self.assertIn("RiskPercent(void) const { return(0.0); }", RISK)
 
     def test_reflexive_and_broken_peg_evidence_feed_bounded_live_score(self):
         self.assertIn("InpReflexiveScoreWeight", EA)
