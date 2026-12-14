@@ -13,16 +13,14 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
             self.assertIn(f"g_holdingStructure{tf}.Init(_Symbol,PERIOD_{tf},300)", EA)
             self.assertIn(f"g_holdingStructure{tf}.Update()", EA)
 
-    def test_exit_requires_a_valid_higher_timeframe_trend_to_remain_qualified(self):
+    def test_two_of_three_higher_timeframes_must_support_the_held_trend(self):
         holding = EA[EA.index("bool AxHoldingThesisInvalidated("):EA.index("bool AxMacroConfirmedStructureExit(")]
         for tf in ("W1", "D1", "H4"):
             self.assertIn(f"g_holdingStructure{tf}.SnapshotValid()", holding)
-        self.assertIn("w1!=AX_STRUCT_TREND_BULLISH", holding)
-        self.assertIn("d1!=AX_STRUCT_TREND_BULLISH", holding)
-        self.assertIn("h4!=AX_STRUCT_TREND_BULLISH", holding)
-        self.assertIn("w1!=AX_STRUCT_TREND_BEARISH", holding)
-        self.assertIn("d1!=AX_STRUCT_TREND_BEARISH", holding)
-        self.assertIn("h4!=AX_STRUCT_TREND_BEARISH", holding)
+        self.assertIn("alignedStructureCount<2 && opposingStructureCount<2", holding)
+        self.assertIn("return(opposingStructureCount==3);", holding)
+        self.assertIn("alignedStructureCount++", holding)
+        self.assertIn("opposingStructureCount++", holding)
         self.assertIn("AxHoldingThesisInvalidated(live.direction)", EA)
         self.assertIn("AxHoldingThesisInvalidated(g_posState.dir)", EA)
 
