@@ -84,6 +84,8 @@ public:
       SAxExitDecision decision;
       decision.shouldExit=false;
       decision.reason=AX_EXIT_NONE;
+      if(!st.active || st.ticket==0)
+         return(decision);
       if(campaignThesisInvalidated)
         {
          decision.shouldExit=true;
