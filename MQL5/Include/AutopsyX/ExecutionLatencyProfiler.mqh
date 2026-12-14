@@ -19,6 +19,8 @@ private:
    int   m_orderCount;
    ulong m_tickTotal;
    ulong m_orderTotal;
+   ulong m_orderLastElapsedUs;
+   datetime m_orderLastAt;
 
    ulong Percentile(const ulong &source[],const int count,const double percentile) const
      {
@@ -57,6 +59,8 @@ public:
       m_orderCount=0;
       m_tickTotal=0;
       m_orderTotal=0;
+      m_orderLastElapsedUs=0;
+      m_orderLastAt=0;
      }
 
    // Called once by the OnTick wrapper, including all early-return paths.
@@ -70,12 +74,14 @@ public:
      }
 
    // Measures the complete synchronous CExecutionEngine call, including broker wait/retries.
-   void RecordOrderCall(const ulong elapsedUs)
+   void RecordOrderCall(const ulong elapsedUs,const datetime observedAt=0)
      {
       m_orderSamples[m_orderHead]=elapsedUs;
       m_orderHead=(m_orderHead+1)%AX_LATENCY_SAMPLE_CAPACITY;
       if(m_orderCount<AX_LATENCY_SAMPLE_CAPACITY) m_orderCount++;
       m_orderTotal++;
+      m_orderLastElapsedUs=elapsedUs;
+      m_orderLastAt=(observedAt>0)?observedAt:TimeCurrent();
      }
 
    int OrderSampleCount(void) const { return(m_orderCount); }
@@ -84,21 +90,32 @@ public:
    // observed median. This is local terminal elapsed time for the synchronous
    // execution call, not one-way network or exchange latency.
    bool IsOrderLatencyDegraded(const int minimumSamples,const double multiple,
-                               const ulong minimumExcessUs,
+                               const ulong minimumExcessUs,const datetime now,
+                               const int recoveryProbeSeconds,
                                ulong &p50Us,ulong &p95Us) const
      {
       p50Us=0;
       p95Us=0;
       if(minimumSamples<2 || m_orderCount<minimumSamples ||
          !MathIsValidNumber(multiple) || multiple<=1.0 ||
-         minimumExcessUs==0)
+         minimumExcessUs==0 || now<=0 || recoveryProbeSeconds<1 ||
+         m_orderLastAt<=0 || now<m_orderLastAt ||
+         now-m_orderLastAt>recoveryProbeSeconds)
          return(false);
       p50Us=OrderPercentile(0.50);
       p95Us=OrderPercentile(0.95);
-      if(p95Us<=p50Us) return(false);
+      if(p95Us<=p50Us || m_orderLastElapsedUs<=p50Us) return(false);
+      // Half-open recovery: after the cooldown, one fresh execution attempt is
+      // permitted. A healthy latest sample clears the latency hold; a slow probe
+      // re-arms it. This avoids permanently locking out new orders.
       return((double)p95Us>(double)p50Us*multiple &&
-             p95Us-p50Us>=minimumExcessUs);
+             p95Us-p50Us>=minimumExcessUs &&
+             (double)m_orderLastElapsedUs>(double)p50Us*multiple &&
+             m_orderLastElapsedUs-p50Us>=minimumExcessUs);
      }
+
+   datetime LastOrderSampleAt(void) const { return(m_orderLastAt); }
+   ulong LastOrderElapsedUs(void) const { return(m_orderLastElapsedUs); }
 
    ulong OrderPercentile(const double percentile) const
      {
