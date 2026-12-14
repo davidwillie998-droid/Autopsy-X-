@@ -198,7 +198,11 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertNotIn("m_maxDirectionalExposureLots", risk)
         self.assertNotIn("Max exposure reached", risk)
         self.assertNotIn("Max directional exposure reached", risk)
-        self.assertIn("double lots=md.NormalizeVolume(rawLots);", risk)
+        monetary = risk[risk.index("CalculateLotSizeFromMoney("):risk.index("DailyLossLimitBreached")]
+        self.assertIn("double lots=md.NormalizeVolume(decision.rawLots);", monetary)
+        self.assertIn("availableRiskMoney/decision.oneLotStopLossMoney", monetary)
+        self.assertIn("LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE", risk)
+        self.assertNotIn("m_riskPercent", risk)
 
         preflight_start = main.find("bool AxBrokerSymbolOrderPreflight(")
         preflight_end = main.find("\n//====================================================================", preflight_start)
