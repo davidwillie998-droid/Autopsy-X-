@@ -631,15 +631,17 @@ apply here directly:
 - **Campaign holding is thesis-driven, not clock-driven.** The research
   finding on longer holding periods is reflected in the live exit authority:
   `InpMaxHoldSeconds` is an execution-quality modelling input only. It does
-  not close positions. The EA keeps the full campaign open while its valid
-  W1/D1/H4 direction remains qualified. A valid neutral, reversal-pending or
-  opposing higher-timeframe read invalidates the campaign; missing history
-  does not fabricate an exit signal. Macro holding evidence can confirm a
-  structural reversal, but it cannot override the symbol's own structure.
-  Lower-timeframe momentum, microstructure, VWAP crosses, spread changes,
-  Chandelier breaches and fixed holding timers do not independently close
-  an open campaign. Broker protective stops, account-level shutdowns and
-  operator closes remain separate controls.
+  not close positions. Two of the three W1/D1/H4 readers must continue to
+  support the held direction. A valid trend-death state (fewer than two
+  aligned and fewer than two opposing reads) closes the campaign; unanimous
+  opposition closes immediately. A two-of-three reversal requires qualified
+  macro corroboration from the symbol's point-in-time evidence, including
+  interest differentials, Commercial COT, quarterly shift and seasonality.
+  Missing history never fabricates an exit signal. Lower-timeframe momentum,
+  microstructure, VWAP crosses, spread changes, Chandelier breaches and
+  fixed holding timers do not independently close an open campaign. Broker
+  protective stops, account-level shutdowns and operator closes remain
+  separate controls.
 
 - **Not implemented, and why**: the paper's third major finding — that
   momentum profits are driven roughly 50-80% by cross-sectional
