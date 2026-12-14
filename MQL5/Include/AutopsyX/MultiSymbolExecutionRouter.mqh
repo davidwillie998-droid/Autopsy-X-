@@ -144,6 +144,26 @@ public:
                                          telemetry,decisionId));
      }
 
+   // Reconcile exact broker-retained SL/TP for an asynchronously filled portfolio
+   // position. If repair cannot be confirmed, the symbol engine emergency-closes
+   // only the exact ticket and reports the result as uncertain for timer recovery.
+   bool EnsurePostFillProtection(const string symbol,const ENUM_AX_DIR direction,
+                                 const ulong positionTicket,const double expectedSl,
+                                 const double expectedTp,bool &outcomeUncertain,
+                                 string &errorReason)
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0)
+        {
+         outcomeUncertain=true;
+         errorReason="SYMBOL_EXECUTION_ADAPTER_NOT_READY_FOR_POST_FILL_PROTECTION";
+         return(false);
+        }
+      return(m_engines[index].EnsurePostFillProtection(
+         symbol,direction,positionTicket,expectedSl,expectedTp,
+         outcomeUncertain,errorReason));
+     }
+
    // Async submission returns after the terminal queues the request. It does
    // not return a position ticket and must never be treated as a confirmed fill.
    bool SubmitMarketAsync(const string symbol,const ENUM_AX_DIR direction,
