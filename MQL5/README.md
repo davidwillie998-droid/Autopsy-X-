@@ -77,7 +77,7 @@ See [ICT Institutional-Price-Delivery Concept Map](../docs/ICT_INSTITUTIONAL_CON
 | `RiskEngine.mqh` | Position sizing, daily loss limit, consecutive-loss lockout, exposure/flip/trade-rate caps, kill switch state |
 | `EntryEngine.mqh` | Pre-trade checklist; cancels an entry if conditions deteriorate before execution |
 | `ExecutionEngine.mqh` | `CTrade`-based order wrappers; never assumes a fill — always confirms position state |
-| `ExitEngine.mqh` | Dynamic SL/TP, break-even, momentum-adaptive trailing, fast defensive exits |
+| `ExitEngine.mqh` | Initial protective stop calculation; no fixed TP, break-even or trailing-stop authority; full campaign exits follow higher-timeframe thesis invalidation |
 | `TradeAutopsy.mqh` | Per-trade CSV log + rule-based classification |
 | `Statistics.mqh` | Win rate / profit factor / expectancy / drawdown / directional accuracy / profitability gate |
 | `Dashboard.mqh` | On-chart panel + KILL ENGINE button |
@@ -198,9 +198,9 @@ symbol of the chart it is attached to.
 - `InpFlipRequiredConfirmations` / `InpFlipMinConfidence` — how much
   evidence the Flipdemon Reversal Engine needs before it closes and
   reverses a held position. Higher = fewer, more confident flips.
-- `InpMaxHoldSeconds`, `InpEmergencySlPoints`, `InpDynamicTpRR` — the hard
-  ceiling on how long a position is held and how far the emergency stop
-  and take-profit sit from entry.
+- `InpEmergencySlPoints`, `InpUseAtrStops`, `InpAtrStopMultiplier` — initial
+  broker protection. Campaigns have no automatic holding-clock exit or fixed
+  reward-to-risk take-profit; full exits follow W1/D1/H4 thesis invalidation.
 - `InpDailyLossLimitPercent`, `InpMaxConsecutiveLosses` — the two
   session-ending brakes. Once tripped, the EA stops trading for the
   session; it never attempts to "win back" a loss automatically.
@@ -232,8 +232,10 @@ risk cap from section 4.
   emergency stop distance widens to the larger of the fixed-point floor or
   an ATR multiple, so a volatile symbol/regime doesn't get stopped out by
   ordinary noise. Position size is calculated from the *actual* resulting
-  stop distance, so a wider stop always means a smaller position — the
-  dollar risk stays pinned to the configured risk percent regardless.
+  stop distance. Final volume is recalculated from adaptive account-currency
+  survival capacity, current exposure, pending reservations, opportunity
+  quality, execution costs and broker volume/margin constraints. No fixed
+  per-trade equity percentage is used.
 - **Session / rollover filter** (`InpSessionStartHour`,
   `InpSessionEndHour`, `InpAvoidRolloverMinutes`). An optional broker-time
   trading-hours window, plus an always-available filter that avoids the
@@ -245,19 +247,13 @@ risk cap from section 4.
   after a strong one, bounded within the configured multiplier range. It
   touches only the confidence gate — never position size, never any risk
   limit.
-- **Partial profit-taking / scale-out** (`InpEnablePartialTP`,
-  `InpPartialTriggerRR`, `InpPartialClosePercent`) — **off by default**.
-  Banks a configurable percentage of the position once it reaches a
-  configurable multiple of the initial stop distance; the remainder keeps
-  trading under the same exit/trailing logic. The banked partial is logged
-  as its own trade-autopsy row, and P&L accounting tracks exactly which
-  broker deals (by deal ticket, not timestamp — MT5 deal time only has
-  1-second resolution) have already been attributed so the eventual final
-  close does not double-count the partial's profit. Known residual edge
-  case: if the broker's deal-history cache lags more than ~80ms right
-  after the partial fires (rare, under terminal/broker load), the partial
-  row is logged with zeroed P&L and its real profit is instead swept into
-  the final close's row — the total P&L stays correct, only its attribution
+- **Full-position campaign exits.** Automatic scale-outs, partial profit-taking,
+  break-even moves and trailing-stop modifications are not live management
+  actions. When the W1/D1/H4 holding thesis invalidates, the EA closes the
+  complete managed campaign and reconciles broker-confirmed closed volume.
+  Partial deal records remain only for recovery and accounting when a broker
+  or external actor reports a partial fill/close; the EA does not submit a
+  partial-close order.
   across the two CSV rows can be off. If you rely on the per-partial P&L
   breakdown for analysis, sanity-check rows against your broker's own
   trade history.
@@ -361,12 +357,10 @@ treats "the order was accepted" as the end of the story.
   consecutive bad fills trips the kill switch outright, because repeated
   poor fills are a sign that current broker/network conditions aren't fit
   for this strategy right now — not something to keep trading through.
-- **A position whose stops can't be managed gets cut, not left naked.**
-  If `ModifyStops` (break-even/trailing) fails `InpMaxModifyFailures` times
-  in a row on the same position — a live-only failure mode, since a demo
-  server essentially never rejects a modify — the EA closes it with
-  `AX_EXIT_EXECUTION_QUALITY` rather than continuing to hold a position it
-  can no longer protect.
+- **No post-entry stop management.** The EA installs initial broker
+  protection, then leaves that stop unchanged. It does not send automatic
+  break-even or trailing-stop modifications. Full campaign exits are
+  reconciled against exact broker tickets, deal history and closed volume.
 - **The account type is checked and shown, not assumed.** `OnInit` reads
   `ACCOUNT_TRADE_MODE` once and the dashboard shows a permanent LIVE/DEMO
   badge, plus running averages for slippage and fill latency and a
