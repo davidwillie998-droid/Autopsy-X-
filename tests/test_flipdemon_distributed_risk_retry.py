@@ -845,6 +845,23 @@ class ExactDistributedIntentRecoveryTests(unittest.TestCase):
         ):
             self.assertIn(token, method)
 
+    def test_final_recovery_revalidates_broker_comment_request_stop_and_setup_time(self):
+        method = self.expert[
+            self.expert.index("bool AxResolveDistributedPendingIntent("):
+            self.expert.index("void OnTimer(void)", self.expert.index("bool AxResolveDistributedPendingIntent("))
+        ]
+        for token in (
+            "ORDER_COMMENT",
+            "FindByBrokerComment(",
+            "commentIntent.intentId==intentId",
+            "intent.requestOrderTicket==intent.orderTicket",
+            "ORDER_TIME_SETUP",
+            "ORDER_SL",
+            "intent.intendedStop",
+            "intent.createdAt+300",
+        ):
+            self.assertIn(token, method)
+
     def test_exact_recovery_rebuilds_and_cross_checks_all_opening_deals(self):
         method = self.expert[
             self.expert.index("bool AxResolveDistributedPendingIntent("):
