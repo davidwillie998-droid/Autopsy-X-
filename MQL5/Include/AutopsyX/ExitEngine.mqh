@@ -63,10 +63,10 @@ public:
       int minStop = md.MinStopDistancePts();
       if(slDist < minStop*point) slDist = minStop*point;
 
-      // TP must be derived from the FINAL protective-stop distance. If the broker's
-      // minimum stop/freeze distance forces SL wider, recomputing TP here preserves
-      // the configured reward:risk ratio instead of silently degrading it.
-      double tpDist = (m_dynamicTpRR>0.0) ? slDist*m_dynamicTpRR : 0.0;
+      // AUTOPSY X campaign policy: no fixed reward:risk take-profit.
+      // Winners remain open until the campaign thesis invalidates or reverses.
+      // Keep the legacy configuration member for preset compatibility only.
+      double tpDist = 0.0;
 
       if(dir==AX_DIR_BUY)
         {
