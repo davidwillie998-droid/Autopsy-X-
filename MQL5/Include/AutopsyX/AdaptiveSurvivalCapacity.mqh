@@ -297,6 +297,26 @@ public:
                               requireDistributedReservations,maximumAgeSeconds,
                               input,reason))
          return(false);
+
+      // Broker-backed LIVE entries and pyramid additions require every
+      // independently measured capacity source. Partial capture remains
+      // available for analysis, paper planning and post-fill reconciliation.
+      if(requireCompletePolicy)
+        {
+         CAccountSurvivalBudget completeBudget;
+         SAxSurvivalBudgetDecision completeDecision;
+         if(!completeBudget.Calculate(input,completeDecision))
+           {
+            reason="COMPLETE_SURVIVAL_POLICY_REQUIRED:"+
+                   completeDecision.rejectionReason;
+            return(false);
+           }
+         grossCapacityMoney=completeDecision.grossSurvivalCapacityMoney;
+         remainingNewRiskMoney=completeDecision.remainingNewRiskMoney;
+         reservedRiskMoney=input.reservedStopRiskMoney;
+         reason="";
+         return(true);
+        }
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
          !input.peakDrawdownCapacityKnown || !input.openStopRiskKnown ||
          !input.pendingStopRiskKnown || !input.reservedStopRiskKnown)
