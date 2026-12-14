@@ -13,22 +13,26 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
             self.assertIn(f"g_holdingStructure{tf}.Init(_Symbol,PERIOD_{tf},300)", EA)
             self.assertIn(f"g_holdingStructure{tf}.Update()", EA)
 
-    def test_exit_requires_all_three_primary_timeframes_to_confirm_reversal(self):
-        self.assertIn("w1==AX_STRUCT_TREND_BEARISH", EA)
-        self.assertIn("d1==AX_STRUCT_TREND_BEARISH", EA)
-        self.assertIn("h4==AX_STRUCT_TREND_BEARISH", EA)
-        self.assertIn("w1==AX_STRUCT_TREND_BULLISH", EA)
-        self.assertIn("d1==AX_STRUCT_TREND_BULLISH", EA)
-        self.assertIn("h4==AX_STRUCT_TREND_BULLISH", EA)
+    def test_exit_requires_a_valid_higher_timeframe_trend_to_remain_qualified(self):
+        holding = EA[EA.index("bool AxHoldingThesisInvalidated("):EA.index("bool AxMacroConfirmedStructureExit(")]
+        for tf in ("W1", "D1", "H4"):
+            self.assertIn(f"g_holdingStructure{tf}.SnapshotValid()", holding)
+        self.assertIn("w1!=AX_STRUCT_TREND_BULLISH", holding)
+        self.assertIn("d1!=AX_STRUCT_TREND_BULLISH", holding)
+        self.assertIn("h4!=AX_STRUCT_TREND_BULLISH", holding)
+        self.assertIn("w1!=AX_STRUCT_TREND_BEARISH", holding)
+        self.assertIn("d1!=AX_STRUCT_TREND_BEARISH", holding)
+        self.assertIn("h4!=AX_STRUCT_TREND_BEARISH", holding)
         self.assertIn("AxHoldingThesisInvalidated(live.direction)", EA)
         self.assertIn("AxHoldingThesisInvalidated(g_posState.dir)", EA)
 
-    def test_missing_or_mixed_higher_timeframe_data_is_not_an_exit(self):
-        self.assertIn("w1==AX_STRUCT_TREND_UNDEFINED", EA)
-        self.assertIn("d1==AX_STRUCT_TREND_UNDEFINED", EA)
-        self.assertIn("h4==AX_STRUCT_TREND_UNDEFINED", EA)
-        self.assertIn("return(false);", EA[EA.index("bool AxHoldingThesisInvalidated"):EA.index("double AxRiskPercentForMode")])
-
+    def test_missing_history_does_not_force_exit_but_valid_mixed_structure_does(self):
+        holding = EA[EA.index("bool AxHoldingThesisInvalidated("):EA.index("bool AxMacroConfirmedStructureExit(")]
+        self.assertIn("!g_holdingStructureW1.SnapshotValid()", holding)
+        self.assertIn("!g_holdingStructureD1.SnapshotValid()", holding)
+        self.assertIn("!g_holdingStructureH4.SnapshotValid()", holding)
+        self.assertIn("return(false);", holding)
+        self.assertIn("A valid but mixed/undefined", holding)
     def test_intraday_exit_triggers_and_automatic_flip_are_not_live_authority(self):
         self.assertNotIn("g_flip.Evaluate(", EA)
         self.assertNotIn("g_exit.CheckBreakEven(", EA)
