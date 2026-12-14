@@ -8,6 +8,8 @@
 #ifndef AX_ACCOUNTFLIPENGINE_MQH
 #define AX_ACCOUNTFLIPENGINE_MQH
 
+#include "Defs.mqh"
+
 class CAccountFlipEngine
   {
 private:
@@ -21,6 +23,10 @@ private:
    bool              m_targetReached;
    bool              m_dataValid;
    string            m_persistKey;
+   string            m_targetPersistKey;
+   double            m_targetSelectionQuality;
+   int               m_targetWindowMinDays;
+   int               m_targetWindowMaxDays;
 
    int               MilestoneForEquity(const double equity) const
      {
@@ -57,15 +63,110 @@ public:
       m_targetReached=false;
       m_dataValid=false;
       m_persistKey="";
+      m_targetPersistKey="";
+      m_targetSelectionQuality=0.0;
+      m_targetWindowMinDays=2;
+      m_targetWindowMaxDays=14;
      }
 
    void              Configure(const bool enabled,const double startingEquity,
-                                const double targetEquity)
+                                const double targetEquity,
+                                const int targetWindowMinDays=2,
+                                const int targetWindowMaxDays=14)
      {
       m_enabled=enabled;
       m_startingEquity=startingEquity;
       m_targetEquity=targetEquity;
+      m_targetWindowMinDays=targetWindowMinDays;
+      m_targetWindowMaxDays=targetWindowMaxDays;
      }
+
+   // Select an account objective only after a directional trend has passed
+   // the live signal thresholds. These are target ranks, not win probabilities.
+   // The 2-14 day window is an objective window, never a forced trade-close timer.
+   bool              SelectTarget(const SAxScore &score,string &reason)
+     {
+      reason="";
+      if(!m_enabled || !m_dataValid)
+        {
+         reason="ACCOUNT_FLIP_TARGET_ENGINE_NOT_READY";
+         return(false);
+        }
+      if(score.action!=AX_DIR_BUY && score.action!=AX_DIR_SELL)
+        {
+         reason="NO_QUALIFIED_DIRECTIONAL_TREND";
+         return(false);
+        }
+      double selectedScore=(score.action==AX_DIR_BUY)?score.buyScore:score.sellScore;
+      double selectedMomentum=(score.action==AX_DIR_BUY)?score.momentumBullScore:score.momentumBearScore;
+      double opposingMomentum=(score.action==AX_DIR_BUY)?score.momentumBearScore:score.momentumBullScore;
+      double selectedLiquidity=(score.action==AX_DIR_BUY)?score.liquidityBullScore:score.liquidityBearScore;
+      double opposingLiquidity=(score.action==AX_DIR_BUY)?score.liquidityBearScore:score.liquidityBullScore;
+      double selectedMicro=(score.action==AX_DIR_BUY)?score.microBullScore:score.microBearScore;
+      double opposingMicro=(score.action==AX_DIR_BUY)?score.microBearScore:score.microBullScore;
+      if(!MathIsValidNumber(selectedScore) || !MathIsValidNumber(score.scoreGap) ||
+         !MathIsValidNumber(score.confidence) ||
+         !MathIsValidNumber(score.minimumScoreToAct) ||
+         !MathIsValidNumber(score.minimumGapToAct) ||
+         !MathIsValidNumber(selectedMomentum) || !MathIsValidNumber(opposingMomentum) ||
+         !MathIsValidNumber(selectedLiquidity) || !MathIsValidNumber(opposingLiquidity) ||
+         !MathIsValidNumber(selectedMicro) || !MathIsValidNumber(opposingMicro) ||
+         selectedScore<score.minimumScoreToAct || score.scoreGap<score.minimumGapToAct)
+        {
+         reason="TREND_EVIDENCE_INVALID_OR_BELOW_ENTRY_THRESHOLD";
+         return(false);
+        }
+      int alignedSources=0;
+      if(selectedMomentum>opposingMomentum) alignedSources++;
+      if(selectedLiquidity>opposingLiquidity) alignedSources++;
+      if(selectedMicro>opposingMicro) alignedSources++;
+      double quality=0.55*AxClampD(selectedScore,0.0,100.0)+
+                     0.20*AxClampD(score.scoreGap,0.0,100.0)+
+                     0.15*AxClampD(score.confidence,0.0,100.0)+
+                     0.10*(alignedSources/3.0)*100.0;
+      if(!MathIsValidNumber(quality) || quality<0.0 || quality>100.0)
+        {
+         reason="TARGET_QUALITY_SCORE_INVALID";
+         return(false);
+        }
+      double candidateTarget=m_startingEquity*100.0;
+      if(MathAbs(m_startingEquity-10.0)<=0.01) candidateTarget=1000.0;
+      else if(MathAbs(m_startingEquity-30.0)<=0.01) candidateTarget=2000.0;
+      else if(MathAbs(m_startingEquity-50.0)<=0.01) candidateTarget=5000.0;
+      else if(MathAbs(m_startingEquity-1000.0)<=0.01) candidateTarget=100000.0;
+      else if(MathAbs(m_startingEquity-2000.0)<=0.01) candidateTarget=1000000.0;
+      else if(MathAbs(m_startingEquity-100.0)<=0.01)
+        {
+         candidateTarget=10000.0;
+         if(quality>=88.0 && alignedSources==3)
+            candidateTarget=50000.0;
+        }
+      else if(quality>=88.0 && alignedSources==3)
+         candidateTarget=m_startingEquity*500.0;
+      if(candidateTarget<=m_startingEquity || !MathIsValidNumber(candidateTarget))
+        {
+         reason="TARGET_PROFILE_INVALID";
+         return(false);
+        }
+      if(candidateTarget>m_targetEquity && quality>=m_targetSelectionQuality)
+        {
+         if(GlobalVariableSet(m_targetPersistKey+"_T",candidateTarget)==0 ||
+            GlobalVariableSet(m_targetPersistKey+"_Q",quality)==0)
+           {
+            reason="TARGET_PROFILE_PERSISTENCE_FAILED";
+            return(false);
+           }
+         m_targetEquity=candidateTarget;
+         m_targetSelectionQuality=quality;
+        }
+      reason=StringFormat("TARGET_SELECTED_QUALITY_%.1f_ALIGNED_%d_WINDOW_%d_TO_%d_DAYS",
+                          quality,alignedSources,m_targetWindowMinDays,m_targetWindowMaxDays);
+      return(true);
+     }
+
+   double            TargetSelectionQuality(void) const { return(m_targetSelectionQuality); }
+   int               TargetWindowMinDays(void) const { return(m_targetWindowMinDays); }
+   int               TargetWindowMaxDays(void) const { return(m_targetWindowMaxDays); }
 
    // Terminal Global Variables persist the equity high-water mark across EA restarts.
    // The key is account-wide, not symbol-specific, so every chart using this magic
@@ -74,6 +175,7 @@ public:
      {
       long login=AccountInfoInteger(ACCOUNT_LOGIN);
       m_persistKey=StringFormat("AXFP_%I64d_%I64u",login,magic);
+      m_targetPersistKey=StringFormat("AXFT_%I64d_%I64u",login,magic);
       m_currentEquity=AccountInfoDouble(ACCOUNT_EQUITY);
       if(m_startingEquity<=0.0 || m_targetEquity<=m_startingEquity ||
          !MathIsValidNumber(m_currentEquity) || m_currentEquity<=0.0)
@@ -83,6 +185,35 @@ public:
          return(false);
         }
 
+      if(m_targetWindowMinDays<2 || m_targetWindowMaxDays>14 ||
+         m_targetWindowMinDays>m_targetWindowMaxDays)
+        {
+         m_dataValid=false;
+         m_riskMultiplier=0.0;
+         return(false);
+        }
+      double storedTarget=GlobalVariableCheck(m_targetPersistKey+"_T") ?
+                          GlobalVariableGet(m_targetPersistKey+"_T") : 0.0;
+      double storedQuality=GlobalVariableCheck(m_targetPersistKey+"_Q") ?
+                           GlobalVariableGet(m_targetPersistKey+"_Q") : 0.0;
+      if(MathIsValidNumber(storedTarget) && storedTarget>m_targetEquity &&
+         storedTarget>m_startingEquity && MathIsValidNumber(storedQuality) &&
+         storedQuality>=0.0 && storedQuality<=100.0)
+        {
+         m_targetEquity=storedTarget;
+         m_targetSelectionQuality=storedQuality;
+        }
+      else
+        {
+         m_targetSelectionQuality=0.0;
+         if(GlobalVariableSet(m_targetPersistKey+"_T",m_targetEquity)==0 ||
+            GlobalVariableSet(m_targetPersistKey+"_Q",m_targetSelectionQuality)==0)
+           {
+            m_dataValid=false;
+            m_riskMultiplier=0.0;
+            return(false);
+           }
+        }
       double storedPeak=GlobalVariableCheck(m_persistKey) ?
                         GlobalVariableGet(m_persistKey) : 0.0;
       m_peakEquity=MathMax(m_currentEquity,storedPeak);
