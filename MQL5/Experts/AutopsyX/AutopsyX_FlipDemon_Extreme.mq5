@@ -817,21 +817,23 @@ void AxUpdateMacroHoldingAssessment(const string symbol,const ENUM_AX_DIR heldDi
 bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
   {
    AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);
+   // Missing history is not a trading signal. A valid but mixed/undefined
+   // structural read is different: the qualifying W1/D1/H4 trend has died.
+   if(!g_holdingStructureW1.SnapshotValid() ||
+      !g_holdingStructureD1.SnapshotValid() ||
+      !g_holdingStructureH4.SnapshotValid())
+      return(false);
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
-   if(w1==AX_STRUCT_TREND_UNDEFINED ||
-      d1==AX_STRUCT_TREND_UNDEFINED ||
-      h4==AX_STRUCT_TREND_UNDEFINED)
-      return(false);
    if(heldDirection==AX_DIR_BUY)
-      return(w1==AX_STRUCT_TREND_BEARISH &&
-             d1==AX_STRUCT_TREND_BEARISH &&
-             h4==AX_STRUCT_TREND_BEARISH);
+      return(w1!=AX_STRUCT_TREND_BULLISH ||
+             d1!=AX_STRUCT_TREND_BULLISH ||
+             h4!=AX_STRUCT_TREND_BULLISH);
    if(heldDirection==AX_DIR_SELL)
-      return(w1==AX_STRUCT_TREND_BULLISH &&
-             d1==AX_STRUCT_TREND_BULLISH &&
-             h4==AX_STRUCT_TREND_BULLISH);
+      return(w1!=AX_STRUCT_TREND_BEARISH ||
+             d1!=AX_STRUCT_TREND_BEARISH ||
+             h4!=AX_STRUCT_TREND_BEARISH);
    return(false);
   }
 
@@ -840,6 +842,10 @@ bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
   {
    int opposingStructureCount=0;
    int availableStructureCount=0;
+   if(!g_holdingStructureW1.SnapshotValid() ||
+      !g_holdingStructureD1.SnapshotValid() ||
+      !g_holdingStructureH4.SnapshotValid())
+      return(false);
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
