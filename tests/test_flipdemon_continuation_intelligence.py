@@ -91,7 +91,9 @@ class ContinuationIntelligenceContractTests(unittest.TestCase):
 
     def test_disabled_or_unavailable_engine_cannot_add_score(self):
         self.assertIn('if(!InpUseContinuationIntelligence || !g_regime.TradingAllowed()) return;', EA)
-        self.assertIn('if(!r.available) return;', EA)
+        self.assertIn('if(!r.available || completedRegimeBar<=0 || r.barTime!=completedRegimeBar)', EA)
+        self.assertIn('!MathIsValidNumber(r.adx)', EA)
+        self.assertIn('r.barTime!=completedRegimeBar', EA)
 
 
 if __name__ == "__main__":
