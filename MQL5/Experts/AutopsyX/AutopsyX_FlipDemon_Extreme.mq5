@@ -11105,6 +11105,43 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=request.symbol;
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+
+      // Correlate only requests whose IDs were durably attached before submission.
+      // A match is not a fill confirmation: order/deal history and protective
+      // broker-side SL verification remain mandatory before campaign handover.
+      if(result.request_id>0 && request.action==TRADE_ACTION_DEAL &&
+         magic==InpMagicNumber && g_multiSymbolCampaignIntentRegistry.IsReady())
+        {
+         SAxCampaignIntent requestIntent;
+         if(g_multiSymbolCampaignIntentRegistry.FindByRequestId(result.request_id,
+                                                                  requestIntent))
+           {
+            bool requestSideMatches=
+               (requestIntent.direction=="BUY" && request.type==ORDER_TYPE_BUY) ||
+               (requestIntent.direction=="SELL" && request.type==ORDER_TYPE_SELL);
+            double requestStep=SymbolInfoDouble(request.symbol,SYMBOL_VOLUME_STEP);
+            if(requestStep<=0.0) requestStep=0.00000001;
+            bool requestMetadataMatches=(requestIntent.symbol==request.symbol &&
+               requestIntent.status=="PREPARED" && requestIntent.orderTicket==0 &&
+               requestIntent.requestId==result.request_id && requestSideMatches &&
+               MathAbs(request.volume-requestIntent.requestedVolume)<=
+                  MathMax(requestStep*0.51,0.00000001));
+            if(!requestMetadataMatches)
+              {
+               g_campaignIntentRecoveryBlocked=true;
+               g_recoveryReady=false;
+               g_accountRiskIntegrityLock=true;
+               PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATION ERROR: request_id=%u does not match its durable campaign intent. New entries locked.",
+                           result.request_id);
+              }
+            else
+              {
+               PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
+                           result.request_id,requestIntent.intentId,request.symbol,
+                           result.retcode,result.order);
+              }
+           }
+        }
       // Attribute definitive off-chart execution failures to the risk engine
       // that owns the requested symbol. Accepted or ambiguous responses are
       // left for exact broker order/deal reconciliation, never counted as failure.
