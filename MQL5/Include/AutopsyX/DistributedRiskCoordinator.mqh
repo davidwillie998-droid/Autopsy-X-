@@ -399,26 +399,22 @@ public:
          return(false);
         }
 
-      // Increased broker stop-risk means the submitted order may have filled.
-      // Settle against the fresh account-wide broker snapshot instead of leaving
-      // a permanent reservation lock. Settlement records actual exposure and
-      // reports an over-budget result without pretending the account is safe.
-      if(snapshot.existingRiskMoney>m_pendingBaselineRisk+0.01)
-        {
-         bool settledWithinCap=false;
-         if(!Settle(reservationId,m_pendingInstance,snapshot,settledWithinCap,error))
-            return(false);
-         if(!settledWithinCap)
-            error="DISTRIBUTED_RISK_RECOVERY_SETTLED_ACCOUNT_OVER_CAP";
-         return(true);
-        }
-
       if(m_pendingExecutionUncertain)
         {
-         // A flat-looking snapshot does not prove that a timed-out market request
-         // was rejected. Keep the reservation active until broker order/deal history
-         // provides a definitive terminal outcome.
+         // Aggregate account-risk growth is not proof that this exact request
+         // filled. Another symbol, chart, or manual trade may have caused it.
+         // Keep the exact reservation until order/deal history proves the
+         // submitted request's outcome and its actual exposure is attributed.
          error="DISTRIBUTED_RISK_EXECUTION_OUTCOME_UNCONFIRMED_RESERVATION_RETAINED";
+         return(false);
+        }
+
+      // Only a journal that was never marked as an uncertain broker submission
+      // may be released from the baseline snapshot path. Never infer an exact
+      // fill from an account-wide risk delta.
+      if(snapshot.existingRiskMoney>m_pendingBaselineRisk+0.01)
+        {
+         error="DISTRIBUTED_RISK_RECOVERY_EXPOSURE_CHANGED_REQUIRES_ATTRIBUTION";
          return(false);
         }
 
