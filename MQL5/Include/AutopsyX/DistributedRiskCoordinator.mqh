@@ -14,7 +14,7 @@ private:
    string m_key;
    string m_instanceId;
    int    m_timeoutMs;
-   long   m_lastSnapshotMs;
+   long   m_lastRequestMs;
    ulong  m_requestCounter;
    bool   m_ready;
    string m_journalFile;
@@ -412,12 +412,24 @@ private:
       return(StringLen(value)>0);
      }
 
-   long NextSnapshotTimeMs(void)
+   long NextRequestTimeMs(void)
      {
       long candidate=(long)TimeGMT()*1000+(long)(GetTickCount64()%1000);
-      if(candidate<=m_lastSnapshotMs) candidate=m_lastSnapshotMs+1;
-      m_lastSnapshotMs=candidate;
+      if(candidate<=m_lastRequestMs) candidate=m_lastRequestMs+1;
+      m_lastRequestMs=candidate;
       return(candidate);
+     }
+
+   bool ValidateSnapshotCapture(const SAxAccountRiskSnapshot &snapshot,string &error) const
+     {
+      long nowMs=(long)TimeGMT()*1000+(long)(GetTickCount64()%1000);
+      if(snapshot.capturedAtMs<=0 || snapshot.capturedAtMs>nowMs+5000 ||
+         nowMs-snapshot.capturedAtMs>15000)
+        {
+         error="DISTRIBUTED_RISK_SNAPSHOT_CAPTURE_TIME_INVALID_OR_STALE";
+         return(false);
+        }
+      return(true);
      }
 
    string AccountFields(void) const
@@ -439,7 +451,8 @@ private:
          error="DISTRIBUTED_RISK_SNAPSHOT_UNKNOWN_OR_INVALID";
          return(false);
         }
-      long snapshotAtMs=NextSnapshotTimeMs();
+      if(!ValidateSnapshotCapture(snapshot,error)) return(false);
+      long snapshotAtMs=snapshot.capturedAtMs;
       string snapshotId=StringFormat("AX-%I64d-%I64d",ChartID(),snapshotAtMs);
       body="{"+AccountFields()+","+
            "\"equity\":"+DoubleToString(snapshot.equity,8)+","+
@@ -457,7 +470,7 @@ public:
       m_key="";
       m_instanceId="";
       m_timeoutMs=3000;
-      m_lastSnapshotMs=0;
+      m_lastRequestMs=0;
       m_requestCounter=0;
       m_ready=false;
       m_journalFile="";
@@ -540,19 +553,17 @@ public:
      {
       if(!m_journalPending) return(true);
       if(!snapshot.exposureKnown || snapshot.equity<=0.0 ||
-         !MathIsValidNumber(snapshot.existingRiskMoney))
+         !MathIsValidNumber(snapshot.existingRiskMoney) ||
+         !ValidateSnapshotCapture(snapshot,error))
         {
-         error="DISTRIBUTED_RISK_RECOVERY_SNAPSHOT_UNKNOWN";
+         if(error=="") error="DISTRIBUTED_RISK_RECOVERY_SNAPSHOT_UNKNOWN";
          return(false);
         }
 
-      bool withinCap=false;
-      // Reconcile first, but do not abandon an active reservation merely because
-      // the broker snapshot is currently over budget. The exact idempotent replay
-      // below determines whether the claim is still active or already terminal.
-      if(!Reconcile(snapshot,withinCap,error))
-         return(false);
-
+      // The caller supplies a broker scan captured after terminal restart.
+      // Replay the original reservation identity first. Do not reconcile this
+      // same snapshot and then reuse it for release, because the server must see
+      // one post-reservation capture, not a newly minted timestamp for old data.
       string body="{"+AccountFields()+","+
                   "\"instanceId\":\""+JsonEscape(m_pendingInstance)+"\","+
                   "\"idempotencyKey\":\""+JsonEscape(m_pendingKey)+"\","+
@@ -805,7 +816,7 @@ public:
       m_requestCounter++;
       // Millisecond identity prevents a terminal restart within the same second
       // from recreating the previous request key after the counter resets.
-      long requestTimeMs=NextSnapshotTimeMs();
+      long requestTimeMs=NextRequestTimeMs();
       string idempotencyKey=StringFormat("%s-%I64d-%I64d",m_instanceId,
                                          requestTimeMs,(long)m_requestCounter);
       string body="{"+AccountFields()+","+

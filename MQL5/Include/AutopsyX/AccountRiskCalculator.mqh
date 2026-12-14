@@ -49,6 +49,7 @@ struct SAxPortfolioScenarioLeg
 struct SAxAccountRiskSnapshot
   {
    double equity;
+   long   capturedAtMs;
    double maxRiskPercent;
    double existingRiskMoney;
    double openStopRiskMoney;
@@ -1000,6 +1001,7 @@ public:
                                      SAxAccountRiskSnapshot &snapshot) const
      {
       snapshot.equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      snapshot.capturedAtMs=0;
       snapshot.maxRiskPercent=0.0;
       snapshot.existingRiskMoney=0.0;
       snapshot.openStopRiskMoney=0.0;
@@ -1101,6 +1103,13 @@ public:
       snapshot.existingRiskPercent=snapshot.existingRiskMoney/snapshot.equity*100.0;
       snapshot.remainingRiskBudgetMoney=MathMax(0.0,
                                          snapshot.hardRiskBudgetMoney-snapshot.existingRiskMoney);
+      // Timestamp the completed broker enumeration, not the later HTTP request.
+      // This prevents a stale snapshot from being made fresh by serialization.
+      static long lastCapturedAtMs=0;
+      long capturedAtMs=(long)TimeGMT()*1000+(long)(GetTickCount64()%1000);
+      if(capturedAtMs<=lastCapturedAtMs) capturedAtMs=lastCapturedAtMs+1;
+      lastCapturedAtMs=capturedAtMs;
+      snapshot.capturedAtMs=capturedAtMs;
       snapshot.exposureKnown=true;
       snapshot.failureReason="";
       return(true);

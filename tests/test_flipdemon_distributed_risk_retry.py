@@ -22,10 +22,37 @@ class DistributedRiskRetryContractTests(unittest.TestCase):
 
     def test_new_reservation_keys_use_millisecond_identity_across_fast_restarts(self):
         reserve = self.reserve_method
-        self.assertIn("long requestTimeMs=NextSnapshotTimeMs();", reserve)
+        self.assertIn("long requestTimeMs=NextRequestTimeMs();", reserve)
         self.assertIn('StringFormat("%s-%I64d-%I64d",m_instanceId,', reserve)
         self.assertIn("requestTimeMs,(long)m_requestCounter", reserve)
         self.assertNotIn("(long)TimeGMT(),(long)m_requestCounter", reserve)
+
+    def test_snapshot_body_uses_the_timestamp_of_the_completed_broker_scan(self):
+        snapshot_body = self.coordinator[
+            self.coordinator.index("bool SnapshotBody("):
+            self.coordinator.index("public:", self.coordinator.index("bool SnapshotBody("))
+        ]
+        self.assertIn("ValidateSnapshotCapture(snapshot,error)", snapshot_body)
+        self.assertIn("long snapshotAtMs=snapshot.capturedAtMs;", snapshot_body)
+        self.assertNotIn("NextRequestTimeMs()", snapshot_body)
+        account_risk = (Path(__file__).resolve().parents[1] /
+                        "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text()
+        scan = account_risk[
+            account_risk.index("bool              ScanWithBudget("):
+            account_risk.index("// Measures broker-confirmed", account_risk.index("bool              ScanWithBudget("))
+        ]
+        self.assertIn("snapshot.capturedAtMs=0;", scan)
+        self.assertIn("snapshot.capturedAtMs=capturedAtMs;", scan)
+
+    def test_restart_recovery_does_not_reconcile_and_reuse_one_snapshot_for_release(self):
+        recovery = self.coordinator[
+            self.coordinator.index("bool RecoverPending("):
+            self.coordinator.index("bool Reconcile(", self.coordinator.index("bool RecoverPending("))
+        ]
+        self.assertIn("ValidateSnapshotCapture(snapshot,error)", recovery)
+        self.assertNotIn("Reconcile(snapshot", recovery)
+        self.assertIn('Post("/risk/reserve",body,response,error)', recovery)
+        self.assertIn("Release(reservationId,m_pendingInstance,snapshot,error)", recovery)
 
     def test_reservation_retry_reuses_the_original_request_payload(self):
         method = self.reserve_method
