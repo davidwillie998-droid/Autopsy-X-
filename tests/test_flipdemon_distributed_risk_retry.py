@@ -805,3 +805,95 @@ class FlipAndTransactionIdentityTests(unittest.TestCase):
         self.assertIn("AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket", callback)
         self.assertIn("DEAL_ENTRY_INOUT", callback)
         self.assertIn("g_nettingReversalQuarantined=true;", callback)
+
+
+class ExactDistributedIntentRecoveryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.coordinator = (root / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text()
+        cls.registry = (root / "MQL5/Include/AutopsyX/MultiSymbolCampaignIntentRegistry.mqh").read_text()
+        cls.expert = (root / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
+
+    def test_registry_intent_lookup_rejects_cross_symbol_collisions(self):
+        method = self.registry[
+            self.registry.index("bool FindByIntentIdAny("):
+            self.registry.index("bool FindByOrderTicket(", self.registry.index("bool FindByIntentIdAny("))
+        ]
+        self.assertIn("if(found)", method)
+        self.assertIn("return(false);", method)
+        self.assertIn("m_journals[i].FindByIntentId(intentId,candidate)", method)
+
+    def test_exact_recovery_checks_reservation_and_order_identity_before_resolution(self):
+        method = self.expert[
+            self.expert.index("bool AxResolveDistributedPendingIntent("):
+            self.expert.index("void OnTimer(void)", self.expert.index("bool AxResolveDistributedPendingIntent("))
+        ]
+        for token in (
+            "PendingIntentId()",
+            "PendingReservationId()",
+            "intent.reservationId!=reservationId",
+            'intent.status!="BOUND"',
+            "HistoryOrderSelect(intent.orderTicket)",
+            "ORDER_MAGIC",
+            "ORDER_SYMBOL",
+            "ORDER_VOLUME_INITIAL",
+            "OrderSelect(intent.orderTicket)",
+            "ORDER_STATE_CANCELED",
+            "ORDER_STATE_REJECTED",
+            "ORDER_STATE_EXPIRED",
+        ):
+            self.assertIn(token, method)
+
+    def test_exact_recovery_rebuilds_and_cross_checks_all_opening_deals(self):
+        method = self.expert[
+            self.expert.index("bool AxResolveDistributedPendingIntent("):
+            self.expert.index("void OnTimer(void)", self.expert.index("bool AxResolveDistributedPendingIntent("))
+        ]
+        for token in (
+            "DEAL_ORDER",
+            "DEAL_ENTRY_IN",
+            "DEAL_MAGIC",
+            "DEAL_SYMBOL",
+            "DEAL_POSITION_ID",
+            "g_campaignDealFillJournal.Record(fill)",
+            "AggregateOrder(",
+            "MathAbs(journalFillVolume-historyFillVolume)",
+            "journalDealCount!=historyDealCount",
+        ):
+            self.assertIn(token, method)
+
+    def test_uncertain_recovery_dispatches_to_exact_intent_not_aggregate_delta(self):
+        timer = self.expert[
+            self.expert.index("void OnTimer(void)"):
+            self.expert.index("//====================================================================\\n// CHART EVENTS")
+        ]
+        self.assertIn("PendingExecutionUncertain()", timer)
+        self.assertIn("AxResolveDistributedPendingIntent(", timer)
+        self.assertIn("g_distributedRiskCoordinator.RecoverPending(", timer)
+
+    def test_exact_outcome_requires_matching_intent_and_terminal_order(self):
+        method = self.coordinator[
+            self.coordinator.index("bool ResolveExactIntentOutcome("):
+            self.coordinator.index("  };", self.coordinator.index("bool ResolveExactIntentOutcome("))
+        ]
+        for token in (
+            "m_pendingExecutionUncertain",
+            "intentId!=m_pendingIntentId",
+            "orderTicket==0",
+            "!orderTerminal",
+            "filledVolume>requestedVolume+tolerance",
+            "zeroFillTerminal",
+            "Release(m_pendingReservationId",
+            "Settle(m_pendingReservationId",
+        ):
+            self.assertIn(token, method)
+
+    def test_exact_rejection_resolution_requires_matching_persisted_intent(self):
+        method = self.coordinator[
+            self.coordinator.index("bool ResolveExactIntentRejection("):
+            self.coordinator.index("bool ResolveExactIntentOutcome(")
+        ]
+        self.assertIn("intentId!=m_pendingIntentId", method)
+        self.assertIn("MarkExecutionRejected(error)", method)
+        self.assertIn("Release(m_pendingReservationId", method)
