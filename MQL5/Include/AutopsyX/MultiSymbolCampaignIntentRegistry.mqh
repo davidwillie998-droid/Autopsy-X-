@@ -147,6 +147,20 @@ public:
       return(true);
      }
 
+   bool AttachRequestResponse(const string symbol,const string intentId,
+                               const uint retcode,const ulong orderTicket)
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0)
+         return(false);
+      if(!m_journals[index].AttachRequestResponse(intentId,retcode,orderTicket))
+        {
+         m_failureReason=StringFormat("SYMBOL_INTENT_REQUEST_RESPONSE_FAILED:%s",symbol);
+         return(false);
+        }
+      return(true);
+     }
+
    bool FindByRequestId(const uint requestId,SAxCampaignIntent &out) const
      {
       if(!IsReady() || requestId==0)
