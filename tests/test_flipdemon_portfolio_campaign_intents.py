@@ -35,7 +35,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("requestIntent.requestId==result.request_id", callback)
         self.assertIn("requestIntent.requestedVolume", callback)
         self.assertIn("AttachRequestResponse(", callback)
-        self.assertIn("request.response", callback) if "request.response" in callback else self.assertIn("REQUEST RESPONSE PERSISTENCE FAILED", callback)
+        self.assertIn("ASYNC REQUEST CORRELATED AND PERSISTED", callback)
         self.assertIn("Fill and protection verification remain pending", callback)
         self.assertIn("g_campaignIntentRecoveryBlocked=true;", callback)
 
