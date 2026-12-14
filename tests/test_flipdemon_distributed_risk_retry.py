@@ -927,8 +927,11 @@ class DistributedRiskReleaseRetryTests(unittest.TestCase):
         start = self.coordinator.index("bool Release(")
         end = self.coordinator.index("bool Settle(", start)
         method = self.coordinator[start:end]
+        self.assertIn('if(!JsonTrue(response,"ok"))', method)
         self.assertIn('if(!JsonTrue(response,"released"))', method)
         self.assertIn('JsonString(response,"status",releaseStatus)', method)
+        self.assertLess(method.index('if(!JsonTrue(response,"ok"))'),
+                        method.index('if(!JsonTrue(response,"released"))'))
         self.assertIn('releaseStatus!="released"', method)
         self.assertIn("DISTRIBUTED_RISK_RELEASE_REJECTED", method)
         self.assertLess(method.index('releaseStatus!="released"'),
