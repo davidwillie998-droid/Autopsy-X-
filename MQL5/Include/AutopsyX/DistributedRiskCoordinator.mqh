@@ -747,7 +747,7 @@ public:
                   "\"reservationId\":\""+JsonEscape(reservationId)+"\","+
                   "\"instanceId\":\""+JsonEscape(instanceId)+"\"}";
       if(!Post("/risk/settle",body,response,error)) return(false);
-      if(!JsonTrue(response,"settled"))
+      if(!JsonTrue(response,"ok") || !JsonTrue(response,"settled"))
         {
          error="DISTRIBUTED_RISK_SETTLEMENT_REJECTED "+response;
          return(false);
