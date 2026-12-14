@@ -159,7 +159,8 @@ private:
          return(false);
       if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
       return(eventType=="PREPARE" || eventType=="RESERVE" ||
-             eventType=="REQUEST" || eventType=="BIND" || eventType=="REJECT");
+             eventType=="REQUEST" || eventType=="ACK" ||
+             eventType=="BIND" || eventType=="REJECT");
      }
 
    bool WriteEvent(const SAxCampaignIntent &item,const string eventType)
