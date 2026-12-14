@@ -76,6 +76,7 @@ private:
    int                     m_swingCount;
 
    ENUM_AX_STRUCT_TREND    m_trend;
+   bool                    m_snapshotValid;
    ENUM_AX_STRUCTURE_EVENT m_lastEvent;
    datetime                m_lastEventTime;
 
@@ -336,7 +337,7 @@ private:
 public:
                      CStructureEngine(void)
      {
-      m_swingCount=0; m_trend=AX_STRUCT_TREND_UNDEFINED; m_lastEvent=AX_STRUCT_NONE; m_lastEventTime=0;
+      m_swingCount=0; m_trend=AX_STRUCT_TREND_UNDEFINED; m_snapshotValid=false; m_lastEvent=AX_STRUCT_NONE; m_lastEventTime=0;
       m_isDisplacement=false; m_isConsolidation=false; m_isExpansion=false; m_isCompression=false;
       m_rangeRatio=1.0;
       m_chochPendingBullish=false; m_chochPendingBearish=false; m_chochBrokenLevel=0; m_chochTime=0;
@@ -352,6 +353,7 @@ public:
    //--- call once per new CLOSED bar on this engine's own timeframe ---
    void              Update(void)
      {
+      m_snapshotValid=false;
       MqlRates rates[];
       ArraySetAsSeries(rates,true);
       int copied = CopyRates(m_symbol,m_tf,1,m_lookbackBars,rates); // shift=1: skip the forming bar
@@ -365,9 +367,13 @@ public:
       DetermineTrend();
       DetectVolatilityState(rates,copied);
       DetectEvent(rates,copied);
+      // A valid snapshot may still report UNDEFINED when confirmed swings are
+      // mixed. That is different from missing history and matters to campaign exits.
+      m_snapshotValid=true;
      }
 
    ENUM_AX_STRUCT_TREND    Trend(void)         const { return(m_trend); }
+   bool                    SnapshotValid(void) const { return(m_snapshotValid); }
    ENUM_AX_STRUCTURE_EVENT LastEvent(void)     const { return(m_lastEvent); }
    datetime                LastEventTime(void) const { return(m_lastEventTime); }
    bool                    IsDisplacement(void)   const { return(m_isDisplacement); }
