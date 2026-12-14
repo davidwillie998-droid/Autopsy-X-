@@ -124,8 +124,12 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("m_pendingKey", recovery)
         self.assertIn("m_pendingRiskMoney", recovery)
         self.assertIn("m_pendingInstance", recovery)
-        self.assertIn("Settle(reservationId,m_pendingInstance,snapshot,settledWithinCap,error)", recovery)
-        self.assertIn("DISTRIBUTED_RISK_RECOVERY_SETTLED_ACCOUNT_OVER_CAP", recovery)
+        uncertain = recovery.index("if(m_pendingExecutionUncertain)")
+        exposure_delta = recovery.index("if(snapshot.existingRiskMoney>m_pendingBaselineRisk+0.01)")
+        self.assertLess(uncertain, exposure_delta)
+        self.assertIn("DISTRIBUTED_RISK_EXECUTION_OUTCOME_UNCONFIRMED_RESERVATION_RETAINED", recovery)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_EXPOSURE_CHANGED_REQUIRES_ATTRIBUTION", recovery)
+        self.assertNotIn("Settle(reservationId,m_pendingInstance,snapshot,settledWithinCap,error)", recovery)
 
     def test_unresolved_recovery_keeps_ea_attached_and_locks_entries(self):
         init = self.expert[self.expert.index("int OnInit(void)"):self.expert.index("void OnDeinit")]
