@@ -347,19 +347,45 @@ public:
       bool buyAuthority=w1Buy && d1Buy;
       bool sellAuthority=w1Sell && d1Sell;
       if(!buyAuthority && !sellAuthority) return(m_last);
-      double buy=0,sell=0;
-      if(alpha.available) { if(alpha.direction==AX_DIR_BUY) buy+=25; else if(alpha.direction==AX_DIR_SELL) sell+=25; }
-      if(mfi.available) { if(mfi.direction==AX_DIR_BUY) buy+=15; else if(mfi.direction==AX_DIR_SELL) sell+=15; }
-      if(slingshot.available) { if(slingshot.direction==AX_DIR_BUY) buy+=25; else if(slingshot.direction==AX_DIR_SELL) sell+=25; }
-      if(shadowDirection>0) buy+=15; else if(shadowDirection<0) sell+=15;
-      if(h4Bias==AX_DIR_BUY) buy+=20; else if(h4Bias==AX_DIR_SELL) sell+=20;
-      m_last.available=true; m_last.buyScore=buy; m_last.sellScore=sell;
-      m_last.direction=buyAuthority?AX_DIR_BUY:AX_DIR_SELL;
-      double selected=buyAuthority?buy:sell;
-      double opposing=buyAuthority?sell:buy;
-      m_last.confidence=AxClampD(selected-opposing,0.0,100.0);
-      m_last.explanation=StringFormat("W1/D1 authority=%s; AlphaTrend=%s; MFI=%s; EMA38/62=%s; ShadowRiver=%d; H4=%s",
-        buyAuthority?"BUY":"SELL",alpha.state,mfi.state,slingshot.state,shadowDirection,
+
+      // Count only directional, available evidence. Neutral or unavailable readings
+      // must not manufacture a directional result from institutional permission alone.
+      double buy=0.0,sell=0.0;
+      int directionalEvidence=0;
+      if(alpha.available)
+        {
+         if(alpha.direction==AX_DIR_BUY) { buy+=25.0; directionalEvidence++; }
+         else if(alpha.direction==AX_DIR_SELL) { sell+=25.0; directionalEvidence++; }
+        }
+      if(mfi.available)
+        {
+         if(mfi.direction==AX_DIR_BUY) { buy+=15.0; directionalEvidence++; }
+         else if(mfi.direction==AX_DIR_SELL) { sell+=15.0; directionalEvidence++; }
+        }
+      if(slingshot.available)
+        {
+         if(slingshot.direction==AX_DIR_BUY) { buy+=25.0; directionalEvidence++; }
+         else if(slingshot.direction==AX_DIR_SELL) { sell+=25.0; directionalEvidence++; }
+        }
+      if(shadowDirection>0) { buy+=15.0; directionalEvidence++; }
+      else if(shadowDirection<0) { sell+=15.0; directionalEvidence++; }
+      if(h4Bias==AX_DIR_BUY) { buy+=20.0; directionalEvidence++; }
+      else if(h4Bias==AX_DIR_SELL) { sell+=20.0; directionalEvidence++; }
+
+      if(directionalEvidence==0) return(m_last);
+      if(!buyAuthority) buy=0.0;
+      if(!sellAuthority) sell=0.0;
+
+      m_last.available=true;
+      m_last.buyScore=buy;
+      m_last.sellScore=sell;
+      double margin=buy-sell;
+      m_last.direction=(margin>0.0)?AX_DIR_BUY:(margin<0.0)?AX_DIR_SELL:AX_DIR_NONE;
+      if(m_last.direction==AX_DIR_NONE) m_last.available=false;
+      m_last.confidence=AxClampD(MathAbs(margin),0.0,100.0);
+      m_last.explanation=StringFormat("W1/D1 permission BUY=%s SELL=%s; directionalEvidence=%d; AlphaTrend=%s; MFI=%s; EMA38/62=%s; ShadowRiver=%d; H4=%s",
+        buyAuthority?"YES":"NO",sellAuthority?"YES":"NO",directionalEvidence,
+        alpha.state,mfi.state,slingshot.state,shadowDirection,
         h4Bias==AX_DIR_BUY?"BUY":h4Bias==AX_DIR_SELL?"SELL":"NEUTRAL");
       return(m_last);
      }
