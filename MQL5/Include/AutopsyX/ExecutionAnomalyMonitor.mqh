@@ -37,7 +37,8 @@ private:
 
    bool IsCriticalTransportFailure(const uint retcode) const
      {
-      return(retcode==TRADE_RETCODE_TIMEOUT ||
+      return(retcode==0 ||
+             retcode==TRADE_RETCODE_TIMEOUT ||
              retcode==TRADE_RETCODE_CONNECTION ||
              retcode==TRADE_RETCODE_TOO_MANY_REQUESTS ||
              retcode==TRADE_RETCODE_LOCKED);
@@ -161,8 +162,9 @@ public:
 
    void Report(void) const
      {
-      PrintFormat("AX EXECUTION ANOMALY SUMMARY | requests=%I64u successful=%I64u rejected=%I64u critical_transport=%I64u last_retcode=%u last_order=%I64u last_event=%s rolling_quarantine=%s | observational_only=yes",
+      PrintFormat("AX HFT EXECUTION GUARD | enabled=%s threshold=%d window_seconds=%d requests=%I64u successful=%I64u rejected=%I64u critical_transport=%I64u last_retcode=%u last_order=%I64u last_event=%s rolling_quarantine=%s",
 
+                  m_enabled?"YES":"NO",m_quarantineThreshold,m_windowSeconds,
                   m_totalRequests,m_successfulRequests,m_rejectedRequests,
                   m_criticalRequests,m_lastRetcode,m_lastOrder,
                   m_lastEventTime>0?TimeToString(m_lastEventTime,TIME_DATE|TIME_SECONDS):"NONE",
