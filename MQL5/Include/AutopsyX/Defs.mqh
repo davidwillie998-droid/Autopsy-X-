@@ -950,10 +950,7 @@ struct SAxPositionState
    double         lots;
    double         initialSlPrice;
    double         initialTpPrice;
-   double         originalSlPrice;      // initialSlPrice as placed at entry - NEVER mutated by
-                                         // break-even/trailing, so R-multiple triggers (partial
-                                         // take-profit) always measure against the true original risk
-   bool           breakEvenDone;
+   double         originalSlPrice;      // immutable entry-time protective stop used for original-risk measurement
    double         bestFavorablePrice;   // best price reached in favor of the position
    double         mfeCurrency;
    double         maeCurrency;
