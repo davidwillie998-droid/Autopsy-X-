@@ -442,14 +442,24 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
     def test_uncertain_execution_marker_survives_restart_and_legacy_journals_fail_closed(self):
         save = self.coordinator[
             self.coordinator.index("bool SavePendingJournal"):
+            self.coordinator.index("bool LoadPendingPayload")
+        ]
+        payload_load = self.coordinator[
+            self.coordinator.index("bool LoadPendingPayload"):
+            self.coordinator.index("bool LoadLegacyPendingJournal")
+        ]
+        legacy_load = self.coordinator[
+            self.coordinator.index("bool LoadLegacyPendingJournal"):
             self.coordinator.index("bool LoadPendingJournal")
         ]
-        load = self.coordinator[
+        journal_load = self.coordinator[
             self.coordinator.index("bool LoadPendingJournal"):
             self.coordinator.index("bool ClearPendingJournal")
         ]
         self.assertIn('m_pendingExecutionUncertain?"1":"0"', save)
-        self.assertIn("count==7 || fields[7]==\"1\"", load)
+        self.assertIn('m_pendingExecutionUncertain=(fields[8]=="1");', payload_load)
+        self.assertIn('m_pendingExecutionUncertain=(count==7 || fields[7]=="1");', legacy_load)
+        self.assertIn("return(LoadLegacyPendingJournal(error));", journal_load)
         self.assertIn("MarkExecutionUncertain", self.coordinator)
 
 
