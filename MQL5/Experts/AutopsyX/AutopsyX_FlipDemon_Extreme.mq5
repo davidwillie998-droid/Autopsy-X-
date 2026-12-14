@@ -4954,6 +4954,16 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          return(false);
         }
+      if(!g_distributedRiskCoordinator.AttachIntentIdentity(lifecycleSetupId,reservationError))
+        {
+         g_accountRiskIntegrityLock=true;
+         g_distributedRecoveryPending=true;
+         if(!EventSetTimer(1))
+            Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; reservation intent identity was not persisted (%s).",
+                     reservationError);
+         return(false);
+        }
       // Arm the durable uncertainty marker BEFORE submitting to the broker. A crash
       // between send and confirmation must not let restart recovery release risk.
       if(!g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
@@ -5739,6 +5749,19 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
          return(false);
         }
+     }
+
+   if(reservationActive &&
+      !g_distributedRiskCoordinator.AttachIntentIdentity(pyramidIntentId,reserveError))
+     {
+      g_accountRiskIntegrityLock=true;
+      g_distributedRecoveryPending=true;
+      g_pyramidReady=false;
+      if(!EventSetTimer(1))
+         Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
+      PrintFormat("FLIPDEMON PYRAMID BLOCKED: reservation intent identity was not persisted (%s).",
+                  reserveError);
+      return(false);
      }
 
    // Persist the H1 bar guard before sending. A failed attempt cannot loop on ticks
