@@ -248,10 +248,13 @@ require("snapshot.positionCount++" in account_risk
 require("InpMaxExposureLots" not in ea and "InpMaxDirectionalExposureLots" not in ea
         and "m_maxExposureLots" not in risk and "m_maxDirectionalExposureLots" not in risk,
         "no fixed EA gross-lot or directional-lot ceiling remains")
-require("double lots=md.NormalizeVolume(rawLots);" in risk
-        and "m_maxRiskPercent" not in risk
+monetary_risk = risk[risk.index("CalculateLotSizeFromMoney("):risk.index("DailyLossLimitBreached")]
+require("double lots=md.NormalizeVolume(decision.rawLots);" in monetary_risk
+        and "LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE" in risk
+        and "m_riskPercent" not in risk
+        and "InpExtremeRiskPercent" not in ea
         and "maximumRisk=2.0" not in ea,
-        "initial volume is broker-normalized and no fixed 2 percent sizing ceiling remains")
+        "adaptive monetary sizing is broker-normalized and all legacy percentage sizing is disabled")
 require("SYMBOL_VOLUME_MIN" in ea and "SYMBOL_VOLUME_MAX" in ea
         and "SYMBOL_VOLUME_STEP" in ea and "SYMBOL_VOLUME_LIMIT" in ea
         and "BROKER_SYMBOL_DIRECTIONAL_VOLUME_LIMIT" in ea,
