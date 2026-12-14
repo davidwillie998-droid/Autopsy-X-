@@ -287,7 +287,8 @@ public:
       const bool requireDistributedReservations,
       const int maximumAgeSeconds,
       double &grossCapacityMoney,double &remainingNewRiskMoney,
-      double &reservedRiskMoney,string &reason,\n       const bool requireCompletePolicy=false) const
+      double &reservedRiskMoney,string &reason,
+       const bool requireCompletePolicy=false) const
      {
       grossCapacityMoney=0.0;
       remainingNewRiskMoney=0.0;
