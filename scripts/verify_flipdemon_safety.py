@@ -529,11 +529,12 @@ require("g_multiSymbolRiskRegistry.Init(portfolioSymbols" in ea
 require("CalculateLotSizeFromMoney(" in ea
         and "sizingDecision.rejectionReason" in ea,
         "EA logs the adaptive monetary risk sizing decision at the entry evaluation point")
-require("return(0.0);" in ea[ea.index("double AxRiskPercentForMode(void)"):ea.index("double AxMarginUsageLimitForProfile(void)")]
+require("AxRiskPercentForMode" not in ea
         and "InpExtremeRiskPercent" not in ea
+        and "g_risk.Configure(InpDailyLossLimitPercent" in ea
         and "g_hybridLotSizer.Calculate(hybridRequest,hybridDecision)" in ea
-        and "m_maxRiskPercent" not in risk,
-        "EA disables legacy percentage sizing and routes entries through adaptive monetary lot sizing")
+        and "m_riskPercent" not in risk,
+        "EA has no percentage-based risk configuration and routes entries through adaptive monetary lot sizing")
 
 
 # Account-wide monetary risk calculator: this is a source guard, not an MQL5 compile.
