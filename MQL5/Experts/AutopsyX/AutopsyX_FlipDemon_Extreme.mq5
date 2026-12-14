@@ -300,7 +300,7 @@ input int             InpVWAPLondonHour      = 8;      // London session open, b
 input int             InpVWAPNewYorkHour     = 13;      // New York session open, broker server time hour
 input double          InpVWAPDeadbandATRMult = 0.1;    // Deadband around VWAP, as a multiple of ATR, before a trend read is BULLISH/BEARISH rather than NEUTRAL
 input bool            InpRequireVWAPDirection = true;   // Paper rule: only enter BUY above VWAP and SELL below VWAP; unavailable/neutral VWAP blocks fresh entries
-input bool            InpUseVWAPAlignmentBonus         = false;  // Swing holding authority ignores VWAP crosses; kept for preset compatibility
+input bool            InpUseVWAPAlignmentBonus         = false;  // Enable VWAP direction alignment as an optional entry-sizing bonus only
 input double          InpVWAPAlignmentBonus  = 1.15;   // Sizing bonus applied ONLY when InpUseVWAPAlignmentBonus is on and this signal agrees with VWAP trend - see AdaptiveFlipEngine.mqh for how this is bounded
 input double          InpAdvancedVWAPScoreWeight = 8.0; // Maximum directional score contribution from the five-engine VWAP confluence
 
@@ -7866,9 +7866,7 @@ void OnDeinit(const int reason)
   }
 
 // Evaluate every independently recovered hedging leg against its durable campaign thesis.
-// At most one exact-ticket close is issued per tick.
-// Evaluate every leg against its own persisted entry thesis. One valid exit
-// decision liquidates the complete managed symbol campaign at full volume.
+// One valid exit decision liquidates every ticket in that matching campaign at full volume.
 bool AxManageHedgingSignalExitTickets(bool &closeAttempted,const bool offChartOnly=false)
   {
    closeAttempted=false;
@@ -9198,43 +9196,12 @@ void AxProcessTick(void)
            }
         }
 
-      bool spreadOk = g_micro.SpreadAcceptable(InpMaxSpreadPoints);
-
-      bool flipTriggered = false; // No intraday flip can liquidate an active swing campaign.
-      if(flipTriggered)
-        {
-         ENUM_AX_DIR newDir  = (g_posState.dir==AX_DIR_BUY) ? AX_DIR_SELL : AX_DIR_BUY;
-         int newFlipSeq = g_flip.FlipGeneration();
-         if(AxCloseAndRecord(AX_EXIT_FLIP))
-           {
-            g_risk.RegisterFlip();
-            // attempt the reversal BEFORE arming this flip's own anti-chop cooldown - RegisterFlip()
-            // always pushes m_cooldownUntil forward, so registering first would make AxAttemptEntry's
-            // IsInCooldown() check block the very re-entry this flip is trying to make, 100% of the
-            // time under default settings. The reentry is still gated by whatever cooldown PRIOR
-            // events already armed; only after attempting it do we arm/extend the cooldown for the
-            // NEXT flip, which is what actually throttles rapid repeated flipping.
-            AxAttemptEntry(newDir,score,newFlipSeq,"FLIP");
-            g_chop.RegisterFlip();
-           }
-        }
-      else
-        {
-         g_exit.UpdateExcursion(g_posState,g_md.CurrentBid(),g_md.CurrentAsk(),g_md.TickValue(),g_md.TickSize());
-                  bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
-         SAxExitDecision dec = g_exit.Evaluate(g_posState,holdingStructureInvalidated);
-         if(dec.shouldExit)
-           {
-            AxCloseAndRecord(dec.reason);
-           }
-         else
-           {
-            double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
-
-            // Automatic break-even and post-entry stop modification are disabled.
-
-           }
-        }
+      g_exit.UpdateExcursion(g_posState,g_md.CurrentBid(),g_md.CurrentAsk(),
+                              g_md.TickValue(),g_md.TickSize());
+      bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
+      SAxExitDecision dec=g_exit.Evaluate(g_posState,holdingStructureInvalidated);
+      if(dec.shouldExit)
+         AxCloseAndRecord(dec.reason);
      }
    else
      {
