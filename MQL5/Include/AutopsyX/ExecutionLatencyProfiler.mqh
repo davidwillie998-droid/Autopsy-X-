@@ -80,6 +80,26 @@ public:
 
    int OrderSampleCount(void) const { return(m_orderCount); }
 
+   // Detect sustained tail-latency deterioration relative to the EA's own
+   // observed median. This is local terminal elapsed time for the synchronous
+   // execution call, not one-way network or exchange latency.
+   bool IsOrderLatencyDegraded(const int minimumSamples,const double multiple,
+                               const ulong minimumExcessUs,
+                               ulong &p50Us,ulong &p95Us) const
+     {
+      p50Us=0;
+      p95Us=0;
+      if(minimumSamples<2 || m_orderCount<minimumSamples ||
+         !MathIsValidNumber(multiple) || multiple<=1.0 ||
+         minimumExcessUs==0)
+         return(false);
+      p50Us=OrderPercentile(0.50);
+      p95Us=OrderPercentile(0.95);
+      if(p95Us<=p50Us) return(false);
+      return((double)p95Us>(double)p50Us*multiple &&
+             p95Us-p50Us>=minimumExcessUs);
+     }
+
    ulong OrderPercentile(const double percentile) const
      {
       return(Percentile(m_orderSamples,m_orderCount,
