@@ -1143,7 +1143,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // any existing stop/exposure cannot be valued or the audit row cannot persist.
    SAxAccountRiskDecision accountRiskDecision;
    string accountRiskReason;
-   if(!g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent(),
+   if(!g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,
                               accountRiskDecision,accountRiskReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
