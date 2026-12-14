@@ -96,6 +96,7 @@
 #include <AutopsyX/Statistics.mqh>
 #include <AutopsyX/AdaptiveFlipEngine.mqh>
 #include <AutopsyX/AccountFlipEngine.mqh>
+#include <AutopsyX/AccountFlipOutcomeTracker.mqh>
 #include <AutopsyX/VWAPEngine.mqh>
 #include <AutopsyX/AdvancedVWAPIntelligence.mqh>
 #include <AutopsyX/VWAPResidualSampler.mqh>
@@ -4340,6 +4341,20 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    else if(InpVerboseLogging && accountTargetReason!="")
       PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | target unchanged %.2f reason=%s",
                   g_accountFlip.TargetEquity(),accountTargetReason);
+   double empiricalTargetRate=0.0;
+   int empiricalTargetSamples=0;
+   bool empiricalTargetAvailable=g_accountFlip.EmpiricalTargetRate(
+      empiricalTargetRate,empiricalTargetSamples);
+   if(InpVerboseLogging)
+     {
+      if(empiricalTargetAvailable)
+         PrintFormat("ACCOUNT FLIP EMPIRICAL OUTCOMES | target=%.2f observed_success_rate=%.1f%% samples=%d completed_episodes=%d. Historical cohort frequency only, not a forecast.",
+                     g_accountFlip.TargetEquity(),empiricalTargetRate*100.0,
+                     empiricalTargetSamples,g_accountFlip.CompletedTargetEpisodes());
+      else
+         PrintFormat("ACCOUNT FLIP EMPIRICAL OUTCOMES | probability unavailable, cohort_samples=%d required=30 completed_episodes=%d.",
+                     empiricalTargetSamples,g_accountFlip.CompletedTargetEpisodes());
+     }
    if(InpVerboseLogging) PrintFormat("ACCOUNT FLIP | baseline=%.2f target=%.2f peak=%.2f progress=%.2fx milestone=%d targetReached=%s scaler=%.2f",g_accountFlip.StartingEquity(),g_accountFlip.TargetEquity(),g_accountFlip.PeakEquity(),g_accountFlip.ProgressMultiple(),g_accountFlip.Milestone(),g_accountFlip.TargetReached()?"YES":"NO",g_accountFlip.RiskMultiplier());
 
    // CalculateLotSizeFromMoney validates broker-normalized volume against the
@@ -7795,6 +7810,7 @@ void OnDeinit(const int reason)
   {
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
+   g_accountFlip.Deinit();
    g_campaignDealFillJournal.Deinit();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
