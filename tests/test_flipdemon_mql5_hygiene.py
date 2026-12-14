@@ -135,16 +135,14 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertIn("MathAbs(actualClosed-closedVolume)>volumeTolerance", main)
 
 
-    def test_pending_partial_and_external_close_detection_use_tracked_ticket(self):
+    def test_dead_pending_partial_retry_is_absent_and_broker_recovery_remains(self):
         main = self.text[MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"]
-        retry_start = main.find("void AxRetryPendingPartialClose(")
-        retry_end = main.find("\nbool AxSaveVirtualExitState", retry_start)
-        retry = main[retry_start:retry_end]
-        self.assertIn("PositionSelectByTicket(g_posState.ticket)", retry)
-        self.assertNotIn("HasOpenPosition(_Symbol)", retry)
-        self.assertIn("if(g_haveOpenPosition && !PositionSelectByTicket(g_posState.ticket))", main)
-        self.assertIn("if(isExit && dealEntry!=DEAL_ENTRY_INOUT && !PositionSelectByTicket(g_posState.ticket))", main)
-
+        self.assertNotIn("void AxRetryPendingPartialClose(", main)
+        self.assertNotIn("AxRetryPendingPartialClose();", main)
+        self.assertNotIn("g_partialClosePending", main)
+        self.assertNotIn("g_pendingPartialCloseVolume", main)
+        self.assertIn("AxRecoverLockedPartialCloseActions(void)", main)
+        self.assertIn("AxCommitPartialClose(", main)
 
     def test_final_close_persists_deal_identity_and_checks_journal_boundary(self):
         main = self.text[MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"]
