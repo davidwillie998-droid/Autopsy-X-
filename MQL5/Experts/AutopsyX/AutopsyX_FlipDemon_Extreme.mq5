@@ -1682,7 +1682,6 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    record.virtualTpPrice=brokerTp;
    record.originalRiskDistance=riskDistance;
    // Retain this legacy serialized field until a versioned registry migration retires it.
-   record.breakEvenDone=(found ? existing.breakEvenDone : false);
    // Preserve lifecycle evidence when the current broker snapshot refreshes
    // ordinary position fields. Never clear an unresolved action lock on restart.
    if(found)
