@@ -14,7 +14,7 @@ class FullPositionHoldingTests(unittest.TestCase):
         self.assertNotIn("g_exec.ClosePartial(", EA)
         self.assertIn("AxRetryPendingPartialClose();", EA)
         self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
-        self.assertIn("if(!AxManageHedgingSignalExitTickets(g_lastScore,isNewBarThisTick,", EA)
+        self.assertIn("if(!AxManageHedgingSignalExitTickets(hedgingCloseAttempted))", EA)
 
     def test_live_position_manager_does_not_trigger_scale_out(self):
         self.assertNotIn("g_exit.CheckPartialTakeProfit(", EA)
