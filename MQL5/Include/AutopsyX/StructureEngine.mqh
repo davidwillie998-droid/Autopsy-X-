@@ -347,6 +347,7 @@ public:
    bool              Init(const string symbol,const ENUM_TIMEFRAMES tf,const int lookbackBars=300)
      {
       m_symbol=symbol; m_tf=tf; m_lookbackBars=MathMax(50,lookbackBars);
+      m_snapshotValid=false;
       return(true);
      }
 
