@@ -810,8 +810,7 @@ void AxUpdateMacroHoldingAssessment(const string symbol,const ENUM_AX_DIR heldDi
 bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
   {
    AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);
-   // Missing history is not a trading signal. A valid but mixed/undefined
-   // structural read is different: the qualifying W1/D1/H4 trend has died.
+   // Missing history is not a trading signal. Valid neutral/mixed reads are.
    if(!g_holdingStructureW1.SnapshotValid() ||
       !g_holdingStructureD1.SnapshotValid() ||
       !g_holdingStructureH4.SnapshotValid())
@@ -819,17 +818,36 @@ bool AxHoldingThesisInvalidated(const ENUM_AX_DIR heldDirection)
    ENUM_AX_STRUCT_TREND w1=g_holdingStructureW1.Trend();
    ENUM_AX_STRUCT_TREND d1=g_holdingStructureD1.Trend();
    ENUM_AX_STRUCT_TREND h4=g_holdingStructureH4.Trend();
+   int alignedStructureCount=0;
+   int opposingStructureCount=0;
    if(heldDirection==AX_DIR_BUY)
-      return(w1!=AX_STRUCT_TREND_BULLISH ||
-             d1!=AX_STRUCT_TREND_BULLISH ||
-             h4!=AX_STRUCT_TREND_BULLISH);
-   if(heldDirection==AX_DIR_SELL)
-      return(w1!=AX_STRUCT_TREND_BEARISH ||
-             d1!=AX_STRUCT_TREND_BEARISH ||
-             h4!=AX_STRUCT_TREND_BEARISH);
-   return(false);
-  }
+     {
+      if(w1==AX_STRUCT_TREND_BULLISH) alignedStructureCount++;
+      else if(w1==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(d1==AX_STRUCT_TREND_BULLISH) alignedStructureCount++;
+      else if(d1==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+      if(h4==AX_STRUCT_TREND_BULLISH) alignedStructureCount++;
+      else if(h4==AX_STRUCT_TREND_BEARISH) opposingStructureCount++;
+     }
+   else if(heldDirection==AX_DIR_SELL)
+     {
+      if(w1==AX_STRUCT_TREND_BEARISH) alignedStructureCount++;
+      else if(w1==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(d1==AX_STRUCT_TREND_BEARISH) alignedStructureCount++;
+      else if(d1==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+      if(h4==AX_STRUCT_TREND_BEARISH) alignedStructureCount++;
+      else if(h4==AX_STRUCT_TREND_BULLISH) opposingStructureCount++;
+     }
+   else
+      return(false);
 
+   // Two aligned structures preserve the thesis. Fewer than two aligned and
+   // fewer than two opposing means the original trend has died. A two-of-three
+   // reversal is held for macro confirmation; unanimous opposition exits now.
+   if(alignedStructureCount<2 && opposingStructureCount<2)
+      return(true);
+   return(opposingStructureCount==3);
+  }
 
 bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
   {
