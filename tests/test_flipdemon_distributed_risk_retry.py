@@ -149,11 +149,14 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("g_distributedRecoveryPending", gate)
         self.assertIn("return(false);", gate)
 
-    def test_filled_or_increased_exposure_settles_reservation_from_broker_snapshot(self):
+    def test_uncertain_execution_never_settles_from_aggregate_risk_growth(self):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   string InstanceId(")]
-        self.assertIn("Settle(reservationId,m_pendingInstance,snapshot,settledWithinCap,error)", recovery)
-        self.assertIn("DISTRIBUTED_RISK_RECOVERY_SETTLED_ACCOUNT_OVER_CAP", recovery)
-        self.assertIn("return(true);", recovery)
+        uncertain = recovery.index("if(m_pendingExecutionUncertain)")
+        exposure_delta = recovery.index("if(snapshot.existingRiskMoney>m_pendingBaselineRisk+0.01)")
+        self.assertLess(uncertain, exposure_delta)
+        self.assertIn("DISTRIBUTED_RISK_EXECUTION_OUTCOME_UNCONFIRMED_RESERVATION_RETAINED", recovery)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_EXPOSURE_CHANGED_REQUIRES_ATTRIBUTION", recovery)
+        self.assertNotIn("Settle(reservationId,m_pendingInstance,snapshot,settledWithinCap,error)", recovery)
 
     def test_journal_clears_only_after_release_or_settlement_confirmation(self):
         release = self.coordinator[self.coordinator.index("   bool Release("):self.coordinator.index("   bool Settle(")]
