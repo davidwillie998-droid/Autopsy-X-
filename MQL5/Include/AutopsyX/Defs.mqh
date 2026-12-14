@@ -62,9 +62,7 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_RISK_SHUTDOWN,
    AX_EXIT_FLIP,
    AX_EXIT_MANUAL_KILL,
-   AX_EXIT_RESERVED_LEGACY_BREAKEVEN_STOP,
-   AX_EXIT_RESERVED_LEGACY_TRAIL_STOP,
-   AX_EXIT_VWAP_TREND_FLIP    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
+   AX_EXIT_VWAP_TREND_FLIP = 14    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
   };
@@ -554,8 +552,6 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_RISK_SHUTDOWN:           return("RISK_SHUTDOWN");
       case AX_EXIT_FLIP:                    return("FLIP");
       case AX_EXIT_MANUAL_KILL:             return("MANUAL_KILL");
-      case AX_EXIT_RESERVED_LEGACY_BREAKEVEN_STOP: return("LEGACY_BREAKEVEN_STOP");
-      case AX_EXIT_RESERVED_LEGACY_TRAIL_STOP: return("LEGACY_TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
      }
    return("NONE");
