@@ -317,10 +317,10 @@ public:
                                                      allowanceMoney,decision,lotsOut));
      }
 
-   // Evaluate a held position against this symbol's own closed-bar W1/D1/H4
-   // structure. Missing history is unavailable evidence, never a reversal signal.
+   // Evaluate a held position against this symbol's own W1/D1/H4 qualification.
+   // A valid neutral, reversal-pending or opposing read means the entry thesis
+   // no longer qualifies. Unavailable history is rejected by the readiness gate.
    bool EvaluateHoldingExit(const SAxPositionState &state,CExitEngine &exitEngine,
-                            const double maxSpreadPoints,
                             const SAxMacroSwingAssessment &macroAssessment,
                             SAxExitDecision &decision) const
      {
@@ -331,41 +331,34 @@ public:
          (state.dir!=AX_DIR_BUY && state.dir!=AX_DIR_SELL))
          return(false);
 
-      double bid=m_market.CurrentBid();
-      double ask=m_market.CurrentAsk();
-      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
-         bid<=0.0 || ask<bid || ask<=0.0)
-         return(false);
-      double lastClosedBarClose=iClose(m_symbol,m_regimeTimeframe,1);
-      if(!MathIsValidNumber(lastClosedBarClose) || lastClosedBarClose<=0.0)
-         return(false);
-
-      // Holding authority requires all three independent higher-timeframe
-      // structure readers to reject the held direction on their own symbol.
       SAxW1Snapshot w1Snapshot=m_w1.Snapshot();
       SAxD1Snapshot d1Snapshot=m_d1.Snapshot();
       ENUM_AX_DIR h4Bias=m_h4.Bias();
       int opposingStructureCount=0;
+      bool thesisStillQualified=false;
       if(state.dir==AX_DIR_BUY)
         {
          if(w1Snapshot.bias==AX_W1_BEARISH) opposingStructureCount++;
          if(d1Snapshot.bias==AX_D1_BEARISH) opposingStructureCount++;
          if(h4Bias==AX_DIR_SELL) opposingStructureCount++;
+         thesisStillQualified=(w1Snapshot.bias==AX_W1_BULLISH &&
+                               d1Snapshot.bias==AX_D1_BULLISH &&
+                               h4Bias==AX_DIR_BUY);
         }
       else
         {
          if(w1Snapshot.bias==AX_W1_BULLISH) opposingStructureCount++;
          if(d1Snapshot.bias==AX_D1_BULLISH) opposingStructureCount++;
          if(h4Bias==AX_DIR_BUY) opposingStructureCount++;
+         thesisStillQualified=(w1Snapshot.bias==AX_W1_BEARISH &&
+                               d1Snapshot.bias==AX_D1_BEARISH &&
+                               h4Bias==AX_DIR_SELL);
         }
-      bool structureConfirmsReversal=(opposingStructureCount==3);
+
+      bool thesisInvalidated=!thesisStillQualified;
       bool macroConfirmsReversal=AxMacroConfirmsStructuralReversal(
          macroAssessment,opposingStructureCount);
-      double currentPrice=(state.dir==AX_DIR_BUY)?bid:ask;
-      decision=exitEngine.Evaluate(state,m_market,m_momentum,m_microstructure,m_score,
-                                   maxSpreadPoints,AX_VWAP_EXIT_OFF,false,0.0,
-                                   lastClosedBarClose,currentPrice,
-                                   structureConfirmsReversal || macroConfirmsReversal);
+      decision=exitEngine.Evaluate(state,thesisInvalidated || macroConfirmsReversal);
       if(!decision.shouldExit && macroConfirmsReversal)
         {
          decision.shouldExit=true;
