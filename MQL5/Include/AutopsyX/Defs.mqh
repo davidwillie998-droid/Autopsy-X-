@@ -151,23 +151,24 @@ enum ENUM_AX_ENGINE_STATE
    AX_ENGINE_KILLED
   };
 
-//--- Exit reasons ---------------------------------------------------------
+//--- Exit reasons. Historical codes remain stable for journal decoding; the live strategy emits
+//--- campaign-thesis loss or macro-confirmed structure reversal, plus external broker/operator events.
 enum ENUM_AX_EXIT_REASON
   {
    AX_EXIT_NONE = 0,
-   AX_EXIT_TP,
-   AX_EXIT_SL,
-   AX_EXIT_MOMENTUM_COLLAPSE,
-   AX_EXIT_OPPOSITE_SIGNAL,
-   AX_EXIT_MICROSTRUCTURE_REVERSAL,
-   AX_EXIT_MAX_HOLD_TIME,
-   AX_EXIT_SPREAD_ABNORMAL,
-   AX_EXIT_EXECUTION_QUALITY,
+   AX_EXIT_TP,                    // historical broker/legacy reason; no EA fixed target is placed
+   AX_EXIT_SL,                    // broker protective stop or external stop-out
+   AX_EXIT_MOMENTUM_COLLAPSE,     // legacy journal reason
+   AX_EXIT_OPPOSITE_SIGNAL,       // legacy journal reason
+   AX_EXIT_MICROSTRUCTURE_REVERSAL, // legacy journal reason
+   AX_EXIT_MAX_HOLD_TIME,         // legacy journal reason; no holding timer is active
+   AX_EXIT_SPREAD_ABNORMAL,       // legacy journal reason; spread is not an exit trigger
+   AX_EXIT_EXECUTION_QUALITY,     // legacy journal reason
    AX_EXIT_RISK_SHUTDOWN,
-   AX_EXIT_FLIP,
+   AX_EXIT_FLIP,                  // legacy journal reason; no automatic flip liquidation
    AX_EXIT_MANUAL_KILL,
-   AX_EXIT_BREAKEVEN_STOP,
-   AX_EXIT_TRAIL_STOP,
+   AX_EXIT_BREAKEVEN_STOP,        // legacy journal reason; no post-entry stop movement
+   AX_EXIT_TRAIL_STOP,            // legacy journal reason; no trailing-stop manager
    AX_EXIT_VWAP_TREND_FLIP,   // legacy journal reason; no longer emitted by campaign management
    AX_EXIT_MANUAL_CLOSE,      // operator-initiated full position close
    AX_EXIT_CHANDELIER_EXIT,   // legacy journal reason; Chandelier is observational only
