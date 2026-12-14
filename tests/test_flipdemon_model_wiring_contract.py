@@ -64,7 +64,7 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         risk = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
         market = (ROOT / "MQL5/Include/AutopsyX/MarketData.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("string            Symbol(void)          const { return(m_symbol); }", market)
-        self.assertEqual(risk.count("OrderCalcProfit(orderType,md.Symbol()"), 4)
+        self.assertEqual(risk.count("OrderCalcProfit(orderType,md.Symbol()"), 2)
         self.assertNotIn("OrderCalcProfit(orderType,_Symbol", risk)
 
     def test_portfolio_context_exposes_symbol_keyed_decision_snapshots(self):
