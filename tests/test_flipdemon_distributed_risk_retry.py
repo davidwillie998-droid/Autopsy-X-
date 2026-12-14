@@ -180,7 +180,9 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         release = self.coordinator[self.coordinator.index("   bool Release("):self.coordinator.index("   bool Settle(")]
         settle = self.coordinator[self.coordinator.index("   bool Settle("):]
         self.assertLess(release.index('if(!JsonTrue(response,"released"))'), release.index("ClearPendingJournal()"))
-        self.assertLess(settle.index('if(!JsonTrue(response,"settled"))'), settle.index("ClearPendingJournal()"))
+        self.assertIn('if(!JsonTrue(response,"ok") || !JsonTrue(response,"settled"))', settle)
+        self.assertLess(settle.index('if(!JsonTrue(response,"ok") || !JsonTrue(response,"settled"))'),
+                        settle.index("ClearPendingJournal()"))
 
     def test_journal_path_uses_stable_account_symbol_magic_identity(self):
         self.assertIn("AX_DistributedRisk_%I64d_%s_%I64u.dat", self.coordinator)
