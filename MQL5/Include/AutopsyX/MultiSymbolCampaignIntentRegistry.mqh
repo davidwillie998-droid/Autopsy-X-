@@ -214,6 +214,26 @@ public:
       return(m_journals[index].FindByIntentId(intentId,out));
      }
 
+   // Intent IDs are expected to be globally unique for this EA instance.
+   // Reject collisions across symbol journals rather than selecting one owner.
+   bool FindByIntentIdAny(const string intentId,SAxCampaignIntent &out) const
+     {
+      if(!IsReady() || intentId=="")
+         return(false);
+      bool found=false;
+      SAxCampaignIntent candidate;
+      for(int i=0;i<m_count;i++)
+        {
+         if(!m_journals[i].FindByIntentId(intentId,candidate))
+            continue;
+         if(found)
+            return(false);
+         out=candidate;
+         found=true;
+        }
+      return(found);
+     }
+
    bool FindByOrderTicket(const ulong orderTicket,SAxCampaignIntent &out) const
      {
       if(!IsReady() || orderTicket==0)
