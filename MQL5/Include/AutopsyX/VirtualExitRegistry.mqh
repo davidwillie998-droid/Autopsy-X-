@@ -21,9 +21,6 @@ struct SAxVirtualExitRecord
    double      virtualSlPrice;
    double      virtualTpPrice;
    double      originalRiskDistance;
-   bool        breakEvenDone;
-   bool        trailingActive;
-   double      trailingStopPrice;
    int         partialCloseCount;
    double      partialClosedVolume;
    ulong       partialLastDealTicket;
