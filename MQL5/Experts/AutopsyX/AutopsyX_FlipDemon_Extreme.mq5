@@ -714,6 +714,7 @@ SAxScore              g_lastScore;
 // VWAP Trend Engine readings, refreshed once per new bar (same cadence as regime/liquidity) -
 // g_vwapValue is -1 when unavailable, g_vwapTrend is "NEUTRAL" in that case (never fabricated)
 double                g_vwapValue = -1.0;
+double                g_lastApprovedRiskPercent = 0.0; // Sizing telemetry only, never a risk ceiling.
 string                g_vwapTrend = "NEUTRAL";
 double                g_lastClosedBarClose = 0.0;
 
@@ -4352,6 +4353,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    else if(InpVerboseLogging)
       PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   entryExecutionStress.rejectionReason);
+   g_lastApprovedRiskPercent=sizingDecision.projectedRiskPercent;
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budgetMoney=%.2f rawLots=%.5f approvedLots=%.5f projectedRiskMoney=%.2f reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskMoney,sizingDecision.rejectionReason);
    string accountTargetReason="";
    if(g_accountFlip.SelectTarget(score,accountTargetReason) && InpVerboseLogging)
@@ -11329,7 +11331,7 @@ void OnTimer(void)
                  (g_mom.PersistentBull()?"BULLISH":g_mom.PersistentBear()?"BEARISH":"NEUTRAL"),
                  g_md.CurrentSpreadPts(),g_posState.dir,g_posState.entryPrice,curPrice,floatingPnl,
                  holdSeconds,g_risk.FlipsToday(),g_autopsy.Count(),snap,g_risk.DailyPnL(),
-                 snap.maxDrawdownPercent,g_risk.RiskPercent(),displayState,gate,extras);
+                 snap.maxDrawdownPercent,g_lastApprovedRiskPercent,displayState,gate,extras);
   }
 
 //====================================================================
