@@ -3961,8 +3961,7 @@ bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &r
    return(g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
       g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
       (InpExecutionMode==AX_EXEC_LIVE),maximumAge,
-      grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
-       (InpExecutionMode==AX_EXEC_LIVE)));
+      grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason));
   }
 
 // Attach the current gross adaptive monetary allowance to an exposure-only
