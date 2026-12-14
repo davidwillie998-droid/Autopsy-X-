@@ -51,7 +51,7 @@ private:
         {
          int slot=(m_criticalHead-i-1+AX_EXEC_ANOMALY_CAPACITY)%AX_EXEC_ANOMALY_CAPACITY;
          datetime eventTime=m_criticalTimes[slot];
-         if(eventTime>0 && now>=eventTime && now-eventTime<=AX_EXEC_ANOMALY_WINDOW_SECONDS)
+         if(eventTime>0 && now>=eventTime && now-eventTime<=m_windowSeconds)
             count++;
         }
       return(count);
