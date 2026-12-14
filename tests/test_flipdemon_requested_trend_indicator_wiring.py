@@ -82,11 +82,13 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", EA)
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", EA)
 
-    def test_chandelier_breach_is_a_full_volume_exit_not_a_trailing_stop(self):
-        self.assertIn("AX_EXIT_CHANDELIER_EXIT", DEFS)
-        self.assertGreaterEqual(EA.count("g_chandelier.Stop("), 2)
-        self.assertGreaterEqual(EA.count("decision.reason=AX_EXIT_CHANDELIER_EXIT"), 1)
-        self.assertIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+    def test_chandelier_is_observational_and_not_a_campaign_exit(self):
+        self.assertIn("g_chandelier.Stop(", EA)
+        self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("decision.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertIn("AxHoldingThesisInvalidated(g_posState.dir)", EA)
+        self.assertIn("AxHoldingThesisInvalidated(live.direction)", EA)
         self.assertIn("AxCloseAndRecord(dec.reason)", EA)
         self.assertIn("AxCloseHedgingPositionByTicket(live)", EA)
         self.assertNotIn("g_exit.CheckTrailing(", EA)
