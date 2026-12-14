@@ -791,6 +791,9 @@ test('lost settlement response is resolved by repeated recovery without duplicat
     f.setNow(f.base.snapshotAtMs + 200);
     const recoverySnapshot = { ...f.base, snapshotAtMs: f.base.snapshotAtMs + 200,
       snapshotId: 'snapshot-settle-recovery-0003', existingRiskMoney: 100 };
+    expectCode(() => f.ledger.settle({ ...recoverySnapshot,
+      reservationId: reservation.reservationId, instanceId: 'different-terminal' }),
+      'RESERVATION_OWNER_MISMATCH');
     const replay = f.ledger.settle({ ...recoverySnapshot,
       reservationId: reservation.reservationId, instanceId: request.instanceId });
     assert.equal(replay.ok, true);
