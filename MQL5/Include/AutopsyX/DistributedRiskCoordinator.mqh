@@ -707,8 +707,13 @@ public:
       if(!Post("/risk/release",body,response,error)) return(false);
       // The server commits the release before the terminal receives its
       // response. After a crash, the same release request is intentionally
-      // replayed. The ledger reports released:false/status:released for that
-      // already-completed transition; accept only that exact terminal state.
+      // replayed. Require a successful API response, then accept either a new
+      // release or the exact already-released terminal state.
+      if(!JsonTrue(response,"ok"))
+        {
+         error="DISTRIBUTED_RISK_RELEASE_REJECTED "+response;
+         return(false);
+        }
       if(!JsonTrue(response,"released"))
         {
          string releaseStatus="";
