@@ -318,8 +318,9 @@ public:
      }
 
    // Evaluate a held position against this symbol's own W1/D1/H4 qualification.
-   // A valid neutral, reversal-pending or opposing read means the entry thesis
-   // no longer qualifies. Unavailable history is rejected by the readiness gate.
+   // Two aligned structures preserve the thesis. A valid neutral read that
+   // leaves fewer than two aligned and two opposing structures means trend death.
+   // Two-of-three opposition requires macro confirmation; unanimous opposition exits.
    bool EvaluateHoldingExit(const SAxPositionState &state,CExitEngine &exitEngine,
                             const SAxMacroSwingAssessment &macroAssessment,
                             SAxExitDecision &decision) const
@@ -334,31 +335,34 @@ public:
       SAxW1Snapshot w1Snapshot=m_w1.Snapshot();
       SAxD1Snapshot d1Snapshot=m_d1.Snapshot();
       ENUM_AX_DIR h4Bias=m_h4.Bias();
+      int alignedStructureCount=0;
       int opposingStructureCount=0;
-      bool thesisStillQualified=false;
       if(state.dir==AX_DIR_BUY)
         {
-         if(w1Snapshot.bias==AX_W1_BEARISH) opposingStructureCount++;
-         if(d1Snapshot.bias==AX_D1_BEARISH) opposingStructureCount++;
-         if(h4Bias==AX_DIR_SELL) opposingStructureCount++;
-         thesisStillQualified=(w1Snapshot.bias==AX_W1_BULLISH &&
-                               d1Snapshot.bias==AX_D1_BULLISH &&
-                               h4Bias==AX_DIR_BUY);
+         if(w1Snapshot.bias==AX_W1_BULLISH) alignedStructureCount++;
+         else if(w1Snapshot.bias==AX_W1_BEARISH) opposingStructureCount++;
+         if(d1Snapshot.bias==AX_D1_BULLISH) alignedStructureCount++;
+         else if(d1Snapshot.bias==AX_D1_BEARISH) opposingStructureCount++;
+         if(h4Bias==AX_DIR_BUY) alignedStructureCount++;
+         else if(h4Bias==AX_DIR_SELL) opposingStructureCount++;
         }
       else
         {
-         if(w1Snapshot.bias==AX_W1_BULLISH) opposingStructureCount++;
-         if(d1Snapshot.bias==AX_D1_BULLISH) opposingStructureCount++;
-         if(h4Bias==AX_DIR_BUY) opposingStructureCount++;
-         thesisStillQualified=(w1Snapshot.bias==AX_W1_BEARISH &&
-                               d1Snapshot.bias==AX_D1_BEARISH &&
-                               h4Bias==AX_DIR_SELL);
+         if(w1Snapshot.bias==AX_W1_BEARISH) alignedStructureCount++;
+         else if(w1Snapshot.bias==AX_W1_BULLISH) opposingStructureCount++;
+         if(d1Snapshot.bias==AX_D1_BEARISH) alignedStructureCount++;
+         else if(d1Snapshot.bias==AX_D1_BULLISH) opposingStructureCount++;
+         if(h4Bias==AX_DIR_SELL) alignedStructureCount++;
+         else if(h4Bias==AX_DIR_BUY) opposingStructureCount++;
         }
 
-      bool thesisInvalidated=!thesisStillQualified;
       bool macroConfirmsReversal=AxMacroConfirmsStructuralReversal(
          macroAssessment,opposingStructureCount);
-      decision=exitEngine.Evaluate(state,thesisInvalidated || macroConfirmsReversal);
+      bool trendDied=(alignedStructureCount<2 && opposingStructureCount<2);
+      bool unanimousReversal=(opposingStructureCount==3);
+      bool macroConfirmedReversal=(opposingStructureCount>=2 && macroConfirmsReversal);
+      bool thesisInvalidated=trendDied || unanimousReversal || macroConfirmedReversal;
+      decision=exitEngine.Evaluate(state,thesisInvalidated);
       if(!decision.shouldExit && macroConfirmsReversal)
         {
          decision.shouldExit=true;
