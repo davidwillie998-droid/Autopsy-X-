@@ -190,6 +190,113 @@ public:
       return(true);
      }
 
+   // Queue an asynchronous market request for an already journaled portfolio intent.
+   // The result is deliberately UNCERTAIN until OnTradeTransaction and broker history
+   // prove the exact order, every entry deal, the stable position and retained protection.
+   bool ExecuteAsync(CMultiSymbolCampaignIntentRegistry &journal,
+                     CMultiSymbolExecutionRouter &router,
+                     const SAxCampaignIntent &intent,
+                     const ENUM_AX_DIR direction,
+                     const double lots,const double stopLoss,const double takeProfit,
+                     const string decisionId,
+                     SAxPortfolioEntryResult &result,
+                     const bool intentAlreadyPrepared=true)
+     {
+      ZeroMemory(result);
+      result.state=AX_PORTFOLIO_ENTRY_NOT_STARTED;
+      result.symbol=intent.symbol;
+      result.intentId=intent.intentId;
+      if(!m_ready || !journal.IsReady() || !router.IsReady() ||
+         !intentAlreadyPrepared)
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="ASYNC_PORTFOLIO_REQUIRES_READY_DEPENDENCIES_AND_PREPARED_INTENT";
+         m_failureReason=result.reason;
+         return(false);
+        }
+      if(intent.status!="PREPARED" || intent.symbol=="" ||
+         intent.intentId=="" || intent.campaignId=="" ||
+         intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL") ||
+         intent.requestedVolume<=0.0 ||
+         MathAbs(intent.requestedVolume-lots)>0.00000001 ||
+         intent.intendedStop<=0.0 ||
+         MathAbs(intent.intendedStop-stopLoss)>0.00000001 ||
+         intent.riskBudgetMoney<=0.0 || intent.createdAt<=0 ||
+         intent.orderTicket!=0 || intent.requestId!=0 ||
+         lots<=0.0 || !MathIsValidNumber(lots) ||
+         !MathIsValidNumber(stopLoss) || !MathIsValidNumber(takeProfit) ||
+         (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL) ||
+         !router.Contains(intent.symbol))
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="ASYNC_PORTFOLIO_INTENT_OR_SYMBOL_VALIDATION_FAILED";
+         m_failureReason=result.reason;
+         return(false);
+        }
+
+      SAxCampaignIntent persisted;
+      if(!journal.FindByIntentId(intent.symbol,intent.intentId,persisted) ||
+         persisted.status!="PREPARED" || persisted.orderTicket!=0 ||
+         persisted.requestId!=0 || persisted.symbol!=intent.symbol ||
+         persisted.campaignId!=intent.campaignId ||
+         persisted.direction!=intent.direction ||
+         persisted.signalKey!=intent.signalKey ||
+         persisted.createdAt!=intent.createdAt ||
+         MathAbs(persisted.requestedVolume-intent.requestedVolume)>0.00000001 ||
+         MathAbs(persisted.intendedStop-intent.intendedStop)>0.00000001 ||
+         MathAbs(persisted.riskBudgetMoney-intent.riskBudgetMoney)>0.01)
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="ASYNC_PREPARED_INTENT_NOT_FOUND_OR_IDENTITY_MISMATCH";
+         m_failureReason=result.reason;
+         return(false);
+        }
+
+      string brokerComment=journal.BuildBrokerComment(intent.symbol,intent.intentId,false);
+      if(brokerComment=="")
+        {
+         result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+         result.reason="ASYNC_BROKER_INTENT_COMMENT_COULD_NOT_BE_BUILT";
+         m_failureReason=result.reason;
+         return(false);
+        }
+
+      uint requestId=0;
+      bool outcomeUncertain=false;
+      string executionReason="";
+      uint start=GetTickCount();
+      bool queued=router.SubmitMarketAsync(
+         intent.symbol,direction,lots,stopLoss,takeProfit,brokerComment,
+         intent.intentId,journal,requestId,outcomeUncertain,executionReason);
+      result.latencyMs=(int)(GetTickCount()-start);
+      if(!queued)
+        {
+         if(outcomeUncertain)
+           {
+            result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+            result.reason="ASYNC_REQUEST_SENT_REQUIRES_RECOVERY:"+executionReason;
+           }
+         else if(!journal.RejectIntent(intent.symbol,intent.intentId))
+           {
+            result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+            result.reason="ASYNC_NOT_SENT_BUT_INTENT_REJECTION_PERSISTENCE_FAILED:"+executionReason;
+           }
+         else
+           {
+            result.state=AX_PORTFOLIO_ENTRY_REJECTED;
+            result.reason=executionReason;
+           }
+         m_failureReason=result.reason;
+         return(false);
+        }
+
+      result.state=AX_PORTFOLIO_ENTRY_UNCERTAIN;
+      result.reason=StringFormat("ASYNC_REQUEST_QUEUED request_id=%u; WAITING_FOR_BROKER_ORDER_DEALS_POSITION_AND_PROTECTION",
+                                 requestId);
+      m_failureReason=result.reason;
+      return(false);
+     }
+
    string FailureReason(void) const { return(m_failureReason); }
   };
 
