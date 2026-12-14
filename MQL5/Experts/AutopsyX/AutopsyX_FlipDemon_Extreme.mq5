@@ -11208,6 +11208,13 @@ void OnTimer(void)
             if(recoveredPending)
                g_distributedRejectedCallbackPending=false;
            }
+         else if(g_distributedRiskCoordinator.PendingExecutionUncertain() &&
+                 g_distributedRiskCoordinator.PendingIntentId()!="")
+           {
+            bool exactIntentWithinCap=false;
+            recoveredPending=AxResolveDistributedPendingIntent(
+                               recoverySnapshot,exactIntentWithinCap,recoveryError);
+           }
          else
             recoveredPending=g_distributedRiskCoordinator.RecoverPending(
                                recoverySnapshot,recoveryError);
