@@ -387,7 +387,6 @@ public:
    bool              IsKilled(void) const { return(m_killed); }
    string            KillReason(void) const { return(m_killReason); }
 
-   double            RiskPercent(void) const { return(0.0); }
    int               ConsecutiveLosses(void) const { return(m_consecutiveLosses); }
    int               FlipsToday(void) const { return(m_flipsToday); }
    bool              DailyLockout(void) const { return(m_dailyLockout); }
