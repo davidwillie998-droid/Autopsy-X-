@@ -713,13 +713,15 @@ require('#include <AutopsyX/VirtualExitRegistry.mqh>' in ea
 require("AX_VIRTUAL_EXIT_FIELD_COUNT 20" in virtual_exit
         and "AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT 12" in virtual_exit
         and "fieldCount!=AX_VIRTUAL_EXIT_FIELD_COUNT" in virtual_exit
+        and "fieldCount!=21" in virtual_exit
+        and "fieldCount!=23" in virtual_exit
         and "VirtualExits_v1.csv" in virtual_exit
         and "VirtualExits_v2.csv" in virtual_exit
         and "migratingLegacy" in virtual_exit
         and "v1 journal retained" in virtual_exit
         and "positionIdentifier" in virtual_exit
         and "FindIndex(record.positionIdentifier)" in virtual_exit,
-        "virtual-exit persistence reads legacy 12/20/21-field rows and migrates legacy 12/20/21/23-field v1 rows into a distinct v2 journal")
+        "virtual-exit persistence reads legacy 12/20/21/23-field rows and migrates them into a distinct v2 journal")
 virtual_format = re.search(r'string line=StringFormat\("([^"]+)"', virtual_exit)
 require(virtual_format is not None
         and len(re.findall(r"%I64u|%d|%s", virtual_format.group(1))) == 20
