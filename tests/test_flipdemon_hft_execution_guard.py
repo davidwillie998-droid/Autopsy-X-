@@ -19,6 +19,7 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertIn("m_windowSeconds=windowSeconds;", self.monitor)
         self.assertIn("now-eventTime<=m_windowSeconds", self.monitor)
         self.assertIn("return(m_enabled && CriticalEventsInWindow(now)>=m_quarantineThreshold);", self.monitor)
+        self.assertIn("retcode==0 ||", self.monitor)
         for retcode in (
             "TRADE_RETCODE_TIMEOUT",
             "TRADE_RETCODE_CONNECTION",
