@@ -186,13 +186,13 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("AX_DistributedRisk_%I64d_%s_%I64u.dat", self.coordinator)
         self.assertNotIn("AX_DistributedRisk_%I64d_%I64d.dat", self.coordinator)
 
-    def test_recovery_only_clears_journal_for_exact_terminal_reservation_code(self):
+    def test_unverified_terminal_idempotency_key_never_clears_recovery_journal(self):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   bool Reconcile(")]
-        self.assertIn('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0', recovery)
-        self.assertNotIn("IDEMPOTENCY_KEY_REUSED", recovery)
-        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_RESERVATION_JOURNAL_CLEAR_FAILED", recovery)
-        self.assertIn("error=\"\";", recovery)
-        self.assertIn("if(!ClearPendingJournal())", recovery)
+        conflict = recovery.index('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0')
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED", recovery)
+        self.assertLess(conflict, recovery.index("return(false);", conflict))
+        self.assertNotIn("ClearPendingJournal()", recovery)
+        self.assertNotIn("error=\"\";", recovery)
 
     def test_definitive_rejections_clear_new_journal_but_expired_outcomes_do_not(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
@@ -235,6 +235,8 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("m_pendingRiskMoney", recovery)
         self.assertIn("Post(\"/risk/reserve\",body,response,error)", recovery)
         self.assertIn('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0', recovery)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED", recovery)
+        self.assertNotIn("ClearPendingJournal()", recovery)
 
 
 class BrokerExecutionReservationContractTests(unittest.TestCase):
