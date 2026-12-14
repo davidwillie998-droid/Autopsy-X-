@@ -885,13 +885,6 @@ bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
                                              opposingStructureCount));
   }
 
-double AxRiskPercentForMode(void)
-  {
-   // Legacy percentage sizing is intentionally disabled. All live volume is
-   // derived from adaptive account-currency survival capacity and opportunity.
-   return(0.0);
-  }
-
 // Margin utilisation is selected independently from strategy aggression and stop-loss risk.
 double AxMarginUsageLimitForProfile(void)
   {
@@ -7485,12 +7478,12 @@ int OnInit(void)
                InpORBAsiaServerHour,InpORBLondonServerHour,InpORBNewYorkServerHour);
    g_flip.Configure(InpFlipRequiredConfirmations,InpFlipMinConfidence);
    g_chop.Configure(InpAntiChopBaseCooldownSec,InpAntiChopMaxCooldownSec);
-   g_risk.Configure(AxRiskPercentForMode(),InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
+   g_risk.Configure(InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
                      InpMaxFlipsPerDay,InpMaxTradesPerRollingPeriod,
                      InpRollingPeriodSeconds,InpMaxSpreadPoints,InpMaxSlippagePoints,
                      InpMinFreeMarginPercent,InpWeeklyLossLimitPercent,
                      InpMaxExecutionFailures);
-   if(!g_multiSymbolRiskRegistry.Init(portfolioSymbols,AxRiskPercentForMode(),
+   if(!g_multiSymbolRiskRegistry.Init(portfolioSymbols,
                                              InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
                                              InpMaxFlipsPerDay,InpMaxTradesPerRollingPeriod,
                                              InpRollingPeriodSeconds,InpMaxSpreadPoints,
