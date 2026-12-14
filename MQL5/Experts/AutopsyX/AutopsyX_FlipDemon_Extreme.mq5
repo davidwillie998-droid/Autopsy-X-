@@ -5599,7 +5599,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,true,
          survivalSnapshotMaximumAge,grossSurvivalCapacityMoney,
-         remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason))
+         remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason,
+          (InpExecutionMode==AX_EXEC_LIVE)))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: monetary survival capacity unavailable (%s).",
@@ -6266,7 +6267,8 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
             g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
             (InpExecutionMode==AX_EXEC_LIVE),capacityAge,grossCapacity,
-            remainingCapacity,reservedCapacity,capacityReason))
+            remainingCapacity,reservedCapacity,capacityReason,
+             (InpExecutionMode==AX_EXEC_LIVE)))
         {
          if(InpVerboseLogging)
             PrintFormat("FLIPDEMON PORTFOLIO PYRAMID CAPACITY BLOCKED symbol=%s reason=%s",
@@ -9168,7 +9170,8 @@ void AxProcessTick(void)
                      g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                      (InpExecutionMode==AX_EXEC_LIVE),survivalSnapshotMaximumAge,
                      grossSurvivalCapacityMoney,remainingNewRiskMoney,
-                     reservedSurvivalRiskMoney,pyramidRiskReason);
+                     reservedSurvivalRiskMoney,pyramidRiskReason,
+                      (InpExecutionMode==AX_EXEC_LIVE));
                SAxRiskSizingDecision pyramidSizingDecision;
                double survivalAllowedLots=0.0;
                double pyramidAllocation=0.0;
@@ -10073,7 +10076,8 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
               g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                  requireReservations,capacityAge,grossCapacity,remainingCapacity,
-                 reservedCapacity,failureReason))
+                 reservedCapacity,failureReason,
+                  (InpExecutionMode==AX_EXEC_LIVE)))
          failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
       else
         {
@@ -10904,7 +10908,8 @@ void OnTimer(void)
          if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
                g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                requireReservations,capacityAge,grossCapacity,
-               remainingCapacity,reservedCapacity,capacityReason))
+               remainingCapacity,reservedCapacity,capacityReason,
+                (InpExecutionMode==AX_EXEC_LIVE)))
            {
             if(reportPortfolioScan && InpVerboseLogging)
                PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
