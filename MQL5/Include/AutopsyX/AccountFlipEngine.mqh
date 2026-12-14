@@ -148,7 +148,8 @@ public:
          reason="TARGET_PROFILE_INVALID";
          return(false);
         }
-      if(candidateTarget>m_targetEquity && quality>=m_targetSelectionQuality)
+      if((m_targetSelectionQuality<=0.0 || candidateTarget>m_targetEquity) &&
+         quality>=m_targetSelectionQuality)
         {
          if(GlobalVariableSet(m_targetPersistKey+"_T",candidateTarget)==0 ||
             GlobalVariableSet(m_targetPersistKey+"_Q",quality)==0)
