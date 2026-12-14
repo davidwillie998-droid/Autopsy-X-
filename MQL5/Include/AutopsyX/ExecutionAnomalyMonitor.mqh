@@ -117,7 +117,7 @@ public:
 
    // Observe only completed request callbacks. This class never submits, modifies,
    // retries or closes orders. The rolling quarantine is diagnostic evidence for
-   // later policy validation, not an independent trading permission gate.
+   // later entry permission checks; it never submits or retries a request.
    bool ObserveRequest(const uint retcode,const ulong orderTicket,const datetime eventTime)
      {
       datetime observedAt=eventTime;
@@ -148,7 +148,7 @@ public:
 
    bool IsQuarantineActive(const datetime now) const
      {
-      return(CriticalEventsInWindow(now)>=AX_EXEC_ANOMALY_QUARANTINE_THRESHOLD);
+      return(m_enabled && CriticalEventsInWindow(now)>=m_quarantineThreshold);
      }
 
    ulong TotalRequests(void) const { return(m_totalRequests); }
