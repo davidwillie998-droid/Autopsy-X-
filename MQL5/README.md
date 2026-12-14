@@ -278,32 +278,28 @@ against three things worth checking separately: MetaQuotes' own MQL5
 Market rules, broker/platform trading mechanics, and financial-regulatory
 frameworks that govern retail forex/CFD accounts.
 
-**MQL5 Market publishing rules.** If this is ever submitted to the Market,
-MetaQuotes requires (among other things): no DLL/system-library calls, no
-`WebRequest`-based third-party licensing/update/accounting systems, no
-external links used as documentation, and no collection of users' personal
-data. This codebase has none of those — no `#import`, no `WebRequest`, no
-network calls of any kind, no data collection. It should clear that bar as
-written. (Submission itself has separate steps — compiling to `.ex5`,
-writing a product page, running the Market's own pre-publication checks —
-that are outside what code alone can satisfy.)
+**External connectivity and Market publishing.** The EA uses authenticated
+HTTPS `WebRequest` adapters for the distributed account-risk coordinator
+and optional macro holding evidence bridge. Those endpoints must be
+explicitly allowlisted in MT5, and live execution remains blocked when its
+required coordinator is unavailable. Any Market submission would need a
+separate review against MetaQuotes' current publishing rules, including
+its restrictions on external services and network dependencies. No claim
+of Market approval is made here.
 
-**Broker/platform mechanics — FIFO and netting.** US-regulated accounts
-(NFA Compliance Rule 2-43b) prohibit hedging and require first-in-first-out
-closure of same-symbol positions. This EA's execution model already fits
-that by construction: it tracks and manages exactly one net position per
-symbol, closes fully (or partially, via scale-out) before ever opening the
-opposite direction, and never holds simultaneous long and short tickets on
-the same symbol. As of this review, `OnInit` also checks
-`ACCOUNT_MARGIN_MODE` directly and refuses to start on a hedging-mode
-account (`ACCOUNT_MARGIN_MODE_RETAIL_HEDGING`) — the EA's whole position-
-tracking model assumes netting (one net position per symbol, managed via
-`PositionSelect`), which a hedging account can violate the moment any other
-order or EA opens a second ticket on the same symbol. Use a netting
-account. Separately: available leverage and margin are set by the broker
-and regulator, not by this EA — `RiskEngine` reads live account margin and
-adapts to whatever the account actually has, but it does not and cannot
-change what leverage you're offered.
+**Broker/platform mechanics — netting and hedging.** The EA reads
+`ACCOUNT_MARGIN_MODE` and uses separate lifecycle paths for netting and
+hedging accounts. Hedging positions are identified and managed by exact
+broker ticket and stable `POSITION_IDENTIFIER`; campaign exits close the
+complete matching campaign and reconcile confirmed deal volume. Netting
+positions are reconciled from the broker's single symbol position and
+deal history. The EA does not impose a fixed open-position count ceiling,
+but broker volume, margin, stop-risk, exposure, execution and account
+survival checks still apply. No EA-initiated partial-close, break-even or
+trailing-stop action is part of the current campaign policy. Account mode,
+broker rules and local regulatory requirements must still be checked
+before deployment. Available leverage and margin are set by the broker,
+not by this EA.
 
 **Financial-regulatory compliance (CFTC/NFA, FCA, ESMA, etc.).** These
 regimes regulate brokers and dealers, not the EA itself, but a few things
