@@ -28,6 +28,23 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertGreaterEqual(submit, 0)
         self.assertLess(create, submit)
 
+    def test_request_id_is_durable_and_recoverable(self):
+        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 2", self.journal)
+        self.assertIn("uint     requestId;", self.journal)
+        self.assertIn('WriteEvent(item,"REQUEST")', self.journal)
+        self.assertIn("FindByRequestId(const uint requestId", self.journal)
+        self.assertIn("item.requestId", self.journal)
+
+    def test_schema_one_journals_remain_readable(self):
+        self.assertIn("fileHeader!=Header(1)", self.journal)
+        self.assertIn("recordSchema!=1", self.journal)
+        self.assertIn("(fieldCount==20)?f[18]:f[17]", self.journal)
+
+    def test_portfolio_registry_exposes_request_correlation(self):
+        self.assertIn("AttachRequestId(const string symbol", self.registry)
+        self.assertIn("FindByRequestId(const uint requestId", self.registry)
+        self.assertIn("m_journals[i].FindByRequestId(requestId,candidate)", self.registry)
+
     def test_async_submission_is_not_misrepresented_as_implemented(self):
         engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionEngine.mqh").read_text(encoding="utf-8")
         self.assertIn("m_trade.SetAsyncMode(false);", engine)
