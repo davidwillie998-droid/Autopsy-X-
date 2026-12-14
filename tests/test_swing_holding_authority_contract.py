@@ -30,15 +30,16 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
         self.assertIn("!g_holdingStructureD1.SnapshotValid()", holding)
         self.assertIn("!g_holdingStructureH4.SnapshotValid()", holding)
         self.assertIn("return(false);", holding)
-        self.assertIn("A valid but mixed/undefined", holding)
-    def test_intraday_exit_triggers_and_automatic_flip_are_not_live_authority(self):
+        self.assertIn("Valid neutral/mixed reads are.", holding)
+    def test_only_campaign_thesis_invalidation_is_strategy_exit_authority(self):
         self.assertNotIn("g_flip.Evaluate(", EA)
         self.assertNotIn("g_exit.CheckBreakEven(", EA)
         self.assertNotIn("RecordBreakEven(", EA)
         self.assertNotIn("mom.PersistentBear()", EXIT)
         self.assertNotIn("micro.TickImbalance()", EXIT)
         self.assertNotIn("AX_VWAP_EXIT_CONFIRMED_CROSS", EXIT)
-        self.assertIn("if(structureConfirmsReversal)", EXIT)
+        self.assertIn("if(campaignThesisInvalidated)", EXIT)
+        self.assertIn("AX_EXIT_TREND_QUALIFICATION_LOST", EXIT)
 
     def test_no_fixed_target_or_holding_clock_and_no_partial_profit_exit(self):
         self.assertNotIn("InpDynamicTpRR", EA)
