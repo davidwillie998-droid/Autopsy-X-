@@ -39,7 +39,8 @@ class UncertainOrderDealConfirmationTests(unittest.TestCase):
         self.assertIn("dealVolume<=0.0 || !MathIsValidNumber(dealVolume)", recovery)
         self.assertIn("dealMetadataMismatch", recovery)
         self.assertIn("matchedState==ORDER_STATE_CANCELED", recovery)
-        self.assertLess(recovery.index("if(exactOpeningFill)"), recovery.index("matchedState==ORDER_STATE_CANCELED"))
+        self.assertLess(recovery.index("matchedState==ORDER_STATE_CANCELED"), recovery.index("if(exactOpeningFill)"))
+        self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", recovery)
 
     def test_unresolved_or_inconsistent_broker_evidence_stays_quarantined(self):
         start = JOURNAL.index("double matchingDealVolume=0.0;")
