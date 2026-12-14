@@ -417,9 +417,6 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
 input int            InpMaxHoldSeconds          = 0;       // Expected holding horizon for execution-quality modelling only, never a timed exit
-input double         InpMaxHoldExtensionMultiplier = 2.0;  // Optional extension multiplier when a positive maximum holding time is configured
-input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
-input double         InpOpposingExitConfidence  = 55.0;    // Confidence required for a defensive opposite-signal exit
 input bool           InpUseAtrStops             = true;    // Widen the emergency SL by ATR when volatility warrants it
 input double          InpAtrStopMultiplier      = 1.8;     // ATR multiple compared against the fixed SL floor
 
@@ -7868,8 +7865,7 @@ void OnDeinit(const int reason)
    g_pyramidCampaignRegistry.Deinit();
   }
 
-// Evaluate the current tick's blended signal against every independently recovered
-// hedging leg. Durable state supplies each leg's own direction and entry thesis.
+// Evaluate every independently recovered hedging leg against its durable campaign thesis.
 // At most one exact-ticket close is issued per tick.
 // Evaluate every leg against its own persisted entry thesis. One valid exit
 // decision liquidates the complete managed symbol campaign at full volume.
