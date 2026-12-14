@@ -100,7 +100,7 @@ private:
       fill.timeMsc=StringToInteger(f[10]);
       fill.intentId=f[11];
       return(sequence>0 && fill.dealTicket>0 && fill.orderTicket>0 &&
-             fill.positionIdentifier>0 && AllowedSymbol(fill.symbol) &&
+             fill.positionIdentifier>0 && Safe(fill.symbol) &&
              (fill.direction=="BUY" || fill.direction=="SELL") &&
              MathIsValidNumber(fill.volume) && fill.volume>0.0 &&
              MathIsValidNumber(fill.price) && fill.price>0.0 &&
