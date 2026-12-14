@@ -55,6 +55,14 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", journal[terminal_check:handover_check])
         self.assertIn("ambiguousCount++;", journal[terminal_check:handover_check])
 
+    def test_duplicate_definitive_rejection_callback_is_idempotent(self):
+        lookup = self.journal.split("bool FindByRequestId(const uint requestId", 1)[1].split("bool BindOrder(", 1)[0]
+        self.assertIn('item.status=="REJECTED"', lookup)
+        callback = self.ea.split("void OnTradeTransaction(", 1)[1]
+        self.assertIn("DUPLICATE ASYNC REJECTION CALLBACK IGNORED", callback)
+        self.assertIn("requestIntent.requestRetcode==result.retcode", callback)
+        self.assertIn("requestIntent.requestOrderTicket==result.order", callback)
+
     def test_broker_response_code_and_order_ticket_are_persisted(self):
         self.assertIn("uint     requestRetcode;", self.journal)
         self.assertIn("ulong    requestOrderTicket;", self.journal)
