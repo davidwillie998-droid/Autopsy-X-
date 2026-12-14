@@ -88,9 +88,11 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         holding = self.ea[self.ea.index("bool AxHoldingThesisInvalidated("):
                           self.ea.index("\ndouble AxRiskPercentForMode", self.ea.index("bool AxHoldingThesisInvalidated("))]
         self.assertIn("AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);", holding)
-        self.assertIn("return(w1!=AX_STRUCT_TREND_BULLISH ||", holding)
-        self.assertIn("return(w1!=AX_STRUCT_TREND_BEARISH ||", holding)
+        self.assertIn("alignedStructureCount<2 && opposingStructureCount<2", holding)
+        self.assertIn("return(opposingStructureCount==3);", holding)
         self.assertIn("SnapshotValid()", holding)
+        self.assertIn("availableStructureCount<2 || opposingStructureCount<2", holding)
+        self.assertIn("opposingStructureCount>=2", holding)
         self.assertNotIn("assessment.macroOpposed", holding)
         self.assertNotIn("assessment.macroAligned", holding)
         self.assertIn("AxMacroConfirmedStructureExit(live.direction)", self.ea)
