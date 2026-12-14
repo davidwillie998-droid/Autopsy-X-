@@ -53,7 +53,9 @@ def test_phase2_phase3a_phase3b_implementation_files_unchanged_since_phase3b():
     # The standalone FlipDemon static-safety workflow is an independent EA CI
     # guard, not Phase 3C research code. Permit this exact workflow only; all
     # other files remain subject to the Phase 3C namespace boundary.
+    # Root .gitignore contains repository-wide Python test-cache hygiene, not Phase 3C implementation.
     infra_allowed = {
+        ".gitignore",
         "intel/datasets/phase3c/REQUEST.json",
         ".github/workflows/phase3c-acquire.yml",
         ".github/workflows/intel-tests.yml",
