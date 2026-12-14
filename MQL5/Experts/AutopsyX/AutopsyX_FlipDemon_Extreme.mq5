@@ -121,6 +121,7 @@
 #include <AutopsyX/PositionStateRegistry.mqh>
 #include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
 #include <AutopsyX/MultiSymbolCampaignIntentRegistry.mqh>
+#include <AutopsyX/CampaignDealFillJournal.mqh>
 #include <AutopsyX/AdvancedSessionORBEngine.mqh>
 #include <AutopsyX/Dashboard.mqh>
 
@@ -664,6 +665,7 @@ CDashboard            g_dash;
 CTradeReconciler       g_tradeReconciler;
 CMultiSymbolRestartRecovery g_restartRecovery;
 CMultiSymbolCampaignIntentRegistry g_multiSymbolCampaignIntentRegistry;
+CCampaignDealFillJournal g_campaignDealFillJournal;
 CMultiSymbolEntryController g_multiSymbolEntryController;
 CMultiSymbolBrokerPreflight g_multiSymbolBrokerPreflight;
 bool g_multiSymbolCampaignIntentReady=false;
@@ -7106,8 +7108,15 @@ int OnInit(void)
                   g_multiSymbolCampaignIntentRegistry.PreparedIntentCount(),
                   g_multiSymbolCampaignIntentRegistry.FailureReason());
      }
+   string dealJournalSymbols=portfolioSymbols;
+   if(!g_campaignDealFillJournal.Init(InpMagicNumber,dealJournalSymbols))
+     {
+      g_multiSymbolCampaignIntentReady=false;
+      Print("FLIPDEMON DEAL FILL JOURNAL ERROR: durable per-deal ledger unavailable; portfolio entry recovery locked.");
+     }
    g_campaignIntentRecoveryBlocked=
       (!g_multiSymbolCampaignIntentReady ||
+       !g_campaignDealFillJournal.IsReady() ||
        g_multiSymbolCampaignIntentRegistry.HasUnresolvedIntent());
    // Prepare an isolated broker adapter for every configured symbol. This does not
    // authorize multi-symbol trading: signal, risk, campaign and exit orchestration
@@ -7786,6 +7795,7 @@ void OnDeinit(const int reason)
   {
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
+   g_campaignDealFillJournal.Deinit();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
    g_multiSymbolVwap.Release();
@@ -9595,6 +9605,51 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       (InpExecutionMode==AX_EXEC_LIVE && intent.reservationId=="") ||
       intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL"))
       return(false);
+
+   // Persist every broker-confirmed opening deal separately. A single request may
+   // produce multiple fills; the stable deal ticket makes replay idempotent.
+   if(!g_campaignDealFillJournal.IsReady())
+      return(false);
+   for(int d=0;d<deals;d++)
+     {
+      ulong dealTicket=HistoryDealGetTicket(d);
+      if(dealTicket==0 ||
+         HistoryDealGetInteger(dealTicket,DEAL_ENTRY)!=DEAL_ENTRY_IN)
+         continue;
+      long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
+      string dealDirection=(dealType==DEAL_TYPE_BUY)?"BUY":
+                           (dealType==DEAL_TYPE_SELL)?"SELL":"";
+      SAxCampaignDealFill fill;
+      fill.dealTicket=dealTicket;
+      fill.orderTicket=(ulong)HistoryDealGetInteger(dealTicket,DEAL_ORDER);
+      fill.positionIdentifier=(ulong)HistoryDealGetInteger(dealTicket,DEAL_POSITION_ID);
+      fill.symbol=HistoryDealGetString(dealTicket,DEAL_SYMBOL);
+      fill.direction=dealDirection;
+      fill.volume=HistoryDealGetDouble(dealTicket,DEAL_VOLUME);
+      fill.price=HistoryDealGetDouble(dealTicket,DEAL_PRICE);
+      fill.timeMsc=HistoryDealGetInteger(dealTicket,DEAL_TIME_MSC);
+      fill.intentId=intent.intentId;
+      if(fill.orderTicket!=openingOrder || fill.positionIdentifier!=positionId ||
+         fill.symbol!=symbol || fill.direction!=intent.direction ||
+         !g_campaignDealFillJournal.Record(fill))
+        {
+         g_portfolioFillReconciliationBlocked=true;
+         PrintFormat("FLIPDEMON DEAL FILL JOURNAL ERROR: deal=%I64u order=%I64u intent=%s; new entries remain locked.",
+                     dealTicket,fill.orderTicket,intent.intentId);
+         return(false);
+        }
+     }
+   double journaledEntryVolume=0.0;
+   int journaledDealCount=0;
+   if(!g_campaignDealFillJournal.AggregateOrder(openingOrder,intent.intentId,
+                                                journaledEntryVolume,journaledDealCount) ||
+      MathAbs(journaledEntryVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001))
+     {
+      g_portfolioFillReconciliationBlocked=true;
+      PrintFormat("FLIPDEMON DEAL FILL RECONCILIATION ERROR: order=%I64u history_volume=%.8f journal_volume=%.8f deals=%d.",
+                  openingOrder,entryVolume,journaledEntryVolume,journaledDealCount);
+      return(false);
+     }
 
    ulong liveTicket=(ulong)PositionGetInteger(POSITION_TICKET);
    double entryPrice=PositionGetDouble(POSITION_PRICE_OPEN);
