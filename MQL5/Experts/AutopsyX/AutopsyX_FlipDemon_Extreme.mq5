@@ -451,6 +451,9 @@ input group "=== HFT EXECUTION TRANSPORT GUARD ===";
 input bool InpEnableExecutionTransportGuard = true; // Block new orders during repeated broker transport failures; never blocks exits
 input int InpExecutionCriticalFailureThreshold = 3; // Critical broker failures required inside the rolling window
 input int InpExecutionAnomalyWindowSeconds = 60; // Rolling broker transport failure window
+input int InpHftLatencyMinimumSamples = 20; // Minimum completed execution calls before tail-latency feedback is active
+input double InpHftLatencyDegradationMultiple = 3.0; // P95-to-P50 deterioration ratio
+input ulong InpHftLatencyMinimumExcessMicroseconds = 500000; // Required P95 excess above median, microseconds
 input int            InpMaxExecRetries          = 2;        // Legacy compatibility; in-call retries disabled
 
 input group "=== LIVE EXECUTION QUALITY ===";
@@ -3977,6 +3980,28 @@ string AxBuildPortfolioIntentComment(const string symbol,const string intentId,
              symbol,intentId,fullMargin));
   }
 
+// Shared HFT execution-health gate. It affects only new order submissions.
+// Existing positions, protective exits and broker-state reconciliation continue.
+bool AxHftExecutionCanSubmit(string &reason)
+  {
+   reason="";
+   datetime now=TimeTradeServer();
+   if(now<=0) now=TimeCurrent();
+   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(now,reason))
+      return(false);
+
+   ulong latencyP50Us=0,latencyP95Us=0;
+   if(g_executionLatency.IsOrderLatencyDegraded(
+         InpHftLatencyMinimumSamples,InpHftLatencyDegradationMultiple,
+         InpHftLatencyMinimumExcessMicroseconds,latencyP50Us,latencyP95Us))
+     {
+      reason=StringFormat("EXECUTION_TAIL_LATENCY_DEGRADED_P50_%I64u_P95_%I64u_US",
+                          latencyP50Us,latencyP95Us);
+      return(false);
+     }
+   return(true);
+  }
+
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
 // Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
@@ -3991,9 +4016,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
    string executionGuardReason="";
-   datetime executionGuardNow=TimeTradeServer();
-   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
-   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+   if(!AxHftExecutionCanSubmit(executionGuardReason))
      {
       if(InpVerboseLogging)
          PrintFormat("FLIPDEMON HFT ENTRY HOLD: %s. Existing positions continue to be managed.",executionGuardReason);
@@ -5296,9 +5319,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
    string executionGuardReason="";
-   datetime executionGuardNow=TimeTradeServer();
-   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
-   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+   if(!AxHftExecutionCanSubmit(executionGuardReason))
      {
       if(InpVerboseLogging)
          PrintFormat("FLIPDEMON HFT PYRAMID HOLD: symbol=%s reason=%s. Existing campaign management remains active.",
@@ -7439,6 +7460,17 @@ int OnInit(void)
       Print("FLIPDEMON INIT FAILED: execution transport guard configuration is invalid.");
       return(INIT_PARAMETERS_INCORRECT);
      }
+   if(InpHftLatencyMinimumSamples<2 || InpHftLatencyMinimumSamples>256 ||
+      !MathIsValidNumber(InpHftLatencyDegradationMultiple) ||
+      InpHftLatencyDegradationMultiple<=1.0 ||
+      InpHftLatencyMinimumExcessMicroseconds==0)
+     {
+      Print("FLIPDEMON INIT FAILED: adaptive HFT latency policy configuration is invalid.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   PrintFormat("FLIPDEMON HFT LATENCY POLICY: minimum_samples=%d p95_multiple=%.2f minimum_excess=%I64u us; cold-start remains unblocked until enough execution samples exist.",
+               InpHftLatencyMinimumSamples,InpHftLatencyDegradationMultiple,
+               InpHftLatencyMinimumExcessMicroseconds);
    PrintFormat("FLIPDEMON HFT EXECUTION GUARD: enabled=%s critical_failures=%d window_seconds=%d; existing campaign exits remain enabled.",
                InpEnableExecutionTransportGuard?"YES":"NO",
                InpExecutionCriticalFailureThreshold,InpExecutionAnomalyWindowSeconds);
@@ -9883,9 +9915,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       (TimeCurrent()-opportunity.signalTime)>120) return(false);
 
    string executionGuardReason="";
-   datetime executionGuardNow=TimeTradeServer();
-   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
-   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+   if(!AxHftExecutionCanSubmit(executionGuardReason))
      {
       if(InpVerboseLogging)
          PrintFormat("FLIPDEMON HFT PORTFOLIO ENTRY HOLD: symbol=%s reason=%s. Existing campaigns remain managed.",
