@@ -17,6 +17,8 @@ struct SAxRiskSizingDecision
   {
    double equity;
    double baseRiskPercent;
+   double opportunityMultiplier;
+   double effectiveRiskPercent;
    double riskBudgetMoney;
    double oneLotStopLossMoney;
    double rawLots;
@@ -157,14 +159,18 @@ public:
       if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
      }
 
-   //--- base sizing is stop-distance and account-currency aware; adaptive opportunity sizing remains a separate integration task. ---
-   //--- uses the validated per-entry sizing input supplied through Configure(). ---
+   //--- Opportunity strength scales the configured sizing baseline. The score is a strategy
+   //--- strength measure, not a calibrated win probability; the caller supplies its normalized
+   //--- multiplier and this method remains the single broker-aware volume authority.
    double            CalculateLotSize(const CMarketData &md,const double entryPrice,
                                       const double stopPrice,const ENUM_AX_DIR direction,
+                                      const double opportunityMultiplier,
                                       SAxRiskSizingDecision &decision) const
      {
       decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
       decision.baseRiskPercent=m_riskPercent;
+      decision.opportunityMultiplier=opportunityMultiplier;
+      decision.effectiveRiskPercent=0.0;
       decision.riskBudgetMoney=0.0;
       decision.oneLotStopLossMoney=0.0;
       decision.rawLots=0.0;
@@ -182,9 +188,14 @@ public:
 
       double equity=decision.equity;
       if(!MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0)
-        { decision.rejectionReason="INVALID_EQUITY_OR_RISK_PERCENT"; return(0.0); }
-      double riskAmount=equity*(m_riskPercent/100.0);
+         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0 ||
+         !MathIsValidNumber(opportunityMultiplier) || opportunityMultiplier<=0.0)
+        { decision.rejectionReason="INVALID_EQUITY_BASE_RISK_OR_OPPORTUNITY"; return(0.0); }
+      double effectiveRiskPercent=m_riskPercent*opportunityMultiplier;
+      if(!MathIsValidNumber(effectiveRiskPercent) || effectiveRiskPercent<=0.0)
+        { decision.rejectionReason="INVALID_ADAPTIVE_RISK_PERCENT"; return(0.0); }
+      decision.effectiveRiskPercent=effectiveRiskPercent;
+      double riskAmount=equity*(effectiveRiskPercent/100.0);
       decision.riskBudgetMoney=riskAmount;
       if(!MathIsValidNumber(riskAmount) || riskAmount<=0.0)
         { decision.rejectionReason="INVALID_RISK_BUDGET"; return(0.0); }
