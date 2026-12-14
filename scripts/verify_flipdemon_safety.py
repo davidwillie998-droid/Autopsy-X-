@@ -407,9 +407,10 @@ require("#define AX_ENABLE_PARTIAL_PROFIT_EXITS" not in ea
         and "void AxExecutePartialClose(" not in ea
         and "bool AxManageHedgingPartialCloseTickets(" not in ea
         and "g_exec.ClosePartial(" not in ea
-        and "AxRetryPendingPartialClose();" in ea
+        and "g_partialClosePending" not in ea
+        and "g_pendingPartialCloseVolume" not in ea
         and "AxRecoverLockedPartialCloseActions()" in ea,
-        "no EA-initiated partial close exists; legacy partial deals are reconciliation-only")
+        "no EA-initiated partial close or dead single-position retry latch exists; broker partial fills remain recovery-only")
 
 require("g_restartRecovery.Init(" in ea
         and ("g_restartRecovery.Reconcile(" in ea or
@@ -430,12 +431,10 @@ require("Existing positions will still be managed; new entries are blocked." in 
 
 require("void AxExecutePartialClose(" not in ea
         and "g_exec.ClosePartial(" not in ea
-        and "AxRetryPendingPartialClose(void)" in ea
+        and "AxRetryPendingPartialClose(void)" not in ea
         and "AxRecoverLockedPartialCloseActions(void)" in ea
         and "AxCommitPartialClose(" in ea,
-        "partial-close order submission is absent while legacy deal accounting and restart reconciliation remain")
-require("AxRetryPendingPartialClose();" in ea,
-        "pending partial-close accounting is retried from the tick lifecycle")
+        "partial-close order submission and unused retry latch are absent while broker-deal accounting and restart recovery remain")
 
 require("HistorySelectByPosition((long)positionId)" in ea
         and "HistorySelectByPosition((long)posTicket)" not in ea,
