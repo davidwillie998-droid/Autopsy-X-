@@ -354,8 +354,8 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         self.assertNotIn("AxRiskPercentForMode", self.expert)
         self.assertIn("g_risk.Configure(InpDailyLossLimitPercent", self.expert)
         self.assertNotIn("InpExtremeRiskPercent", self.expert)
-        self.assertNotIn("InpMaxAccountStopRiskPercent", risk_helper)
-        self.assertNotIn("maximumRisk=2.0", risk_helper)
+        self.assertNotIn("InpMaxAccountStopRiskPercent", self.expert)
+        self.assertNotIn("maximumRisk=2.0", self.expert)
         self.assertIn("MathMax(InpMinFreeMarginPercent,brokerFloor)", self.expert)
 
     def test_pyramid_add_arms_uncertainty_before_broker_submission(self):
