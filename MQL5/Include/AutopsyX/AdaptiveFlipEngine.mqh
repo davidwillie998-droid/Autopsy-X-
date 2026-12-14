@@ -52,9 +52,8 @@ private:
    double            m_minAccountHealth;     // hard gate: block if the blended 0..100 health score is below this
    int               m_minTradesForStats;    // below this trade count, fall back to score-confidence-only probability
    double            m_assumedRewardRiskRatio; // cold-start reward:risk assumption before enough trade history exists
-   double            m_configuredRiskFrac;   // CRiskEngine's actual configured risk percent, as a fraction -
-                                              // used as the risk-of-ruin risk-fraction estimate before enough
-                                              // trade history exists to derive it empirically from realized losses
+   double            m_configuredRiskFrac;   // Latest approved monetary stop-risk divided by live equity,
+                                              // used only as the cold-start risk-of-ruin estimate
 
    //--- expected-value cost model configuration (see CalculateExpectedCost) ---
    double            m_commissionPerLot;         // user-configured, from the broker's real published schedule
@@ -88,7 +87,7 @@ public:
       m_cautionMultiplier=0.65; m_defensiveMultiplier=0.30;
       m_maxRiskOfRuinPct=5.0; m_ruinThresholdPct=50.0;
       m_minExpectedValueR=0.0; m_minAccountHealth=25.0;
-      m_minTradesForStats=20; m_assumedRewardRiskRatio=1.5; m_configuredRiskFrac=0.01;
+      m_minTradesForStats=20; m_assumedRewardRiskRatio=1.5; m_configuredRiskFrac=0.0;
       m_commissionPerLot=0.0; m_slippageToleranceBufferPts=0.0;
       m_impactCoefficientK=1.0; m_impactRelevanceThresholdLots=50.0;
       m_vwapAlignmentBonus=1.0;
@@ -103,13 +102,12 @@ public:
                                 const double maxRiskOfRuinPct,const double ruinThresholdPct,
                                 const double minExpectedValueR,const double minAccountHealth,
                                 const int minTradesForStats,const double assumedRewardRiskRatio,
-                                const double configuredRiskPercent,
                                 const double commissionPerLot=0.0,const double slippageToleranceBufferPts=0.0,
                                 const double impactCoefficientK=1.0,const double impactRelevanceThresholdLots=50.0,
                                 const double vwapAlignmentBonus=1.0)
      {
       m_enabled = enabled;
-      m_configuredRiskFrac = AxClampD(configuredRiskPercent/100.0,0.0001,1.0);
+      m_configuredRiskFrac = 0.0; // Set from each approved monetary sizing decision before evaluation.
       // ordering is enforced here, not trusted from inputs, so a misconfigured input set can't
       // produce an incoherent ladder (e.g. CAUTION triggering at a wider drawdown than DEFENSIVE)
       m_cautionDdPct    = MathMax(0.5,cautionDdPct);
@@ -269,6 +267,19 @@ public:
    //--- own base sizing (computed by the caller BEFORE calling Evaluate()), since a real per-trade  ---
    //--- cost figure cannot exist before a real lot size does. ---
    //--- vwapExitActive/vwapAligned: see the VWAP alignment bonus note in the continuous scaler below. ---
+   void              SetAdaptiveRiskFraction(const double approvedRiskMoney,
+                                                 const double accountEquity)
+     {
+      if(!MathIsValidNumber(approvedRiskMoney) ||
+         !MathIsValidNumber(accountEquity) ||
+         approvedRiskMoney<=0.0 || accountEquity<=0.0)
+        {
+         m_configuredRiskFrac=0.0;
+         return;
+        }
+      m_configuredRiskFrac=AxClampD(approvedRiskMoney/accountEquity,0.0,1.0);
+     }
+
    bool              Evaluate(const SAxScore &score,const SAxStatsSnapshot &stats,
                                const int consecutivePoorFills,
                                const string symbol,const ENUM_AX_DIR dir,const double lots,
