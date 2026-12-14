@@ -270,7 +270,8 @@ public:
 
    bool Observe(void)
      {
-      if(!IsReady() || !m_active) return(false);
+      if(!IsReady()) return(false);
+      if(!m_active) return(true);
       double balance=AccountInfoDouble(ACCOUNT_BALANCE);
       datetime now=TimeCurrent();
       if(!MathIsValidNumber(balance) || balance<=0.0 || now<m_activeStart)
