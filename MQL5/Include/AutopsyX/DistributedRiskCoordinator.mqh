@@ -469,9 +469,18 @@ public:
    // changed, retain the reservation for broker-history reconciliation.
    bool ResolveDefinitiveRejection(const SAxAccountRiskSnapshot &snapshot,string &error)
      {
-      if(!m_journalPending || StringLen(m_pendingReservationId)==0)
+      // A repeated definitive-rejection callback can arrive after the prior
+      // callback already released the reservation and cleared its journal.
+      // With no pending journal there is nothing left to release; treat it as
+      // an idempotent no-op instead of re-locking account recovery.
+      if(!m_journalPending)
         {
-         error="DISTRIBUTED_RISK_REJECTION_CALLBACK_WITHOUT_PENDING_RESERVATION";
+         error="";
+         return(true);
+        }
+      if(StringLen(m_pendingReservationId)==0)
+        {
+         error="DISTRIBUTED_RISK_REJECTION_CALLBACK_WITHOUT_RESERVATION_ID";
          return(false);
         }
       if(!snapshot.exposureKnown || snapshot.equity<=0.0 ||
