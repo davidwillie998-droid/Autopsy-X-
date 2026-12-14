@@ -11,6 +11,7 @@ struct SAxAccountFlipOutcome
    string episodeId;
    int targetMultipleBucket;
    int qualityBand;
+   int horizonDays;
    bool success;
    int durationSeconds;
   };
@@ -135,6 +136,7 @@ private:
          m_outcomes[size].episodeId=m_activeId;
          m_outcomes[size].targetMultipleBucket=MultipleBucket(m_activeTarget,m_activeBaseline);
          m_outcomes[size].qualityBand=QualityBand(m_activeQuality);
+         m_outcomes[size].horizonDays=m_activeMaxDays;
          m_outcomes[size].success=(success==1);
          m_outcomes[size].durationSeconds=(int)(ended-m_activeStart);
          m_active=false;
@@ -164,6 +166,7 @@ private:
       m_outcomes[size].episodeId=m_activeId;
       m_outcomes[size].targetMultipleBucket=MultipleBucket(m_activeTarget,m_activeBaseline);
       m_outcomes[size].qualityBand=QualityBand(m_activeQuality);
+      m_outcomes[size].horizonDays=m_activeMaxDays;
       m_outcomes[size].success=success;
       m_outcomes[size].durationSeconds=(int)(ended-m_activeStart);
       m_active=false;
@@ -284,18 +287,19 @@ public:
      }
 
    bool EmpiricalRate(const double target,const double baseline,const double quality,
-                      double &rate,int &samples) const
+                      const int horizonDays,double &rate,int &samples) const
      {
       rate=0.0;
       samples=0;
       if(!IsReady() || baseline<=0.0 || target<=baseline ||
-         !MathIsValidNumber(quality)) return(false);
+         !MathIsValidNumber(quality) || horizonDays<2 || horizonDays>14) return(false);
       int bucket=MultipleBucket(target,baseline);
       int band=QualityBand(quality);
       int wins=0;
       for(int i=0;i<ArraySize(m_outcomes);i++)
          if(m_outcomes[i].targetMultipleBucket==bucket &&
-            m_outcomes[i].qualityBand==band)
+            m_outcomes[i].qualityBand==band &&
+            m_outcomes[i].horizonDays==horizonDays)
            {
             samples++;
             if(m_outcomes[i].success) wins++;
