@@ -628,21 +628,18 @@ apply here directly:
   originally-intended size is recorded on the dashboard (next to the
   HEATMAP line) and as a new `ImpactCostPct` autopsy CSV column.
 
-- **Momentum profits rise with holding period, once the formation
-  period is short.** The paper's Table 6: for the same short formation
-  window, profits at a 250-day hold run roughly 3-4x those at a 25-day
-  hold. An *unconditional* time-based exit throws away exactly the
-  trades that finding says are worth holding onto. `CExitEngine::Evaluate`'s
-  `MaxHoldSeconds` check is now two-tiered: a **soft** cutoff at
-  `InpMaxHoldSeconds` that's skippable only while the position is both
-  currently in profit *and* momentum is still persistent/not exhausted
-  in its own direction, and a **hard**, unconditional backstop at
-  `InpMaxHoldSeconds × InpMaxHoldExtensionMultiplier` (default 2.0) that
-  fires no matter what. Every other defensive exit (momentum collapse,
-  microstructure reversal, opposing signal, abnormal spread) stays fully
-  active regardless — a position that's genuinely turning still gets cut
-  fast. `InpMaxHoldExtensionMultiplier=1.0` collapses soft into hard and
-  restores the exact prior unconditional-cutoff behavior.
+- **Campaign holding is thesis-driven, not clock-driven.** The research
+  finding on longer holding periods is reflected in the live exit authority:
+  `InpMaxHoldSeconds` is an execution-quality modelling input only. It does
+  not close positions. The EA keeps the full campaign open while its valid
+  W1/D1/H4 direction remains qualified. A valid neutral, reversal-pending or
+  opposing higher-timeframe read invalidates the campaign; missing history
+  does not fabricate an exit signal. Macro holding evidence can confirm a
+  structural reversal, but it cannot override the symbol's own structure.
+  Lower-timeframe momentum, microstructure, VWAP crosses, spread changes,
+  Chandelier breaches and fixed holding timers do not independently close
+  an open campaign. Broker protective stops, account-level shutdowns and
+  operator closes remain separate controls.
 
 - **Not implemented, and why**: the paper's third major finding — that
   momentum profits are driven roughly 50-80% by cross-sectional
