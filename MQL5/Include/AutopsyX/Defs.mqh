@@ -168,12 +168,11 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_MANUAL_KILL,
    AX_EXIT_BREAKEVEN_STOP,
    AX_EXIT_TRAIL_STOP,
-   AX_EXIT_VWAP_TREND_FLIP,   // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
-                               // wrong side of VWAP from the position's own direction; only armed
-                               // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
+   AX_EXIT_VWAP_TREND_FLIP,   // legacy journal reason; no longer emitted by campaign management
    AX_EXIT_MANUAL_CLOSE,      // operator-initiated full position close
-   AX_EXIT_CHANDELIER_EXIT,    // closed-bar Chandelier breach; full campaign liquidation, never stop modification
-   AX_EXIT_MACRO_STRUCTURE_REVERSAL // qualified macro opposition plus at least two opposing W1/D1/H4 structures
+   AX_EXIT_CHANDELIER_EXIT,   // legacy journal reason; Chandelier is observational only
+   AX_EXIT_MACRO_STRUCTURE_REVERSAL, // macro-confirmed opposing W1/D1/H4 structure
+   AX_EXIT_TREND_QUALIFICATION_LOST  // a valid W1/D1/H4 read no longer supports the held campaign direction
   };
 
 //--- VWAP Trend Engine anchoring mode - see VWAPEngine.mqh ---------------------
@@ -181,23 +180,6 @@ enum ENUM_AX_VWAP_MODE
   {
    AX_VWAP_ROLLING = 0,        // trailing window, no session-boundary assumption
    AX_VWAP_SESSION_ANCHORED    // resets at the most recent of 4 configurable FX session opens
-  };
-
-//--- VWAP mechanical exit mode (FLIPDEMON EXTREME upgrade, spec section 9) - replaces the         ---
-//--- previously-unconditional (whenever armed) VWAP exit with an explicit, configurable trigger.   ---
-enum ENUM_AX_VWAP_EXIT_MODE
-  {
-   AX_VWAP_EXIT_OFF = 0,
-   AX_VWAP_EXIT_IMMEDIATE,                       // any tick where live price crosses to the wrong side
-   AX_VWAP_EXIT_CONFIRMED_CROSS,                  // requires a closed bar on the wrong side (the
-                                                    // original behavior, and still the default -
-                                                    // respects VWAPEngine's own ATR deadband since
-                                                    // ClassifyVWAPTrend already builds that in)
-   AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE    // confirmed cross AND the structure engine agrees
-                                                    // a reversal is underway (BOS/CHoCH/MSS against
-                                                    // the position's direction) - the strictest mode,
-                                                    // avoids exiting on a VWAP cross that structure
-                                                    // itself hasn't corroborated
   };
 
 //--- Dynamic Drawdown state (institutional engine upgrade, spec sections 10-11) - ENGINEERING        ---
@@ -705,6 +687,7 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
       case AX_EXIT_MANUAL_CLOSE:             return("MANUAL_CLOSE");
       case AX_EXIT_MACRO_STRUCTURE_REVERSAL: return("MACRO_STRUCTURE_REVERSAL");
+      case AX_EXIT_TREND_QUALIFICATION_LOST:  return("TREND_QUALIFICATION_LOST");
      }
    return("NONE");
   }
@@ -868,18 +851,6 @@ ENUM_AX_DATASET_PROVENANCE AxDetectProvenance(void)
    return(AX_PROVENANCE_UNKNOWN);
   }
 
-string AxVwapExitModeToString(const ENUM_AX_VWAP_EXIT_MODE m)
-  {
-   switch(m)
-     {
-      case AX_VWAP_EXIT_OFF:                          return("OFF");
-      case AX_VWAP_EXIT_IMMEDIATE:                     return("IMMEDIATE");
-      case AX_VWAP_EXIT_CONFIRMED_CROSS:                return("CONFIRMED_CROSS");
-      case AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE: return("CONFIRMED_CROSS_PLUS_STRUCTURE");
-     }
-   return("UNKNOWN");
-  }
-
 string AxDrawdownStateToString(const ENUM_AX_DRAWDOWN_STATE s)
   {
    switch(s)
@@ -1031,10 +1002,9 @@ struct SAxPositionState
 
    double                impactCostPct;
 
-   //--- true only if InpUseVWAPExit was on AND this position's own direction agreed with the VWAP  ---
-   //--- trend classification at the moment of entry - arms CExitEngine's mechanical VWAP exit for   ---
-   //--- this specific position. A position whose thesis was never about VWAP doesn't get a VWAP-    ---
-   //--- based exit forced onto it after the fact. ---
+   //--- True only when the entry direction agreed with VWAP and the optional
+   //--- VWAP alignment sizing bonus was enabled at entry. This is scoring
+   //--- metadata only; it never arms an exit or changes stop management.
    bool                  vwapAlignedAtEntry;
   };
 
