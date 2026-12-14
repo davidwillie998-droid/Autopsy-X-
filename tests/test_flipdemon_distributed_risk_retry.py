@@ -916,3 +916,28 @@ class ExactDistributedIntentRecoveryTests(unittest.TestCase):
         self.assertIn("intentId!=m_pendingIntentId", method)
         self.assertIn("MarkExecutionRejected(error)", method)
         self.assertIn("Release(m_pendingReservationId", method)
+
+class DistributedRiskReleaseRetryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.coordinator = (root / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text()
+
+    def test_release_retry_accepts_only_server_confirmed_already_released_state(self):
+        start = self.coordinator.index("bool Release(")
+        end = self.coordinator.index("bool Settle(", start)
+        method = self.coordinator[start:end]
+        self.assertIn('if(!JsonTrue(response,"released"))', method)
+        self.assertIn('JsonString(response,"status",releaseStatus)', method)
+        self.assertIn('releaseStatus!="released"', method)
+        self.assertIn("DISTRIBUTED_RISK_RELEASE_REJECTED", method)
+        self.assertLess(method.index('releaseStatus!="released"'),
+                        method.index("ClearPendingJournal()"))
+        self.assertIn("DISTRIBUTED_RISK_RELEASED_BUT_LOCAL_JOURNAL_CLEAR_FAILED", method)
+
+    def test_definitive_rejection_persists_terminal_state_before_release_retry(self):
+        start = self.coordinator.index("bool ResolveDefinitiveRejection(")
+        end = self.coordinator.index("bool ResolveNoSend(", start)
+        method = self.coordinator[start:end]
+        self.assertLess(method.index("MarkExecutionRejected(error)"),
+                        method.index("Release(m_pendingReservationId"))
