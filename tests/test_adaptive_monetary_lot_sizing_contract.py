@@ -21,6 +21,14 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertNotIn("riskPercent", method)
         self.assertIn('decision.baseRiskPercent=0.0;', method)
 
+    def test_legacy_percentage_sizing_is_disabled_everywhere_in_risk_engine(self):
+        legacy = RISK[RISK.index("CalculateLotSize(const CMarketData"):RISK.index("CalculateLotSizeFromMoney(")]
+        self.assertIn("LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE", legacy)
+        self.assertNotIn("m_riskPercent", RISK)
+        sizing_policy = EA[EA.index("double AxRiskPercentForMode(void)"):EA.index("double AxMarginUsageLimitForProfile(void)")]
+        self.assertIn("return(0.0);", sizing_policy)
+        self.assertNotIn("InpExtremeRiskPercent", EA)
+
     def test_volume_is_derived_from_real_stop_loss_money(self):
         method = monetary_method()
         self.assertIn("OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit)", method)
