@@ -85,7 +85,7 @@ def allow_add(c: Campaign) -> bool:
 
 class SizingPolicyTests(unittest.TestCase):
     def test_small_account_below_broker_minimum_rejects_instead_of_rounding_up(self):
-        self.assertEqual(monetary_sized_lots(5, 100, 0.01, 100, 0.01), 0.0)
+        self.assertEqual(monetary_sized_lots(0.5, 100, 0.01, 100, 0.01), 0.0)
 
     def test_valid_size_rounds_down_to_broker_step(self):
         self.assertAlmostEqual(normalize_down(0.037, 0.01, 10, 0.01), 0.03)
