@@ -181,7 +181,10 @@ public:
             m_targetSelectionQuality=quality;
            }
          else
+           {
             candidateTarget=m_targetEquity;
+            quality=m_targetSelectionQuality;
+           }
          if(candidateTarget<=realizedBalance)
            {
             candidateTarget=realizedBalance*2.0;
@@ -342,7 +345,7 @@ public:
         }
 
       m_milestone=MilestoneForEquity(m_peakEquity);
-      m_targetReached=(m_peakEquity>=m_targetEquity);
+      m_targetReached=(AccountInfoDouble(ACCOUNT_BALANCE)>=m_targetEquity);
       m_riskMultiplier=MultiplierForMilestone(m_milestone);
       m_riskMultiplier=MathMax(0.0,MathMin(1.0,m_riskMultiplier));
       m_dataValid=true;
