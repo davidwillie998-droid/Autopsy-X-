@@ -107,8 +107,11 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
 
     def test_execution_marker_accepts_only_explicit_states_or_legacy_format(self):
         load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
-        self.assertIn('(count==8 && (fields[7]=="0" || fields[7]=="1"))', load)
+        self.assertIn('((count==8 || count==9) &&', load)
         self.assertIn("count==7 || fields[7]==\"1\"", load)
+        self.assertIn('m_pendingIntentId=(count==9)?fields[8]:"";', load)
+        self.assertIn('m_pendingIntentId+"\\r\\n";', self.coordinator)
+        self.assertIn("AttachIntentIdentity(const string intentId,string &error)", self.coordinator)
         self.assertIn("StringLen(fields[2])>128", load)
         self.assertIn("StringLen(fields[3])>128", load)
 
@@ -152,6 +155,17 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         gate = expert[expert.index("// A distributed reservation left by a prior terminal session"):expert.index("// Restart recovery is a hard entry prerequisite")]
         self.assertIn("g_distributedRecoveryPending", gate)
         self.assertIn("return(false);", gate)
+
+    def test_reservation_is_bound_to_durable_intent_before_uncertain_send(self):
+        primary = self.expert[self.expert.index("bool AxAttemptEntry("):]
+        self.assertLess(primary.index("AttachIntentIdentity(lifecycleSetupId"),
+                        primary.index("MarkExecutionUncertain(reservationError)"))
+        pyramid_start = self.expert.index("bool AxAttemptPyramidNettingAdd(")
+        pyramid = self.expert[pyramid_start:self.expert.index("//--- self-tuning:", pyramid_start)]
+        self.assertIn("AttachIntentIdentity(pyramidIntentId", pyramid)
+        portfolio = self.expert[self.expert.index("if(failureReason==\"\" &&", self.expert.index("DISTRIBUTED_RISK_INTENT_LINK_FAILED")):]
+        self.assertLess(portfolio.index("AttachIntentIdentity(intentId"),
+                        portfolio.index("MarkExecutionUncertain(reservationError)"))
 
     def test_uncertain_execution_never_settles_from_aggregate_risk_growth(self):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   string InstanceId(")]
