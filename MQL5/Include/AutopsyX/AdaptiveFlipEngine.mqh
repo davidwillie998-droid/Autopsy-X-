@@ -297,7 +297,7 @@ public:
       // stop-risk. Do not substitute a historical average-loss percentage or a
       // fixed fallback: ruin and cost-in-R calculations must use the same
       // approved account-currency amount that produced the proposed lots.
-      double riskFrac=stats_RiskFractionEstimate(stats);
+      double riskFrac=stats_RiskFractionEstimate();
       if(!MathIsValidNumber(riskFrac) || riskFrac<=0.0 || riskFrac>=1.0)
         {
          reasonOut="APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE";
@@ -329,7 +329,7 @@ public:
       double costCurrency = CalculateExpectedCost(symbol,dir,lots,point,tickSize,tickValue,
                                                     volatilityPts,projectedHoldSeconds,sessionVolumeLots,
                                                     executionStressCostMoney);
-      double costR = CostInR(costCurrency,stats);
+      double costR = CostInR(costCurrency);
       m_lastCostR = costR;
 
       double evR = p*rr - (1.0-p)*1.0 - costR;
@@ -512,12 +512,12 @@ private:
    //--- converts a currency cost figure into the same R-multiple units the rest of the EV math     ---
    //--- uses, dividing by the estimated currency amount actually risked per trade (reusing          ---
    //--- stats_RiskFractionEstimate rather than a second, competing notion of "risk per trade"). ---
-   double            CostInR(const double costCurrency,const SAxStatsSnapshot &stats) const
+   double            CostInR(const double costCurrency) const
      {
       if(costCurrency<=0) return(0.0);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       if(equity<=0) return(0.0);
-      double riskAmountCurrency = equity*stats_RiskFractionEstimate(stats);
+      double riskAmountCurrency = equity*stats_RiskFractionEstimate();
       if(riskAmountCurrency<=0) return(0.0);
       return(costCurrency/riskAmountCurrency);
      }
@@ -531,7 +531,7 @@ private:
    // The live EA must supply the approved monetary stop-risk fraction before
    // this engine evaluates a candidate. Historical average loss is not a
    // substitute for the current ticket's approved risk budget.
-   double            stats_RiskFractionEstimate(const SAxStatsSnapshot &stats) const
+   double            stats_RiskFractionEstimate(void) const
      {
       if(!MathIsValidNumber(m_configuredRiskFrac) ||
          m_configuredRiskFrac<=0.0 || m_configuredRiskFrac>=1.0)
