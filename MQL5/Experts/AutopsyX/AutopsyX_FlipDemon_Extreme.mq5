@@ -150,6 +150,8 @@ input group "=== ACCOUNT FLIP GROWTH ===";
 input bool            InpEnableAccountFlipEngine = true;   // Equity milestones adapt sizing within configured stop-risk and broker limits
 input double          InpAccountFlipStartingEquity = 100.0; // Starting account equity, in deposit currency
 input double          InpAccountFlipTargetEquity = 10000.0; // Initial target; compounding may continue beyond this level
+input int             InpAccountFlipTargetWindowMinDays = 2; // Objective horizon, not a forced close timer
+input int             InpAccountFlipTargetWindowMaxDays = 14; // Objective horizon, not a forced close timer
 
 input group "=== PYRAMID CAMPAIGN (DECISION LAYER) ===";
 input bool            InpEnablePyramidDecision    = true;   // Evaluate profitable continuation adds; order execution remains separately gated
@@ -4289,6 +4291,15 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   entryExecutionStress.rejectionReason);
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
+   string accountTargetReason="";
+   if(g_accountFlip.SelectTarget(score,accountTargetReason) && InpVerboseLogging)
+      PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | baseline=%.2f selected_target=%.2f quality=%.1f horizon=%d-%d days reason=%s",
+                  g_accountFlip.StartingEquity(),g_accountFlip.TargetEquity(),
+                  g_accountFlip.TargetSelectionQuality(),g_accountFlip.TargetWindowMinDays(),
+                  g_accountFlip.TargetWindowMaxDays(),accountTargetReason);
+   else if(InpVerboseLogging && accountTargetReason!="")
+      PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | target unchanged %.2f reason=%s",
+                  g_accountFlip.TargetEquity(),accountTargetReason);
    if(InpVerboseLogging) PrintFormat("ACCOUNT FLIP | baseline=%.2f target=%.2f peak=%.2f progress=%.2fx milestone=%d targetReached=%s scaler=%.2f",g_accountFlip.StartingEquity(),g_accountFlip.TargetEquity(),g_accountFlip.PeakEquity(),g_accountFlip.ProgressMultiple(),g_accountFlip.Milestone(),g_accountFlip.TargetReached()?"YES":"NO",g_accountFlip.RiskMultiplier());
 
    // CalculateLotSizeFromMoney validates broker-normalized volume against the
@@ -7428,7 +7439,8 @@ int OnInit(void)
    g_afe.Init(_Symbol,InpMagicNumber);
 
    g_accountFlip.Configure(InpEnableAccountFlipEngine,InpAccountFlipStartingEquity,
-                           InpAccountFlipTargetEquity);
+                           InpAccountFlipTargetEquity,InpAccountFlipTargetWindowMinDays,
+                           InpAccountFlipTargetWindowMaxDays);
    if(!g_accountFlip.Init(InpMagicNumber))
       Print("FLIPDEMON ACCOUNT GROWTH: invalid equity configuration or persistent state unavailable; new entries will fail closed.");
 
@@ -10695,6 +10707,17 @@ void OnTimer(void)
                         portfolioAccountReason,brokerPreflightReason,
                         InpExecutionMode==AX_EXEC_ANALYSIS_ONLY?
                         "ANALYSIS_ONLY":"PORTFOLIO_CONTROLLER");
+
+         string portfolioTargetReason="";
+         if(g_accountFlip.SelectTarget(selectedOpportunity.score,portfolioTargetReason))
+            PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | symbol=%s baseline=%.2f selected_target=%.2f quality=%.1f horizon=%d-%d days reason=%s",
+                        selectedOpportunity.symbol,g_accountFlip.StartingEquity(),
+                        g_accountFlip.TargetEquity(),g_accountFlip.TargetSelectionQuality(),
+                        g_accountFlip.TargetWindowMinDays(),g_accountFlip.TargetWindowMaxDays(),
+                        portfolioTargetReason);
+         else if(InpVerboseLogging && portfolioTargetReason!="")
+            PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | symbol=%s target unchanged %.2f reason=%s",
+                        selectedOpportunity.symbol,g_accountFlip.TargetEquity(),portfolioTargetReason);
 
          portfolioPlanApproved=true;
          if(InpExecutionMode==AX_EXEC_PAPER &&
