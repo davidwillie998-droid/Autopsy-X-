@@ -10,6 +10,7 @@
 #include "Defs.mqh"
 #include "MarketData.mqh"
 #include "IQ200Telemetry.mqh"
+#include "MultiSymbolCampaignIntentRegistry.mqh"
 
 class CExecutionEngine
   {
@@ -18,6 +19,7 @@ private:
    string            m_symbol;
    ulong             m_magic;
    ulong             m_lastConfirmedOrderTicket;
+   int               m_deviationPoints;
 
    bool              RequiresFreshQuote(const uint code) const
      {
@@ -119,7 +121,7 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_magic=0; m_lastConfirmedOrderTicket=0; }
+                     CExecutionEngine(void) { m_magic=0; m_lastConfirmedOrderTicket=0; m_deviationPoints=0; }
 
    // maxRetries remains for input compatibility. Broker requests are single-shot.
    // A later fresh tick may re-evaluate a definitive rejection after full preflight.
@@ -140,6 +142,7 @@ public:
         }
       m_symbol = symbol;
       m_magic = magic;
+      m_deviationPoints=deviationPts;
       m_trade.SetExpertMagicNumber(magic);
       m_trade.SetDeviationInPoints(deviationPts);
       m_trade.SetTypeFilling(fillingMode);
@@ -152,7 +155,119 @@ public:
    //--- a real spike. Called with a spread-scaled value right before sending an order. ---
    void              SetDeviationPoints(const int deviationPts)
      {
+      m_deviationPoints=deviationPts;
       m_trade.SetDeviationInPoints(deviationPts);
+     }
+
+   // Submit one market request asynchronously against an already durable PREPARED
+   // intent. A true return means only "request queued for broker processing".
+   // The caller must keep the intent and risk reservation pending until transaction,
+   // order/deal history, exact position identity and broker-retained protection reconcile.
+   bool              SubmitMarketAsync(const string symbol,const ENUM_AX_DIR dir,
+                                       const double lots,const double slPrice,
+                                       const double tpPrice,const string comment,
+                                       const string intentId,
+                                       CMultiSymbolCampaignIntentRegistry &intentRegistry,
+                                       uint &requestIdOut,bool &outcomeUncertain,
+                                       string &errorReason)
+     {
+      requestIdOut=0;
+      outcomeUncertain=false;
+      errorReason="";
+      if(!intentRegistry.IsReady() || intentId=="" ||
+         (dir!=AX_DIR_BUY && dir!=AX_DIR_SELL) ||
+         lots<=0.0 || !MathIsValidNumber(lots) || symbol=="")
+        {
+         errorReason="ASYNC_SUBMISSION_INVALID_INPUT_OR_INTENT_REGISTRY";
+         return(false);
+        }
+
+      SAxCampaignIntent intent;
+      if(!intentRegistry.FindByIntentId(symbol,intentId,intent) ||
+         intent.status!="PREPARED" || intent.orderTicket!=0 ||
+         intent.requestId!=0 || intent.symbol!=symbol ||
+         intent.intentId!=intentId ||
+         intent.direction!=((dir==AX_DIR_BUY)?"BUY":"SELL") ||
+         MathAbs(intent.requestedVolume-lots)>
+            MathMax(SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP)*0.51,0.00000001) ||
+         MathAbs(intent.intendedStop-slPrice)>
+            MathMax(SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE)*0.51,0.00000001))
+        {
+         errorReason="ASYNC_SUBMISSION_DURABLE_INTENT_MISMATCH";
+         return(false);
+        }
+
+      bool hedgingAccount=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
+      if(!hedgingAccount && PositionSelect(symbol))
+        {
+         errorReason="ASYNC_FRESH_ENTRY_BLOCKED_NETTING_POSITION_EXISTS";
+         return(false);
+        }
+
+      MqlTick quote;
+      if(!SymbolInfoTick(symbol,quote) || quote.bid<=0.0 || quote.ask<=0.0 ||
+         quote.ask<quote.bid)
+        {
+         errorReason="ASYNC_SUBMISSION_FRESH_QUOTE_UNAVAILABLE";
+         return(false);
+        }
+      double alignedSl=slPrice,alignedTp=tpPrice;
+      if(!PrepareProtectionPrices(symbol,dir,alignedSl,alignedTp,false,0.0,0.0,errorReason))
+         return(false);
+      ENUM_ORDER_TYPE_FILLING filling;
+      if(!DetectFillingMode(symbol,filling))
+        {
+         errorReason="ASYNC_SUBMISSION_NO_SUPPORTED_FILLING_POLICY";
+         return(false);
+        }
+
+      MqlTradeRequest request;
+      MqlTradeResult result;
+      ZeroMemory(request);
+      ZeroMemory(result);
+      request.action=TRADE_ACTION_DEAL;
+      request.symbol=symbol;
+      request.magic=m_magic;
+      request.volume=lots;
+      request.type=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+      request.price=(dir==AX_DIR_BUY)?quote.ask:quote.bid;
+      request.sl=alignedSl;
+      request.tp=alignedTp;
+      request.deviation=(ulong)m_deviationPoints;
+      request.type_filling=filling;
+      request.type_time=ORDER_TIME_GTC;
+      request.comment=comment;
+
+      ResetLastError();
+      bool queued=OrderSendAsync(request,result);
+      int terminalError=GetLastError();
+      if(!queued)
+        {
+         errorReason=StringFormat("ASYNC_ORDER_SEND_NOT_QUEUED terminalError=%d retcode=%u",
+                                  terminalError,result.retcode);
+         return(false);
+        }
+
+      if(result.request_id==0)
+        {
+         outcomeUncertain=true;
+         errorReason="ASYNC_ORDER_QUEUED_WITHOUT_REQUEST_ID; BROKER_RECONCILIATION_REQUIRED";
+         return(false);
+        }
+      requestIdOut=result.request_id;
+      if(!intentRegistry.AttachRequestId(symbol,intentId,result.request_id))
+        {
+         outcomeUncertain=true;
+         errorReason=StringFormat("ASYNC_ORDER_QUEUED_BUT_REQUEST_ID_PERSISTENCE_FAILED request_id=%u; NEW_ENTRIES_MUST_LOCK",
+                                  result.request_id);
+         return(false);
+        }
+
+      // No order ticket, deal ticket, fill price or position is inferred here.
+      // OnTradeTransaction plus history reconciliation owns those facts.
+      PrintFormat("FLIPDEMON ASYNC SUBMISSION QUEUED: symbol=%s intent=%s request_id=%u; fill and protection remain unconfirmed.",
+                  symbol,intentId,result.request_id);
+      return(true);
      }
 
    // Verify broker-retained protection after the exact fill is confirmed.
