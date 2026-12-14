@@ -59,6 +59,7 @@ def test_phase2_phase3a_phase3b_implementation_files_unchanged_since_phase3b():
         ".github/workflows/intel-tests.yml",
         ".github/workflows/flipdemon-ui.yml",
         ".github/workflows/flipdemon-static-safety.yml",
+        ".github/workflows/rsi-research-tests.yml",
         "docs/FLIPDEMON_INTELLIGENCE_DASHBOARD.md",
         "docs/research/15-ssrn-memecoin-momentum-evidence.md",
         "docs/research/16-point-in-time-memecoin-evaluation.md",
