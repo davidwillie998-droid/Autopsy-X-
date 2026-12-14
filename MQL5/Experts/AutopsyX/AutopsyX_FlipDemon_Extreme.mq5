@@ -11255,7 +11255,6 @@ void OnTimer(void)
    extras.flipAccuracy          = g_accuracy.FlipAccuracy();
    extras.grossProfitFactor     = snap.grossProfitFactor;
    extras.adaptiveMultiplier    = g_adaptiveConfMultiplier;
-   extras.partialTaken          = g_posState.partialTaken;
    extras.htfConfluenceEnabled  = InpRequireHtfConfluence;
    extras.isLiveAccount         = g_isLiveAccount;
    extras.avgSlippagePts        = (g_fillCount>0)? g_sumSlippagePts/g_fillCount : 0.0;
