@@ -18,7 +18,7 @@ class LocalReservationJournalCrashConsistencyTests(unittest.TestCase):
         commit = self.block("bool CommitJournalPayload(", "bool SavePendingJournal(")
         self.assertIn('m_journalFile+StringFormat(".slot%d",targetSlot)', commit)
         self.assertIn("long nextGeneration=m_journalGeneration+1;", commit)
-        self.assertIn("m_journalSlot=(m_journalSlot==0)?1:0", commit)
+        self.assertIn("int targetSlot=(m_journalSlot==0)?1:0;", commit)
         self.assertIn("m_journalSlot=targetSlot;", commit)
         self.assertIn("m_journalGeneration=nextGeneration;", commit)
 
