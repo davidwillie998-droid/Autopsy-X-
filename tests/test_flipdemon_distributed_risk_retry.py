@@ -99,21 +99,25 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("POST_REGISTRATION_TICKET_BINDING_FAILED", registrar)
 
     def test_corrupt_journal_numeric_values_fail_closed(self):
-        load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
-        self.assertIn("!MathIsValidNumber(pendingRisk)", load)
-        self.assertIn("!MathIsValidNumber(baselineRisk)", load)
-        self.assertIn("pendingRisk<=0.0", load)
-        self.assertIn("baselineRisk<0.0", load)
+        payload_load = self.coordinator[self.coordinator.index("   bool LoadPendingPayload("):self.coordinator.index("   bool LoadLegacyPendingJournal(")]
+        legacy_load = self.coordinator[self.coordinator.index("   bool LoadLegacyPendingJournal("):self.coordinator.index("   bool LoadPendingJournal(")]
+        for load in (payload_load, legacy_load):
+            self.assertIn("!MathIsValidNumber(pendingRisk)", load)
+            self.assertIn("!MathIsValidNumber(baselineRisk)", load)
+            self.assertIn("pendingRisk<=0.0", load)
+            self.assertIn("baselineRisk<0.0", load)
 
     def test_execution_marker_accepts_only_explicit_states_or_legacy_format(self):
-        load = self.coordinator[self.coordinator.index("   bool LoadPendingJournal("):self.coordinator.index("   bool ClearPendingJournal(")]
-        self.assertIn('((count==8 || count==9) &&', load)
-        self.assertIn("count==7 || fields[7]==\"1\"", load)
-        self.assertIn('m_pendingIntentId=(count==9)?fields[8]:"";', load)
+        payload_load = self.coordinator[self.coordinator.index("   bool LoadPendingPayload("):self.coordinator.index("   bool LoadLegacyPendingJournal(")]
+        legacy_load = self.coordinator[self.coordinator.index("   bool LoadLegacyPendingJournal("):self.coordinator.index("   bool LoadPendingJournal(")]
+        self.assertIn('(fields[8]!="0" && fields[8]!="1")', payload_load)
+        self.assertIn('((count==8 || count==9) &&', legacy_load)
+        self.assertIn('m_pendingExecutionUncertain=(count==7 || fields[7]=="1");', legacy_load)
+        self.assertIn('m_pendingIntentId=(count==9)?fields[8]:"";', legacy_load)
         self.assertIn('m_pendingIntentId+"\\r\\n";', self.coordinator)
         self.assertIn("AttachIntentIdentity(const string intentId,string &error)", self.coordinator)
-        self.assertIn("StringLen(fields[2])>128", load)
-        self.assertIn("StringLen(fields[3])>128", load)
+        self.assertIn("StringLen(fields[2])>128", legacy_load)
+        self.assertIn("StringLen(fields[3])>128", legacy_load)
 
     def test_pending_reservation_is_written_before_network_request(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
@@ -351,9 +355,8 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
             self.expert.index("double AxRiskPercentForMode(void)"):
             self.expert.index("double AxMarginUsageLimitForProfile(void)")
         ]
-        self.assertIn("return(0.5);", risk_helper)
-        self.assertIn("return(1.0);", risk_helper)
-        self.assertIn("return(InpExtremeRiskPercent);", risk_helper)
+        self.assertIn("return(0.0);", risk_helper)
+        self.assertNotIn("InpExtremeRiskPercent", self.expert)
         self.assertNotIn("InpMaxAccountStopRiskPercent", risk_helper)
         self.assertNotIn("maximumRisk=2.0", risk_helper)
         self.assertIn("MathMax(InpMinFreeMarginPercent,brokerFloor)", self.expert)
