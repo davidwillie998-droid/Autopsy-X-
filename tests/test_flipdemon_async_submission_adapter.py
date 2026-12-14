@@ -53,6 +53,7 @@ class AsyncSubmissionAdapterTests(unittest.TestCase):
         self.assertIn("FindByOrderTicket(openingOrder,intent)", EA)
         self.assertIn("g_campaignDealFillJournal.Record(fill)", EA)
         self.assertIn("AggregateOrder(openingOrder,intent.intentId", EA)
+        self.assertIn("EnsurePostFillProtection(", EA)
         self.assertIn("CONFIRMED_FILL_LIFECYCLE_PERSISTENCE_PENDING", EA)
 
     def test_existing_synchronous_path_remains_explicitly_synchronous(self):
