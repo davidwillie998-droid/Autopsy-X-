@@ -53,15 +53,15 @@ EXPECTED_LIVE_INCLUDES = {
 }
 
 EXECUTION_AUTHORITY_PATTERN = re.compile(
-    r"\\bOrderSend\\b|\\bOrderSendAsync\\b|\\.Buy\\(|\\.Sell\\(|"
-    r"\\.PositionOpen\\(|\\.PositionClose\\(|\\.PositionClosePartial\\(|"
-    r"\\.PositionModify\\(|\\.BuyStop\\(|\\.SellStop\\(|"
-    r"\\.BuyLimit\\(|\\.SellLimit\\("
+    r"\bOrderSend\b|\bOrderSendAsync\b|\.Buy\(|\.Sell\(|"
+    r"\.PositionOpen\(|\.PositionClose\(|\.PositionClosePartial\(|"
+    r"\.PositionModify\(|\.BuyStop\(|\.SellStop\(|"
+    r"\.BuyLimit\(|\.SellLimit\("
 )
 
 
 def _code_only(text: str) -> str:
-    text = re.sub(r"/\\*.*?\\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     return re.sub(r"//.*", "", text)
 
 
@@ -71,8 +71,8 @@ def _all_mqh_files() -> list[Path]:
 
 def _direct_includes(path: Path) -> set[str]:
     text = path.read_text(errors="replace")
-    names = re.findall(r'#include\\s+[<"]AutopsyX/([A-Za-z0-9_]+)\\.mqh[>"]', text)
-    names += re.findall(r'#include\\s+"([A-Za-z0-9_]+)\\.mqh"', text)
+    names = re.findall(r'#include\s+[<"]AutopsyX/([A-Za-z0-9_]+)\.mqh[>"]', text)
+    names += re.findall(r'#include\s+"([A-Za-z0-9_]+)\.mqh"', text)
     return set(names)
 
 
@@ -124,7 +124,7 @@ def test_exactly_one_ctrade_instance_in_include_tree():
     declarations = []
     for path in _all_mqh_files():
         code = _code_only(path.read_text(errors="replace"))
-        for match in re.finditer(r"\\bCTrade\\s+\\w+\\s*;", code):
+        for match in re.finditer(r"\bCTrade\s+\w+\s*;", code):
             declarations.append((path.stem, match.group(0)))
     assert len(declarations) == 1, f"Expected one CTrade member, found: {declarations}"
     assert declarations[0][0] == "ExecutionEngine"
@@ -143,7 +143,7 @@ def test_risk_engine_has_no_percentage_sizing_or_two_percent_clamp():
     assert "availableRiskMoney" in monetary
     assert "OrderCalcProfit(" in monetary
     assert "NORMALIZED_VOLUME_EXCEEDS_MONETARY_ALLOWANCE" in monetary
-    assert not re.search(r"0\\.05\\s*,\\s*2\\.0|maximumRisk\\s*=\\s*2\\.0", risk)
+    assert not re.search(r"0\.05\s*,\s*2\.0|maximumRisk\s*=\s*2\.0", risk)
 
 
 def test_position_count_caps_are_absent_and_optional_frequency_caps_default_off():
@@ -153,8 +153,8 @@ def test_position_count_caps_are_absent_and_optional_frequency_caps_default_off(
                       "m_maxOpenPositions", "m_maxPositionsPerSymbol",
                       "m_maxExposureLots", "InpMaxExposureLots"):
         assert forbidden not in ea and forbidden not in risk, forbidden
-    assert re.search(r"InpMaxFlipsPerDay\\s*=\\s*0\\s*;", ea)
-    assert re.search(r"InpMaxTradesPerRollingPeriod\\s*=\\s*0\\s*;", ea)
+    assert re.search(r"InpMaxFlipsPerDay\s*=\s*0\s*;", ea)
+    assert re.search(r"InpMaxTradesPerRollingPeriod\s*=\s*0\s*;", ea)
     pretrade_start = risk.index("bool              PreTradeAllowed(")
     pretrade_end = risk.index("bool              SlippageAcceptable(", pretrade_start)
     pretrade = risk[pretrade_start:pretrade_end]
@@ -194,8 +194,8 @@ def test_no_active_break_even_or_trailing_stop_manager():
     ea = EA_FILE.read_text(errors="replace")
     assert "g_exec.ModifyStops(" not in ea
     assert "g_exec.PositionModify(" not in ea
-    assert not re.search(r"breakEvenDone\\s*=\\s*true", ea)
-    assert not re.search(r"trailingActive\\s*=\\s*true", ea)
+    assert not re.search(r"breakEvenDone\s*=\s*true", ea)
+    assert not re.search(r"trailingActive\s*=\s*true", ea)
 
 
 def test_pretrade_allowed_retains_non_count_safety_gates():
@@ -214,7 +214,7 @@ def test_no_import_or_webrequest_anywhere_in_mql5():
     mql5_dir = REPO_ROOT / "MQL5"
     for path in list(mql5_dir.rglob("*.mqh")) + list(mql5_dir.rglob("*.mq5")):
         text = path.read_text(errors="replace")
-        if re.search(r"#import\\b", text) or re.search(r"\\bWebRequest\\s*\\(", text):
+        if re.search(r"#import\b", text) or re.search(r"\bWebRequest\s*\(", text):
             offenders.append(str(path.relative_to(REPO_ROOT)))
     assert not offenders, f"Found #import/WebRequest in: {offenders}"
 
@@ -232,6 +232,6 @@ def test_no_python_mql5_ipc_bridge():
             if path.resolve() == self_path:
                 continue
             text = path.read_text(errors="replace")
-            if re.search(r"\\bsocket\\.|named.?pipe|DllImport|zmq|subprocess\\.|os\\.system\\(", text, re.IGNORECASE):
+            if re.search(r"\bsocket\.|named.?pipe|DllImport|zmq|subprocess\.|os\.system\(", text, re.IGNORECASE):
                 offenders.append(str(path.relative_to(REPO_ROOT)))
     assert not offenders, f"Potential Python<->MQL5 IPC bridge found: {offenders}"
