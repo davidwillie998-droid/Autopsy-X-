@@ -445,6 +445,22 @@ public:
             matchingDealVolume+=dealVolume;
            }
 
+         // A partial fill is not a completed submission while the broker still
+         // has the residual order active. Keep the intent PREPARED and its risk
+         // reservation unresolved until the residual is terminally filled,
+         // canceled, rejected or expired. This prevents late residual deals from
+         // arriving after campaign handover and escaping its lifecycle.
+         bool brokerOrderStillActive=OrderSelect(matchedTicket);
+         bool brokerOrderTerminal=(matchedState==ORDER_STATE_FILLED ||
+                                   matchedState==ORDER_STATE_CANCELED ||
+                                   matchedState==ORDER_STATE_REJECTED ||
+                                   matchedState==ORDER_STATE_EXPIRED);
+         if(brokerOrderStillActive || !brokerOrderTerminal)
+           {
+            ambiguousCount++;
+            continue;
+           }
+
          // All partial entry deals for one submitted order must resolve to the
          // same stable broker position identifier. Never merge fills from
          // separate netting/hedging lifecycles into one campaign intent.
