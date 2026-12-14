@@ -75,7 +75,9 @@ def test_execution_feedback_receives_only_valid_observations():
 def test_advanced_suite_does_not_change_account_risk_authority():
     assert "g_accountRisk.Evaluate" in EA
     assert "g_accountRiskCoordinator" in EA
-    assert "InpExtremeRiskPercent      = 5.0" in EA
+    assert "InpExtremeRiskPercent" not in EA
+    sizing_policy = EA[EA.index("double AxRiskPercentForMode(void)"):EA.index("double AxMarginUsageLimitForProfile(void)")]
+    assert "return(0.0);" in sizing_policy
     assert "InpMaxAccountStopRiskPercent" not in EA
     assert "maximumRisk=2.0" not in EA
     assert "Account-wide stop-risk ceiling is fixed" not in EA
