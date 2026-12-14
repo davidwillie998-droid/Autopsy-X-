@@ -351,11 +351,8 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         self.assertIn("return(0.0); // invalid profile fails closed", helper)
         self.assertIn("InpMarginProfile = AX_MARGIN_MEDIUM", self.expert)
         self.assertIn("AxMarginUsageLimitForProfile()", self.expert)
-        risk_helper = self.expert[
-            self.expert.index("double AxRiskPercentForMode(void)"):
-            self.expert.index("double AxMarginUsageLimitForProfile(void)")
-        ]
-        self.assertIn("return(0.0);", risk_helper)
+        self.assertNotIn("AxRiskPercentForMode", self.expert)
+        self.assertIn("g_risk.Configure(InpDailyLossLimitPercent", self.expert)
         self.assertNotIn("InpExtremeRiskPercent", self.expert)
         self.assertNotIn("InpMaxAccountStopRiskPercent", risk_helper)
         self.assertNotIn("maximumRisk=2.0", risk_helper)
