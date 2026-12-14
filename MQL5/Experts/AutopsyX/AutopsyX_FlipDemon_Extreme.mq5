@@ -300,9 +300,8 @@ input int             InpVWAPLondonHour      = 8;      // London session open, b
 input int             InpVWAPNewYorkHour     = 13;      // New York session open, broker server time hour
 input double          InpVWAPDeadbandATRMult = 0.1;    // Deadband around VWAP, as a multiple of ATR, before a trend read is BULLISH/BEARISH rather than NEUTRAL
 input bool            InpRequireVWAPDirection = true;   // Paper rule: only enter BUY above VWAP and SELL below VWAP; unavailable/neutral VWAP blocks fresh entries
-input bool            InpUseVWAPExit         = false;  // Swing holding authority ignores VWAP crosses; kept for preset compatibility
-input ENUM_AX_VWAP_EXIT_MODE InpVWAPExitMode  = AX_VWAP_EXIT_CONFIRMED_CROSS; // Only relevant when InpUseVWAPExit is on. CONFIRMED_CROSS is the original/default behavior (closed-bar confirmation) - see ExitEngine.mqh for all four modes
-input double          InpVWAPAlignmentBonus  = 1.15;   // Sizing bonus applied ONLY when InpUseVWAPExit is on and this signal agrees with VWAP trend - see AdaptiveFlipEngine.mqh for how this is bounded
+input bool            InpUseVWAPAlignmentBonus         = false;  // Swing holding authority ignores VWAP crosses; kept for preset compatibility
+input double          InpVWAPAlignmentBonus  = 1.15;   // Sizing bonus applied ONLY when InpUseVWAPAlignmentBonus is on and this signal agrees with VWAP trend - see AdaptiveFlipEngine.mqh for how this is bounded
 input double          InpAdvancedVWAPScoreWeight = 8.0; // Maximum directional score contribution from the five-engine VWAP confluence
 
 input group "=== VWAP / ADX / OVERNIGHT / TWIN CONTINUATION INTELLIGENCE ===";
@@ -417,7 +416,7 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
-input int            InpMaxHoldSeconds          = 0;       // 0 = no time-based exit; trend, structure and protective exits govern holding duration
+input int            InpMaxHoldSeconds          = 0;       // Expected holding horizon for execution-quality modelling only, never a timed exit
 input double         InpMaxHoldExtensionMultiplier = 2.0;  // Optional extension multiplier when a positive maximum holding time is configured
 input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
 input double         InpOpposingExitConfidence  = 55.0;    // Confidence required for a defensive opposite-signal exit
@@ -605,9 +604,6 @@ CAccountRiskCalculator g_accountRisk;
 CAccountRiskCoordinator g_accountRiskCoordinator;
 CDistributedRiskCoordinator g_distributedRiskCoordinator;
 CEmergencyControls    g_emergency;
-ENUM_AX_VWAP_EXIT_MODE g_effectiveVwapExitMode = AX_VWAP_EXIT_OFF; // set at OnInit, may be forced
-                                                                     // down from InpVWAPExitMode - see
-                                                                     // OnInit's validation for why
 CEntryEngine          g_entryEngine;
 CExecutionEligibility g_executionEligibility;
 CTradeLifecycle        g_tradeLifecycle;
@@ -4422,7 +4418,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(!g_afe.Evaluate(score,afeStats,g_consecutivePoorFills,
                           _Symbol,dir,lots,point,g_md.TickSize(),g_md.TickValue(),
                           afeVolatilityPts,InpMaxHoldSeconds,afeSessionVolumeLots,
-                          InpUseVWAPExit,vwapAlignedForThisEntry,
+                          InpUseVWAPAlignmentBonus,vwapAlignedForThisEntry,
                           afeRiskMultiplier,afeReason,entryExecutionStressCostMoney))
         {
          if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked by Adaptive Flip Engine (%s)",afeReason);
@@ -5246,7 +5242,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    g_posState.impactCostPct     = impactCostPct;
    // arms CExitEngine's mechanical VWAP exit for THIS position only - reuses vwapAlignedForThisEntry
    // (already computed above, same dir/g_vwapTrend comparison) rather than re-deriving it
-   g_posState.vwapAlignedAtEntry = InpUseVWAPExit && vwapAlignedForThisEntry;
+   g_posState.vwapAlignedAtEntry = InpUseVWAPAlignmentBonus && vwapAlignedForThisEntry;
    if(g_positionIdentifier==0 || !g_positionStateRegistryReady ||
       !g_positionStateRegistry.Upsert(g_positionIdentifier,g_posState.ticket,_Symbol,
                                       InpMagicNumber,g_posState) ||
@@ -7484,23 +7480,7 @@ int OnInit(void)
 
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
-   //--- IMMEDIATE and CONFIRMED_CROSS_PLUS_STRUCTURE VWAP exit modes need live-price and structure-
-   //--- engine wiring that does not exist in this EA yet (see the g_exit.Evaluate() call site) - an
-   //--- operator selecting either would otherwise believe a mechanical exit is armed when it can
-   //--- never actually fire. Warned loudly and forced to the one mode that IS fully wired, rather
-   //--- than silently doing nothing (code-review finding). ---
-   if(InpUseVWAPExit && InpVWAPExitMode!=AX_VWAP_EXIT_CONFIRMED_CROSS)
-     {
-      PrintFormat("AUTOPSY X WARNING: InpVWAPExitMode=%s is not yet wired to live data in this build "
-                  "(needs live-tick-price and/or structure-engine integration) - it will NEVER trigger. "
-                  "Forcing CONFIRMED_CROSS, the only fully-wired mode, for this session.",
-                  AxVwapExitModeToString(InpVWAPExitMode));
-      g_effectiveVwapExitMode = AX_VWAP_EXIT_CONFIRMED_CROSS;
-     }
-   else
-      g_effectiveVwapExitMode = InpVWAPExitMode;
-
-   g_entryEngine.Configure(InpMinConfidenceToEnter);
+      g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_executionEligibility.Configure(1.2,0.0);
    if(!g_executionAnomalyMonitor.Configure(InpEnableExecutionTransportGuard,
                                              InpExecutionCriticalFailureThreshold,
@@ -7537,9 +7517,7 @@ int OnInit(void)
      }
    if(!executionAdapterReady && InpExecutionMode!=AX_EXEC_LIVE)
       Print("AUTOPSY X: execution adapter unavailable; non-live analysis/paper attachment continues without broker order capability.");
-   g_exit.Configure(InpEmergencySlPoints,0.0,InpMaxHoldSeconds,InpSpreadAbnormalMultiplier,
-                     InpOpposingExitConfidence,InpUseAtrStops,
-                     InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
+   g_exit.Configure(InpEmergencySlPoints,InpUseAtrStops,InpAtrStopMultiplier);
    // sniper thresholds are configured in points but tracked internally in raw price units
    g_sniper.Configure(InpSniperPullbackPoints*g_md.Point(),InpSniperResumePoints*g_md.Point(),
                        InpSniperMaxWaitSeconds,InpSniperMaxChasePoints*g_md.Point());
@@ -7895,8 +7873,7 @@ void OnDeinit(const int reason)
 // At most one exact-ticket close is issued per tick.
 // Evaluate every leg against its own persisted entry thesis. One valid exit
 // decision liquidates the complete managed symbol campaign at full volume.
-bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitCheckDue,
-                                      bool &closeAttempted,const bool offChartOnly=false)
+bool AxManageHedgingSignalExitTickets(bool &closeAttempted,const bool offChartOnly=false)
   {
    closeAttempted=false;
    if(!g_hedgingPositionManager.IsComplete() ||
@@ -7905,8 +7882,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       !g_hedgingFullCloseLedgerReady || !g_hedgingFullCloseLedger.IsPersisting())
       return(false);
 
-   // Chart-symbol exits retain their existing VWAP-aware evaluation.
-   // Off-chart positions use their own W1/D1/H4 context below.
+   // Every managed campaign uses its own qualified higher-timeframe thesis.
    bool campaignExitTriggered=false;
    string exitSymbol="";
    string exitCampaignId="";
@@ -7938,13 +7914,8 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
       SAxExitDecision decision;
       if(live.symbol==_Symbol && g_multiSymbolPortfolio.SymbolCount()<=1)
         {
-         const double currentPrice=(live.direction==AX_DIR_BUY)?g_md.CurrentBid():g_md.CurrentAsk();
-         const ENUM_AX_VWAP_EXIT_MODE effectiveMode=
-            InpUseVWAPExit?g_effectiveVwapExitMode:AX_VWAP_EXIT_OFF;
          bool structureThesisInvalidated=AxHoldingThesisInvalidated(live.direction);
-         decision=g_exit.Evaluate(saved.state,g_md,g_mom,g_micro,score,
-            InpMaxSpreadPoints,effectiveMode,vwapExitCheckDue,g_vwapValue,
-            g_lastClosedBarClose,currentPrice,structureThesisInvalidated);
+         decision=g_exit.Evaluate(saved.state,structureThesisInvalidated);
          if(!decision.shouldExit && AxMacroConfirmedStructureExit(live.direction))
            {
             decision.shouldExit=true;
@@ -7956,7 +7927,7 @@ bool AxManageHedgingSignalExitTickets(const SAxScore &score,const bool vwapExitC
          // Macro evidence is advisory. Symbol-owned W1/D1/H4 retain exit authority.
          AxUpdateMacroHoldingAssessment(live.symbol,live.direction);
          if(!g_multiSymbolPortfolio.EvaluateHoldingExit(
-               live.symbol,saved.state,g_exit,InpMaxSpreadPoints,
+               live.symbol,saved.state,g_exit,
                g_macroHoldingAssessment,decision))
            {
             g_recoveryReady=false;
@@ -9040,8 +9011,7 @@ void AxProcessTick(void)
    if(multiPositionLifecycleActive)
      {
       bool hedgingCloseAttempted=false;
-      if(!AxManageHedgingSignalExitTickets(g_lastScore,isNewBarThisTick,
-                                            hedgingCloseAttempted))
+      if(!AxManageHedgingSignalExitTickets(hedgingCloseAttempted))
          return;
       if(hedgingCloseAttempted)
          return; // close path refreshed broker state; re-evaluate remaining legs next tick
@@ -9236,25 +9206,9 @@ void AxProcessTick(void)
       else
         {
          g_exit.UpdateExcursion(g_posState,g_md.CurrentBid(),g_md.CurrentAsk(),g_md.TickValue(),g_md.TickSize());
-         //--- InpUseVWAPExit is the master on/off switch (unchanged); InpVWAPExitMode governs exactly
-         //--- when it fires once armed. IMMEDIATE-mode live-price and PLUS_STRUCTURE-mode structure
-         //--- confirmation aren't wired to real inputs yet (StructureEngine isn't integrated into the
-         //--- live tick loop) - passing 0.0/false is correct-by-construction for CONFIRMED_CROSS (the
-         //--- default), which never reads either parameter; selecting IMMEDIATE or PLUS_STRUCTURE
-         //--- before that wiring exists would silently never fire, which is documented here rather
-         //--- than left to be discovered.
-         ENUM_AX_VWAP_EXIT_MODE effectiveVwapExitMode = InpUseVWAPExit ? g_effectiveVwapExitMode : AX_VWAP_EXIT_OFF;
-         bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
-         SAxExitDecision dec = g_exit.Evaluate(g_posState,g_md,g_mom,g_micro,score,InpMaxSpreadPoints,
-                                                effectiveVwapExitMode,isNewBarThisTick,g_vwapValue,
-                                                g_lastClosedBarClose,0.0,
-                                                holdingStructureInvalidated);
-         if(!dec.shouldExit && AxMacroConfirmedStructureExit(g_posState.dir))
-           {
-            dec.shouldExit=true;
-            dec.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
-           }
-if(dec.shouldExit)
+                  bool holdingStructureInvalidated=AxHoldingThesisInvalidated(g_posState.dir);
+         SAxExitDecision dec = g_exit.Evaluate(g_posState,holdingStructureInvalidated);
+         if(dec.shouldExit)
            {
             AxCloseAndRecord(dec.reason);
            }
@@ -9916,8 +9870,7 @@ bool AxProcessOffChartPositionLifecycle(void)
       return(false);
 
    bool closeAttempted=false;
-   if(!AxManageHedgingSignalExitTickets(g_lastScore,false,closeAttempted,
-                                         !multiSymbolMode))
+   if(!AxManageHedgingSignalExitTickets(closeAttempted,!multiSymbolMode))
       return(false);
    if(closeAttempted)
       return(true);
@@ -11333,7 +11286,7 @@ void OnTimer(void)
 
    extras.vwapTrend               = g_vwapTrend;
    extras.vwapValue               = g_vwapValue;
-   extras.vwapExitEnabled         = InpUseVWAPExit;
+   extras.vwapAlignmentBonusEnabled = InpUseVWAPAlignmentBonus;
    //--- reflects THIS position's own armed state, not just the global toggle - the exact flag        ---
    //--- CExitEngine gates its VWAP exit branch on (code-review finding: the dashboard previously      ---
    //--- showed [EXIT ARMED] off the toggle alone, even when this position's own vwapAlignedAtEntry      ---
