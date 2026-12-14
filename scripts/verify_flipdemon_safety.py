@@ -524,9 +524,11 @@ require("g_multiSymbolRiskRegistry.Init(portfolioSymbols" in ea
 require("CalculateLotSizeFromMoney(" in ea
         and "sizingDecision.rejectionReason" in ea,
         "EA logs the adaptive monetary risk sizing decision at the entry evaluation point")
-require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
+require("return(0.0);" in ea[ea.index("double AxRiskPercentForMode(void)"):ea.index("double AxMarginUsageLimitForProfile(void)")]
+        and "InpExtremeRiskPercent" not in ea
+        and "g_hybridLotSizer.Calculate(hybridRequest,hybridDecision)" in ea
         and "m_maxRiskPercent" not in risk,
-        "legacy base-size compatibility input has no fixed maximum percentage clamp")
+        "EA disables legacy percentage sizing and routes entries through adaptive monetary lot sizing")
 
 
 # Account-wide monetary risk calculator: this is a source guard, not an MQL5 compile.
@@ -742,9 +744,10 @@ require("g_virtualExitRegistry.Init(" in ea
         "virtual-exit state loads before broker reconciliation and stale rows clear only after a complete broker snapshot")
 require("AxManageHedgingVirtualExitTickets()" in ea
         and "AxCloseHedgingPositionByTicket(live)" in ea
-        and "AX_EXIT_CHANDELIER_EXIT" in ea
+        and "AxHoldingThesisInvalidated(live.direction)" in ea
+        and "AX_EXIT_CHANDELIER_EXIT" not in ea
         and "ModifyStopsByTicket(" not in ea,
-        "virtual and Chandelier exits use exact-ticket full liquidation with no post-entry stop modification")
+        "virtual exits use exact-ticket full liquidation on campaign thesis invalidation, without Chandelier, break-even or trailing-stop authority")
 
 
 # Pyramid calculation module: no order submission here. Campaign execution is a
