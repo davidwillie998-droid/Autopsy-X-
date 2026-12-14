@@ -203,9 +203,12 @@ require("struct SAxRiskSizingDecision" in risk
 require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
         and "OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk,
         "one-lot and normalized-volume stop risk use broker-aware profit calculations")
-require("CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)" in ea
-        and "sizingDecision.rejectionReason" in ea,
-        "EA logs the risk engine sizing decision at the entry evaluation point")
+require("CalculateLotSize(g_md,intendedPrice,slPrice,dir," in ea
+        and "opportunityMultiplier,sizingDecision)" in ea
+        and "sizingDecision.opportunityMultiplier" in ea
+        and "sizingDecision.effectiveRiskPercent" in ea
+        and "riskAmount=equity*(effectiveRiskPercent/100.0)" in risk,
+        "live lot sizing scales the baseline from opportunity strength through the single RiskEngine authority")
 require("riskPercent>0.0" in risk and "AxClampD(riskPercent,0.05,2.0)" not in risk,
         "decision-record integration accepts a validated variable per-entry risk input without a fixed ceiling")
 
