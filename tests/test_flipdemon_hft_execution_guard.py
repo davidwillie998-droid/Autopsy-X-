@@ -22,6 +22,7 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertIn("now-eventTime<=m_windowSeconds", self.monitor)
         self.assertIn("return(m_enabled && CriticalEventsInWindow(now)>=m_quarantineThreshold);", self.monitor)
         self.assertIn("retcode==0 ||", self.monitor)
+        self.assertIn("retcode==0 ||", self.monitor)
         for retcode in (
             "TRADE_RETCODE_TIMEOUT",
             "TRADE_RETCODE_CONNECTION",
@@ -52,6 +53,8 @@ class HftExecutionGuardContractTests(unittest.TestCase):
 
     def test_latency_and_confirmed_fill_quality_telemetry_remain_wired(self):
         self.assertIn("bool IsOrderLatencyDegraded(", self.profiler)
+        self.assertIn("recoveryProbeSeconds", self.profiler)
+        self.assertIn("m_orderLastElapsedUs", self.profiler)
         self.assertIn("g_executionLatency.IsOrderLatencyDegraded(", self.ea)
         self.assertIn("g_executionLatency.RecordTick(", self.ea)
         self.assertIn("g_executionLatency.RecordOrderCall(", self.ea)
