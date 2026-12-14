@@ -291,9 +291,11 @@ require("g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(" in ea
         and "g_accountRisk.EvaluateMonetaryWithReservations(" in ea
         and "projectedRiskPct > g_risk.RiskPercent()+0.0001" not in ea,
         "initial entries use adaptive monetary sizing and final monetary approval without a legacy percentage gate")
-require("m_riskPercent=(MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
-        and "m_maxRiskPercent" not in risk,
-        "risk engine accepts a valid legacy sizing input without a fixed maximum percentage clamp")
+legacy_sizing = risk[risk.index("CalculateLotSize(const CMarketData"):risk.index("CalculateLotSizeFromMoney(")]
+require("LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE" in legacy_sizing
+        and "m_riskPercent" not in risk
+        and "return(0.0);" in legacy_sizing,
+        "risk engine permanently disables legacy percentage sizing and requires a monetary allowance")
 
 market_data_path = ROOT / "MQL5/Include/AutopsyX/MarketData.mqh"
 require(market_data_path.is_file(), "market data volume normalization source exists")
