@@ -10631,6 +10631,168 @@ void AxObservePortfolioCorrelation(void)
         }
   }
 
+// Resolve one persisted distributed reservation only from the exact durable
+// campaign intent, its bound terminal broker order, and reconciled opening deals.
+bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
+                                       bool &withinCap,string &error)
+  {
+   withinCap=false;
+   string intentId=g_distributedRiskCoordinator.PendingIntentId();
+   string reservationId=g_distributedRiskCoordinator.PendingReservationId();
+   if(intentId=="" || reservationId=="")
+     {
+      error="DISTRIBUTED_RISK_EXACT_INTENT_IDENTITY_MISSING";
+      return(false);
+     }
+
+   SAxCampaignIntent intent;
+   if(!g_multiSymbolCampaignIntentRegistry.FindByIntentIdAny(intentId,intent))
+     {
+      int bound=0,rejected=0,ambiguous=0;
+      if(!g_multiSymbolCampaignIntentRegistry.ReconcilePreparedOrders(
+            0,bound,rejected,ambiguous) ||
+         !g_multiSymbolCampaignIntentRegistry.FindByIntentIdAny(intentId,intent))
+        {
+         error=StringFormat("DISTRIBUTED_RISK_INTENT_NOT_RECONCILED intent=%s ambiguous=%d",
+                            intentId,ambiguous);
+         return(false);
+        }
+     }
+
+   if(intent.intentId!=intentId || intent.reservationId!=reservationId ||
+      intent.symbol=="" || intent.campaignId=="" ||
+      (intent.direction!="BUY" && intent.direction!="SELL"))
+     {
+      error="DISTRIBUTED_RISK_INTENT_RESERVATION_OR_METADATA_MISMATCH";
+      return(false);
+     }
+
+   if(intent.status=="REJECTED")
+      return(g_distributedRiskCoordinator.ResolveExactIntentRejection(
+                intentId,snapshot,error));
+
+   if(intent.status!="BOUND" || intent.orderTicket==0 ||
+      intent.requestedVolume<=0.0 || !MathIsValidNumber(intent.requestedVolume))
+     {
+      error="DISTRIBUTED_RISK_INTENT_NOT_TERMINALLY_BOUND";
+      return(false);
+     }
+
+   datetime historyFrom=intent.createdAt-10;
+   datetime historyTo=TimeCurrent()+60;
+   if(historyFrom<=0 || historyTo<=historyFrom ||
+      !HistorySelect(historyFrom,historyTo) ||
+      !HistoryOrderSelect(intent.orderTicket))
+     {
+      error="DISTRIBUTED_RISK_EXACT_ORDER_HISTORY_UNAVAILABLE";
+      return(false);
+     }
+
+   long orderMagic=HistoryOrderGetInteger(intent.orderTicket,ORDER_MAGIC);
+   string orderSymbol=HistoryOrderGetString(intent.orderTicket,ORDER_SYMBOL);
+   ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(
+                                intent.orderTicket,ORDER_TYPE);
+   ENUM_ORDER_STATE orderState=(ENUM_ORDER_STATE)HistoryOrderGetInteger(
+                                  intent.orderTicket,ORDER_STATE);
+   double orderVolume=HistoryOrderGetDouble(intent.orderTicket,ORDER_VOLUME_INITIAL);
+   bool sideMatches=(intent.direction=="BUY" && orderType==ORDER_TYPE_BUY) ||
+                    (intent.direction=="SELL" && orderType==ORDER_TYPE_SELL);
+   double volumeStep=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+   if(volumeStep<=0.0) volumeStep=0.00000001;
+   if(orderMagic!=(long)InpMagicNumber || orderSymbol!=intent.symbol ||
+      !sideMatches || !MathIsValidNumber(orderVolume) ||
+      MathAbs(orderVolume-intent.requestedVolume)>volumeStep*0.51)
+     {
+      error="DISTRIBUTED_RISK_EXACT_ORDER_METADATA_MISMATCH";
+      return(false);
+     }
+
+   bool orderTerminal=(orderState==ORDER_STATE_FILLED ||
+                       orderState==ORDER_STATE_CANCELED ||
+                       orderState==ORDER_STATE_REJECTED ||
+                       orderState==ORDER_STATE_EXPIRED);
+   if(OrderSelect(intent.orderTicket) || !orderTerminal)
+     {
+      error="DISTRIBUTED_RISK_EXACT_ORDER_STILL_ACTIVE_OR_NONTERMINAL";
+      return(false);
+     }
+
+   double historyFillVolume=0.0;
+   ulong positionIdentifier=0;
+   int historyDealCount=0;
+   long expectedDealType=(intent.direction=="BUY")?DEAL_TYPE_BUY:DEAL_TYPE_SELL;
+   for(int i=0;i<HistoryDealsTotal();i++)
+     {
+      ulong dealTicket=HistoryDealGetTicket(i);
+      if(dealTicket==0 ||
+         (ulong)HistoryDealGetInteger(dealTicket,DEAL_ORDER)!=intent.orderTicket)
+         continue;
+      if(HistoryDealGetInteger(dealTicket,DEAL_ENTRY)!=DEAL_ENTRY_IN ||
+         HistoryDealGetInteger(dealTicket,DEAL_MAGIC)!=(long)InpMagicNumber ||
+         HistoryDealGetString(dealTicket,DEAL_SYMBOL)!=intent.symbol ||
+         HistoryDealGetInteger(dealTicket,DEAL_TYPE)!=expectedDealType)
+        {
+         error="DISTRIBUTED_RISK_EXACT_ORDER_HAS_CONFLICTING_DEAL";
+         return(false);
+        }
+      ulong dealPosition=(ulong)HistoryDealGetInteger(dealTicket,DEAL_POSITION_ID);
+      double dealVolume=HistoryDealGetDouble(dealTicket,DEAL_VOLUME);
+      double dealPrice=HistoryDealGetDouble(dealTicket,DEAL_PRICE);
+      long dealTimeMsc=HistoryDealGetInteger(dealTicket,DEAL_TIME_MSC);
+      if(dealPosition==0 || !MathIsValidNumber(dealVolume) || dealVolume<=0.0 ||
+         !MathIsValidNumber(dealPrice) || dealPrice<=0.0 || dealTimeMsc<=0 ||
+         (positionIdentifier>0 && positionIdentifier!=dealPosition))
+        {
+         error="DISTRIBUTED_RISK_EXACT_OPENING_DEAL_INVALID_OR_CONFLICTING";
+         return(false);
+        }
+      positionIdentifier=dealPosition;
+      historyFillVolume+=dealVolume;
+      historyDealCount++;
+
+      SAxCampaignDealFill fill;
+      fill.dealTicket=dealTicket;
+      fill.orderTicket=intent.orderTicket;
+      fill.positionIdentifier=dealPosition;
+      fill.symbol=intent.symbol;
+      fill.direction=intent.direction;
+      fill.volume=dealVolume;
+      fill.price=dealPrice;
+      fill.timeMsc=dealTimeMsc;
+      fill.intentId=intent.intentId;
+      if(!g_campaignDealFillJournal.Record(fill))
+        {
+         error="DISTRIBUTED_RISK_EXACT_DEAL_JOURNAL_WRITE_OR_CONFLICT";
+         return(false);
+        }
+     }
+
+   double journalFillVolume=0.0;
+   int journalDealCount=0;
+   bool haveJournalFills=g_campaignDealFillJournal.AggregateOrder(
+                            intent.orderTicket,intent.intentId,
+                            journalFillVolume,journalDealCount);
+   double tolerance=MathMax(volumeStep*0.51,0.00000001);
+   if(historyFillVolume>intent.requestedVolume+tolerance ||
+      (historyDealCount>0 &&
+       (!haveJournalFills ||
+        MathAbs(journalFillVolume-historyFillVolume)>tolerance ||
+        journalDealCount!=historyDealCount)) ||
+      (historyDealCount==0 && haveJournalFills))
+     {
+      error="DISTRIBUTED_RISK_EXACT_ORDER_DEAL_LEDGER_MISMATCH";
+      return(false);
+     }
+
+   bool zeroFillTerminal=(historyDealCount==0 &&
+      (orderState==ORDER_STATE_CANCELED ||
+       orderState==ORDER_STATE_REJECTED ||
+       orderState==ORDER_STATE_EXPIRED));
+   return(g_distributedRiskCoordinator.ResolveExactIntentOutcome(
+             intentId,intent.orderTicket,historyFillVolume,intent.requestedVolume,
+             true,zeroFillTerminal,snapshot,withinCap,error));
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
