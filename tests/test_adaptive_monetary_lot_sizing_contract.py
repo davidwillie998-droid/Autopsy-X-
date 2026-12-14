@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+AFE = (ROOT / "MQL5/Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8-sig")
 
 
 def monetary_method():
@@ -14,6 +15,13 @@ def monetary_method():
 
 
 class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
+    def test_afe_risk_of_ruin_uses_the_current_approved_monetary_fraction(self):
+        self.assertIn("m_configuredRiskFrac=0.0;", AFE)
+        self.assertIn("SetAdaptiveRiskFraction", AFE)
+        self.assertIn("approvedRiskMoney/accountEquity", AFE)
+        self.assertNotIn("configuredRiskPercent", AFE)
+        self.assertIn("g_afe.SetAdaptiveRiskFraction(sizingDecision.projectedRiskMoney", EA)
+
     def test_method_accepts_account_currency_allowance_not_percentage(self):
         method = monetary_method()
         self.assertIn("const double availableRiskMoney", method)
