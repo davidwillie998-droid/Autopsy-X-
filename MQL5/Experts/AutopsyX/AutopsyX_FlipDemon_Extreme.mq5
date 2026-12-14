@@ -864,7 +864,7 @@ bool AxMacroConfirmedStructureExit(const ENUM_AX_DIR heldDirection)
    if(d1!=AX_STRUCT_TREND_UNDEFINED) availableStructureCount++;
    if(h4!=AX_STRUCT_TREND_UNDEFINED) availableStructureCount++;
    // A missing timeframe is unavailable, not an opposing vote.
-   if(availableStructureCount!=3)
+   if(availableStructureCount<2)
       return(false);
    if(heldDirection==AX_DIR_BUY)
      {
