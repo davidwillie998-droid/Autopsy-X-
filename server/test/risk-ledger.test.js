@@ -361,6 +361,22 @@ test('release requires a newer broker snapshot and the originating instance', ()
   } finally { f.close(); }
 });
 
+test('repeated release after a lost response confirms the already-released terminal state', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    const reservation = f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
+      idempotencyKey: 'entry-release-retry-0001', riskMoney: 100 });
+    const releasedInput = { ...f.base, snapshotAtMs: f.base.snapshotAtMs + 100,
+      snapshotId: 'snapshot-release-retry-0002',
+      reservationId: reservation.reservationId, instanceId: 'terminal-a' };
+    const first = f.ledger.release(releasedInput);
+    assert.equal(first.released, true);
+    const retry = f.ledger.release(releasedInput);
+    assert.deepEqual(retry, { ok: true, released: false, status: 'released' });
+  } finally { f.close(); }
+});
+
 test('settlement updates broker exposure and consumes its reservation in one transaction', () => {
   const f = fixture();
   try {
