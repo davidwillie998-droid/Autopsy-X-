@@ -144,6 +144,32 @@ public:
                                          telemetry,decisionId));
      }
 
+   // Async submission returns after the terminal queues the request. It does
+   // not return a position ticket and must never be treated as a confirmed fill.
+   bool SubmitMarketAsync(const string symbol,const ENUM_AX_DIR direction,
+                          const double lots,const double stopLoss,const double takeProfit,
+                          const string comment,const string intentId,
+                          CMultiSymbolCampaignIntentRegistry &intentRegistry,
+                          uint &requestId,bool &outcomeUncertain,string &errorReason)
+     {
+      int index=FindSymbol(symbol);
+      requestId=0;
+      outcomeUncertain=false;
+      if(!m_ready || index<0)
+        {
+         errorReason="SYMBOL_EXECUTION_ADAPTER_NOT_READY";
+         return(false);
+        }
+      if(m_magic==0)
+        {
+         errorReason="EXECUTION_ROUTER_MAGIC_NOT_INITIALIZED";
+         return(false);
+        }
+      return(m_engines[index].SubmitMarketAsync(
+         symbol,direction,lots,stopLoss,takeProfit,comment,intentId,
+         intentRegistry,requestId,outcomeUncertain,errorReason));
+     }
+
    // Portfolio entry path returns both the live position ticket and the exact
    // broker order ticket needed to bind the durable pre-order intent.
    bool OpenMarketWithOrderTicket(const string symbol,const ENUM_AX_DIR direction,
