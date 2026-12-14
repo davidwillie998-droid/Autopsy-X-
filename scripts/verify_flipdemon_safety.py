@@ -240,7 +240,7 @@ require("RISK_AUDIT_PERSISTENCE_FAILED" in account_risk
 require("#include <AutopsyX/AccountRiskCalculator.mqh>" in ea
         and "CAccountRiskCalculator g_accountRisk;" in ea,
         "account risk calculator is included and instantiated by the EA")
-require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent()" in ea,
+require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts," in ea\n        and "perEntryRiskPercent" not in account_risk\n        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
         "final broker exposure is re-scanned immediately before market order submission with execution deviation")
 require("maxAdverseSlippagePoints*point" in account_risk
         and "tick.ask+slippageBuffer" in account_risk
