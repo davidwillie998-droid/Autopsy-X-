@@ -871,6 +871,8 @@ class ExactDistributedIntentRecoveryTests(unittest.TestCase):
         self.assertIn("PendingExecutionUncertain()", timer)
         self.assertIn("AxResolveDistributedPendingIntent(", timer)
         self.assertIn("g_distributedRiskCoordinator.RecoverPending(", timer)
+        self.assertLess(timer.index("AxResolveDistributedPendingIntent("),
+                        timer.index("ResolveDefinitiveRejection("))
 
     def test_exact_outcome_requires_matching_intent_and_terminal_order(self):
         method = self.coordinator[
