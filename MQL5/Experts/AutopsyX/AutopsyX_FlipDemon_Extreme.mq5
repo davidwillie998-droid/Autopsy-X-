@@ -1633,7 +1633,6 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    bool found=g_virtualExitRegistry.Find(positionId,existing);
    double riskDistance=MathAbs(entry-brokerSl);
    double initialSl=brokerSl;
-   bool breakEvenDone=false;
    if(found)
      {
       // POSITION_IDENTIFIER is the stable broker identity. POSITION_TICKET can
@@ -1651,9 +1650,7 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
                      existing.ticket,ticket,positionId);
       initialSl=existing.initialSlPrice;
       riskDistance=existing.originalRiskDistance;
-      breakEvenDone=(existing.breakEvenDone || g_posState.breakEvenDone);
       g_posState.originalSlPrice=existing.initialSlPrice;
-      g_posState.breakEvenDone=breakEvenDone;
      }
    else
      {
@@ -1674,7 +1671,6 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    g_posState.originalSlPrice=initialSl;
    g_posState.initialSlPrice=brokerSl;
    g_posState.initialTpPrice=brokerTp;
-   g_posState.breakEvenDone=breakEvenDone;
 
    record.ticket=ticket;
    record.positionIdentifier=positionId;
@@ -1685,7 +1681,8 @@ bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=fals
    record.virtualSlPrice=brokerSl;
    record.virtualTpPrice=brokerTp;
    record.originalRiskDistance=riskDistance;
-   record.breakEvenDone=breakEvenDone;
+   // Retain this legacy serialized field until a versioned registry migration retires it.
+   record.breakEvenDone=(found ? existing.breakEvenDone : false);
    // Preserve lifecycle evidence when the current broker snapshot refreshes
    // ordinary position fields. Never clear an unresolved action lock on restart.
    if(found)
@@ -3099,7 +3096,6 @@ void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double l
    g_posState.initialSlPrice     = slPrice;
    g_posState.initialTpPrice     = tpPrice;
    g_posState.originalSlPrice    = slPrice;
-   g_posState.breakEvenDone      = false;
    g_posState.bestFavorablePrice = fillPrice;
    g_posState.mfeCurrency        = 0;
    g_posState.maeCurrency        = 0;
@@ -6330,7 +6326,6 @@ void AxReconcileExistingPosition(void)
    // true original (pre-break-even) SL isn't recoverable from position state alone after a
    // restart - approximate with the current SL; only affects the partial-TP R-multiple trigger
    g_posState.originalSlPrice          = g_posState.initialSlPrice;
-   g_posState.breakEvenDone            = false;
    g_posState.bestFavorablePrice        = g_posState.entryPrice;
    g_posState.mfeCurrency                = 0;
    g_posState.maeCurrency                 = 0;
@@ -9705,7 +9700,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       exitRecord.virtualSlPrice=brokerStop;
       exitRecord.virtualTpPrice=brokerTarget;
       exitRecord.originalRiskDistance=MathAbs(entryPrice-originalStop);
-      exitRecord.breakEvenDone=state.breakEvenDone;
+      exitRecord.breakEvenDone=false;
       exitRecord.trailingActive=false;
       exitRecord.trailingStopPrice=0.0;
       exitRecord.entryTime=state.entryTime;
