@@ -567,7 +567,7 @@ public:
            }
       if(owner<0) return(false);
       item=m_items[owner];
-      return(item.status=="PREPARED" || item.status=="BOUND");
+      return(item.status=="PREPARED" || item.status=="BOUND" || item.status=="REJECTED");
      }
 
    bool BindOrder(const string intentId,const ulong orderTicket)
