@@ -8601,13 +8601,32 @@ void AxProcessTick(void)
          PrintFormat("AUTOPSY X SHADOW RIVER: event=%d direction=%d extreme=%.10f events=%I64u",
                      (int)shadowEvent,g_shadowRiver.Direction(),g_shadowRiver.ExtremePrice(),
                      g_shadowRiver.EventCount());
-      datetime advancedBar=iTime(_Symbol,InpAdvancedSignalTimeframe,0);
-      if(advancedBar>0 && advancedBar!=g_lastAdvancedSignalBar)
+      // Refresh against the completed signal bar. If a buffer is temporarily
+      // unavailable, retry on subsequent ticks instead of suppressing retries for
+      // the entire bar. A reading is current only when its barTime matches this bar.
+      datetime advancedClosedBar=iTime(_Symbol,InpAdvancedSignalTimeframe,1);
+      if(advancedClosedBar>0)
         {
-         g_lastAdvancedSignalBar=advancedBar;
-         g_alphaTrend.Update();
-         g_mfi.Update();
-         g_slingshot.Update();
+         SAxAdvancedReading alphaBefore=g_alphaTrend.Read();
+         SAxAdvancedReading mfiBefore=g_mfi.Read();
+         SAxAdvancedReading slingBefore=g_slingshot.Read();
+         bool advancedReadingsCurrent=
+            alphaBefore.available && alphaBefore.barTime==advancedClosedBar &&
+            mfiBefore.available && mfiBefore.barTime==advancedClosedBar &&
+            slingBefore.available && slingBefore.barTime==advancedClosedBar;
+         if(!advancedReadingsCurrent || advancedClosedBar!=g_lastAdvancedSignalBar)
+           {
+            g_alphaTrend.Update();
+            g_mfi.Update();
+            g_slingshot.Update();
+            SAxAdvancedReading alphaAfter=g_alphaTrend.Read();
+            SAxAdvancedReading mfiAfter=g_mfi.Read();
+            SAxAdvancedReading slingAfter=g_slingshot.Read();
+            if(alphaAfter.available && alphaAfter.barTime==advancedClosedBar &&
+               mfiAfter.available && mfiAfter.barTime==advancedClosedBar &&
+               slingAfter.available && slingAfter.barTime==advancedClosedBar)
+               g_lastAdvancedSignalBar=advancedClosedBar;
+           }
         }
       if(g_haveOpenPosition)
          g_chandelier.Update(g_posState.dir);
