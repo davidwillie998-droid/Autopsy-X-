@@ -3754,8 +3754,9 @@ void AxApplyContinuationIntelligenceBonus(SAxScore &score)
   {
    if(!InpUseContinuationIntelligence || !g_regime.TradingAllowed()) return;
    SAxContinuationSnapshot r=g_continuationIntelligence.Read();
+   if(!r.available) return;
    datetime completedRegimeBar=iTime(_Symbol,InpRegimeTimeframe,1);
-   if(!r.available || completedRegimeBar<=0 || r.barTime!=completedRegimeBar)
+   if(completedRegimeBar<=0 || r.barTime!=completedRegimeBar)
       return;
    if(!MathIsValidNumber(r.adx) || !MathIsValidNumber(r.plusDI) ||
       !MathIsValidNumber(r.minusDI) || r.adx<0.0 || r.plusDI<0.0 || r.minusDI<0.0)
