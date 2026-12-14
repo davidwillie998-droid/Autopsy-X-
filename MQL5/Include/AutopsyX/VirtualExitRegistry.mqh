@@ -8,7 +8,7 @@
 #include "Defs.mqh"
 
 #define AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT 12
-#define AX_VIRTUAL_EXIT_FIELD_COUNT 23
+#define AX_VIRTUAL_EXIT_FIELD_COUNT 20
 
 struct SAxVirtualExitRecord
   {
@@ -41,6 +41,7 @@ class CVirtualExitRegistry
   {
 private:
    string                 m_fileName;
+   string                 m_legacyFileName;
    string                 m_symbol;
    SAxVirtualExitRecord   m_records[];
    int                    m_count;
@@ -67,14 +68,13 @@ private:
       for(int i=0;i<m_count;i++)
         {
          SAxVirtualExitRecord r=m_records[i];
-         string line=StringFormat("%I64u|%I64u|%s|%d|%s|%s|%s|%s|%s|%d|%d|%s|%d|%s|%I64u|%d|%d|%s|%s|%s|%s|%s|%s",
+         string line=StringFormat("%I64u|%I64u|%s|%d|%s|%s|%s|%s|%s|%d|%s|%I64u|%d|%d|%s|%s|%s|%s|%s|%s",
                         r.ticket,r.positionIdentifier,r.symbol,(int)r.dir,
                         Number(r.initialSlPrice),Number(r.emergencySlPrice),
                         Number(r.virtualSlPrice),Number(r.virtualTpPrice),
-                        Number(r.originalRiskDistance),r.breakEvenDone?1:0,
-                        r.trailingActive?1:0,Number(r.trailingStopPrice),
-                        r.partialCloseCount,Number(r.partialClosedVolume),
-                        r.partialLastDealTicket,r.actionLocked?1:0,r.actionCode,
+                        Number(r.originalRiskDistance),r.partialCloseCount,
+                        Number(r.partialClosedVolume),r.partialLastDealTicket,
+                        r.actionLocked?1:0,r.actionCode,
                         TimeToString(r.actionStartedAt,TIME_DATE|TIME_SECONDS),
                         Number(r.actionBaselineVolume),
                         TimeToString(r.entryTime,TIME_DATE|TIME_SECONDS),
@@ -131,7 +131,8 @@ public:
          return(false);
         }
       m_symbol=symbol;
-      m_fileName=StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v1.csv",eaName,symbol,(ulong)accountLogin,magic);
+      m_fileName=StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v2.csv",eaName,symbol,(ulong)accountLogin,magic);
+      m_legacyFileName=StringFormat("%s_%s_%I64u_%I64u_VirtualExits_v1.csv",eaName,symbol,(ulong)accountLogin,magic);
       m_count=0;
       if(ArrayResize(m_records,0)!=0)
         {
@@ -139,14 +140,16 @@ public:
          Print("FLIPDEMON VIRTUAL EXIT ERROR: registry dynamic storage initialization failed.");
          return(false);
         }
-      int handle=FileOpen(m_fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      bool migratingLegacy=(!FileIsExist(m_fileName) && FileIsExist(m_legacyFileName));
+      string sourceName=migratingLegacy ? m_legacyFileName : m_fileName;
+      int handle=FileOpen(sourceName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(handle==INVALID_HANDLE)
         {
-         if(FileIsExist(m_fileName))
+         if(FileIsExist(sourceName))
            {
             m_persistOk=false;
             PrintFormat("FLIPDEMON VIRTUAL EXIT ERROR: state file exists but cannot be read (%s, error=%d).",
-                        m_fileName,GetLastError());
+                        sourceName,GetLastError());
             return(false);
            }
          return(RewriteFile());
@@ -160,34 +163,62 @@ public:
 
          string f[];
          int fieldCount=StringSplit(line,'|',f);
-         if(fieldCount!=AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT &&
-            fieldCount!=20 && fieldCount!=21 && fieldCount!=AX_VIRTUAL_EXIT_FIELD_COUNT)
+         bool legacyFormat=(fieldCount==AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT);
+         if(migratingLegacy)
            {
-            valid=false;
-            Print("FLIPDEMON VIRTUAL EXIT ERROR: malformed state row; recovery refused.");
-            break;
+            if(fieldCount!=AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT && fieldCount!=20 && fieldCount!=21 && fieldCount!=23)
+              { valid=false; Print("FLIPDEMON VIRTUAL EXIT ERROR: malformed v1 row; migration refused."); break; }
            }
-
+         else if(fieldCount!=AX_VIRTUAL_EXIT_FIELD_COUNT)
+           { valid=false; Print("FLIPDEMON VIRTUAL EXIT ERROR: malformed v2 row; recovery refused."); break; }
          long ticket=StringToInteger(f[0]);
          long positionId=StringToInteger(f[1]);
          long dir=StringToInteger(f[3]);
-         long be=StringToInteger(f[9]);
-         bool legacyFormat=(fieldCount==AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT);
-         int trailing=legacyFormat ? 0 : (int)StringToInteger(f[10]);
-         double trailingStop=legacyFormat ? 0.0 : StringToDouble(f[11]);
-         int partialCount=legacyFormat ? 0 : (int)StringToInteger(f[12]);
-         double partialVolume=legacyFormat ? 0.0 : StringToDouble(f[13]);
-         long partialDeal=legacyFormat ? 0 : StringToInteger(f[14]);
-         int actionLock=legacyFormat ? 0 : (int)StringToInteger(f[15]);
-         int actionCode=legacyFormat ? 0 : (int)StringToInteger(f[16]);
-         datetime actionStarted=legacyFormat ? 0 : StringToTime(f[17]);
-         bool baselineFormat=(fieldCount==21 || fieldCount==AX_VIRTUAL_EXIT_FIELD_COUNT);
-         double actionBaseline=baselineFormat ? StringToDouble(f[18]) : 0.0;
-         int entryIndex=legacyFormat ? 10 : (baselineFormat ? 19 : 18);
-         int updatedIndex=legacyFormat ? 11 : (baselineFormat ? 20 : 19);
-          bool entryMetadataFormat=(fieldCount==AX_VIRTUAL_EXIT_FIELD_COUNT);
-          double persistedEntryPrice=entryMetadataFormat ? StringToDouble(f[21]) : 0.0;
-          double persistedEntryVolume=entryMetadataFormat ? StringToDouble(f[22]) : 0.0;
+         long be=0;
+         int trailing=0;
+         double trailingStop=0.0;
+         int partialCount=0;
+         double partialVolume=0.0;
+         long partialDeal=0;
+         int actionLock=0;
+         int actionCode=0;
+         datetime actionStarted=0;
+         double actionBaseline=0.0;
+         int entryIndex=0;
+         int updatedIndex=0;
+         double persistedEntryPrice=0.0;
+         double persistedEntryVolume=0.0;
+         if(migratingLegacy)
+           {
+            be=StringToInteger(f[9]);
+            trailing=legacyFormat ? 0 : (int)StringToInteger(f[10]);
+            trailingStop=legacyFormat ? 0.0 : StringToDouble(f[11]);
+            partialCount=legacyFormat ? 0 : (int)StringToInteger(f[12]);
+            partialVolume=legacyFormat ? 0.0 : StringToDouble(f[13]);
+            partialDeal=legacyFormat ? 0 : StringToInteger(f[14]);
+            actionLock=legacyFormat ? 0 : (int)StringToInteger(f[15]);
+            actionCode=legacyFormat ? 0 : (int)StringToInteger(f[16]);
+            actionStarted=legacyFormat ? 0 : StringToTime(f[17]);
+            bool baselineFormat=(fieldCount==21 || fieldCount==23);
+            actionBaseline=baselineFormat ? StringToDouble(f[18]) : 0.0;
+            entryIndex=legacyFormat ? 10 : (baselineFormat ? 19 : 18);
+            updatedIndex=legacyFormat ? 11 : (baselineFormat ? 20 : 19);
+            if(fieldCount==23) { persistedEntryPrice=StringToDouble(f[21]); persistedEntryVolume=StringToDouble(f[22]); }
+           }
+         else
+           {
+            partialCount=(int)StringToInteger(f[9]);
+            partialVolume=StringToDouble(f[10]);
+            partialDeal=StringToInteger(f[11]);
+            actionLock=(int)StringToInteger(f[12]);
+            actionCode=(int)StringToInteger(f[13]);
+            actionStarted=StringToTime(f[14]);
+            actionBaseline=StringToDouble(f[15]);
+            entryIndex=16;
+            updatedIndex=17;
+            persistedEntryPrice=StringToDouble(f[18]);
+            persistedEntryVolume=StringToDouble(f[19]);
+           }
          datetime entry=StringToTime(f[entryIndex]);
          datetime updated=StringToTime(f[updatedIndex]);
          double initialSl=StringToDouble(f[4]);
@@ -265,6 +296,12 @@ public:
         }
       m_persistOk=true;
       return(true);
+       if(migratingLegacy)
+         {
+          if(!RewriteFile())
+            { Print("FLIPDEMON VIRTUAL EXIT ERROR: v1 journal retained; v2 migration failed and new entries remain blocked."); return(false); }
+          Print("FLIPDEMON VIRTUAL EXIT: v1 journal migrated to v2; original retained.");
+         }
      }
 
    bool Save(const SAxVirtualExitRecord &record)
@@ -274,8 +311,7 @@ public:
          (record.dir!=AX_DIR_BUY && record.dir!=AX_DIR_SELL) ||
          record.initialSlPrice<=0 || record.emergencySlPrice<=0 ||
          record.virtualSlPrice<=0 || record.originalRiskDistance<=0 ||
-         record.virtualTpPrice<0 || record.trailingStopPrice<0 ||
-         (record.trailingActive && record.trailingStopPrice<=0) ||
+         record.virtualTpPrice<0 ||
          record.partialCloseCount<0 || record.partialClosedVolume<0 ||
          (record.actionLocked && (record.actionCode<=0 || record.actionStartedAt<=0)) ||
          (!record.actionLocked && (record.actionCode!=0 || record.actionStartedAt>0 ||
@@ -459,8 +495,6 @@ public:
         }
       else
          return(false);
-      record.trailingActive=false;
-      record.trailingStopPrice=0.0;
       record.emergencySlPrice=confirmedStop;
       record.virtualSlPrice=confirmedStop;
       return(Save(record) && IsPersisting());
