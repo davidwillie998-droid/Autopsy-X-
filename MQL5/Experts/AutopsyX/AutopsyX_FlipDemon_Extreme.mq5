@@ -10285,6 +10285,14 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
               }
            }
          if(failureReason=="" &&
+            !g_distributedRiskCoordinator.AttachIntentIdentity(intentId,reservationError))
+           {
+            failureReason="DISTRIBUTED_RISK_INTENT_IDENTITY_PERSISTENCE_FAILED:"+reservationError;
+            g_distributedRecoveryPending=true;
+            g_accountRiskIntegrityLock=true;
+            EventSetTimer(1);
+           }
+         if(failureReason=="" &&
             !g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
            {
             failureReason="DISTRIBUTED_RISK_EXECUTION_MARKER_FAILED:"+reservationError;
