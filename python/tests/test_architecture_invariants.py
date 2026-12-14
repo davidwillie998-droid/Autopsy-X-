@@ -241,9 +241,9 @@ def test_adaptive_flip_uses_the_current_approved_monetary_risk_fraction():
     afe = (INCLUDE_DIR / "AdaptiveFlipEngine.mqh").read_text(errors="replace")
     assert "SetAdaptiveRiskFraction(const double approvedRiskMoney" in afe
     assert "approvedRiskMoney/accountEquity" in afe
-    assert "double riskFrac=stats_RiskFractionEstimate();" in afe
+    assert "double riskFrac=ApprovedRiskFraction();" in afe
     assert "APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE" in afe
-    helper_start = afe.index("double            stats_RiskFractionEstimate(void) const")
+    helper_start = afe.index("double            ApprovedRiskFraction(void) const")
     helper_end = afe.index("\n     }", helper_start)
     helper = afe[helper_start:helper_end]
     assert "return(m_configuredRiskFrac);" in helper
