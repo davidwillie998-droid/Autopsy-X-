@@ -29,10 +29,10 @@ Validate the EA against the broker's actual historical tick stream and variable 
 ## Test matrix
 Run each case on identical historical data and settings, changing one factor at a time:
 - Baseline sizing with current conservative limits.
-- Equity-growth sizing with per-entry risk ceiling and aggregate-risk controls enforced.
+- Opportunity-responsive sizing evidence, broker volume constraints, actual margin and full broker exposure reconciliation. No universal percentage or aggregate risk ceiling.
 - Conditional campaign additions only after unique fresh continuation signals.
 - Variable spread and costs during normal sessions, rollover, and illiquid periods represented in the history.
-- Stress cases: spread exceeds limit, invalid stop, broker minimum volume exceeds risk budget, insufficient margin, rejected/requoted order, partial fill, partial close, stop moved to break-even, restart with open position, and missing/corrupt recovery state.
+- Stress cases: spread exceeds limit, invalid stop, broker minimum volume is below/above broker constraints, insufficient margin, rejected/requoted order, broker partial fill, restart with open position, and missing/corrupt recovery state. The EA must not initiate partial closes or move stops to break-even or trailing levels.
 - Out-of-sample date range and walk-forward periods. Do not optimize and report performance on the same period only.
 
 ## Required evidence per run
@@ -43,7 +43,7 @@ Save the complete Strategy Tester HTML report and journal/log, not just a screen
 - Variable spread behavior and observed spread distribution.
 - Net profit after costs, profit factor, expected payoff, trade count, max balance/equity drawdown, recovery factor, margin level, and risk-of-ruin estimate.
 - Commissions, swaps, slippage/execution assumptions and rejected orders.
-- Whether campaign ledger reconciled every fill/partial close/restart without mismatch.
+- Whether the campaign ledger reconciled every broker fill, position close and restart without mismatch.
 - Code commit, terminal build, broker server, symbol specification and .set file.
 
 ## Acceptance gates before live mode
