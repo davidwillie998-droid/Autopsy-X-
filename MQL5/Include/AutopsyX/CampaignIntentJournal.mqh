@@ -107,8 +107,9 @@ private:
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
          DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
-         item.reservationId,(eventType=="PREPARE"?0:item.requestId),item.requestRetcode,
-         item.requestOrderTicket,item.status);
+         item.reservationId,(eventType=="PREPARE"?0:item.requestId),
+         (eventType=="PREPARE"?0:item.requestRetcode),
+         (eventType=="PREPARE"?0:item.requestOrderTicket),item.status);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -395,6 +396,8 @@ public:
                metadataMismatch=true;
            }
 
+         if(intent.requestOrderTicket>0 && matchedTicket!=intent.requestOrderTicket)
+            metadataMismatch=true;
          if(tokenMatches!=1 || matchedTicket==0 || metadataMismatch)
            {
             if(tokenMatches>0) ambiguousCount++;
@@ -484,6 +487,8 @@ public:
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
       SAxCampaignIntent prepared=item;
       prepared.requestId=0;
+      prepared.requestRetcode=0;
+      prepared.requestOrderTicket=0;
       m_items[n]=prepared;
       return(true);
      }
@@ -552,7 +557,9 @@ public:
       if(!IsReady() || i<0 || orderTicket==0) return(false);
       SAxCampaignIntent item=m_items[i];
       if(item.status=="BOUND") return(item.orderTicket==orderTicket);
-      if(item.status!="PREPARED") return(false);
+      if(item.status!="PREPARED" ||
+         (item.requestOrderTicket>0 && item.requestOrderTicket!=orderTicket))
+         return(false);
       item.orderTicket=orderTicket;
       item.status="BOUND";
       if(!WriteEvent(item,"BIND")) return(false);
