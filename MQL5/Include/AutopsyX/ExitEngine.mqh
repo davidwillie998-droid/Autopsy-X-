@@ -1,128 +1,95 @@
 //+------------------------------------------------------------------+
 //|                                                     ExitEngine.mqh|
-//|  Exit Engine (spec section 9) + Profit Management (spec section 10)|
-//|  Fast exits; protects profit in stages; cuts failed theses quickly.|
+//| Initial broker protection and full-campaign thesis exits.        |
+//| No fixed TP, partial close, break-even or trailing-stop logic.   |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_EXITENGINE_MQH
 #define AX_EXITENGINE_MQH
 #include "Defs.mqh"
 #include "MarketData.mqh"
-#include "Momentum.mqh"
-#include "Microstructure.mqh"
 
 class CExitEngine
   {
 private:
    double            m_emergencySlPts;
-   double            m_dynamicTpRR;         // reward:risk multiple applied to emergency SL distance
-   int               m_maxHoldSeconds;
-   double            m_maxHoldExtensionMultiplier; // how far past m_maxHoldSeconds a still-favorable,
-                                                    // still-trending position may run before the
-                                                    // unconditional hard backstop fires regardless
-   double            m_spreadAbnormalMult;
-   double            m_opposingExitConfidence;
    bool              m_useAtrStops;
    double            m_atrMultiplier;
 
 public:
                      CExitEngine(void)
      {
-      m_emergencySlPts=300; m_dynamicTpRR=1.6;
-      m_maxHoldSeconds=900; m_maxHoldExtensionMultiplier=1.0; m_spreadAbnormalMult=2.2;
-      m_opposingExitConfidence=55.0;
-      m_useAtrStops=true; m_atrMultiplier=1.8;
+      m_emergencySlPts=300.0;
+      m_useAtrStops=true;
+      m_atrMultiplier=1.8;
      }
 
-   void              Configure(const double emergencySlPts,const double dynamicTpRR,
-                                const int maxHoldSeconds,const double spreadAbnormalMult,
-                                const double opposingExitConfidence,const bool useAtrStops,
-                                const double atrMultiplier,const double maxHoldExtensionMultiplier=1.0)
+   void              Configure(const double emergencySlPts,
+                                const bool useAtrStops,
+                                const double atrMultiplier)
      {
-      m_emergencySlPts=emergencySlPts; m_dynamicTpRR=dynamicTpRR;
-      m_maxHoldSeconds=maxHoldSeconds; m_spreadAbnormalMult=spreadAbnormalMult;
-      m_opposingExitConfidence=opposingExitConfidence;
-      m_useAtrStops=useAtrStops; m_atrMultiplier=atrMultiplier;
-      m_maxHoldExtensionMultiplier=MathMax(1.0,maxHoldExtensionMultiplier);
+      m_emergencySlPts=emergencySlPts;
+      m_useAtrStops=useAtrStops;
+      m_atrMultiplier=atrMultiplier;
      }
 
-   //--- initial protective stops placed at entry - always present, never "unlimited risk". ---
-   //--- ATR (when enabled) only ever WIDENS the stop beyond the fixed floor, never tightens ---
-   //--- it - RiskEngine sizes the position off the resulting distance, so dollar risk stays  ---
-   //--- pinned to the configured risk percent regardless of how wide the stop ends up.        ---
-   void              ComputeInitialStops(const CMarketData &md,const ENUM_AX_DIR dir,const double entryPrice,
-                                          const double currentAtr,double &slPriceOut,double &tpPriceOut) const
+   // Initial broker protection is set once at entry. The campaign controller
+   // does not move this stop, trail it, or issue a fixed take-profit.
+   void              ComputeInitialStops(const CMarketData &md,const ENUM_AX_DIR dir,
+                                          const double entryPrice,const double currentAtr,
+                                          double &slPriceOut,double &tpPriceOut) const
      {
-      double point = md.Point();
-      double slDist = m_emergencySlPts*point;
-      if(m_useAtrStops && currentAtr>0)
+      double point=md.Point();
+      double slDist=m_emergencySlPts*point;
+      if(m_useAtrStops && currentAtr>0.0)
         {
-         double atrDist = currentAtr*m_atrMultiplier;
-         if(atrDist>slDist) slDist = atrDist;
+         double atrDist=currentAtr*m_atrMultiplier;
+         if(atrDist>slDist) slDist=atrDist;
         }
-      int minStop = md.MinStopDistancePts();
-      if(slDist < minStop*point) slDist = minStop*point;
+      int minStop=md.MinStopDistancePts();
+      if(slDist<minStop*point) slDist=minStop*point;
 
-      // AUTOPSY X campaign policy: no fixed reward:risk take-profit.
-      // Winners remain open until the campaign thesis invalidates or reverses.
-      // Keep the legacy configuration member for preset compatibility only.
-      double tpDist = 0.0;
-
+      tpPriceOut=0.0;
       if(dir==AX_DIR_BUY)
-        {
-         slPriceOut = md.NormalizePrice(entryPrice-slDist);
-         tpPriceOut = (tpDist>0.0) ? md.NormalizePrice(entryPrice+tpDist) : 0.0;
-        }
+         slPriceOut=md.NormalizePrice(entryPrice-slDist);
       else
-        {
-         slPriceOut = md.NormalizePrice(entryPrice+slDist);
-         tpPriceOut = (tpDist>0.0) ? md.NormalizePrice(entryPrice-tpDist) : 0.0;
-        }
+         slPriceOut=md.NormalizePrice(entryPrice+slDist);
      }
 
-   //--- update running MFE/MAE in account currency (profit-management stage 1) ---
-   void              UpdateExcursion(SAxPositionState &st,const double currentBid,const double currentAsk,
-                                      const double tickValue,const double tickSize) const
+   // Track excursion for research and campaign telemetry only. No stop or
+   // partial-close action is emitted from this calculation.
+   void              UpdateExcursion(SAxPositionState &st,const double currentBid,
+                                      const double currentAsk,const double tickValue,
+                                      const double tickSize) const
      {
-      if(tickSize<=0) return;
-      double price = (st.dir==AX_DIR_BUY) ? currentBid : currentAsk; // exit-side price
-      double favorablePts = (st.dir==AX_DIR_BUY) ? (price-st.entryPrice) : (st.entryPrice-price);
-      double currency = (favorablePts/tickSize)*tickValue*st.lots;
-
-      if(currency>st.mfeCurrency) st.mfeCurrency = currency;
-      if(currency<st.maeCurrency) st.maeCurrency = currency;
-
-      bool improved = (st.dir==AX_DIR_BUY) ? (price>st.bestFavorablePrice) : (price<st.bestFavorablePrice);
-      if(st.bestFavorablePrice==0 || improved) st.bestFavorablePrice = price;
+      if(tickSize<=0.0) return;
+      double price=(st.dir==AX_DIR_BUY)?currentBid:currentAsk;
+      double favorablePts=(st.dir==AX_DIR_BUY)?
+                          (price-st.entryPrice):(st.entryPrice-price);
+      double currency=(favorablePts/tickSize)*tickValue*st.lots;
+      if(currency>st.mfeCurrency) st.mfeCurrency=currency;
+      if(currency<st.maeCurrency) st.maeCurrency=currency;
+      bool improved=(st.dir==AX_DIR_BUY)?
+                    (price>st.bestFavorablePrice):(price<st.bestFavorablePrice);
+      if(st.bestFavorablePrice==0.0 || improved)
+         st.bestFavorablePrice=price;
      }
 
-   //--- fast defensive exits: profit-management stage 4 + spec section 9 ---
-   //--- vwapExitCheckDue/vwapValueAtCheck/lastClosedBarClose: passed by the caller only once per new ---
-   //--- bar close (see main.mq5) - this is the ONE input to this whole function that, when it fires, ---
-   //--- is never skippable by anything else in here. See the check itself for why that matters. ---
-   // Swing campaigns are closed only when the independent W1, D1 and H4
-   // closed-bar structure readers all confirm reversal against the position.
-   // Lower-timeframe momentum, tick imbalance, VWAP and one opposing score are
-   // deliberately excluded from holding authority. Broker SL and account-level
-   // emergency shutdowns remain independent protective controls.
-   SAxExitDecision   Evaluate(const SAxPositionState &st,const CMarketData &md,const CMomentumEngine &mom,
-                               const CMicrostructureEngine &micro,const SAxScore &score,
-                               const double maxSpreadPts,
-                               const ENUM_AX_VWAP_EXIT_MODE vwapExitMode,
-                               const bool vwapExitCheckDue,const double vwapValueAtCheck,
-                               const double lastClosedBarClose,const double currentPrice=0.0,
-                               const bool structureConfirmsReversal=false) const
+   // The sole strategy exit authority: the position's qualified higher-timeframe
+   // campaign thesis has invalidated. Broker stop-outs and operator closes remain
+   // external terminal events and are reconciled by the lifecycle journal.
+   SAxExitDecision   Evaluate(const SAxPositionState &st,
+                               const bool campaignThesisInvalidated=false) const
      {
-      SAxExitDecision d;
-      d.shouldExit=false;
-      d.reason=AX_EXIT_NONE;
-
-      if(structureConfirmsReversal)
+      SAxExitDecision decision;
+      decision.shouldExit=false;
+      decision.reason=AX_EXIT_NONE;
+      if(campaignThesisInvalidated)
         {
-         d.shouldExit=true;
-         d.reason=AX_EXIT_OPPOSITE_SIGNAL;
+         decision.shouldExit=true;
+         decision.reason=AX_EXIT_TREND_QUALIFICATION_LOST;
         }
-      return(d);
+      return(decision);
      }
   };
 //+------------------------------------------------------------------+
