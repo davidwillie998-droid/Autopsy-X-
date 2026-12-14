@@ -11235,9 +11235,31 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
               }
             else
               {
-               PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED AND PERSISTED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
-                           result.request_id,requestIntent.intentId,request.symbol,
-                           result.retcode,result.order);
+               bool requestAccepted=(result.retcode==TRADE_RETCODE_DONE ||
+                                     result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                                     result.retcode==TRADE_RETCODE_PLACED);
+               bool requestAmbiguous=(result.retcode==TRADE_RETCODE_TIMEOUT ||
+                                      result.retcode==TRADE_RETCODE_CONNECTION ||
+                                      result.retcode==0);
+               if(!requestAccepted && !requestAmbiguous)
+                 {
+                  if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(
+                        request.symbol,requestIntent.intentId))
+                    {
+                     g_campaignIntentRecoveryBlocked=true;
+                     g_recoveryReady=false;
+                     g_accountRiskIntegrityLock=true;
+                     PrintFormat("FLIPDEMON ASYNC DEFINITIVE REJECTION COULD NOT BE JOURNALED: request_id=%u intent=%s. New entries locked.",
+                                 result.request_id,requestIntent.intentId);
+                    }
+                  else
+                     PrintFormat("FLIPDEMON ASYNC REQUEST DEFINITIVELY REJECTED: request_id=%u intent=%s retcode=%u; no fill expected.",
+                                 result.request_id,requestIntent.intentId,result.retcode);
+                 }
+               else
+                  PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED AND PERSISTED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
+                              result.request_id,requestIntent.intentId,request.symbol,
+                              result.retcode,result.order);
               }
            }
         }
