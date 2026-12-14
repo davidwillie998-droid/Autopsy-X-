@@ -50,13 +50,16 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
         self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
+        self.assertNotIn("PositionClosePartial(", EA)
         self.assertIn("AxRetryPendingPartialClose();", EA)
 
     def test_chandelier_is_not_a_live_exit_or_trailing_stop_authority(self):
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
         self.assertNotIn("decision.reason=AX_EXIT_CHANDELIER_EXIT", EA)
         self.assertNotIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
-        self.assertIn("Automatic break-even and post-entry stop modification are disabled.", EA)
+        self.assertNotIn("PositionModify(", EA)
+        self.assertNotIn("ModifyStopsByTicket(", EA)
+        self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
 
     def test_initial_broker_protective_stop_is_preserved(self):
         self.assertIn("InpEmergencySlPoints", EA)
