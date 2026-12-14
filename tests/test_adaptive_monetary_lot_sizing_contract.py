@@ -36,7 +36,7 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertNotIn("AxRiskPercentForMode", EA)
         self.assertNotIn("InpExtremeRiskPercent", EA)
         self.assertIn("g_risk.Configure(InpDailyLossLimitPercent", EA)
-        self.assertIn("g_multiSymbolRiskRegistry.Init(portfolioSymbols,InpDailyLossLimitPercent", EA)
+        self.assertRegex(EA, r"g_multiSymbolRiskRegistry\\.Init\\(portfolioSymbols,\\s*InpDailyLossLimitPercent")
 
     def test_volume_is_derived_from_real_stop_loss_money(self):
         method = monetary_method()
