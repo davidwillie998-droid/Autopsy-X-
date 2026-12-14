@@ -7,7 +7,7 @@
 #ifndef AX_CAMPAIGNINTENTJOURNAL_MQH
 #define AX_CAMPAIGNINTENTJOURNAL_MQH
 
-#define AX_CAMPAIGN_INTENT_SCHEMA 2
+#define AX_CAMPAIGN_INTENT_SCHEMA 3
 
 struct SAxCampaignIntent
   {
@@ -23,6 +23,8 @@ struct SAxCampaignIntent
    ulong    orderTicket;
    string   reservationId;
    uint     requestId;
+   uint     requestRetcode;
+   ulong    requestOrderTicket;
    string   status; // PREPARED, BOUND, REJECTED
   };
 
@@ -100,12 +102,13 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%s",
+      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s",
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
          DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
-         item.reservationId,(eventType=="PREPARE"?0:item.requestId),item.status);
+         item.reservationId,(eventType=="PREPARE"?0:item.requestId),item.requestRetcode,
+         item.requestOrderTicket,item.status);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -113,11 +116,12 @@ private:
      {
       string f[];
       int fieldCount=StringSplit(line,'|',f);
-      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21) return(false);
+      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23) return(false);
       int recordSchema=(int)StringToInteger(f[1]);
-      if(f[0]!="AXCI" || (recordSchema!=1 && recordSchema!=AX_CAMPAIGN_INTENT_SCHEMA)) return(false);
-      if((recordSchema==1 && fieldCount==21) ||
-         (recordSchema==AX_CAMPAIGN_INTENT_SCHEMA && fieldCount!=21)) return(false);
+      if(f[0]!="AXCI" || recordSchema<1 || recordSchema>AX_CAMPAIGN_INTENT_SCHEMA) return(false);
+      if((recordSchema==1 && fieldCount!=19 && fieldCount!=20) ||
+         (recordSchema==2 && fieldCount!=21) ||
+         (recordSchema==3 && fieldCount!=23)) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
@@ -140,7 +144,9 @@ private:
       item.orderTicket=(ulong)StringToInteger(f[16]);
       item.reservationId=(fieldCount>=20)?f[17]:"";
       item.requestId=(recordSchema>=2)?(uint)StringToInteger(f[18]):0;
-      item.status=(recordSchema>=2)?f[19]:((fieldCount==20)?f[18]:f[17]);
+      item.requestRetcode=(recordSchema>=3)?(uint)StringToInteger(f[19]):0;
+      item.requestOrderTicket=(recordSchema>=3)?(ulong)StringToInteger(f[20]):0;
+      item.status=(recordSchema>=3)?f[21]:(recordSchema==2?f[19]:((fieldCount==20)?f[18]:f[17]));
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -217,7 +223,8 @@ public:
       if(m_handle==INVALID_HANDLE) return(false);
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
       string fileHeader=FileReadString(m_handle);
-      if(fileHeader!=Header(1) && fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
+      if(fileHeader!=Header(1) && fileHeader!=Header(2) &&
+         fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
         { Deinit(); return(false); }
 
       long previous=0;
@@ -262,6 +269,17 @@ public:
                if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
                   item.reservationId!=old.reservationId || item.requestId==0 ||
                   (old.requestId!=0 && old.requestId!=item.requestId))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="ACK")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || item.requestId==0 ||
+                  item.requestId!=old.requestId ||
+                  (old.requestRetcode!=0 &&
+                   (old.requestRetcode!=item.requestRetcode ||
+                    old.requestOrderTicket!=item.requestOrderTicket)))
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
@@ -492,6 +510,23 @@ public:
       if(item.requestId!=0) return(item.requestId==requestId);
       item.requestId=requestId;
       if(!WriteEvent(item,"REQUEST")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool AttachRequestResponse(const string intentId,const uint retcode,
+                               const ulong orderTicket)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED" || item.requestId==0) return(false);
+      if(item.requestRetcode!=0)
+         return(item.requestRetcode==retcode &&
+                item.requestOrderTicket==orderTicket);
+      item.requestRetcode=retcode;
+      item.requestOrderTicket=orderTicket;
+      if(!WriteEvent(item,"ACK")) return(false);
       m_items[i]=item;
       return(true);
      }
