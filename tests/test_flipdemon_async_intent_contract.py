@@ -43,6 +43,18 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("recordSchema==1 && fieldCount!=19 && fieldCount!=20", self.journal)
         self.assertIn("(fieldCount==20)?f[18]:f[17]", self.journal)
 
+    def test_partial_fill_waits_for_terminal_residual_order_before_handover(self):
+        journal = (ROOT / "MQL5" / "Include" / "AutopsyX" / "CampaignIntentJournal.mqh").read_text(encoding="utf-8")
+        active_check = journal.index("bool brokerOrderStillActive=OrderSelect(matchedTicket)")
+        terminal_check = journal.index("bool brokerOrderTerminal=", active_check)
+        handover_check = journal.index("bool exactOpeningFill=", terminal_check)
+        self.assertLess(active_check, terminal_check)
+        self.assertLess(terminal_check, handover_check)
+        self.assertIn("matchedState==ORDER_STATE_FILLED", journal[terminal_check:handover_check])
+        self.assertIn("matchedState==ORDER_STATE_CANCELED", journal[terminal_check:handover_check])
+        self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", journal[terminal_check:handover_check])
+        self.assertIn("ambiguousCount++;", journal[terminal_check:handover_check])
+
     def test_broker_response_code_and_order_ticket_are_persisted(self):
         self.assertIn("uint     requestRetcode;", self.journal)
         self.assertIn("ulong    requestOrderTicket;", self.journal)
