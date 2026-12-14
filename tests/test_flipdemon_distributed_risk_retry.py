@@ -186,14 +186,26 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("AX_DistributedRisk_%I64d_%s_%I64u.dat", self.coordinator)
         self.assertNotIn("AX_DistributedRisk_%I64d_%I64d.dat", self.coordinator)
 
-    def test_unverified_terminal_idempotency_key_never_clears_recovery_journal(self):
+    def test_terminal_key_retries_release_only_with_persisted_id_and_definitive_no_fill(self):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   bool Reconcile(")]
         conflict = recovery.index('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0')
-        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED", recovery)
-        self.assertLess(conflict, recovery.index("return(false);", conflict))
-        conflict_branch = recovery[conflict:recovery.index("return(false);", conflict)]
+        branch_end = recovery.index("return(false);", conflict)
+        conflict_branch = recovery[conflict:branch_end]
+        self.assertIn("StringLen(m_pendingReservationId)>0", conflict_branch)
+        self.assertIn("!m_pendingExecutionUncertain", conflict_branch)
+        self.assertIn("snapshot.existingRiskMoney<=m_pendingBaselineRisk+0.01", conflict_branch)
+        self.assertIn("Release(m_pendingReservationId,m_pendingInstance,snapshot,error)", conflict_branch)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_VERIFIABLE_RELEASE_IDENTITY_LOCK_RETAINED", conflict_branch)
         self.assertNotIn("ClearPendingJournal()", conflict_branch)
-        self.assertNotIn("error=\"\";", conflict_branch)
+
+    def test_uncertain_execution_never_releases_from_terminal_key_conflict(self):
+        recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   bool Reconcile(")]
+        conflict = recovery.index('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0')
+        branch_end = recovery.index("return(false);", conflict)
+        conflict_branch = recovery[conflict:branch_end]
+        self.assertLess(conflict_branch.index("!m_pendingExecutionUncertain"),
+                        conflict_branch.index("Release(m_pendingReservationId"))
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_VERIFIABLE_RELEASE_IDENTITY_LOCK_RETAINED", conflict_branch)
 
     def test_definitive_rejections_clear_new_journal_but_expired_outcomes_do_not(self):
         reserve = self.coordinator[self.coordinator.index("   bool Reserve("):self.coordinator.index("   bool Release(")]
@@ -236,8 +248,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("m_pendingRiskMoney", recovery)
         self.assertIn("Post(\"/risk/reserve\",body,response,error)", recovery)
         self.assertIn('StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0', recovery)
-        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED", recovery)
-        self.assertNotIn("ClearPendingJournal()", recovery)
+        self.assertIn("DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_VERIFIABLE_RELEASE_IDENTITY_LOCK_RETAINED", recovery)
 
 
 class BrokerExecutionReservationContractTests(unittest.TestCase):
