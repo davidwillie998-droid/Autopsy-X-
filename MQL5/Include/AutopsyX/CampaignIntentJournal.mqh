@@ -105,7 +105,7 @@ private:
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
          DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
-         item.reservationId,item.requestId,item.status);
+         item.reservationId,(eventType=="PREPARE"?0:item.requestId),item.status);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -461,11 +461,11 @@ public:
          item.riskBudgetMoney<=0.0 || item.createdAt<=0 ||
          item.orderTicket!=0 || item.status!="PREPARED" || Find(item.intentId)>=0)
          return(false);
-      SAxCampaignIntent prepared=item;
-      prepared.requestId=0;
-      if(!WriteEvent(prepared,"PREPARE")) return(false);
+      if(!WriteEvent(item,"PREPARE")) return(false);
       int n=ArraySize(m_items);
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
+      SAxCampaignIntent prepared=item;
+      prepared.requestId=0;
       m_items[n]=prepared;
       return(true);
      }
