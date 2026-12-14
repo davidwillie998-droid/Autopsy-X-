@@ -9639,6 +9639,8 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
          return(false);
         }
      }
+   double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   if(volumeStep<=0.0) volumeStep=0.00000001;
    double journaledEntryVolume=0.0;
    int journaledDealCount=0;
    if(!g_campaignDealFillJournal.AggregateOrder(openingOrder,intent.intentId,
@@ -9657,8 +9659,6 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    double brokerStop=PositionGetDouble(POSITION_SL);
    double brokerTarget=PositionGetDouble(POSITION_TP);
    double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
-   double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
-   if(volumeStep<=0.0) volumeStep=0.00000001;
    if(tickSize<=0.0 || liveTicket==0 || entryPrice<=0.0 ||
       brokerStop<=0.0 || liveVolume<=0.0 ||
       MathAbs(liveVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
