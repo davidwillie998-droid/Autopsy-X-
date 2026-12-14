@@ -430,6 +430,18 @@ class DelayedBrokerRejectionContractTests(unittest.TestCase):
         self.assertIn("MarkExecutionRejected(error)", method)
         self.assertIn("Release(m_pendingReservationId,m_pendingInstance,snapshot,error)", method)
 
+    def test_duplicate_rejection_callback_after_release_is_idempotent(self):
+        method = self.coordinator[
+            self.coordinator.index("bool ResolveDefinitiveRejection"):
+            self.coordinator.index("string InstanceId", self.coordinator.index("bool ResolveDefinitiveRejection"))
+        ]
+        no_pending = method.index("if(!m_journalPending)")
+        no_id = method.index("if(StringLen(m_pendingReservationId)==0)")
+        self.assertLess(no_pending, no_id)
+        self.assertIn("error=\"\";", method[no_pending:no_id])
+        self.assertIn("return(true);", method[no_pending:no_id])
+        self.assertIn("DISTRIBUTED_RISK_REJECTION_CALLBACK_WITHOUT_RESERVATION_ID", method)
+
     def test_transaction_callback_only_queues_matching_market_request_rejection(self):
         callback = self.expert[
             self.expert.index("void OnTradeTransaction"):
