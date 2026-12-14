@@ -447,6 +447,10 @@ input group "=== EXECUTION ===";
 input ulong          InpMagicNumber             = 24091500; // Magic number
 input int            InpDeviationPoints         = 20;       // Min allowed price deviation, points (floor)
 input double          InpDeviationSpreadMultiplier = 1.5;   // Deviation also scales to spread*this, whichever is larger
+input group "=== HFT EXECUTION TRANSPORT GUARD ===";
+input bool InpEnableExecutionTransportGuard = true; // Block new orders during repeated broker transport failures; never blocks exits
+input int InpExecutionCriticalFailureThreshold = 3; // Critical broker failures required inside the rolling window
+input int InpExecutionAnomalyWindowSeconds = 60; // Rolling broker transport failure window
 input int            InpMaxExecRetries          = 2;        // Legacy compatibility; in-call retries disabled
 
 input group "=== LIVE EXECUTION QUALITY ===";
@@ -3986,6 +3990,15 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          Print("FLIPDEMON LEGACY ENTRY FUNNEL: chart entry suppressed; portfolio controller owns new multi-symbol entries.");
       return(false);
      }
+   string executionGuardReason="";
+   datetime executionGuardNow=TimeTradeServer();
+   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
+   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON HFT ENTRY HOLD: %s. Existing positions continue to be managed.",executionGuardReason);
+      return(false);
+     }
    if(!g_autopsy.IsPersisting())
      {
       g_recoveryReady=false;
@@ -5282,6 +5295,16 @@ double AxOpportunityPyramidMultiplier(const SAxScore &score,
 bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                                const double requestedLots,const datetime triggerBar)
   {
+   string executionGuardReason="";
+   datetime executionGuardNow=TimeTradeServer();
+   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
+   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON HFT PYRAMID HOLD: symbol=%s reason=%s. Existing campaign management remains active.",
+                     campaign.symbol,executionGuardReason);
+      return(false);
+     }
    // The campaign must use its own portfolio snapshot. Never borrow chart
    // symbol authority, signal state or spread for an off-chart campaign.
    SAxPortfolioSymbolSnapshot campaignSnapshot;
@@ -7409,6 +7432,16 @@ int OnInit(void)
 
    g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_executionEligibility.Configure(1.2,0.0);
+   if(!g_executionAnomalyMonitor.Configure(InpEnableExecutionTransportGuard,
+                                             InpExecutionCriticalFailureThreshold,
+                                             InpExecutionAnomalyWindowSeconds))
+     {
+      Print("FLIPDEMON INIT FAILED: execution transport guard configuration is invalid.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   PrintFormat("FLIPDEMON HFT EXECUTION GUARD: enabled=%s critical_failures=%d window_seconds=%d; existing campaign exits remain enabled.",
+               InpEnableExecutionTransportGuard?"YES":"NO",
+               InpExecutionCriticalFailureThreshold,InpExecutionAnomalyWindowSeconds);
    bool executionAdapterReady=g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
    bool chartExecutionRequired=(g_multiSymbolPortfolio.SymbolCount()<=1);
    if(!executionAdapterReady && InpExecutionMode==AX_EXEC_LIVE)
@@ -9849,6 +9882,17 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       opportunity.signalTime<=0 || TimeCurrent()<opportunity.signalTime ||
       (TimeCurrent()-opportunity.signalTime)>120) return(false);
 
+   string executionGuardReason="";
+   datetime executionGuardNow=TimeTradeServer();
+   if(executionGuardNow<=0) executionGuardNow=TimeCurrent();
+   if(!g_executionAnomalyMonitor.CanSubmitNewEntry(executionGuardNow,executionGuardReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON HFT PORTFOLIO ENTRY HOLD: symbol=%s reason=%s. Existing campaigns remain managed.",
+                     symbol,executionGuardReason);
+      return(false);
+     }
+
    string entryGateReason="";
    if(!g_emergency.CanEnterDirection(direction,entryGateReason))
      {
@@ -11046,13 +11090,15 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          if(!requestAccepted && !requestAmbiguous)
             g_multiSymbolRiskRegistry.RegisterExecutionFailure(symbol);
         }
-      if(relevant)
+      bool ownedExecutionRequest=(magic==InpMagicNumber &&
+                                   (symbol==_Symbol || g_multiSymbolPortfolio.ContainsSymbol(symbol)));
+      if(ownedExecutionRequest)
         {
          bool newlyQuarantined=g_executionAnomalyMonitor.ObserveRequest(
                                   result.retcode,result.order,TimeTradeServer());
          if(newlyQuarantined)
-            PrintFormat("FLIPDEMON EXECUTION ANOMALY: repeated broker transport/lock failures detected. Observational quarantine active; no new execution policy is changed by this monitor. last_retcode=%u order=%I64u.",
-                        result.retcode,result.order);
+            PrintFormat("FLIPDEMON HFT EXECUTION CIRCUIT BREAKER: repeated broker transport/lock failures detected. New entries and pyramid adds are paused for %d seconds; existing campaign exits remain active. symbol=%s retcode=%u order=%I64u.",
+                        InpExecutionAnomalyWindowSeconds,symbol,result.retcode,result.order);
         }
      }
    else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0 && HistoryDealSelect(trans.deal))
