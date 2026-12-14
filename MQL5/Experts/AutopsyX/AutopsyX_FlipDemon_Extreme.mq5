@@ -10690,18 +10690,37 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
 
    long orderMagic=HistoryOrderGetInteger(intent.orderTicket,ORDER_MAGIC);
    string orderSymbol=HistoryOrderGetString(intent.orderTicket,ORDER_SYMBOL);
+   string orderComment=HistoryOrderGetString(intent.orderTicket,ORDER_COMMENT);
    ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(
                                 intent.orderTicket,ORDER_TYPE);
    ENUM_ORDER_STATE orderState=(ENUM_ORDER_STATE)HistoryOrderGetInteger(
                                   intent.orderTicket,ORDER_STATE);
+   datetime orderSetupTime=(datetime)HistoryOrderGetInteger(
+                              intent.orderTicket,ORDER_TIME_SETUP);
    double orderVolume=HistoryOrderGetDouble(intent.orderTicket,ORDER_VOLUME_INITIAL);
+   double orderStop=HistoryOrderGetDouble(intent.orderTicket,ORDER_SL);
    bool sideMatches=(intent.direction=="BUY" && orderType==ORDER_TYPE_BUY) ||
                     (intent.direction=="SELL" && orderType==ORDER_TYPE_SELL);
    double volumeStep=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+   double tickSize=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
    if(volumeStep<=0.0) volumeStep=0.00000001;
+   if(tickSize<=0.0) tickSize=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
+   SAxCampaignIntent commentIntent;
+   bool commentIdentityMatches=
+      g_multiSymbolCampaignIntentRegistry.FindByBrokerComment(
+         intent.symbol,orderComment,commentIntent) &&
+      commentIntent.intentId==intentId;
+   bool requestTicketMatches=(intent.requestOrderTicket==0 ||
+                              intent.requestOrderTicket==intent.orderTicket);
    if(orderMagic!=(long)InpMagicNumber || orderSymbol!=intent.symbol ||
-      !sideMatches || !MathIsValidNumber(orderVolume) ||
-      MathAbs(orderVolume-intent.requestedVolume)>volumeStep*0.51)
+      !sideMatches || !commentIdentityMatches || !requestTicketMatches ||
+      volumeStep<=0.0 || tickSize<=0.0 ||
+      !MathIsValidNumber(orderVolume) ||
+      MathAbs(orderVolume-intent.requestedVolume)>volumeStep*0.51 ||
+      !MathIsValidNumber(orderStop) ||
+      MathAbs(orderStop-intent.intendedStop)>tickSize*0.51 ||
+      orderSetupTime<intent.createdAt-10 ||
+      orderSetupTime>intent.createdAt+300)
      {
       error="DISTRIBUTED_RISK_EXACT_ORDER_METADATA_MISMATCH";
       return(false);
