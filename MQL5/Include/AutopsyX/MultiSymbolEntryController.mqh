@@ -200,7 +200,8 @@ public:
                      const double lots,const double stopLoss,const double takeProfit,
                      const string decisionId,
                      SAxPortfolioEntryResult &result,
-                     const bool intentAlreadyPrepared=true)
+                     const bool intentAlreadyPrepared=true,
+                     const bool requireReservation=false)
      {
       ZeroMemory(result);
       result.state=AX_PORTFOLIO_ENTRY_NOT_STARTED;
@@ -237,7 +238,9 @@ public:
       SAxCampaignIntent persisted;
       if(!journal.FindByIntentId(intent.symbol,intent.intentId,persisted) ||
          persisted.status!="PREPARED" || persisted.orderTicket!=0 ||
-         persisted.requestId!=0 || persisted.symbol!=intent.symbol ||
+         persisted.requestId!=0 ||
+         (requireReservation && persisted.reservationId=="") ||
+         persisted.symbol!=intent.symbol ||
          persisted.campaignId!=intent.campaignId ||
          persisted.direction!=intent.direction ||
          persisted.signalKey!=intent.signalKey ||
