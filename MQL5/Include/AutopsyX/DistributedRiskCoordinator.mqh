@@ -18,6 +18,8 @@ private:
    ulong  m_requestCounter;
    bool   m_ready;
    string m_journalFile;
+   int    m_journalSlot;
+   long   m_journalGeneration;
    string m_pendingKey;
    string m_pendingInstance;
    string m_pendingReservationId;
@@ -28,39 +30,172 @@ private:
    bool   m_pendingExecutionUncertain;
    int    m_journalLockHandle;
 
-   bool SavePendingJournal(void)
+   uint JournalChecksum(const string value) const
      {
-      if(!m_journalPending) return(true);
-      string tempName=m_journalFile+".tmp";
-      int handle=FileOpen(tempName,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(value);i++)
+         hash=(hash ^ (uint)StringGetCharacter(value,i))*16777619;
+      return(hash);
+     }
+
+   // Read and verify one committed slot. Temporary files are never recovery
+   // candidates. A torn or malformed slot is ignored when its peer is valid.
+   bool ReadJournalSlot(const string fileName,long &generation,string &payload,
+                        bool &exists) const
+     {
+      generation=0;
+      payload="";
+      exists=FileIsExist(fileName);
+      if(!exists) return(false);
+      ResetLastError();
+      int handle=FileOpen(fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(handle==INVALID_HANDLE) return(false);
-      string line=(string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
-                  AccountInfoString(ACCOUNT_SERVER)+"|"+
-                  m_pendingInstance+"|"+m_pendingKey+"|"+
-                  DoubleToString(m_pendingRiskMoney,8)+"|"+
-                  DoubleToString(m_pendingBaselineRisk,8)+"|"+
-                  m_pendingReservationId+"|"+
-                  (m_pendingExecutionUncertain?"1":"0")+"|"+
-                  m_pendingIntentId+"\r\n";
+      string line=FileReadString(handle);
+      bool extraData=false;
+      while(!FileIsEnding(handle))
+        {
+         string extraLine=FileReadString(handle);
+         if(StringLen(extraLine)>0) { extraData=true; break; }
+        }
+      FileClose(handle);
+      if(extraData || StringLen(line)<20) return(false);
+
+      int first=StringFind(line,"|");
+      int second=(first>=0)?StringFind(line,"|",first+1):-1;
+      int third=(second>=0)?StringFind(line,"|",second+1):-1;
+      if(first!=5 || second<0 || third<0 || StringSubstr(line,0,first)!="AXRJ2")
+         return(false);
+      long parsedGeneration=StringToInteger(StringSubstr(line,first+1,second-first-1));
+      string checksumText=StringSubstr(line,second+1,third-second-1);
+      payload=StringSubstr(line,third+1);
+      if(parsedGeneration<=0 || StringLen(checksumText)!=8 || StringLen(payload)==0)
+         return(false);
+      if(checksumText!=StringFormat("%08X",JournalChecksum(payload)))
+         return(false);
+      generation=parsedGeneration;
+      return(true);
+     }
+
+   bool CommitJournalPayload(const string payload)
+     {
+      if(StringLen(payload)==0) return(false);
+      int targetSlot=(m_journalSlot==0)?1:0;
+      long nextGeneration=m_journalGeneration+1;
+      if(nextGeneration<=0) return(false);
+      string targetName=m_journalFile+StringFormat(".slot%d",targetSlot);
+      string tempName=targetName+".tmp";
+      string line="AXRJ2|"+(string)nextGeneration+"|"+
+                  StringFormat("%08X",JournalChecksum(payload))+"|"+payload+"\r\n";
+
+      ResetLastError();
+      int handle=FileOpen(tempName,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(handle==INVALID_HANDLE)
+        {
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: cannot open reservation journal staging file %s (error=%d).",
+                     tempName,GetLastError());
+         return(false);
+        }
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(handle,line);
       FileFlush(handle);
       FileClose(handle);
-      if(written!=expected) return(false);
-      ResetLastError();
-      if(!FileMove(tempName,0,m_journalFile,FILE_REWRITE))
+      if(written!=expected)
         {
-         PrintFormat("FLIPDEMON DISTRIBUTED RISK: reservation journal replace failed (%s, error=%d).",
-                     m_journalFile,GetLastError());
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: short reservation journal write (%s expected=%u written=%u); prior committed slot retained.",
+                     tempName,expected,written);
          return(false);
         }
+
+      // Reopen the closed staging file and validate its complete envelope before
+      // replacing the inactive slot. The other slot remains the rollback point.
+      long verifiedGeneration=0;
+      string verifiedPayload="";
+      bool tempExists=false;
+      if(!ReadJournalSlot(tempName,verifiedGeneration,verifiedPayload,tempExists) ||
+         verifiedGeneration!=nextGeneration || verifiedPayload!=payload)
+        {
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: staged reservation journal failed read-back validation (%s); prior committed slot retained.",
+                     tempName);
+         return(false);
+        }
+
+      ResetLastError();
+      if(!FileMove(tempName,0,targetName,FILE_REWRITE))
+        {
+         PrintFormat("FLIPDEMON DISTRIBUTED RISK: reservation journal slot replacement failed (%s, error=%d); previous committed slot retained.",
+                     targetName,GetLastError());
+         return(false);
+        }
+      m_journalSlot=targetSlot;
+      m_journalGeneration=nextGeneration;
       return(true);
      }
 
-   bool LoadPendingJournal(string &error)
+   bool SavePendingJournal(void)
      {
-      m_journalPending=false;
-      if(!FileIsExist(m_journalFile)) return(true);
+      if(!m_journalPending) return(true);
+      string payload="P|"+(string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
+                     AccountInfoString(ACCOUNT_SERVER)+"|"+
+                     m_pendingInstance+"|"+m_pendingKey+"|"+
+                     DoubleToString(m_pendingRiskMoney,8)+"|"+
+                     DoubleToString(m_pendingBaselineRisk,8)+"|"+
+                     m_pendingReservationId+"|"+
+                     (m_pendingExecutionUncertain?"1":"0")+"|"+
+                     m_pendingIntentId;
+      return(CommitJournalPayload(payload));
+     }
+
+   bool LoadPendingPayload(const string payload,string &error)
+     {
+      if(payload=="R")
+        {
+         m_pendingKey="";
+         m_pendingInstance="";
+         m_pendingReservationId="";
+         m_pendingIntentId="";
+         m_pendingRiskMoney=0.0;
+         m_pendingBaselineRisk=0.0;
+         m_pendingExecutionUncertain=false;
+         m_journalPending=false;
+         return(true);
+        }
+      string fields[];
+      int count=StringSplit(payload,'|',fields);
+      if(count!=10 || fields[0]!="P" ||
+         fields[1]!=(string)AccountInfoInteger(ACCOUNT_LOGIN) ||
+         fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
+         StringLen(fields[3])==0 || StringLen(fields[3])>128 ||
+         StringLen(fields[4])<8 || StringLen(fields[4])>128 ||
+         StringLen(fields[9])>128 ||
+         StringFind(fields[9],"|")>=0 || StringFind(fields[9],"\\r")>=0 ||
+         StringFind(fields[9],"\\n")>=0)
+        {
+         error="DISTRIBUTED_RISK_JOURNAL_INVALID_OR_WRONG_ACCOUNT";
+         return(false);
+        }
+      double pendingRisk=StringToDouble(fields[5]);
+      double baselineRisk=StringToDouble(fields[6]);
+      if(!MathIsValidNumber(pendingRisk) || pendingRisk<=0.0 ||
+         !MathIsValidNumber(baselineRisk) || baselineRisk<0.0 ||
+         (fields[8]!="0" && fields[8]!="1"))
+        {
+         error="DISTRIBUTED_RISK_JOURNAL_INVALID_OR_WRONG_ACCOUNT";
+         return(false);
+        }
+      m_pendingInstance=fields[3];
+      m_pendingKey=fields[4];
+      m_pendingRiskMoney=pendingRisk;
+      m_pendingBaselineRisk=baselineRisk;
+      m_pendingReservationId=fields[7];
+      m_pendingExecutionUncertain=(fields[8]=="1");
+      m_pendingIntentId=fields[9];
+      m_journalPending=true;
+      return(true);
+     }
+
+   bool LoadLegacyPendingJournal(string &error)
+     {
+      ResetLastError();
       int handle=FileOpen(m_journalFile,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(handle==INVALID_HANDLE)
         {
@@ -79,8 +214,8 @@ private:
       bool intentIdentityValid=(count<9 ||
                                 (StringLen(fields[8])<=128 &&
                                  StringFind(fields[8],"|")<0 &&
-                                 StringFind(fields[8],"\r")<0 &&
-                                 StringFind(fields[8],"\n")<0));
+                                 StringFind(fields[8],"\\r")<0 &&
+                                 StringFind(fields[8],"\\n")<0));
       if((count!=7 && count!=8 && count!=9) ||
          fields[0]!=(string)AccountInfoInteger(ACCOUNT_LOGIN) ||
          fields[1]!=AccountInfoString(ACCOUNT_SERVER) ||
@@ -99,19 +234,56 @@ private:
       m_pendingBaselineRisk=baselineRisk;
       m_pendingReservationId=fields[6];
       m_pendingIntentId=(count==9)?fields[8]:"";
-      // Legacy seven-field journals predate the execution-state marker. Treat
-      // them as ambiguous rather than risking release of an in-flight order.
       m_pendingExecutionUncertain=(count==7 || fields[7]=="1");
       m_journalPending=true;
       return(true);
      }
 
+   bool LoadPendingJournal(string &error)
+     {
+      m_journalPending=false;
+      m_journalSlot=-1;
+      m_journalGeneration=0;
+      string payload0="",payload1="";
+      long generation0=0,generation1=0;
+      bool exists0=false,exists1=false;
+      bool valid0=ReadJournalSlot(m_journalFile+".slot0",generation0,payload0,exists0);
+      bool valid1=ReadJournalSlot(m_journalFile+".slot1",generation1,payload1,exists1);
+      if(valid0 || valid1)
+        {
+         if(valid0 && valid1 && generation0==generation1 && payload0!=payload1)
+           {
+            error="DISTRIBUTED_RISK_JOURNAL_CONFLICTING_COMMITTED_SLOTS";
+            return(false);
+           }
+         if(valid1 && (!valid0 || generation1>generation0))
+           {
+            m_journalSlot=1;
+            m_journalGeneration=generation1;
+            return(LoadPendingPayload(payload1,error));
+           }
+         m_journalSlot=0;
+         m_journalGeneration=generation0;
+         return(LoadPendingPayload(payload0,error));
+        }
+      // A present but invalid slot is corruption, not an empty journal.
+      if(exists0 || exists1)
+        {
+         error="DISTRIBUTED_RISK_JOURNAL_NO_VALID_COMMITTED_SLOT";
+         return(false);
+        }
+      if(!FileIsExist(m_journalFile)) return(true);
+      // One-time compatibility with the previous single-file format.
+      return(LoadLegacyPendingJournal(error));
+     }
+
    bool ClearPendingJournal(void)
      {
-      if(FileIsExist(m_journalFile) && !FileDelete(m_journalFile))
+      // A tombstone is a committed state transition. Never delete both copies:
+      // a crash during deletion could resurrect an old pending reservation.
+      if(!CommitJournalPayload("R"))
         {
-         PrintFormat("FLIPDEMON DISTRIBUTED RISK: could not remove resolved reservation journal (%s, error=%d).",
-                     m_journalFile,GetLastError());
+         Print("FLIPDEMON DISTRIBUTED RISK: could not commit resolved-journal tombstone; pending state retained.");
          return(false);
         }
       m_pendingKey="";
@@ -289,6 +461,8 @@ public:
       m_requestCounter=0;
       m_ready=false;
       m_journalFile="";
+      m_journalSlot=-1;
+      m_journalGeneration=0;
       m_pendingKey="";
       m_pendingInstance="";
       m_pendingReservationId="";
