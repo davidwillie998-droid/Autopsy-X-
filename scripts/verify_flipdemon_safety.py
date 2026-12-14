@@ -232,15 +232,19 @@ require("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL" in account_risk
         and "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in account_risk,
         "netting and hedging exposure reconciliation paths are distinguished")
 require("PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP" not in account_risk
-        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" in account_risk,
-        "proposed order is checked against its current per-entry sizing budget without a fixed aggregate cap")
+        and "AX_ACCOUNT_RISK_HARD_CAP_PCT" not in account_risk
+        and "perEntryRiskPercent" not in account_risk
+        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
+        "account exposure is observed without fixed per-entry or aggregate percentage vetoes")
 require("RISK_AUDIT_PERSISTENCE_FAILED" in account_risk
         and "WriteAudit(decision)" in account_risk,
         "new entries fail closed when the auditable decision row cannot be persisted")
 require("#include <AutopsyX/AccountRiskCalculator.mqh>" in ea
         and "CAccountRiskCalculator g_accountRisk;" in ea,
         "account risk calculator is included and instantiated by the EA")
-require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts," in ea\n        and "perEntryRiskPercent" not in account_risk\n        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
+require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts," in ea
+        and "perEntryRiskPercent" not in account_risk
+        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
         "final broker exposure is re-scanned immediately before market order submission with execution deviation")
 require("maxAdverseSlippagePoints*point" in account_risk
         and "tick.ask+slippageBuffer" in account_risk
