@@ -56,7 +56,7 @@ public:
      }
 
    bool Init(const string csvSymbols,
-             const double riskPercent,const double dailyLossLimitPercent,
+             const double dailyLossLimitPercent,
              const int maxConsecutiveLosses,const int maxFlipsPerDay,
              const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
              const double maxSpreadPts,const double maxSlippagePts,
@@ -93,7 +93,7 @@ public:
             return(false);
            }
          m_symbols[m_count]=symbol;
-         m_engines[m_count].Configure(riskPercent,dailyLossLimitPercent,
+         m_engines[m_count].Configure(dailyLossLimitPercent,
                                       maxConsecutiveLosses,maxFlipsPerDay,
                                       maxTradesPerRollingPeriod,rollingPeriodSec,
                                       maxSpreadPts,maxSlippagePts,minFreeMarginPercent,
