@@ -16,6 +16,43 @@ index and the verdict, not a duplicate.
 
 ---
 
+## Current implementation correction — 14 December 2026
+
+The summaries below describe an earlier audit baseline. They are not the
+current implementation verdict for this continuation branch.
+
+- The universal 2% ceiling and percentage-based lot-sizing configuration
+  have been removed. The active path sizes from an account-currency survival
+  allowance, actual stop-loss money, broker volume constraints and the hybrid
+  opportunity allocator. The legacy percentage sizing method fails closed.
+- The Adaptive Flip Engine's cold-start risk-of-ruin estimate uses the
+  currently approved monetary stop-risk divided by live equity. It no longer
+  starts from a fixed percentage assumption.
+- No EA-imposed open-position count, gross-lot or directional-lot ceiling
+  remains. Broker margin, minimum volume and netting-account semantics still
+  apply.
+- The active multi-ticket lifecycle uses independent position identifiers,
+  recovery records, campaign grouping and exact-ticket close routing.
+- Strategy exits are full-campaign thesis exits. Two aligned W1/D1/H4 reads
+  preserve a campaign; trend death or unanimous opposition closes it. A
+  two-of-three reversal requires qualified macro corroboration. The legacy
+  fixed-TP, timed, VWAP-cross, spread, momentum-score, break-even, trailing
+  and automatic partial-profit exits are not active authorities.
+- Interest differentials, Commercial COT, quarterly shift and seasonality
+  are supported by the macro holding evidence path. They only corroborate a
+  structural reversal when the required data is qualified and fresh.
+
+GitHub Actions run [#2756](https://github.com/davidwillie998-droid/Autopsy-X-/actions/runs/49323617680)
+passed the source-hygiene, macro/swing holding, adaptive sizing, survival
+capacity, monetary lot-sizing, unrestricted-position, position-policy and
+critical-safety checks.
+
+Native MetaEditor compilation, broker-side crash/restart testing and
+controlled Strategy Tester evidence remain outstanding. These checks do
+not establish live win rate, accuracy or profitability.
+
+## Historical audit baseline, retained for traceability
+
 ## Section A summary — Risk Invariant Audit: PASS
 
 `CRiskEngine`'s risk-per-trade clamp (0.05%-2.0% of equity, write-once at
