@@ -234,6 +234,27 @@ public:
                               requireDistributedReservations,maximumAgeSeconds,
                               input,reason))
          return(false);
+
+      // Broker-backed LIVE entries and pyramid additions require every
+      // independently measured capacity source. The partial collector remains
+      // available for analysis, paper planning and post-fill reconciliation,
+      // but missing stress/concentration policies must never authorize new risk.
+      if(requireCompletePolicy)
+        {
+         CAccountSurvivalBudget completeBudget;
+         SAxSurvivalBudgetDecision completeDecision;
+         if(!completeBudget.Calculate(input,completeDecision))
+           {
+            reason="COMPLETE_SURVIVAL_POLICY_REQUIRED:"+
+                   completeDecision.rejectionReason;
+            return(false);
+           }
+         grossCapacityMoney=completeDecision.grossSurvivalCapacityMoney;
+         remainingNewRiskMoney=completeDecision.remainingNewRiskMoney;
+         reservedRiskMoney=input.reservedStopRiskMoney;
+         reason="";
+         return(true);
+        }
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
          !input.peakDrawdownCapacityKnown)
         {
@@ -266,7 +287,7 @@ public:
       const bool requireDistributedReservations,
       const int maximumAgeSeconds,
       double &grossCapacityMoney,double &remainingNewRiskMoney,
-      double &reservedRiskMoney,string &reason) const
+      double &reservedRiskMoney,string &reason,\n       const bool requireCompletePolicy=false) const
      {
       grossCapacityMoney=0.0;
       remainingNewRiskMoney=0.0;
