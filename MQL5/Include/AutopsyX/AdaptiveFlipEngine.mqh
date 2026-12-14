@@ -322,7 +322,7 @@ public:
 
       //--- real trading costs, converted from account currency into the same R-multiple units as   ---
       //--- the rest of this calculation (dividing by the estimated currency amount actually risked  ---
-      //--- per trade - see stats_RiskFractionEstimate) and subtracted before the EV gate is checked. ---
+      //--- per trade - see ApprovedRiskFraction()) and subtracted before the EV gate is checked. ---
       //--- This was previously absent entirely - not an outdated cost assumption, but no cost term  ---
       //--- at all - so a trade with a real, positive probability edge could still pass the EV floor  ---
       //--- while being a net loser after spread/commission/swap/slippage eat it alive. ---
