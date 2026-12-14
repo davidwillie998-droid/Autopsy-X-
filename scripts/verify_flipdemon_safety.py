@@ -75,8 +75,9 @@ require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
         "no EA-imposed position-count ceiling remains")
 require("remainingExposureLots" not in ea and "InpMaxExposureLots-accountExposureLots" not in ea,
         "no fixed EA-imposed gross-lot exposure ceiling remains")
-require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
-        "broker minimum volume cannot silently exceed configured trade-risk budget")
+require("projectedRiskPct > g_risk.RiskPercent()+0.0001" not in ea
+        and "projectedRisk>riskAmount+0.01" in risk,
+        "sizing authority validates broker-normalized stop loss once inside RiskEngine, with no duplicate EA percentage veto")
 require("m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
         and "AxClampD(riskPercent,0.05,2.0)" not in risk,
         "risk engine has no fixed 2 percent per-entry clamp")
