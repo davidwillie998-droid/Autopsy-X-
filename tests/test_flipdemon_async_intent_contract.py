@@ -39,7 +39,8 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("fileHeader!=Header(1)", self.journal)
         self.assertIn("fileHeader!=Header(2)", self.journal)
         self.assertIn("recordSchema==2 && fieldCount!=21", self.journal)
-        self.assertIn("recordSchema!=1", self.journal)
+        self.assertIn("recordSchema<1", self.journal)
+        self.assertIn("recordSchema==1 && fieldCount!=19 && fieldCount!=20", self.journal)
         self.assertIn("(fieldCount==20)?f[18]:f[17]", self.journal)
 
     def test_broker_response_code_and_order_ticket_are_persisted(self):
