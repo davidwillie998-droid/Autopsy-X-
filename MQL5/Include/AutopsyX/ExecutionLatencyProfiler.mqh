@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                      ExecutionLatencyProfiler.mqh |
-//|  Low-overhead local latency telemetry. No trading decisions.      |
+//|  Local latency telemetry and adaptive tail-latency classification. |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_EXECUTION_LATENCY_PROFILER_MQH
@@ -73,7 +73,7 @@ public:
       m_tickTotal++;
      }
 
-   // Measures the complete synchronous CExecutionEngine call, including broker wait/retries.
+   // Measures the complete synchronous execution call, including broker wait and fill confirmation.
    void RecordOrderCall(const ulong elapsedUs,const datetime observedAt=0)
      {
       m_orderSamples[m_orderHead]=elapsedUs;
