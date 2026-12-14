@@ -39,12 +39,19 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
         self.assertIn("if(structureConfirmsReversal)", EXIT)
 
     def test_no_fixed_target_or_holding_clock_and_no_partial_profit_exit(self):
-        self.assertIn("InpDynamicTpRR             = 0.0", EA)
+        self.assertNotIn("InpDynamicTpRR", EA)
+        self.assertIn("double tpDist = 0.0;", EXIT)
         self.assertIn("InpMaxHoldSeconds          = 0", EA)
         self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
         self.assertIn("AxRetryPendingPartialClose();", EA)
+
+    def test_chandelier_is_not_a_live_exit_or_trailing_stop_authority(self):
+        self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("decision.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertIn("Automatic break-even and post-entry stop modification are disabled.", EA)
 
     def test_initial_broker_protective_stop_is_preserved(self):
         self.assertIn("InpEmergencySlPoints", EA)
