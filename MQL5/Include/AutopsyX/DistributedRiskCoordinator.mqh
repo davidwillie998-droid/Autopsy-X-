@@ -388,11 +388,18 @@ public:
         {
          if(StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0)
            {
-            // A terminal idempotency key does not reveal whether the prior
-            // reservation was released or settled. With no persisted reservation
-            // ID, this terminal cannot prove which claim it refers to. Never clear
-            // the local recovery journal or unlock new exposure on this conflict.
-            error="DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED";
+            // A persisted reservation ID binds this journal to the exact claim.
+            // Retry release only for a definitive non-send/rejection whose broker
+            // exposure still matches the saved baseline. An uncertain submission
+            // may already have been settled, so it must remain locked for exact
+            // order/deal attribution. Without the saved ID, do not guess.
+            if(StringLen(m_pendingReservationId)>0 &&
+               !m_pendingExecutionUncertain &&
+               snapshot.existingRiskMoney<=m_pendingBaselineRisk+0.01)
+              {
+               return(Release(m_pendingReservationId,m_pendingInstance,snapshot,error));
+              }
+            error="DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_VERIFIABLE_RELEASE_IDENTITY_LOCK_RETAINED";
            }
          return(false);
         }
