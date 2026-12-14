@@ -114,7 +114,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn('((count==8 || count==9) &&', legacy_load)
         self.assertIn('m_pendingExecutionUncertain=(count==7 || fields[7]=="1");', legacy_load)
         self.assertIn('m_pendingIntentId=(count==9)?fields[8]:"";', legacy_load)
-        self.assertIn('m_pendingIntentId+"\\r\\n";', self.coordinator)
+        self.assertIn('payload+"\\r\\n";', self.coordinator)
         self.assertIn("AttachIntentIdentity(const string intentId,string &error)", self.coordinator)
         self.assertIn("StringLen(fields[2])>128", legacy_load)
         self.assertIn("StringLen(fields[3])>128", legacy_load)
