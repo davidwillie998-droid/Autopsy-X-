@@ -4435,6 +4435,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       double afeVolatilityPts = (point>0) ? g_regime.CurrentAtr()/point : 0.0;
       double afeSessionVolumeLots = SymbolInfoDouble(_Symbol,SYMBOL_SESSION_VOLUME);
       string afeReason;
+      g_afe.SetAdaptiveRiskFraction(sizingDecision.projectedRiskMoney,
+                                    sizingDecision.equity);
       if(!g_afe.Evaluate(score,afeStats,g_consecutivePoorFills,
                           _Symbol,dir,lots,point,g_md.TickSize(),g_md.TickValue(),
                           afeVolatilityPts,InpMaxHoldSeconds,afeSessionVolumeLots,
@@ -4446,8 +4448,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
 
-   // AFE only ever SCALES DOWN from RiskEngine's configured stop-risk allocation.
-   // Its multiplier remains clamped to [0,1], so it cannot exceed the configured maximum.
+   // AFE only ever SCALES DOWN from the approved adaptive monetary lot size.
+   // Its multiplier remains clamped to [0,1], so it cannot enlarge the approved volume.
    // NormalizeVolume() clamps UP to the broker's minimum rather than down to zero, so a scaled size
    // that falls below half a volume step must be treated as "AFE wants this skipped", not silently
    // promoted back up to the broker minimum - that would defeat DEFENSIVE/CAUTION sizing outright
@@ -7545,7 +7547,7 @@ int OnInit(void)
    g_afe.Configure(InpUseAdaptiveFlipEngine,InpAfeCautionDdPct,InpAfeDefensiveDdPct,InpAfeLockedDdPct,
                     InpAfeCautionMultiplier,InpAfeDefensiveMultiplier,InpAfeMaxRiskOfRuinPct,
                     InpAfeRuinThresholdPct,InpAfeMinExpectedValueR,InpAfeMinAccountHealth,
-                    InpAfeMinTradesForStats,InpAfeAssumedRewardRisk,g_risk.RiskPercent(),
+                    InpAfeMinTradesForStats,InpAfeAssumedRewardRisk,
                     InpCommissionPerLot,InpSlippageToleranceBufferPts,
                     InpImpactCoefficientK,InpImpactRelevanceThresholdLots,
                     InpVWAPAlignmentBonus);
