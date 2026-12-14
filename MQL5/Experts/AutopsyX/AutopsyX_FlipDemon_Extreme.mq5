@@ -4330,7 +4330,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    else if(InpVerboseLogging)
       PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   entryExecutionStress.rejectionReason);
-   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
+   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budgetMoney=%.2f rawLots=%.5f approvedLots=%.5f projectedRiskMoney=%.2f reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskMoney,sizingDecision.rejectionReason);
    string accountTargetReason="";
    if(g_accountFlip.SelectTarget(score,accountTargetReason) && InpVerboseLogging)
       PrintFormat("ACCOUNT FLIP TARGET INTELLIGENCE | baseline=%.2f selected_target=%.2f quality=%.1f horizon=%d-%d days reason=%s",
@@ -6978,11 +6978,6 @@ int AxConfiguredPortfolioSymbolCount(void)
 
 int OnInit(void)
   {
-   if(!MathIsValidNumber(InpExtremeRiskPercent) || InpExtremeRiskPercent<=0.0)
-     {
-      Print("FLIPDEMON INIT FAILED: legacy base-size input must be finite and positive.");
-      return(INIT_PARAMETERS_INCORRECT);
-     }
    if(InpEnableOnnxShadowInference)
      {
       if(!g_onnxIntelligence.InitFromFile(InpOnnxModelFile,AX_ONNX_MODEL_VERSION))
