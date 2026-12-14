@@ -331,3 +331,46 @@ The model aggregates only negative position P/L, without allowing gains in one p
 ## 16. Adaptive survival snapshot consistency guard (2026-12-07)
 
 The partial collector now revalidates account currency and equity after broker exposure and distributed-reservation reads. It rereads daily, weekly, and peak-drawdown cash capacity, then repeats the broker exposure scan and distributed reservation snapshot. The second pass must match the first pass within account-currency tolerance for open and pending stop-risk, reservation totals, and remaining reservation state, and exactly match position, pending-order, and reservation counts. Any failed read, material change, account/policy change, or capture interval beyond the configured maximum age clears every field and rejects the snapshot. This is a best-effort consistency check across separate MT5 and coordinator reads, not an atomic transaction across the broker and remote coordinator. This does not create the missing execution-stress or concentration producers, and it does not authorize orders. The survival budget remains fail-closed until every required input has a validated monetary source.
+
+## 12. Current branch correction and release gates (2026-12-14)
+
+**Branch:** `claude/autopsy-flipdemon-extreme-l4ei3d`  
+**Main EA blob:** `307cd588b4bb9e3a768a6c197b2d991f99405ea6`  
+**Risk engine blob:** `1a9dd8a030e11950d1c982f30187417236779aea`  
+**Adaptive flip engine blob:** `02884d4f502157938301b295087084f6e699ca1d`  
+**Adaptive survival capacity blob:** `229d635befb70bb3af1e1622b0aeb707184d4025`
+
+This section supersedes the 2026-12-07 migration statements above where they describe the live entry path as percentage-sized.
+
+### Current sizing authority
+
+- `CRiskEngine::CalculateLotSize()` is deliberately disabled. It returns zero with `LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE`.
+- `CRiskEngine::CalculateLotSizeFromMoney()` sizes from a caller-supplied account-currency allowance, uses `OrderCalcProfit` for the stop-loss amount, normalizes against broker volume rules, and rejects a normalized size that exceeds the allowance.
+- Single-symbol entry, multi-symbol entry, and pyramid paths call the monetary sizing APIs. Final account checks use `EvaluateMonetaryWithReservations`.
+- `CAdaptiveFlipEngine` now receives the approved monetary risk amount and equity before evaluation. Expected-cost-in-R and risk-of-ruin use that same candidate risk fraction. If it is missing or invalid, the AFE rejects the candidate. Historical average loss and a fixed 1% fallback are no longer substitutes for the current approved amount.
+- The active risk engine has no `m_riskPercent` or `m_maxRiskPercent` sizing authority. The old 2% clamp is not present in this sizing path.
+
+### Position and exit policy
+
+- The EA has no `InpMaxOpenPositions`, `InpMaxPositionsPerSymbol`, or fixed exposure-lot count fields in its current main source. Flip-count and rolling-trade-count limits default to zero, which disables those optional frequency caps. Broker volume, margin, monetary stop-risk, spread, execution-integrity and lifecycle checks remain active.
+- `CExecutionEngine::ClosePartial()` is a compatibility stub that always rejects. The main EA has no call to it and no partial-close order-submission function.
+- Legacy partial-deal journals and restart reconciliation remain so older positions and broker-confirmed history can be accounted for safely. They are not an authorization to submit new scale-outs.
+- The main EA has no active call to a break-even or trailing-stop modification manager. Legacy lifecycle fields are retained for recovery compatibility only.
+- `AX_EXEC_ANALYSIS_ONLY` remains the default execution mode.
+
+### Newly enforced live-entry safety gate
+
+The source collector can currently establish daily, weekly and peak-drawdown capacity, broker open/pending stop-risk, and distributed reservations. It deliberately leaves `stressedExecutionCapacityKnown` and `concentrationCapacityKnown` false.
+
+The complete `CAccountSurvivalBudget` requires both missing monetary sources. New `AX_EXEC_LIVE` entries and pyramid additions now request the complete budget and fail closed while either source is unknown. Analysis, paper planning and post-fill/restart reconciliation retain the partial measured-capacity path so existing positions can still be observed and reconciled.
+
+This is a deliberate release gate, not a claim that the missing producers have been implemented. Do not bypass it with percentage estimates, fixed reserves, or invented concentration limits.
+
+### Remaining engineering work
+
+1. Implement and validate an account-currency stressed-execution capacity producer using fresh, broker-confirmed entry and exit cost observations, with explicit sample sufficiency and age.
+2. Implement and validate concentration capacity from the account's symbol/currency exposure and point-in-time portfolio correlation evidence. Unknown mappings or stale correlation data must remain unavailable.
+3. Add numerical tests for both producers and the complete survival-budget intersection, including zero-capacity, stale-data, currency-mismatch, duplicated-reservation and over-capacity cases.
+4. Run the Python/static suite and obtain a fresh GitHub Actions result. Native MetaEditor compilation, controlled Strategy Tester runs and broker-side recovery tests remain separate release gates.
+
+**Validation boundary:** source inspection and static invariant design only. No native MetaEditor compile, Strategy Tester result, broker throughput result or profitability claim is made by this update.
