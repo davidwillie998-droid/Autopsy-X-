@@ -215,7 +215,8 @@ public:
       if(!m_outcomes.HasActiveEpisode()) { rate=0.0; samples=0; return(false); }
       return(m_outcomes.EmpiricalRate(m_outcomes.ActiveTarget(),
                                       m_outcomes.ActiveBaseline(),
-                                      m_outcomes.ActiveQuality(),rate,samples));
+                                      m_outcomes.ActiveQuality(),m_targetWindowMaxDays,
+                                      rate,samples));
      }
    int               CompletedTargetEpisodes(void) const { return(m_outcomes.OutcomeCount()); }
    void              Deinit(void) { m_outcomes.Deinit(); }
