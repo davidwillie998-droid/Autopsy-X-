@@ -64,6 +64,24 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertNotIn("0.02", CAPACITY)
         self.assertRegex(EA, r"InpExecutionMode\s*=\s*AX_EXEC_ANALYSIS_ONLY")
 
+    def test_gross_budget_collector_remains_available_for_post_fill_reconciliation(self):
+        start = CAPACITY.index("bool CalculateGrossCapacityMoney(")
+        end = CAPACITY.index("// Uses only independently measured", start)
+        gross_collector = CAPACITY[start:end]
+        self.assertNotIn("requireCompletePolicy", gross_collector)
+        self.assertNotIn("remainingNewRiskMoney", gross_collector)
+        self.assertNotIn("reservedRiskMoney", gross_collector)
+        self.assertIn("grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,", gross_collector)
+
+    def test_live_new_exposure_requires_the_complete_survival_policy(self):
+        start = CAPACITY.index("bool CalculateKnownRemainingRiskMoney(")
+        end = CAPACITY.index("\n  };", start)
+        live_sizer = CAPACITY[start:end]
+        self.assertIn("const bool requireCompletePolicy=false", live_sizer)
+        self.assertIn("if(requireCompletePolicy)", live_sizer)
+        self.assertIn("completeBudget.Calculate(input,completeDecision)", live_sizer)
+        self.assertIn("(InpExecutionMode==AX_EXEC_LIVE)", EA)
+
     def test_gross_budget_is_stamped_into_distributed_exposure_snapshots(self):
         self.assertIn("bool CalculateGrossCapacityMoney(", CAPACITY)
         self.assertIn("grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,", CAPACITY)

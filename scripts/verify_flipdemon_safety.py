@@ -582,11 +582,12 @@ require("const bool requireCompletePolicy=false" in survival_capacity
 
 AFE_SOURCE = (MQL5_ROOT / "Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8")
 require("SetAdaptiveRiskFraction(const double approvedRiskMoney" in AFE_SOURCE
+        and "g_afe.SetAdaptiveRiskFraction(sizingDecision.projectedRiskMoney," in ea
         and "double riskFrac=ApprovedRiskFraction();" in AFE_SOURCE
         and "APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE" in AFE_SOURCE
         and "double riskAmountCurrency = equity*ApprovedRiskFraction();" in AFE_SOURCE
         and "stats.avgLoss" not in AFE_SOURCE[AFE_SOURCE.index("double            ApprovedRiskFraction(void) const"):],
-        "AFE uses the current approved monetary risk fraction and fails closed when it is unavailable")
+        "AFE receives each approved monetary risk fraction and fails closed when it is unavailable")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
