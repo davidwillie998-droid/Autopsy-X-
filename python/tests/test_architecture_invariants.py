@@ -138,10 +138,10 @@ def test_risk_percent_has_no_universal_percentage_ceiling():
     """A configurable positive sizing input is accepted without a universal 2% clamp."""
     risk_file = INCLUDE_DIR / "RiskEngine.mqh"
     text = risk_file.read_text(errors="replace")
-    writes = re.findall(r"m_riskPercent\\s*=\\s*[^;]+;", text)
+    writes = re.findall(r"m_riskPercent\s*=\s*[^;]+;", text)
     assert writes, "No write to m_riskPercent found"
     configurable = [w for w in writes if "riskPercent" in w]
-    defaults = [w for w in writes if re.fullmatch(r"m_riskPercent\\s*=\\s*[\\d.]+\\s*;", w)]
+    defaults = [w for w in writes if re.fullmatch(r"m_riskPercent\s*=\s*[\d.]+\s*;", w)]
     assert len(writes) == len(configurable) + len(defaults), (
         f"Unexpected risk-percent assignment: {writes}"
     )
