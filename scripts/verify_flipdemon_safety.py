@@ -565,6 +565,28 @@ require("snapshot.hardRiskBudgetMoney" in distributed
         and "maxStopRiskPercent" not in distributed
         and "2.0" not in distributed,
         "distributed reservations transmit the current monetary survival budget")
+
+SURVIVAL_CAPACITY = MQL5_ROOT / "Include/AutopsyX/AdaptiveSurvivalCapacity.mqh"
+require(SURVIVAL_CAPACITY.is_file(), "adaptive survival capacity source exists")
+survival_capacity = SURVIVAL_CAPACITY.read_text(encoding="utf-8")
+require("const bool requireCompletePolicy=false" in survival_capacity
+        and "completeBudget.Calculate(input,completeDecision)" in survival_capacity
+        and "COMPLETE_SURVIVAL_POLICY_REQUIRED:" in survival_capacity
+        and "stressedExecutionCapacityKnown=false" in survival_capacity
+        and "concentrationCapacityKnown=false" in survival_capacity
+        and "CalculateKnownRemainingRiskMoney(" in ea
+        and ea.count("CalculateKnownRemainingRiskMoney(")==8
+        and ea.count("(InpExecutionMode==AX_EXEC_LIVE)))")>=6
+        and "reservedRiskMoney,reason));" in ea,
+        "LIVE new exposure requires a complete survival budget; partial capture remains for reconciliation")
+
+AFE_SOURCE = (MQL5_ROOT / "Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8")
+require("SetAdaptiveRiskFraction(const double approvedRiskMoney" in AFE_SOURCE
+        and "double riskFrac=ApprovedRiskFraction();" in AFE_SOURCE
+        and "APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE" in AFE_SOURCE
+        and "double riskAmountCurrency = equity*ApprovedRiskFraction();" in AFE_SOURCE
+        and "stats.avgLoss" not in AFE_SOURCE[AFE_SOURCE.index("double            ApprovedRiskFraction(void) const"):],
+        "AFE uses the current approved monetary risk fraction and fails closed when it is unavailable")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
