@@ -55,6 +55,19 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", journal[terminal_check:handover_check])
         self.assertIn("ambiguousCount++;", journal[terminal_check:handover_check])
 
+    def test_recovery_counts_active_orders_alongside_history_candidates(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split("bool CreateIntent(", 1)[0]
+        history_scan = recovery.index("for(int n=0;n<HistoryOrdersTotal();n++)")
+        active_scan = recovery.index("for(int n=0;n<OrdersTotal();n++)")
+        candidate_gate = recovery.index("if(tokenMatches!=1 || matchedTicket==0 || metadataMismatch)")
+        self.assertLess(history_scan, active_scan)
+        self.assertLess(active_scan, candidate_gate)
+        active_block = recovery[active_scan:candidate_gate]
+        self.assertIn("OrderGetTicket(n)", active_block)
+        self.assertIn("OrderGetString(ORDER_COMMENT)", active_block)
+        self.assertIn("tokenMatches++;", active_block)
+        self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", recovery)
+
     def test_duplicate_definitive_rejection_callback_is_idempotent(self):
         lookup = self.journal.split("bool FindByRequestId(const uint requestId", 1)[1].split("bool BindOrder(", 1)[0]
         self.assertIn('item.status=="REJECTED"', lookup)
