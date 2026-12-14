@@ -357,17 +357,16 @@ export function openRiskLedger(path, {
       }
       if (reservation.status === 'settled') {
         // The first settlement may have committed while its HTTP response was
-        // lost. Accept a retry for this exact reservation owner, but require a
-        // fresh broker snapshot and report current capacity without settling twice.
-        const snapshot = storeSnapshot(identity, input, now);
-        if (snapshot.duplicate || snapshot.snapshotAtMs <= reservation.created_at_ms) {
-          fail(409, 'POST_FILL_SNAPSHOT_NOT_NEW', 'Settlement replay requires a new broker snapshot captured after the reservation.');
-        }
+        // lost. A retry acknowledges the already-terminal reservation without
+        // writing another snapshot or applying a second settlement transition.
+        const snapshot = getSnapshot.get(identity.accountKey);
+        if (!snapshot) fail(409, 'SETTLED_RESERVATION_SNAPSHOT_MISSING',
+          'The settled reservation has no persisted account snapshot for acknowledgement.');
         return { ok: true, settled: true, duplicate: true, status: 'settled',
-          withinCap: snapshot.brokerRiskMoney <= snapshot.hardCapMoney + 0.01,
-          brokerRiskMoney: snapshot.brokerRiskMoney, survivalBudgetMoney: snapshot.survivalBudgetMoney,
-          hardCapMoney: snapshot.hardCapMoney,
-          remainingRiskMoney: Math.max(0, snapshot.hardCapMoney - snapshot.brokerRiskMoney) };
+          withinCap: snapshot.broker_risk_money <= snapshot.hard_cap_money + 0.01,
+          brokerRiskMoney: snapshot.broker_risk_money, survivalBudgetMoney: snapshot.hard_cap_money,
+          hardCapMoney: snapshot.hard_cap_money,
+          remainingRiskMoney: Math.max(0, snapshot.hard_cap_money - snapshot.broker_risk_money) };
       }
       if (reservation.status !== 'active') {
         fail(409, 'RESERVATION_NOT_ACTIVE', 'Only an active reservation can be settled. Expiry alone does not prove an order outcome.');
