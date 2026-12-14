@@ -699,8 +699,7 @@ datetime               g_lastAdvancedSignalBar = 0;
 SAxPositionState      g_posState;
 bool                  g_haveOpenPosition = false;
 ulong                 g_positionIdentifier = 0; // POSITION_IDENTIFIER retained for history lookup
-bool                  g_partialClosePending = false;
-double                g_pendingPartialCloseVolume = 0.0;
+
 ENUM_AX_ENGINE_STATE  g_engineState = AX_ENGINE_ACTIVE;
 datetime              g_lastBarTime = 0;
 datetime              g_lastHtfBarTime = 0;
@@ -1408,9 +1407,6 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
 
    g_positionIdentifier = 0;
 
-   g_partialClosePending = false;
-
-   g_pendingPartialCloseVolume = 0.0;
    g_posState.dir     = AX_DIR_NONE;
    g_posState.entryReason = "";
   }
@@ -1606,59 +1602,6 @@ bool AxCommitPartialClose(const double volumeClosed,const double closePrice,cons
   }
 
 // Retry accounting only. Never submit a second close order while reconciliation is pending.
-void AxRetryPendingPartialClose(void)
-  {
-   if(!g_partialClosePending || !g_posState.active) return;
-
-   // Recovery runs earlier in the tick. If it has durably advanced the partial
-   // deal cursor and cleared the action lock, reconcile the in-memory pending
-   // latch against the exact live position instead of waiting for another volume delta.
-   SAxVirtualExitRecord recoveredPartial;
-   if(g_positionIdentifier>0 &&
-      g_virtualExitRegistry.Find(g_positionIdentifier,recoveredPartial) &&
-      !recoveredPartial.actionLocked &&
-      recoveredPartial.partialLastDealTicket>0 &&
-      g_posState.lastAccountedDealTicket>=recoveredPartial.partialLastDealTicket &&
-      PositionSelectByTicket(g_posState.ticket) &&
-      (ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier &&
-      (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagicNumber)
-     {
-      double recoveredVolume=PositionGetDouble(POSITION_VOLUME);
-      double recoveredTolerance=MathMax(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5,0.0000001);
-      if(MathIsValidNumber(recoveredVolume) &&
-         MathAbs(recoveredVolume-g_posState.lots)<=recoveredTolerance)
-        {
-         g_partialClosePending=false;
-         g_pendingPartialCloseVolume=0.0;
-         return;
-        }
-     }
-   if(!PositionSelectByTicket(g_posState.ticket))
-     {
-      // The tracked ticket is gone. The final-close history query will consume all unaccounted exit deals.
-      g_partialClosePending=false;
-      g_pendingPartialCloseVolume=0.0;
-      return;
-     }
-
-   double pClosePrice=0,pGross=0,pComm=0,pSwap=0,closedVolume=0.0;
-   datetime pTime=0;
-   ulong pLastTicket=g_posState.lastAccountedDealTicket;
-   if(!AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket,
-                              pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket,closedVolume))
-      return;
-   if(!PositionSelectByTicket(g_posState.ticket)) return;
-   double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME);
-   double volumeTolerance=MathMax(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP)*0.5,0.0000001);
-   if(actualClosed<=0.0 || MathAbs(actualClosed-closedVolume)>volumeTolerance) return;
-
-   if(!AxCommitPartialClose(actualClosed,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket))
-      return;
-   g_partialClosePending=false;
-   g_pendingPartialCloseVolume=0.0;
-  }
-
-
 bool AxSaveVirtualExitState(const ulong expectedTicket,const bool isNewFill=false)
   {
    // On hedging accounts, symbol selection is ambiguous. Seed lifecycle state
@@ -8551,7 +8494,6 @@ void AxProcessTick(void)
 
    //--- position may have closed externally (SL/TP hit, manual intervention) ---
    // Resolve delayed scale-out accounting before processing the next signal.
-   AxRetryPendingPartialClose();
 
    if(g_haveOpenPosition && !PositionSelectByTicket(g_posState.ticket))
       AxRecordExternalClose();
