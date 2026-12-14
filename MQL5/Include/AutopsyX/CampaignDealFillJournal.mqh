@@ -70,7 +70,7 @@ private:
 
    string Serialize(const SAxCampaignDealFill &fill,const long sequence) const
      {
-      string payload=StringFormat("AXDF|1|%I64d|%I64u|%I64d|%I64u|%I64u|%s|%s|%s|%s|%I64d|%s",
+      string payload=StringFormat("AXDF|1|%I64d|%I64u|%I64u|%I64u|%I64u|%s|%s|%s|%s|%I64d|%s",
          sequence,fill.dealTicket,fill.orderTicket,fill.positionIdentifier,
          fill.symbol,fill.direction,DoubleToString(fill.volume,12),
          DoubleToString(fill.price,12),fill.timeMsc,fill.intentId);
