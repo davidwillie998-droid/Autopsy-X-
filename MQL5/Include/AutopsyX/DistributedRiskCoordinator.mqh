@@ -388,13 +388,11 @@ public:
         {
          if(StringFind(error,"IDEMPOTENCY_KEY_ALREADY_USED")>=0)
            {
-            if(!ClearPendingJournal())
-              {
-               error="DISTRIBUTED_RISK_RECOVERY_TERMINAL_RESERVATION_JOURNAL_CLEAR_FAILED";
-               return(false);
-              }
-            error="";
-            return(true);
+            // A terminal idempotency key does not reveal whether the prior
+            // reservation was released or settled. With no persisted reservation
+            // ID, this terminal cannot prove which claim it refers to. Never clear
+            // the local recovery journal or unlock new exposure on this conflict.
+            error="DISTRIBUTED_RISK_RECOVERY_TERMINAL_KEY_WITHOUT_RESERVATION_ID_LOCK_RETAINED";
            }
          return(false);
         }
