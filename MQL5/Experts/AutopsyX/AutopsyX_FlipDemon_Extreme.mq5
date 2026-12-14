@@ -11228,6 +11228,19 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
            }
          else
            {
+            // MT5 may deliver the same request transaction more than once.
+            // A previously journaled definitive rejection is terminal; an exact
+            // duplicate callback must remain idempotent rather than being treated
+            // as a missing PREPARED intent and unnecessarily quarantining the EA.
+            if(requestIntent.status=="REJECTED" &&
+               requestIntent.requestRetcode==result.retcode &&
+               requestIntent.requestOrderTicket==result.order)
+              {
+               PrintFormat("FLIPDEMON DUPLICATE ASYNC REJECTION CALLBACK IGNORED: request_id=%u intent=%s retcode=%u.",
+                           result.request_id,requestIntent.intentId,result.retcode);
+              }
+            else
+              {
             bool requestSideMatches=
                (requestIntent.direction=="BUY" && request.type==ORDER_TYPE_BUY) ||
                (requestIntent.direction=="SELL" && request.type==ORDER_TYPE_SELL);
@@ -11282,6 +11295,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                   PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED AND PERSISTED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
                               result.request_id,requestIntent.intentId,request.symbol,
                               result.retcode,result.order);
+              }
               }
            }
         }
