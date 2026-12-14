@@ -44,7 +44,8 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
 
     def test_no_fixed_target_or_holding_clock_and_no_partial_profit_exit(self):
         self.assertNotIn("InpDynamicTpRR", EA)
-        self.assertIn("double tpDist = 0.0;", EXIT)
+        self.assertIn("tpPriceOut=0.0;", EXIT)
+        self.assertNotIn("m_dynamicTpRR", EXIT)
         self.assertIn("InpMaxHoldSeconds          = 0", EA)
         self.assertNotIn("#define AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
         self.assertNotIn("void AxExecutePartialClose(", EA)
