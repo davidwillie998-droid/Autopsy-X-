@@ -174,11 +174,27 @@ public:
       requestIdOut=0;
       outcomeUncertain=false;
       errorReason="";
-      if(!intentRegistry.IsReady() || intentId=="" ||
+      if(!intentRegistry.IsReady() || intentId=="" || comment=="" ||
+         StringFind(comment,"AXFDX")!=0 ||
          (dir!=AX_DIR_BUY && dir!=AX_DIR_SELL) ||
-         lots<=0.0 || !MathIsValidNumber(lots) || symbol=="")
+         lots<=0.0 || !MathIsValidNumber(lots) ||
+         slPrice<=0.0 || !MathIsValidNumber(slPrice) ||
+         !MathIsValidNumber(tpPrice) || symbol=="")
         {
          errorReason="ASYNC_SUBMISSION_INVALID_INPUT_OR_INTENT_REGISTRY";
+         return(false);
+        }
+
+      double volumeMin=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
+      double volumeMax=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX);
+      double volumeStep=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+      if(volumeMin<=0.0 || volumeMax<volumeMin || volumeStep<=0.0 ||
+         lots<volumeMin-volumeStep*0.000001 ||
+         lots>volumeMax+volumeStep*0.000001 ||
+         MathAbs(lots/volumeStep-MathRound(lots/volumeStep))*volumeStep>
+            MathMax(volumeStep*0.000001,0.000000001))
+        {
+         errorReason="ASYNC_SUBMISSION_VOLUME_OUTSIDE_BROKER_GRID";
          return(false);
         }
 
