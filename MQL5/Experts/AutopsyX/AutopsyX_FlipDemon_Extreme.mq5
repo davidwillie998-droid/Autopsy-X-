@@ -9682,7 +9682,8 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    // an unrepairable unprotected fill triggers one exact full-position emergency close.
    bool asyncProtectionUncertain=false;
    string asyncProtectionReason="";
-   if(!g_multiSymbolExecutionRouter.EnsurePostFillProtection(
+   if(!haveState &&
+      !g_multiSymbolExecutionRouter.EnsurePostFillProtection(
          symbol,direction,liveTicket,intent.intendedStop,brokerTarget,
          asyncProtectionUncertain,asyncProtectionReason))
      {
