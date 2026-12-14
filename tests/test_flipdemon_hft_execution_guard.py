@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EA = ROOT / "MQL5" / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5"
 MONITOR = ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionAnomalyMonitor.mqh"
+PROFILER = ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionLatencyProfiler.mqh"
 
 
 class HftExecutionGuardContractTests(unittest.TestCase):
@@ -12,6 +13,7 @@ class HftExecutionGuardContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.ea = EA.read_text(encoding="utf-8")
         cls.monitor = MONITOR.read_text(encoding="utf-8")
+        cls.profiler = PROFILER.read_text(encoding="utf-8")
 
     def test_transport_guard_is_configurable_and_time_bounded(self):
         self.assertIn("bool Configure(const bool enabled,const int threshold,const int windowSeconds)", self.monitor)
@@ -34,13 +36,13 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertIn("g_executionAnomalyMonitor.ObserveRequest(", self.ea)
 
     def test_guard_blocks_new_chart_portfolio_and_pyramid_orders(self):
-        self.assertGreaterEqual(self.ea.count("g_executionAnomalyMonitor.CanSubmitNewEntry("), 3)
+        self.assertGreaterEqual(self.ea.count("AxHftExecutionCanSubmit("), 4)
         chart = self.ea[self.ea.index("bool AxAttemptEntry("):self.ea.index("void AxProcessTick(")]
         portfolio = self.ea[self.ea.index("bool AxExecutePortfolioOpportunity("):self.ea.index("void AxReconcileAccountRiskOnTimer(")]
         pyramid = self.ea[self.ea.index("bool AxAttemptPyramidNettingAdd("):self.ea.index("bool AxExecutePortfolioPaperOpportunity(")]
-        self.assertIn("CanSubmitNewEntry(", chart)
-        self.assertIn("CanSubmitNewEntry(", portfolio)
-        self.assertIn("CanSubmitNewEntry(", pyramid)
+        self.assertIn("AxHftExecutionCanSubmit(", chart)
+        self.assertIn("AxHftExecutionCanSubmit(", portfolio)
+        self.assertIn("AxHftExecutionCanSubmit(", pyramid)
 
     def test_guard_does_not_disable_existing_campaign_management(self):
         self.assertIn("Entry-only circuit breaker", self.monitor)
@@ -49,6 +51,8 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertNotIn("g_executionAnomalyMonitor.CanSubmitNewEntry(", tick_management)
 
     def test_latency_and_confirmed_fill_quality_telemetry_remain_wired(self):
+        self.assertIn("bool IsOrderLatencyDegraded(", self.profiler)
+        self.assertIn("g_executionLatency.IsOrderLatencyDegraded(", self.ea)
         self.assertIn("g_executionLatency.RecordTick(", self.ea)
         self.assertIn("g_executionLatency.RecordOrderCall(", self.ea)
         self.assertIn('g_executionQualityJournal.Record(TimeCurrent(),"ENTRY"', self.ea)
