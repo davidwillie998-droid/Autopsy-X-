@@ -216,7 +216,7 @@ public:
          return(false);
         }
       if(intent.status!="PREPARED" || intent.symbol=="" ||
-         intent.intentId=="" || intent.campaignId=="" ||
+         intent.intentId=="" || intent.intentId!=decisionId || intent.campaignId=="" ||
          intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL") ||
          intent.requestedVolume<=0.0 ||
          MathAbs(intent.requestedVolume-lots)>0.00000001 ||
