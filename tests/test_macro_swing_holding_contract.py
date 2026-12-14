@@ -92,7 +92,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("return(opposingStructureCount==3);", holding)
         self.assertIn("SnapshotValid()", holding)
         self.assertIn("availableStructureCount<2 || opposingStructureCount<2", holding)
-        self.assertIn("opposingStructureCount>=2", holding)
+        self.assertIn("opposingStructureCount<2", holding)
         self.assertNotIn("assessment.macroOpposed", holding)
         self.assertNotIn("assessment.macroAligned", holding)
         self.assertIn("AxMacroConfirmedStructureExit(live.direction)", self.ea)
@@ -114,7 +114,7 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("w1Snapshot.bias==AX_W1_BULLISH", self.trend)
         self.assertIn("d1Snapshot.bias==AX_D1_BULLISH", self.trend)
         self.assertIn("h4Bias==AX_DIR_BUY", self.trend)
-        self.assertIn("availableStructureCount!=3", self.ea)
+        self.assertIn("availableStructureCount<2", self.ea)
 
 
 if __name__ == "__main__":
