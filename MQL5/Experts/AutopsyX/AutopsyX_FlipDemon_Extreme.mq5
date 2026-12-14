@@ -454,6 +454,7 @@ input int InpExecutionAnomalyWindowSeconds = 60; // Rolling broker transport fai
 input int InpHftLatencyMinimumSamples = 20; // Minimum completed execution calls before tail-latency feedback is active
 input double InpHftLatencyDegradationMultiple = 3.0; // P95-to-P50 deterioration ratio
 input ulong InpHftLatencyMinimumExcessMicroseconds = 500000; // Required P95 excess above median, microseconds
+input int InpHftLatencyRecoveryProbeSeconds = 15; // Half-open retry window after a slow execution call
 input int            InpMaxExecRetries          = 2;        // Legacy compatibility; in-call retries disabled
 
 input group "=== LIVE EXECUTION QUALITY ===";
@@ -3993,7 +3994,8 @@ bool AxHftExecutionCanSubmit(string &reason)
    ulong latencyP50Us=0,latencyP95Us=0;
    if(g_executionLatency.IsOrderLatencyDegraded(
          InpHftLatencyMinimumSamples,InpHftLatencyDegradationMultiple,
-         InpHftLatencyMinimumExcessMicroseconds,latencyP50Us,latencyP95Us))
+         InpHftLatencyMinimumExcessMicroseconds,now,
+         InpHftLatencyRecoveryProbeSeconds,latencyP50Us,latencyP95Us))
      {
       reason=StringFormat("EXECUTION_TAIL_LATENCY_DEGRADED_P50_%I64u_P95_%I64u_US",
                           latencyP50Us,latencyP95Us);
@@ -7463,14 +7465,15 @@ int OnInit(void)
    if(InpHftLatencyMinimumSamples<2 || InpHftLatencyMinimumSamples>256 ||
       !MathIsValidNumber(InpHftLatencyDegradationMultiple) ||
       InpHftLatencyDegradationMultiple<=1.0 ||
-      InpHftLatencyMinimumExcessMicroseconds==0)
+      InpHftLatencyMinimumExcessMicroseconds==0 ||
+      InpHftLatencyRecoveryProbeSeconds<1 || InpHftLatencyRecoveryProbeSeconds>300)
      {
       Print("FLIPDEMON INIT FAILED: adaptive HFT latency policy configuration is invalid.");
       return(INIT_PARAMETERS_INCORRECT);
      }
-   PrintFormat("FLIPDEMON HFT LATENCY POLICY: minimum_samples=%d p95_multiple=%.2f minimum_excess=%I64u us; cold-start remains unblocked until enough execution samples exist.",
+   PrintFormat("FLIPDEMON HFT LATENCY POLICY: minimum_samples=%d p95_multiple=%.2f minimum_excess=%I64u us recovery_probe=%d seconds; cold-start remains unblocked until enough execution samples exist.",
                InpHftLatencyMinimumSamples,InpHftLatencyDegradationMultiple,
-               InpHftLatencyMinimumExcessMicroseconds);
+               InpHftLatencyMinimumExcessMicroseconds,InpHftLatencyRecoveryProbeSeconds);
    PrintFormat("FLIPDEMON HFT EXECUTION GUARD: enabled=%s critical_failures=%d window_seconds=%d; existing campaign exits remain enabled.",
                InpEnableExecutionTransportGuard?"YES":"NO",
                InpExecutionCriticalFailureThreshold,InpExecutionAnomalyWindowSeconds);
