@@ -293,6 +293,17 @@ public:
       riskMultiplierOut = 0.0;
       if(!m_enabled) { riskMultiplierOut=1.0; reasonOut=""; return(true); }
 
+      // The current monetary allocator is the authority for this candidate's
+      // stop-risk. Do not substitute a historical average-loss percentage or a
+      // fixed fallback: ruin and cost-in-R calculations must use the same
+      // approved account-currency amount that produced the proposed lots.
+      double riskFrac=stats_RiskFractionEstimate(stats);
+      if(!MathIsValidNumber(riskFrac) || riskFrac<=0.0 || riskFrac>=1.0)
+        {
+         reasonOut="APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE";
+         return(false);
+        }
+
       //--- win probability: blend trailing realized win rate with the CURRENT signal's own score  ---
       //--- confidence once enough trade history exists to trust the historical half; before that,  ---
       //--- lean entirely on the live score rather than a noisy small sample. Never claims near-     ---
@@ -329,7 +340,6 @@ public:
       //--- it assumes independent trade outcomes and a roughly constant edge and risk fraction.    ---
       //--- "Ruin" here means falling m_ruinThresholdPct from peak equity, not literal bankruptcy -  ---
       //--- fixed-fractional sizing asymptotically approaches but never mathematically reaches zero. ---
-      double riskFrac = MathMax(0.0001,stats_RiskFractionEstimate(stats));
       double ruinFrac = m_ruinThresholdPct/100.0;
       double q = 1.0-p;
       double ror;
@@ -518,17 +528,14 @@ private:
    //--- CRiskEngine as a dependency - risk percent is read from the stats snapshot's own trade      ---
    //--- history where possible so this class stays a pure function of score+stats+fills, easy to   ---
    //--- reason about and test in isolation) ---
+   // The live EA must supply the approved monetary stop-risk fraction before
+   // this engine evaluates a candidate. Historical average loss is not a
+   // substitute for the current ticket's approved risk budget.
    double            stats_RiskFractionEstimate(const SAxStatsSnapshot &stats) const
      {
-      if(stats.totalTrades>=m_minTradesForStats && stats.avgLoss<0)
-        {
-         double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-         if(equity>0) return(AxClampD(MathAbs(stats.avgLoss)/equity,0.0005,0.05));
-        }
-      // before enough realized losses exist to derive this empirically, use the EA's actual
-      // configured risk-per-trade percent (from CRiskEngine) rather than an arbitrary flat
-      // assumption - it can otherwise be off by up to 40x from what's really being risked
-      // (InpMode uses the independently configured maximum stop-risk percentage), which is exactly when an accurate estimate matters most
+      if(!MathIsValidNumber(m_configuredRiskFrac) ||
+         m_configuredRiskFrac<=0.0 || m_configuredRiskFrac>=1.0)
+         return(0.0);
       return(m_configuredRiskFrac);
      }
   };
