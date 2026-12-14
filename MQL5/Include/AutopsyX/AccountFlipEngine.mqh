@@ -9,6 +9,7 @@
 #define AX_ACCOUNTFLIPENGINE_MQH
 
 #include "Defs.mqh"
+#include "AccountFlipOutcomeTracker.mqh"
 
 class CAccountFlipEngine
   {
@@ -27,6 +28,7 @@ private:
    double            m_targetSelectionQuality;
    int               m_targetWindowMinDays;
    int               m_targetWindowMaxDays;
+   CAccountFlipOutcomeTracker m_outcomes;
 
    int               MilestoneForEquity(const double equity) const
      {
@@ -148,17 +150,56 @@ public:
          reason="TARGET_PROFILE_INVALID";
          return(false);
         }
-      if((m_targetSelectionQuality<=0.0 || candidateTarget>m_targetEquity) &&
-         quality>=m_targetSelectionQuality)
+      if(m_outcomes.HasActiveEpisode())
         {
-         if(GlobalVariableSet(m_targetPersistKey+"_T",candidateTarget)==0 ||
-            GlobalVariableSet(m_targetPersistKey+"_Q",quality)==0)
-           {
-            reason="TARGET_PROFILE_PERSISTENCE_FAILED";
-            return(false);
-           }
+         // Keep one objective and one clock across terminal restarts.
+         candidateTarget=m_outcomes.ActiveTarget();
+         quality=m_outcomes.ActiveQuality();
          m_targetEquity=candidateTarget;
          m_targetSelectionQuality=quality;
+        }
+      else
+        {
+         double realizedBalance=AccountInfoDouble(ACCOUNT_BALANCE);
+         if(!MathIsValidNumber(realizedBalance) || realizedBalance<=0.0)
+           {
+            reason="ACCOUNT_BALANCE_UNAVAILABLE";
+            return(false);
+           }
+         if(candidateTarget<=realizedBalance)
+            candidateTarget=realizedBalance*2.0;
+         if((m_targetSelectionQuality<=0.0 || candidateTarget>m_targetEquity) &&
+            quality>=m_targetSelectionQuality)
+           {
+            if(GlobalVariableSet(m_targetPersistKey+"_T",candidateTarget)==0 ||
+               GlobalVariableSet(m_targetPersistKey+"_Q",quality)==0)
+              {
+               reason="TARGET_PROFILE_PERSISTENCE_FAILED";
+               return(false);
+              }
+            m_targetEquity=candidateTarget;
+            m_targetSelectionQuality=quality;
+           }
+         else
+            candidateTarget=m_targetEquity;
+         if(candidateTarget<=realizedBalance)
+           {
+            candidateTarget=realizedBalance*2.0;
+            if(GlobalVariableSet(m_targetPersistKey+"_T",candidateTarget)==0 ||
+               GlobalVariableSet(m_targetPersistKey+"_Q",quality)==0)
+              {
+               reason="NEXT_TARGET_PERSISTENCE_FAILED";
+               return(false);
+              }
+            m_targetEquity=candidateTarget;
+            m_targetSelectionQuality=quality;
+           }
+         if(!m_outcomes.StartEpisode(m_targetEquity,quality,
+                                     m_targetWindowMinDays,m_targetWindowMaxDays))
+           {
+            reason="ACCOUNT_FLIP_OUTCOME_EPISODE_PERSISTENCE_FAILED";
+            return(false);
+           }
         }
       reason=StringFormat("TARGET_SELECTED_QUALITY_%.1f_ALIGNED_%d_WINDOW_%d_TO_%d_DAYS",
                           quality,alignedSources,m_targetWindowMinDays,m_targetWindowMaxDays);
@@ -166,6 +207,15 @@ public:
      }
 
    double            TargetSelectionQuality(void) const { return(m_targetSelectionQuality); }
+   bool              EmpiricalTargetRate(double &rate,int &samples) const
+     {
+      if(!m_outcomes.HasActiveEpisode()) { rate=0.0; samples=0; return(false); }
+      return(m_outcomes.EmpiricalRate(m_outcomes.ActiveTarget(),
+                                      m_outcomes.ActiveBaseline(),
+                                      m_outcomes.ActiveQuality(),rate,samples));
+     }
+   int               CompletedTargetEpisodes(void) const { return(m_outcomes.OutcomeCount()); }
+   void              Deinit(void) { m_outcomes.Deinit(); }
    int               TargetWindowMinDays(void) const { return(m_targetWindowMinDays); }
    int               TargetWindowMaxDays(void) const { return(m_targetWindowMaxDays); }
 
@@ -177,6 +227,12 @@ public:
       long login=AccountInfoInteger(ACCOUNT_LOGIN);
       m_persistKey=StringFormat("AXFP_%I64d_%I64u",login,magic);
       m_targetPersistKey=StringFormat("AXFT_%I64d_%I64u",login,magic);
+      if(!m_outcomes.Init(magic))
+        {
+         m_dataValid=false;
+         m_riskMultiplier=0.0;
+         return(false);
+        }
       m_currentEquity=AccountInfoDouble(ACCOUNT_EQUITY);
       if(m_startingEquity<=0.0 || m_targetEquity<=m_startingEquity ||
          !MathIsValidNumber(m_currentEquity) || m_currentEquity<=0.0)
@@ -207,6 +263,18 @@ public:
       else
         {
          m_targetSelectionQuality=0.0;
+         if(GlobalVariableSet(m_targetPersistKey+"_T",m_targetEquity)==0 ||
+            GlobalVariableSet(m_targetPersistKey+"_Q",m_targetSelectionQuality)==0)
+           {
+            m_dataValid=false;
+            m_riskMultiplier=0.0;
+            return(false);
+           }
+        }
+      if(m_outcomes.HasActiveEpisode())
+        {
+         m_targetEquity=m_outcomes.ActiveTarget();
+         m_targetSelectionQuality=m_outcomes.ActiveQuality();
          if(GlobalVariableSet(m_targetPersistKey+"_T",m_targetEquity)==0 ||
             GlobalVariableSet(m_targetPersistKey+"_Q",m_targetSelectionQuality)==0)
            {
@@ -256,6 +324,12 @@ public:
         }
 
       m_currentEquity=equity;
+      if(!m_outcomes.Observe())
+        {
+         m_dataValid=false;
+         m_riskMultiplier=0.0;
+         return;
+        }
       if(equity>m_peakEquity)
         {
          m_peakEquity=equity;
