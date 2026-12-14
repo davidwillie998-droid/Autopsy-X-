@@ -461,10 +461,12 @@ public:
          item.riskBudgetMoney<=0.0 || item.createdAt<=0 ||
          item.orderTicket!=0 || item.status!="PREPARED" || Find(item.intentId)>=0)
          return(false);
-      if(!WriteEvent(item,"PREPARE")) return(false);
+      SAxCampaignIntent prepared=item;
+      prepared.requestId=0;
+      if(!WriteEvent(prepared,"PREPARE")) return(false);
       int n=ArraySize(m_items);
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
-      m_items[n]=item;
+      m_items[n]=prepared;
       return(true);
      }
 
