@@ -9559,7 +9559,8 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       !g_virtualExitInitialized || !g_virtualExitRegistry.IsPersisting() ||
       !g_recoveryInitialized || !g_restartRecovery.IsPersisting() ||
       !g_multiSymbolCampaignIntentReady ||
-      !g_multiSymbolCampaignIntentRegistry.IsReady())
+      !g_multiSymbolCampaignIntentRegistry.IsReady() ||
+      !g_multiSymbolExecutionRouter.IsReady())
       return(false);
 
    // A previously persisted state is authoritative. Do not overwrite its
@@ -9676,6 +9677,26 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    double brokerStop=PositionGetDouble(POSITION_SL);
    double brokerTarget=PositionGetDouble(POSITION_TP);
    double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+   // Async requests are not handed to campaign management until the broker's
+   // exact position retains the approved protective stop. Repair is ticket-specific;
+   // an unrepairable unprotected fill triggers one exact full-position emergency close.
+   bool asyncProtectionUncertain=false;
+   string asyncProtectionReason="";
+   if(!g_multiSymbolExecutionRouter.EnsurePostFillProtection(
+         symbol,direction,liveTicket,intent.intendedStop,brokerTarget,
+         asyncProtectionUncertain,asyncProtectionReason))
+     {
+      g_portfolioFillReconciliationBlocked=true;
+      g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON ASYNC FILL PROTECTION UNCONFIRMED: symbol=%s ticket=%I64u uncertain=%s reason=%s. Campaign handover blocked.",
+                  symbol,liveTicket,asyncProtectionUncertain?"true":"false",
+                  asyncProtectionReason);
+      return(false);
+     }
+   if(!PositionSelectByTicket(liveTicket))
+      return(false);
+   brokerStop=PositionGetDouble(POSITION_SL);
+   brokerTarget=PositionGetDouble(POSITION_TP);
    if(tickSize<=0.0 || liveTicket==0 || entryPrice<=0.0 ||
       brokerStop<=0.0 || liveVolume<=0.0 ||
       MathAbs(liveVolume-entryVolume)>MathMax(volumeStep*0.51,0.00000001) ||
