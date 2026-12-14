@@ -970,36 +970,16 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
 
-   // size off the ACTUAL resulting stop distance (which the above may have widened for the
-   // broker's stops/freeze level, widened for ATR, or tightened to structure) so the dollar
-   // risk stays pinned to the configured risk percent regardless of how far away the stop sits
+   // Size from the actual final stop distance. CRiskEngine performs the broker-aware
+   // one-lot and normalized-volume loss calculation and rejects invalid sizing itself.
    double actualSlDistPts = (point>0) ? MathAbs(intendedPrice-slPrice)/point : InpEmergencySlPoints;
 
    SAxRiskSizingDecision sizingDecision;
    double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
 
-   // No EA-imposed gross-lot ceiling. Final volume is still normalized to broker
-   // min/max/step and checked against actual margin availability before order submission.
-
-   // A broker minimum lot can otherwise force a position larger than the configured
-   // account-risk budget. Fail closed instead of allowing the minimum volume to
-   // override the risk ceiling.
-   if(lots>0.0 && AccountInfoDouble(ACCOUNT_EQUITY)>0.0)
-     {
-      double projectedProfit = 0.0;
-      ENUM_ORDER_TYPE riskOrderType = (dir==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(riskOrderType,_Symbol,lots,intendedPrice,slPrice,projectedProfit) ||
-         !MathIsValidNumber(projectedProfit) || projectedProfit>=0.0)
-         lots=0.0;
-      else
-        {
-         double projectedRiskPct = MathAbs(projectedProfit)/
-                                   AccountInfoDouble(ACCOUNT_EQUITY)*100.0;
-         if(projectedRiskPct > g_risk.RiskPercent()+0.0001)
-            lots = 0.0;
-        }
-     }
+   // No EA-imposed percentage, gross-lot or position-count ceiling. The sizing
+   // decision is made once by CRiskEngine; broker volume and margin checks remain.
 
    // Adaptive Flip Engine: capital-protection gate + position-size scaler, applied unconditionally
    // like every other gate above - a flip re-entry gets no exemption from risk-of-ruin/drawdown
@@ -1038,9 +1018,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
 
-   // AFE only ever SCALES DOWN from RiskEngine's already-configured, already-capped risk percent -
-   // afeRiskMultiplier is clamped to [0,1] inside CAdaptiveFlipEngine, so this can never push size
-   // past what RiskEngine itself already decided was the maximum acceptable for this stop distance.
+   // AFE currently provides a defensive size adjustment after the base sizing decision.
+   // Opportunity-driven size increases are a separate integration target, not claimed here.
    // NormalizeVolume() clamps UP to the broker's minimum rather than down to zero, so a scaled size
    // that falls below half a volume step must be treated as "AFE wants this skipped", not silently
    // promoted back up to the broker minimum - that would defeat DEFENSIVE/CAUTION sizing outright
