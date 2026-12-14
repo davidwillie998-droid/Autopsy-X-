@@ -11199,21 +11199,23 @@ void OnTimer(void)
             if(recoveredPending)
                g_distributedNoSendPending=false;
            }
-         else if(g_distributedRejectedCallbackPending)
-           {
-            // The transaction callback only records evidence. Network I/O and
-            // reservation release happen here, after a fresh full-account scan.
-            recoveredPending=g_distributedRiskCoordinator.ResolveDefinitiveRejection(
-                               recoverySnapshot,recoveryError);
-            if(recoveredPending)
-               g_distributedRejectedCallbackPending=false;
-           }
          else if(g_distributedRiskCoordinator.PendingExecutionUncertain() &&
                  g_distributedRiskCoordinator.PendingIntentId()!="")
            {
             bool exactIntentWithinCap=false;
             recoveredPending=AxResolveDistributedPendingIntent(
                                recoverySnapshot,exactIntentWithinCap,recoveryError);
+            if(recoveredPending)
+               g_distributedRejectedCallbackPending=false;
+           }
+         else if(g_distributedRejectedCallbackPending)
+           {
+            // Legacy reservations without a persisted intent ID use the
+            // definitive callback fallback and baseline exposure guard.
+            recoveredPending=g_distributedRiskCoordinator.ResolveDefinitiveRejection(
+                               recoverySnapshot,recoveryError);
+            if(recoveredPending)
+               g_distributedRejectedCallbackPending=false;
            }
          else
             recoveredPending=g_distributedRiskCoordinator.RecoverPending(
