@@ -86,13 +86,12 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
         self.assertIn("AxUpdateMacroHoldingAssessment(live.symbol,live.direction);", self.ea)
         self.assertIn("void OnTimer(void)", self.ea)
         holding = self.ea[self.ea.index("bool AxHoldingThesisInvalidated("):
-                          self.ea.index("\ndouble AxRiskPercentForMode", self.ea.index("bool AxHoldingThesisInvalidated("))]
+                          self.ea.index("\n// Margin utilisation", self.ea.index("bool AxHoldingThesisInvalidated("))]
         self.assertIn("AxUpdateMacroHoldingAssessment(_Symbol,heldDirection);", holding)
         self.assertIn("alignedStructureCount<2 && opposingStructureCount<2", holding)
         self.assertIn("return(opposingStructureCount==3);", holding)
         self.assertIn("SnapshotValid()", holding)
         self.assertIn("availableStructureCount<2", holding)
-        self.assertIn("AxMacroConfirmsStructuralReversal(g_macroHoldingAssessment", holding)
         self.assertIn("AxMacroConfirmsStructuralReversal(g_macroHoldingAssessment", holding)
         self.assertNotIn("assessment.macroOpposed", holding)
         self.assertNotIn("assessment.macroAligned", holding)
