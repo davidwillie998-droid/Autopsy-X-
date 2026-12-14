@@ -741,8 +741,8 @@ test('concurrent recovery settlement has exactly one winner across ledger proces
         JSON.stringify({ path: f.path, now: f.base.snapshotAtMs + 100, request })], { timeout: 10000 });
       return JSON.parse(stdout);
     }));
-    assert.equal(outcomes.filter(x => x.ok && x.result.settled).length, 1);
-    assert.equal(outcomes.filter(x => !x.ok && x.code === 'RESERVATION_NOT_ACTIVE').length, 1);
+    assert.equal(outcomes.filter(x => x.ok && x.result.settled && !x.result.duplicate).length, 1);
+    assert.equal(outcomes.filter(x => x.ok && x.result.settled && x.result.duplicate).length, 1);
   } finally { f.close(); }
 });
 
@@ -785,12 +785,18 @@ test('lost settlement response is resolved by repeated recovery without duplicat
       reservationId: reservation.reservationId, instanceId: request.instanceId });
     assert.equal(settled.settled, true);
 
-    // On the next recovery timer, replaying the original reservation identity
-    // must identify a terminal reservation, not create another active claim.
+    // On the next recovery timer, replay settlement for the exact reservation.
+    // The server acknowledges the already-committed terminal state without
+    // applying a second settlement transition.
     f.setNow(f.base.snapshotAtMs + 200);
     const recoverySnapshot = { ...f.base, snapshotAtMs: f.base.snapshotAtMs + 200,
       snapshotId: 'snapshot-settle-recovery-0003', existingRiskMoney: 100 };
-    f.ledger.reconcile(recoverySnapshot);
+    const replay = f.ledger.settle({ ...recoverySnapshot,
+      reservationId: reservation.reservationId, instanceId: request.instanceId });
+    assert.equal(replay.ok, true);
+    assert.equal(replay.settled, true);
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.status, 'settled');
     expectCode(() => f.ledger.reserve({ ...request, ...recoverySnapshot }),
       'IDEMPOTENCY_KEY_ALREADY_USED');
     assert.equal(f.ledger.reconcile({ ...recoverySnapshot,
