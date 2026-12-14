@@ -7,7 +7,7 @@
 #ifndef AX_CAMPAIGNINTENTJOURNAL_MQH
 #define AX_CAMPAIGNINTENTJOURNAL_MQH
 
-#define AX_CAMPAIGN_INTENT_SCHEMA 1
+#define AX_CAMPAIGN_INTENT_SCHEMA 2
 
 struct SAxCampaignIntent
   {
@@ -22,6 +22,7 @@ struct SAxCampaignIntent
    datetime createdAt;
    ulong    orderTicket;
    string   reservationId;
+   uint     requestId;
    string   status; // PREPARED, BOUND, REJECTED
   };
 
@@ -55,10 +56,10 @@ private:
              StringFind(value,"\r")<0 && StringFind(value,"\n")<0);
      }
 
-   string Header(void) const
+   string Header(const int schema) const
      {
       return(StringFormat("AXCI|%d|%I64d|%I64u|%u|%s",
-                          AX_CAMPAIGN_INTENT_SCHEMA,m_login,m_magic,m_serverHash,m_symbol));
+                          schema,m_login,m_magic,m_serverHash,m_symbol));
      }
 
    int Find(const string intentId) const
@@ -99,12 +100,12 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%s",
+      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%s",
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
          DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
-         item.reservationId,item.status);
+         item.reservationId,item.requestId,item.status);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -112,8 +113,11 @@ private:
      {
       string f[];
       int fieldCount=StringSplit(line,'|',f);
-      if(fieldCount!=19 && fieldCount!=20) return(false);
-      if(f[0]!="AXCI" || StringToInteger(f[1])!=AX_CAMPAIGN_INTENT_SCHEMA) return(false);
+      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21) return(false);
+      int recordSchema=(int)StringToInteger(f[1]);
+      if(f[0]!="AXCI" || (recordSchema!=1 && recordSchema!=AX_CAMPAIGN_INTENT_SCHEMA)) return(false);
+      if((recordSchema==1 && fieldCount==21) ||
+         (recordSchema==AX_CAMPAIGN_INTENT_SCHEMA && fieldCount!=21)) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
@@ -134,8 +138,9 @@ private:
       item.riskBudgetMoney=StringToDouble(f[14]);
       item.createdAt=(datetime)StringToInteger(f[15]);
       item.orderTicket=(ulong)StringToInteger(f[16]);
-      item.reservationId=(fieldCount==20)?f[17]:"";
-      item.status=(fieldCount==20)?f[18]:f[17];
+      item.reservationId=(fieldCount>=20)?f[17]:"";
+      item.requestId=(recordSchema>=2)?(uint)StringToInteger(f[18]):0;
+      item.status=(recordSchema>=2)?f[19]:((fieldCount==20)?f[18]:f[17]);
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -147,7 +152,7 @@ private:
          return(false);
       if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
       return(eventType=="PREPARE" || eventType=="RESERVE" ||
-             eventType=="BIND" || eventType=="REJECT");
+             eventType=="REQUEST" || eventType=="BIND" || eventType=="REJECT");
      }
 
    bool WriteEvent(const SAxCampaignIntent &item,const string eventType)
@@ -173,7 +178,7 @@ private:
      {
       int h=FileOpen(m_fileName,FILE_WRITE|FILE_TXT|FILE_ANSI);
       if(h==INVALID_HANDLE) return(false);
-      string line=Header()+"\r\n";
+      string line=Header(AX_CAMPAIGN_INTENT_SCHEMA)+"\r\n";
       uint expected=(uint)StringLen(line),written=FileWriteString(h,line);
       FileFlush(h);
       FileClose(h);
@@ -211,7 +216,9 @@ public:
       m_handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(m_handle==INVALID_HANDLE) return(false);
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
-      if(FileReadString(m_handle)!=Header()) { Deinit(); return(false); }
+      string fileHeader=FileReadString(m_handle);
+      if(fileHeader!=Header(1) && fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
+        { Deinit(); return(false); }
 
       long previous=0;
       while(!FileIsEnding(m_handle))
@@ -247,6 +254,14 @@ public:
                if(item.status!="PREPARED" || item.orderTicket!=0 ||
                   item.reservationId=="" ||
                   (old.reservationId!="" && old.reservationId!=item.reservationId))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="REQUEST")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || item.requestId==0 ||
+                  (old.requestId!=0 && old.requestId!=item.requestId))
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
@@ -464,6 +479,34 @@ public:
       if(!WriteEvent(item,"RESERVE")) return(false);
       m_items[i]=item;
       return(true);
+     }
+
+   bool AttachRequestId(const string intentId,const uint requestId)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || requestId==0) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      if(item.requestId!=0) return(item.requestId==requestId);
+      item.requestId=requestId;
+      if(!WriteEvent(item,"REQUEST")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool FindByRequestId(const uint requestId,SAxCampaignIntent &item) const
+     {
+      if(requestId==0) return(false);
+      int owner=-1;
+      for(int i=0;i<ArraySize(m_items);i++)
+         if(m_items[i].requestId==requestId)
+           {
+            if(owner>=0) return(false);
+            owner=i;
+           }
+      if(owner<0) return(false);
+      item=m_items[owner];
+      return(item.status=="PREPARED" || item.status=="BOUND");
      }
 
    bool BindOrder(const string intentId,const ulong orderTicket)
