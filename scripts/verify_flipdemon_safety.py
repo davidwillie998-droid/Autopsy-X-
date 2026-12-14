@@ -755,7 +755,10 @@ require("AxSaveVirtualExitState(newTicket,true)" in ea
         and "AxManageHedgingTrailingTickets(" not in ea
         and "g_exit.CheckTrailing(" not in ea
         and "InpTrailStartPoints" not in ea
-        and "InpTrailDistancePoints" not in ea,
+        and "InpTrailDistancePoints" not in ea
+        and "bool           breakEvenDone;" not in defs
+        and "g_posState.breakEvenDone" not in ea
+        and "state.breakEvenDone" not in ea,
         "confirmed fills retain initial broker protection with no break-even or trailing-stop manager")
 require("g_virtualExitRegistry.Remove(g_positionIdentifier)" in ea
         and "position closed but state removal failed" in ea,
