@@ -866,7 +866,7 @@ class ExactDistributedIntentRecoveryTests(unittest.TestCase):
     def test_uncertain_recovery_dispatches_to_exact_intent_not_aggregate_delta(self):
         timer = self.expert[
             self.expert.index("void OnTimer(void)"):
-            self.expert.index("//====================================================================\\n// CHART EVENTS")
+            self.expert.index("void OnChartEvent(", self.expert.index("void OnTimer(void)"))
         ]
         self.assertIn("PendingExecutionUncertain()", timer)
         self.assertIn("AxResolveDistributedPendingIntent(", timer)
