@@ -250,3 +250,26 @@ def test_adaptive_flip_uses_the_current_approved_monetary_risk_fraction():
     assert "stats.avgLoss" not in helper
     assert "0.01" not in helper and "0.0001" not in helper
     assert "double costR = CostInR(costCurrency);" in afe
+
+
+def test_live_entry_and_pyramid_paths_require_complete_survival_policy():
+    ea = EA_FILE.read_text(errors="replace")
+    capacity = (INCLUDE_DIR / "AdaptiveSurvivalCapacity.mqh").read_text(errors="replace")
+    assert "const bool requireCompletePolicy=false" in capacity
+    assert "if(requireCompletePolicy)" in capacity
+    assert "completeBudget.Calculate(input,completeDecision)" in capacity
+    assert "COMPLETE_SURVIVAL_POLICY_REQUIRED:" in capacity
+    assert "stressedExecutionCapacityKnown" in capacity
+    assert "concentrationCapacityKnown" in capacity
+    strict_call_tails = (
+        "reservedSurvivalRiskMoney,survivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason,\\n          (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingCapacity,reservedCapacity,capacityReason,\\n             (InpExecutionMode==AX_EXEC_LIVE)))",
+        "reservedSurvivalRiskMoney,pyramidRiskReason,\\n                      (InpExecutionMode==AX_EXEC_LIVE));",
+        "reservedCapacity,failureReason,\\n                  (InpExecutionMode==AX_EXEC_LIVE)))",
+        "remainingCapacity,reservedCapacity,capacityReason,\\n                (InpExecutionMode==AX_EXEC_LIVE)))",
+    )
+    for tail in strict_call_tails:
+        assert tail in ea, f"Live sizing path missing complete-survival gate: {tail}"
+    assert "reservedRiskMoney,reason));" in ea  # reconciliation keeps its non-entry partial snapshot path
