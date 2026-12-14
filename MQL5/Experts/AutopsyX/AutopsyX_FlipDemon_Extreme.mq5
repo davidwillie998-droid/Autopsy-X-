@@ -11134,9 +11134,18 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATION ERROR: request_id=%u does not match its durable campaign intent. New entries locked.",
                            result.request_id);
               }
+            else if(!g_multiSymbolCampaignIntentRegistry.AttachRequestResponse(
+                       request.symbol,requestIntent.intentId,result.retcode,result.order))
+              {
+               g_campaignIntentRecoveryBlocked=true;
+               g_recoveryReady=false;
+               g_accountRiskIntegrityLock=true;
+               PrintFormat("FLIPDEMON ASYNC REQUEST RESPONSE PERSISTENCE FAILED: request_id=%u intent=%s. New entries locked.",
+                           result.request_id,requestIntent.intentId);
+              }
             else
               {
-               PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
+               PrintFormat("FLIPDEMON ASYNC REQUEST CORRELATED AND PERSISTED: request_id=%u intent=%s symbol=%s retcode=%u order=%I64u. Fill and protection verification remain pending.",
                            result.request_id,requestIntent.intentId,request.symbol,
                            result.retcode,result.order);
               }
