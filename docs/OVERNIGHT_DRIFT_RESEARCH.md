@@ -145,10 +145,39 @@ segment. The selected rule is then frozen and scored against the later
 holdout segment. The result includes training and holdout sample counts,
 mean and median net returns, and holdout win rate.
 
-This first evaluator is intentionally narrow. It is a leakage-control
-baseline, not a production model. It does not perform multi-feature
-optimization, statistical significance testing, bootstrap confidence
-intervals, multiple-testing correction, or regime adaptation. A positive
-synthetic fixture is only a software contract test, not evidence of a market
-edge. Real instrument data, minimum sample requirements, costs, and a final
-untouched evaluation remain mandatory.
+This first evaluator is intentionally narrow. It selects one feature,
+direction and threshold using training data only, applies Holm correction
+across the training candidate family, then evaluates the frozen rule on the
+later holdout. It reports a dependence-aware bootstrap confidence interval,
+effective holdout sample size, unconditional holdout benchmark and conditional
+lift. It does not perform multi-feature optimization or regime adaptation.
+A positive synthetic fixture is only a software contract test, not evidence
+of a market edge. Real instrument data, minimum sample requirements, costs,
+and a final untouched evaluation remain mandatory.
+
+
+## Broker tick feature construction
+
+`python/autopsy_research/broker_tick_features.py` validates the broker,
+server, symbol, asset class, timestamp, executable bid/ask quotes and
+explicit cost metadata before constructing one feature row per overnight
+outcome. The feature window ends at the entry timestamp and excludes every
+later tick. It reports spread in broker point units, quote activity per
+minute, mid-price return volatility and mid-price range.
+
+Quote activity is a sampling/activity proxy, not displayed market depth or
+available executable liquidity. Closing order imbalance is emitted only
+when the source supplies separate, timestamped buy-side and sell-side trade
+volume. It is not inferred from bid/ask movement or tick frequency. A source
+without trade-side volume therefore has no closing_imbalance feature.
+
+Scheduled-event features are not yet integrated. They require a separately
+versioned calendar feed with event time, publication time, currency or
+instrument relevance, impact classification and source provenance. A future
+calendar value must not be used before its publication timestamp. Until that
+contract is implemented and validated, the evaluator must not claim to
+account for scheduled-event risk.
+
+This feature builder is still an offline research adapter. It does not
+connect to a broker terminal, download tick history, authorize orders or
+establish that the overnight hypothesis is profitable.
