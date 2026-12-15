@@ -266,9 +266,6 @@ public:
          r.virtualSlPrice=virtualSl;
          r.virtualTpPrice=virtualTp;
          r.originalRiskDistance=riskDistance;
-         r.breakEvenDone=(be==1);
-         r.trailingActive=(trailing==1);
-         r.trailingStopPrice=trailingStop;
          r.partialCloseCount=partialCount;
          r.partialClosedVolume=partialVolume;
          r.partialLastDealTicket=(ulong)partialDeal;
