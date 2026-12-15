@@ -147,20 +147,20 @@ class PerPositionEntryMetadataTests(unittest.TestCase):
         self.assertIn("Number(r.entryPrice),Number(r.entryVolume)", self.registry)
         self.assertIn("record.entryPrice<0.0 || record.entryVolume<0.0", self.registry)
 
-    def test_new_registry_format_has_23_fields(self):
-        self.assertIn("#define AX_VIRTUAL_EXIT_FIELD_COUNT 23", self.registry)
+    def test_new_registry_format_has_20_fields(self):
+        self.assertIn("#define AX_VIRTUAL_EXIT_FIELD_COUNT 20", self.registry)
         serializer = self.registry[self.registry.index("string line=StringFormat("):
                                     self.registry.index("string payload=line", self.registry.index("string line=StringFormat("))]
-        self.assertEqual(serializer.count("%I64u") + serializer.count("%s") + serializer.count("%d"), 23)
+        self.assertEqual(serializer.count("%I64u") + serializer.count("%s") + serializer.count("%d"), 20)
 
     def test_old_registry_formats_remain_readable(self):
         self.assertIn("fieldCount!=AX_VIRTUAL_EXIT_LEGACY_FIELD_COUNT", self.registry)
-        self.assertIn("fieldCount!=20 && fieldCount!=21", self.registry)
-        self.assertIn("fieldCount==21 || fieldCount==AX_VIRTUAL_EXIT_FIELD_COUNT", self.registry)
-        self.assertIn("entryMetadataFormat=(fieldCount==AX_VIRTUAL_EXIT_FIELD_COUNT)", self.registry)
+        self.assertIn("fieldCount!=20 && fieldCount!=21 && fieldCount!=23", self.registry)
+        self.assertIn("bool baselineFormat=(fieldCount==21 || fieldCount==23)", self.registry)
+        self.assertIn("if(fieldCount==23)", self.registry)
 
     def test_legacy_rows_do_not_invent_original_volume(self):
-        self.assertIn("entryMetadataFormat ? StringToDouble(f[22]) : 0.0", self.registry)
+        self.assertIn("if(fieldCount==23) { persistedEntryPrice=StringToDouble(f[21]); persistedEntryVolume=StringToDouble(f[22]); }", self.registry)
         self.assertIn("record.entryVolume=(found ? existing.entryVolume : 0.0)", self.save_state)
         self.assertIn("if(!found && isNewFill)", self.save_state)
 
