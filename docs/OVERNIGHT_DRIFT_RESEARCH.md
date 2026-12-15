@@ -158,7 +158,7 @@ and a final untouched evaluation remain mandatory.
 
 ## Broker tick feature construction
 
-`python/autopsy_research/broker_tick_features.py` validates the broker,
+`python/autopsy_research/broker_overnight_features.py` validates the broker,
 server, symbol, asset class, timestamp, executable bid/ask quotes and
 explicit cost metadata before constructing one feature row per overnight
 outcome. The feature window ends at the entry timestamp and excludes every
