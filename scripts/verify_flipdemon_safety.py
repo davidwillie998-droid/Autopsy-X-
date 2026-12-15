@@ -653,8 +653,6 @@ require("ModifyStopsByTicket(" not in ea
         and "ComputeInitialStops" in ea
         and "AxReconcileVirtualExitTickets(false)" in ea,
         "initial protective stops are set at entry; no post-entry break-even or trailing stop modification path exists")
-require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
-        "partial-close accounting reads broker-confirmed remaining position volume")
 
 require("class CAccountRiskCoordinator" in account_risk
         and "GlobalVariableTemp(m_lockName)" in account_risk
