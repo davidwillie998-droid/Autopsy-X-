@@ -132,7 +132,8 @@ class Mql5SourceHygieneTests(unittest.TestCase):
         self.assertIn("HistoryDealGetDouble(dealTicket,DEAL_VOLUME)", body)
         self.assertIn("weightedCloseValue+=dealPrice*dealVolume", body)
         self.assertIn("PositionSelectByTicket(posTicket)", body)
-        self.assertIn("MathAbs(actualClosed-closedVolume)>volumeTolerance", main)
+        self.assertIn("MathAbs(exitVolume-saved.entryVolume)>volumeTolerance", main)
+        self.assertIn("MathAbs(finalActionExitVolume-saved.actionBaselineVolume)>volumeTolerance", main)
 
 
     def test_dead_pending_partial_retry_is_absent_and_broker_recovery_remains(self):
