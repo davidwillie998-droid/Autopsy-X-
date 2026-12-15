@@ -118,3 +118,10 @@ def test_walk_forward_folds_are_strictly_chronological() -> None:
         assert left["test_end_utc"] < right["test_start_utc"]
     assert all(fold["selection_scope"] == "training_only_single_feature"
                for fold in folds)
+
+
+def test_rejects_non_finite_feature_values() -> None:
+    sessions = make_sessions(80)
+    sessions.loc[4, "closing_imbalance"] = np.inf
+    with pytest.raises(ValueError, match="finite numeric"):
+        validate_conditional_sessions(sessions, ["closing_imbalance"])
