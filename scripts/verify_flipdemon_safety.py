@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MQL5_ROOT = ROOT / "MQL5"
 MQL5_ROOT = ROOT / "MQL5"
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+DEFS = ROOT / "MQL5/Include/AutopsyX/Defs.mqh"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
 MULTI_EXEC = ROOT / "MQL5/Include/AutopsyX/MultiSymbolExecutionRouter.mqh"
@@ -35,10 +36,11 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, MULTI_EXEC, PAPER_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
+for path in (EA, DEFS, RISK, EXEC, MULTI_EXEC, PAPER_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
+defs = DEFS.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
 multi_execution = MULTI_EXEC.read_text(encoding="utf-8")
