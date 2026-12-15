@@ -36,3 +36,5 @@ jobs:
         run: python -m pytest tests/research/test_conditional_overnight.py -q
       - name: Run broker tick overnight feature tests
         run: python -m pytest tests/research/test_broker_overnight_features.py -q
+      - name: Run scheduled event calendar tests
+        run: python -m pytest tests/research/test_scheduled_event_calendar.py -q
