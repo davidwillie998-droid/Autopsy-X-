@@ -12,7 +12,7 @@ class FullPositionHoldingTests(unittest.TestCase):
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
-        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertNotIn("AxRetryPendingPartialClose();", EA)
         self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
         self.assertIn("if(!AxManageHedgingSignalExitTickets(hedgingCloseAttempted))", EA)
 
@@ -33,8 +33,11 @@ class FullPositionHoldingTests(unittest.TestCase):
         self.assertNotIn("RecordTrailingStop(", EA)
         self.assertIn("RecordRecoveredProtectionStop", EA)
 
-    def test_legacy_partial_reconciliation_is_retained_for_restart_safety(self):
-        self.assertIn("AxRetryPendingPartialClose();", EA)
+    def test_legacy_partial_reconciliation_is_quarantined_not_retried_as_new_execution(self):
+        self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
+        self.assertIn("AxRecoverHedgingPartialCloseAction(hedged)", EA)
+        self.assertNotIn("AxRetryPendingPartialClose();", EA)
+        self.assertNotIn("g_exec.ClosePartial(", EA)
 
 
 if __name__ == "__main__":
