@@ -87,6 +87,8 @@ def build_scheduled_event_features(
     ]
     if events.duplicated(["event_id", "published_at_utc"]).any():
         raise ValueError("calendar event revisions must have unique publication times")
+    if (events["published_at_utc"] > retrieved_at).any():
+        raise ValueError("calendar revision publication cannot follow snapshot retrieval")
     if (events["event_time_utc"] < coverage_start).any() or (
         events["event_time_utc"] > coverage_end
     ).any():
