@@ -53,7 +53,8 @@ class SwingHoldingAuthorityContract(unittest.TestCase):
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
         self.assertNotIn("PositionClosePartial(", EA)
-        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertNotIn("AxRetryPendingPartialClose();", EA)
+        self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
 
     def test_chandelier_is_not_a_live_exit_or_trailing_stop_authority(self):
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
