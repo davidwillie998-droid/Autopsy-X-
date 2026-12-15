@@ -30,14 +30,16 @@ class HedgingTrailingManagerContractTests(unittest.TestCase):
     def test_legacy_trailing_state_is_not_written_or_advanced(self):
         self.assertNotIn("RecordTrailingStop(", REGISTRY)
         self.assertIn("RecordRecoveredProtectionStop(", REGISTRY)
-        self.assertIn("record.trailingActive=false;", REGISTRY)
-        self.assertIn("record.trailingStopPrice=0.0;", REGISTRY)
+        self.assertNotIn("trailingActive", REGISTRY)
+        self.assertNotIn("trailingStopPrice", REGISTRY)
+        self.assertNotIn("breakEvenDone", REGISTRY)
 
     def test_legacy_broker_stop_recovery_does_not_restore_trailing(self):
         self.assertIn("RecordRecoveredProtectionStop", EA)
         self.assertNotIn("g_virtualExitRegistry.RecordTrailingStop(", EA)
-        self.assertIn("record.trailingActive=false;", EA)
-        self.assertIn("record.trailingStopPrice=0.0;", EA)
+        self.assertNotIn("exitRecord.trailingActive", EA)
+        self.assertNotIn("exitRecord.trailingStopPrice", EA)
+        self.assertNotIn("exitRecord.breakEvenDone", EA)
 
 
 if __name__ == "__main__":
