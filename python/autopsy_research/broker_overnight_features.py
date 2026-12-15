@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .broker_tick_contract import validate_broker_tick_data
+from .scheduled_event_calendar import build_scheduled_event_features
 
 
 def build_broker_overnight_sessions(
@@ -21,6 +22,12 @@ def build_broker_overnight_sessions(
     expected_server: str | None = None,
     expected_symbol: str | None = None,
     expected_asset_class: str | None = None,
+    calendar_events: pd.DataFrame | None = None,
+    symbol_currencies: dict[str, tuple[str, ...] | list[str]] | None = None,
+    calendar_coverage_start_utc: str | pd.Timestamp | None = None,
+    calendar_coverage_end_utc: str | pd.Timestamp | None = None,
+    calendar_retrieved_at_utc: str | pd.Timestamp | None = None,
+    calendar_horizon_hours: int = 24,
 ) -> pd.DataFrame:
     """Join realized overnight outcomes to features observable by each entry.
 
@@ -111,6 +118,7 @@ def build_broker_overnight_sessions(
         )
         row = {
             "session_id": f"{symbol}:{entry.isoformat()}",
+            "symbol": symbol,
             "entry_timestamp_utc": entry,
             "feature_available_at_utc": window["timestamp_utc"].iloc[-1],
             "net_return": float(outcome["net_return"]),
@@ -138,6 +146,33 @@ def build_broker_overnight_sessions(
     result = pd.DataFrame(rows)
     if result.empty:
         return result
+    calendar_arguments = (
+        symbol_currencies,
+        calendar_coverage_start_utc,
+        calendar_coverage_end_utc,
+        calendar_retrieved_at_utc,
+    )
+    if calendar_events is None:
+        if any(value is not None for value in calendar_arguments):
+            raise ValueError("calendar metadata cannot be supplied without calendar_events")
+    else:
+        if any(value is None for value in calendar_arguments):
+            raise ValueError("calendar_events requires explicit currency mapping and coverage metadata")
+        event_features = build_scheduled_event_features(
+            result,
+            calendar_events,
+            symbol_currencies=symbol_currencies,
+            coverage_start_utc=calendar_coverage_start_utc,
+            coverage_end_utc=calendar_coverage_end_utc,
+            retrieved_at_utc=calendar_retrieved_at_utc,
+            horizon_hours=calendar_horizon_hours,
+        )
+        result = result.merge(
+            event_features,
+            on=["symbol", "entry_timestamp_utc"],
+            how="left",
+            validate="one_to_one",
+        )
     if (result["feature_available_at_utc"] >
             result["entry_timestamp_utc"]).any():
         raise AssertionError("feature builder included post-entry observations")
