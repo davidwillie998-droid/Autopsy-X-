@@ -181,3 +181,31 @@ account for scheduled-event risk.
 This feature builder is still an offline research adapter. It does not
 connect to a broker terminal, download tick history, authorize orders or
 establish that the overnight hypothesis is profitable.
+
+## Scheduled-event calendar contract
+
+The module python/autopsy_research/scheduled_event_calendar.py builds
+point-in-time scheduled-event features. Each calendar revision carries an
+event identifier, event time, publication time, currency, impact class,
+source and status. A later revision replaces an earlier revision only after
+its publication timestamp. A cancellation is treated as a revision, not as
+a permanent deletion from historical knowledge.
+
+Each instrument must be mapped explicitly to relevant currencies. The
+feature builder does not guess that mapping. The calendar snapshot must
+declare its coverage start, coverage end and retrieval timestamp, and its
+coverage must extend through the full forward event horizon for every
+entry. This prevents an empty or truncated calendar file from being
+mistaken for a zero-event session.
+
+The broker overnight feature builder can attach these calendar fields to
+the same pre-entry session row. It records event counts by impact and
+minutes until the next known high-impact event. Only revisions published
+no later than the entry timestamp are visible. Later schedule changes are
+not allowed to rewrite what the model could have known at the time.
+
+This remains a data contract and feature adapter, not an economic-calendar
+provider. A live provider, its historical revision archive, feed licensing,
+source reliability and symbol-to-currency mapping still need independent
+validation. Calendar features are not yet included in a selected conditional
+cohort or any MQL5 trading decision.
