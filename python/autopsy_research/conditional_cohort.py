@@ -174,3 +174,61 @@ def walk_forward_cohort_evaluation(
         fold += 1
         train_end = test_end
     return results
+
+
+
+def evaluate_conditional_overnight(
+    sessions: pd.DataFrame,
+    feature_columns: list[str],
+    train_fraction: float = 0.7,
+    min_train_observations: int = 30,
+    bootstrap_repetitions: int = 500,
+    minimum_effective_holdout: float = 20.0,
+) -> dict:
+    """Evaluate one training-selected long-only cohort against its holdout baseline.
+
+    This is a research classification only. It never emits an order or a
+    production-ready BUY signal. A candidate requires a family-wise
+    significant training rule, a positive holdout confidence bound, adequate
+    effective holdout size, and a holdout mean above the unconditional
+    holdout mean. Otherwise the result remains WATCH / NO_VERIFIED_EDGE.
+    """
+    frame = validate_conditional_sessions(sessions, feature_columns)
+    result = fit_single_feature_cohort(
+        frame,
+        feature_columns,
+        train_fraction=train_fraction,
+        min_train_observations=min_train_observations,
+        bootstrap_repetitions=bootstrap_repetitions,
+        minimum_effective_holdout=minimum_effective_holdout,
+    )
+
+    split = int(len(frame) * train_fraction)
+    holdout = frame.iloc[split:].copy()
+    baseline_mean = float(holdout["net_return"].mean())
+    selected_mean = result["holdout_mean_net_return"]
+    lift = (
+        float(selected_mean - baseline_mean)
+        if np.isfinite(selected_mean) else float("nan")
+    )
+    ci = result["holdout_mean_bootstrap_ci"]
+    holdout_ci_lower = ci["lower"] if ci is not None else float("nan")
+
+    qualifies = (
+        result["train_familywise_significant"]
+        and result["holdout_minimum_effective_sample_met"]
+        and np.isfinite(selected_mean)
+        and np.isfinite(holdout_ci_lower)
+        and holdout_ci_lower > 0.0
+        and np.isfinite(lift)
+        and lift > 0.0
+    )
+    result.update({
+        "unconditional_holdout_mean_net_return": baseline_mean,
+        "conditional_holdout_lift": lift,
+        "research_status": "RESEARCH_CANDIDATE" if qualifies else "WATCH",
+        "execution_authorized": False,
+        "signal_direction": "LONG_ONLY",
+        "decision_scope": "offline_research_not_live_execution",
+    })
+    return result
