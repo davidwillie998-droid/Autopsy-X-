@@ -53,7 +53,7 @@ class BlackScholesReferenceTests(unittest.TestCase):
         self.args = (100.0, 100.0, 0.5, 0.04, 0.20, 0.0)
 
     def test_at_the_money_call_reference_price(self):
-        self.assertAlmostEqual(price(*self.args, True), 6.1207, delta=0.002)
+        self.assertAlmostEqual(price(*self.args, True), 6.6271, delta=0.002)
 
     def test_put_call_parity_with_nonzero_carry(self):
         args = (1.085, 1.09, 0.75, 0.045, 0.11, 0.025)
