@@ -86,12 +86,17 @@ public:
 
    bool              HasOpenPosition(const string symbol) const
      {
-      return(PositionSelect(symbol));
+      if(!PositionSelect(symbol)) return(false);
+      return((ulong)PositionGetInteger(POSITION_MAGIC)==m_magic &&
+             PositionGetString(POSITION_SYMBOL)==symbol);
      }
 
    ENUM_AX_DIR       CurrentPositionDir(const string symbol) const
      {
       if(!PositionSelect(symbol)) return(AX_DIR_NONE);
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=m_magic ||
+         PositionGetString(POSITION_SYMBOL)!=symbol)
+         return(AX_DIR_NONE);
       long type = PositionGetInteger(POSITION_TYPE);
       return((type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL);
      }
