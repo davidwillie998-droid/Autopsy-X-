@@ -46,6 +46,13 @@ It does not submit orders, change sizing, alter stop/exit behaviour, change
 execution permissions, or enable live trading. The existing ANALYSIS_ONLY
 default is preserved.
 
+## Explicitly not included
+
+Cross-sectional relative-momentum ranking is not wired in this change. The EA needs a
+synchronized, point-in-time universe ranking contract before relative ranks can be
+used to influence candidate selection. A per-symbol absolute-momentum signal is not
+misrepresented as cross-sectional momentum.
+
 ## Validation still required
 
 1. Native MetaEditor compile with zero errors and warnings.
