@@ -162,9 +162,9 @@ public:
    //--- Opportunity strength scales the configured sizing baseline. The score is a strategy
    //--- strength measure, not a calibrated win probability; the caller supplies its normalized
    //--- multiplier and this method remains the single broker-aware volume authority.
-   double            CalculateLotSize(const CMarketData &md,const double entryPrice,
-                                      const double stopPrice,const ENUM_AX_DIR direction,
-                                      const double opportunityMultiplier,
+   double            CalculateLotSize(const string symbol,const CMarketData &md,
+                                      const double entryPrice,const double stopPrice,
+                                      const ENUM_AX_DIR direction,const double opportunityMultiplier,
                                       SAxRiskSizingDecision &decision) const
      {
       decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
@@ -202,7 +202,7 @@ public:
 
       double oneLotProfit=0.0;
       ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+      if(!OrderCalcProfit(orderType,symbol,1.0,entryPrice,stopPrice,oneLotProfit))
         { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
         { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
@@ -219,7 +219,7 @@ public:
       if(lots<=0.0)
         { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_VOLUME_INVALID"; return(0.0); }
       double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+      if(!OrderCalcProfit(orderType,symbol,lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
         { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
