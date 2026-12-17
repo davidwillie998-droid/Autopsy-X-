@@ -268,6 +268,21 @@ public:
       score=m_score;
       return(m_initialized && m_signalReady);
      }
+   bool TimeSeriesMomentumAvailable(void) const { return(m_timeSeriesMomentumReady); }
+   ENUM_AX_DIR TimeSeriesMomentumDirection(void) const
+     { return(m_timeSeriesMomentum.Direction()); }
+   double TimeSeriesMomentumShortZ(void) const
+     { return(m_timeSeriesMomentum.ShortNormalizedMomentum()); }
+   double TimeSeriesMomentumMediumZ(void) const
+     { return(m_timeSeriesMomentum.MediumNormalizedMomentum()); }
+   double TimeSeriesMomentumLongZ(void) const
+     { return(m_timeSeriesMomentum.LongNormalizedMomentum()); }
+   double TimeSeriesMomentumDecay(void) const
+     { return(m_timeSeriesMomentum.MomentumDecay()); }
+   double TimeSeriesMomentumConsistency(void) const
+     { return(m_timeSeriesMomentum.DirectionalConsistency()); }
+   string TimeSeriesMomentumReason(void) const
+     { return(m_timeSeriesMomentum.Reason()); }
    bool SignalAllowsDirection(const ENUM_AX_DIR direction) const
      {
       if(!m_initialized || !m_signalReady || !AllowsDirection(direction))
