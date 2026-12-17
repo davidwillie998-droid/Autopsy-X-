@@ -64,6 +64,7 @@ See [ICT Institutional-Price-Delivery Concept Map](../docs/ICT_INSTITUTIONAL_CON
 | `Defs.mqh` | Shared enums/structs used by every other module |
 | `MarketData.mqh` | Broker-adapted symbol properties + rolling tick buffer |
 | `Momentum.mqh` | Tick velocity/acceleration, displacement, volatility, persistence, exhaustion |
+| `TimeSeriesMomentum.mqh` | Completed-bar 5/20/60-horizon volatility-normalized momentum, directional consensus and decay diagnostics |
 | `Microstructure.mqh` | Tick imbalance, spread state, volatility expansion -> BUY/SELL components |
 | `Liquidity.mqh` | Swing/equal/session highs & lows, sweep -> rejection -> displacement sequencing |
 | `FairValueGapEngine.mqh` | Closed-bar bullish/bearish FVG detection, displacement-body filter, age/mitigation/invalidation lifecycle, consequent encroachment and live retest location; bounded advisory score only |
