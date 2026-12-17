@@ -105,7 +105,7 @@ class HedgingPartialCloseLedgerTests(unittest.TestCase):
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
         self.assertNotIn("AX_ENABLE_PARTIAL_PROFIT_EXITS", EA)
-        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertNotIn("AxRetryPendingPartialClose();", EA)
         self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
 
     def test_multi_position_tick_never_invokes_partial_close_manager(self):
