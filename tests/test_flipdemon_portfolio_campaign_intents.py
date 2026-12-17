@@ -119,7 +119,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn("exitRecord.entryVolume-entryVolume", helper)
         self.assertNotIn("breakEvenDone", helper)
         self.assertNotIn("trailingActive=true", helper)
-        self.assertIn("exitRecord.trailingActive=false;", helper)
+        self.assertNotIn("trailingActive", helper)
 
     def test_ea_initializes_and_retries_unresolved_portfolio_intents(self):
         self.assertIn('g_multiSymbolCampaignIntentRegistry.Init(portfolioSymbols,InpMagicNumber)', EA)
