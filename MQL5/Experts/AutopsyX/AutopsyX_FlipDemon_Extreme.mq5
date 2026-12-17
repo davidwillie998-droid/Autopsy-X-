@@ -139,6 +139,17 @@ input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
 input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Completed-bar synchronized returns, observation only
 input int InpPortfolioCorrelationLookback = 64; // Historical bars requested per instrument
 input int InpPortfolioCorrelationMinimumSamples = 32; // Minimum timestamp-matched returns required
+input group "=== HAWKES EVENT INTENSITY (RESEARCH ONLY) ===";
+input double InpHawkesMuUp = 0.05; // Illustrative baseline events/second; calibrate per symbol/session
+input double InpHawkesMuDown = 0.05;
+input double InpHawkesAlphaUpUp = 0.12;
+input double InpHawkesAlphaUpDown = 0.04;
+input double InpHawkesAlphaDownUp = 0.04;
+input double InpHawkesAlphaDownDown = 0.12;
+input double InpHawkesBeta = 1.0; // Common exponential decay, inverse seconds
+input int InpHawkesMinimumEvents = 30; // Minimum classified events before snapshot validity
+input int InpHawkesMaximumAgeMs = 10000; // Snapshot stale-age threshold
+input double InpHawkesMinimumMovePoints = 0.0; // 0 uses accepted tick direction; otherwise classify thresholded mid moves
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression only; never a fixed risk percentage
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
@@ -7066,6 +7077,12 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize market data for ",_Symbol);
       return(INIT_FAILED);
      }
+   if(!g_hawkesEventIntensity.Configure(InpHawkesMuUp,InpHawkesMuDown,
+      InpHawkesAlphaUpUp,InpHawkesAlphaUpDown,
+      InpHawkesAlphaDownUp,InpHawkesAlphaDownDown,
+      InpHawkesBeta,InpHawkesMinimumEvents,
+      (long)InpHawkesMaximumAgeMs,InpHawkesMinimumMovePoints))
+      Print("AUTOPSY X HAWKES: invalid research parameters; observer remains unavailable. Trading pipeline is unaffected.");
    string portfolioSymbols=InpPortfolioSymbols;
    if(StringLen(portfolioSymbols)==0) portfolioSymbols=_Symbol;
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
