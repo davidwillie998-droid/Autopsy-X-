@@ -39,19 +39,24 @@ def aggregate(*instruments):
 class CurrencyExposureArithmeticTests(unittest.TestCase):
     def test_buy_creates_long_base_and_short_quote(self):
         result = pair_exposure("EUR", "USD", "BUY", 1.0, 100000.0, 1.10)
-        self.assertEqual(result["EUR"], (100000.0, 100000.0))
-        self.assertEqual(result["USD"], (-110000.0, 110000.0))
+        self.assertAlmostEqual(result["EUR"][0], 100000.0)
+        self.assertAlmostEqual(result["EUR"][1], 100000.0)
+        self.assertAlmostEqual(result["USD"][0], -110000.0)
+        self.assertAlmostEqual(result["USD"][1], 110000.0)
 
     def test_sell_reverses_currency_signs(self):
         result = pair_exposure("EUR", "USD", "SELL", 0.5, 100000.0, 1.10)
-        self.assertEqual(result["EUR"], (-50000.0, 50000.0))
-        self.assertEqual(result["USD"], (55000.0, 55000.0))
+        self.assertAlmostEqual(result["EUR"][0], -50000.0)
+        self.assertAlmostEqual(result["EUR"][1], 50000.0)
+        self.assertAlmostEqual(result["USD"][0], 55000.0)
+        self.assertAlmostEqual(result["USD"][1], 55000.0)
 
     def test_cross_pair_positions_reveal_shared_currency_concentration(self):
         eurusd = pair_exposure("EUR", "USD", "BUY", 1.0, 100000.0, 1.10)
         gbpusd = pair_exposure("GBP", "USD", "BUY", 1.0, 100000.0, 1.25)
         result = aggregate(eurusd, gbpusd)
-        self.assertEqual(result["USD"], (-235000.0, 235000.0))
+        self.assertAlmostEqual(result["USD"][0], -235000.0)
+        self.assertAlmostEqual(result["USD"][1], 235000.0)
         self.assertEqual(result["EUR"][0], 100000.0)
         self.assertEqual(result["GBP"][0], 100000.0)
 
@@ -62,7 +67,7 @@ class CurrencyExposureArithmeticTests(unittest.TestCase):
         self.assertEqual(result["EUR"][0], 0.0)
         self.assertEqual(result["EUR"][1], 200000.0)
         self.assertEqual(result["USD"][0], 0.0)
-        self.assertEqual(result["USD"][1], 220000.0)
+        self.assertAlmostEqual(result["USD"][1], 220000.0)
 
 
 class PortfolioIntelligenceSourceContractTests(unittest.TestCase):
