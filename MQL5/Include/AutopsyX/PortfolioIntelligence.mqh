@@ -20,7 +20,7 @@ struct SAxPortfolioExposureSnapshot
    int    invalidInstruments;
    int    currencyCount;
    bool   enumerationComplete;
-   bool   fxCoverageComplete;
+   bool   factorCoverageComplete;
    string failureReason;
    string currency[AX_PORTFOLIO_MAX_CURRENCIES];
    double netUnits[AX_PORTFOLIO_MAX_CURRENCIES];
@@ -63,7 +63,7 @@ private:
          !MathIsValidNumber(contractSize) || contractSize<=0.0)
         {
          snapshot.unsupportedInstruments++;
-         snapshot.fxCoverageComplete=false;
+         snapshot.factorCoverageComplete=false;
          return(true); // Unsupported non-FX instruments are reported, not vetoed.
         }
 
@@ -71,7 +71,7 @@ private:
          !MathIsValidNumber(price) || price<=0.0)
         {
          snapshot.invalidInstruments++;
-         snapshot.fxCoverageComplete=false;
+         snapshot.factorCoverageComplete=false;
          return(true); // Keep the scan visible; never fabricate zero exposure.
         }
 
@@ -89,7 +89,7 @@ private:
          baseUnits<=0.0 || quoteUnits<=0.0)
         {
          snapshot.invalidInstruments++;
-         snapshot.fxCoverageComplete=false;
+         snapshot.factorCoverageComplete=false;
          return(true);
         }
 
@@ -132,7 +132,7 @@ public:
       snapshot.invalidInstruments=0;
       snapshot.currencyCount=0;
       snapshot.enumerationComplete=false;
-      snapshot.fxCoverageComplete=true;
+      snapshot.factorCoverageComplete=true;
       snapshot.failureReason="";
 
       for(int c=0;c<AX_PORTFOLIO_MAX_CURRENCIES;c++)
@@ -171,7 +171,7 @@ public:
             if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0)
               {
                snapshot.invalidInstruments++;
-               snapshot.fxCoverageComplete=false;
+               snapshot.factorCoverageComplete=false;
                continue;
               }
             price=(type==POSITION_TYPE_BUY)?tick.bid:tick.ask;
