@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 MODULE = ROOT / "MQL5/Include/AutopsyX/PortfolioIntelligence.mqh"
+HISTORY_RECONCILER = ROOT / "MQL5/Include/AutopsyX/CampaignHistoryReconciler.mqh"
 
 
 def pair_exposure(base: str, quote: str, side: str, lots: float,
@@ -118,6 +119,15 @@ class PortfolioIntelligenceSourceContractTests(unittest.TestCase):
         self.assertIn("ArrayResize(m_records,m_count+1)", recovery)
         self.assertIn("SAxOpenSetupRecord snapshot[];", recovery)
         self.assertNotIn("AX_RECOVERY_MAX_ENTRIES", recovery)
+
+    def test_history_recovery_handles_multiple_prepared_intents_without_one_intent_cap(self):
+        reconciler = HISTORY_RECONCILER.read_text(encoding="utf-8")
+        intent_journal = (ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh").read_text(encoding="utf-8")
+        self.assertIn("intentJournal.ReconcilePreparedOrders(0,boundCount,rejectedCount,ambiguousCount)", reconciler)
+        self.assertIn("intentJournal.PreparedIntentCount()>0", reconciler)
+        self.assertIn("for(int i=0;i<ArraySize(m_items);i++)", intent_journal)
+        self.assertNotIn("MULTIPLE_UNRESOLVED_CAMPAIGN_INTENTS", reconciler)
+        self.assertNotIn("FindOnlyPreparedIntent", reconciler)
 
 
 if __name__ == "__main__":
