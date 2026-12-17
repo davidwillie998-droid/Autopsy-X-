@@ -264,6 +264,14 @@ public:
       // Disk persistence failed. Restore the in-memory count so RAM does not claim a
       // record was saved when it was not. The caller receives false and must fail closed.
       m_count=previousCount;
+      if(ArrayResize(m_records,previousCount)!=previousCount)
+        {
+         m_count=0;
+         ArrayResize(m_records,0);
+         m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: failed to roll back the in-memory registry after a write failure.");
+         return(false);
+        }
       PrintFormat("FLIPDEMON RECOVERY ERROR: could not persist open setup ticket %I64u.",ticket);
       return(false);
      }
