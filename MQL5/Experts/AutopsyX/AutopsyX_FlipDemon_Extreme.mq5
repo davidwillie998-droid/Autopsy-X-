@@ -1137,7 +1137,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
    if(InpVerboseLogging)
      {
-      PrintFormat("FLIPDEMON PORTFOLIO: positions=%d pending=%d included=%d unsupported=%d invalid=%d currencies=%d fxCoverage=%s",
+      PrintFormat("FLIPDEMON PORTFOLIO: positions=%d pending=%d included=%d unsupported=%d invalid=%d currencies=%d factorCoverage=%s",
                   portfolioSnapshot.positionCount,portfolioSnapshot.pendingOrderCount,
                   portfolioSnapshot.instrumentsIncluded,portfolioSnapshot.unsupportedInstruments,
                   portfolioSnapshot.invalidInstruments,portfolioSnapshot.currencyCount,
