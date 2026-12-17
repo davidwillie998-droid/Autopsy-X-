@@ -2488,6 +2488,23 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=request.symbol;
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+
+      // Async requests are correlated by MT5's request_id, not by callback order
+      // or a guessed symbol/volume match. This records the server response only;
+      // a DEAL_ADD plus a broker-position scan is still required to confirm a fill.
+      if(result.request_id>0 && g_exec.HasAsyncRequest(result.request_id))
+        {
+         if(!g_exec.ReconcileAsyncRequest(result.request_id,result.order,result.retcode))
+           {
+            g_recoveryReady=false;
+            g_accountRiskIntegrityLock=true;
+            PrintFormat("FLIPDEMON ASYNC EXECUTION: conflicting request response request_id=%I64u; new entries locked.",
+                        result.request_id);
+           }
+         else if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON ASYNC EXECUTION: request_id=%I64u order=%I64u retcode=%u correlated; fill remains unconfirmed.",
+                        result.request_id,result.order,result.retcode);
+        }
      }
    else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0)
      {
