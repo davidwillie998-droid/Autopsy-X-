@@ -108,5 +108,16 @@ class AdaptiveSizingPolicyTests(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+    def test_mql5_risk_sizing_uses_explicit_candidate_symbol(self):
+        from pathlib import Path
+        source = Path("MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8")
+        start = source.index("CalculateLotSize(const string symbol")
+        end = source.index("//--- daily loss limit", start)
+        sizing = source[start:end]
+        self.assertIn("OrderCalcProfit(orderType,symbol,1.0", sizing)
+        self.assertIn("OrderCalcProfit(orderType,symbol,lots", sizing)
+        self.assertNotIn("OrderCalcProfit(orderType,_Symbol", sizing)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
