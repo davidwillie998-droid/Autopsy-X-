@@ -112,5 +112,13 @@ class PortfolioIntelligenceSourceContractTests(unittest.TestCase):
         self.assertLess(scan, account_risk)
 
 
+    def test_restart_recovery_has_no_fixed_position_record_ceiling(self):
+        recovery = (ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh").read_text(encoding="utf-8")
+        self.assertIn("SAxOpenSetupRecord m_records[];", recovery)
+        self.assertIn("ArrayResize(m_records,m_count+1)", recovery)
+        self.assertIn("SAxOpenSetupRecord snapshot[];", recovery)
+        self.assertNotIn("AX_RECOVERY_MAX_ENTRIES", recovery)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
