@@ -31,6 +31,7 @@
 #include <AutopsyX/OptimalExecution.mqh> // Almgren-Chriss schedule analytics; not connected to order routing.
 #include <AutopsyX/Microstructure.mqh>
 #include <AutopsyX/HawkesEventIntensity.mqh>
+#include <AutopsyX/HawkesEventJournal.mqh> // Per-symbol/session Hawkes observations; research only.
 #include <AutopsyX/Liquidity.mqh>
 #include <AutopsyX/Regime.mqh>
 #include <AutopsyX/MacroRegime.mqh>
@@ -551,6 +552,7 @@ CMomentumEngine       g_mom;
 CMicrostructureEngine g_micro;
 CHawkesEventIntensityEngine g_hawkesEventIntensity;
 SAxHawkesSnapshot g_hawkesSnapshot;
+CHawkesEventJournal g_hawkesEventJournal;
 CLiquidityEngine      g_liq;
 CRegimeEngine         g_regime;
 CRegimeEngine         g_regimeHtf;
@@ -7077,6 +7079,8 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize market data for ",_Symbol);
       return(INIT_FAILED);
      }
+   if(!g_hawkesEventJournal.Init(_Symbol,true))
+      PrintFormat("AUTOPSY X HAWKES: journal unavailable (%s); estimator remains observational in memory.",g_hawkesEventJournal.LastError());
 
    // Research-only Hawkes calibration. Invalid parameters disable this estimator,
    // but never alter trading initialization or grant it execution authority.
@@ -7783,6 +7787,7 @@ int OnInit(void)
 
 void OnDeinit(const int reason)
   {
+   g_hawkesEventJournal.Deinit();
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
    g_accountFlip.Deinit();
@@ -8208,6 +8213,7 @@ void AxProcessTick(void)
    // Observational Hawkes update. This consumes the accepted tick only and has no execution authority.
    g_hawkesEventIntensity.Update(g_md);
    g_hawkesEventIntensity.Snapshot(g_hawkesSnapshot);
+   g_hawkesEventJournal.Record(g_hawkesSnapshot);
 
    // Capture every valid accepted tick before downstream integrity/risk gates can return early.
    // The decision snapshot is attached later if this tick reaches score evaluation.
