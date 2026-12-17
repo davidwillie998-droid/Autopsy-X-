@@ -18,6 +18,7 @@ private:
    int               m_maxRetries;
    int               m_retryDelayMs;
    ulong             m_magic;
+   int               m_deviationPts;
 
    bool              RetryableRetcode(const uint code) const
      {
@@ -39,7 +40,7 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; }
+                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; m_deviationPts=0; }
 
    void              Init(const string symbol,const ulong magic,const int deviationPts,const int maxRetries=2)
      {
@@ -47,6 +48,7 @@ public:
       m_magic = magic;
       m_trade.SetExpertMagicNumber(magic);
       m_trade.SetDeviationInPoints(deviationPts);
+      m_deviationPts=deviationPts;
       m_trade.SetTypeFilling(DetectFillingMode(symbol));
       m_trade.SetAsyncMode(false);
       m_maxRetries = maxRetries;
@@ -58,6 +60,77 @@ public:
    void              SetDeviationPoints(const int deviationPts)
      {
       m_trade.SetDeviationInPoints(deviationPts);
+      m_deviationPts=deviationPts;
+     }
+
+   // Submit a market request through MT5's asynchronous trade API. A true return
+   // means only that the terminal accepted the request for dispatch. It is NOT a
+   // fill confirmation. The caller must persist the campaign intent first, retain
+   // requestIdOut, and wait for OnTradeTransaction plus broker-position reconciliation.
+   // No automatic retry is permitted here: a timeout or lost callback must be resolved
+   // against the durable intent and broker history before another order can be sent.
+   bool              SubmitMarketAsync(const string symbol,const ENUM_AX_DIR dir,const double lots,
+                                       const double slPrice,const double tpPrice,const string comment,
+                                       ulong &requestIdOut,ulong &orderTicketOut,uint &retcodeOut,
+                                       string &errorReason)
+     {
+      requestIdOut=0;
+      orderTicketOut=0;
+      retcodeOut=0;
+      errorReason="";
+      if(symbol=="" || dir==AX_DIR_NONE || !MathIsValidNumber(lots) || lots<=0.0)
+        {
+         errorReason="ASYNC_INVALID_SYMBOL_DIRECTION_OR_VOLUME";
+         return(false);
+        }
+      if(!SymbolSelect(symbol,true))
+        {
+         errorReason=StringFormat("ASYNC_SYMBOL_SELECTION_FAILED: %s",symbol);
+         return(false);
+        }
+      double bid=SymbolInfoDouble(symbol,SYMBOL_BID);
+      double ask=SymbolInfoDouble(symbol,SYMBOL_ASK);
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) || bid<=0.0 || ask<=0.0 || ask<bid)
+        {
+         errorReason="ASYNC_MARKET_QUOTE_UNAVAILABLE";
+         return(false);
+        }
+
+      MqlTradeRequest request={};
+      MqlTradeResult result={};
+      request.action=TRADE_ACTION_DEAL;
+      request.magic=m_magic;
+      request.symbol=symbol;
+      request.volume=lots;
+      request.type=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+      request.price=(dir==AX_DIR_BUY)?ask:bid;
+      request.sl=slPrice;
+      request.tp=tpPrice;
+      request.deviation=(ulong)MathMax(0,m_deviationPts);
+      request.type_filling=DetectFillingMode(symbol);
+      request.type_time=ORDER_TIME_GTC;
+      request.comment=comment;
+
+      ResetLastError();
+      bool dispatched=OrderSendAsync(request,result);
+      retcodeOut=result.retcode;
+      orderTicketOut=result.order;
+      requestIdOut=result.request_id;
+      if(!dispatched)
+        {
+         errorReason=StringFormat("ASYNC_DISPATCH_FAILED: terminal_error=%d retcode=%u",
+                                  GetLastError(),result.retcode);
+         return(false);
+        }
+      if(requestIdOut==0)
+        {
+         // The terminal reported dispatch but supplied no correlation key. Treat this
+         // as ambiguous, not rejected. The pre-order intent must remain unresolved.
+         errorReason=StringFormat("ASYNC_DISPATCH_AMBIGUOUS_NO_REQUEST_ID: retcode=%u order=%I64u",
+                                  result.retcode,result.order);
+         return(false);
+        }
+      return(true);
      }
 
    //--- confirm actual open position matches expectation; never trust the send() return alone ---
