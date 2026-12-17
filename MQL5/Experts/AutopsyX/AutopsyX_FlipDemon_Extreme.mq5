@@ -981,7 +981,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    double opportunityMultiplier = (score.action==dir) ?
                                   AxClampD(score.confidence,0.0,100.0)/confidenceThreshold : 0.0;
    SAxRiskSizingDecision sizingDecision;
-   double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,
+   double lots = g_risk.CalculateLotSize(_Symbol,g_md,intendedPrice,slPrice,dir,
                                          opportunityMultiplier,sizingDecision);
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f base=%.2f%% opportunity=%.3f effective=%.2f%% budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.baseRiskPercent,sizingDecision.opportunityMultiplier,sizingDecision.effectiveRiskPercent,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
 
