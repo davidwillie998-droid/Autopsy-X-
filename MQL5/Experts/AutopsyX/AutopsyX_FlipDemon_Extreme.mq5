@@ -25,6 +25,7 @@
 #include <AutopsyX/AntiChop.mqh>
 #include <AutopsyX/RiskEngine.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
+#include <AutopsyX/PortfolioIntelligence.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
 #include <AutopsyX/EntryEngine.mqh>
 #include <AutopsyX/ExecutionEngine.mqh>
@@ -224,6 +225,7 @@ CFlipEngine           g_flip;
 CAntiChopEngine       g_chop;
 CRiskEngine           g_risk;
 CAccountRiskCalculator g_accountRisk;
+CPortfolioIntelligence g_portfolioIntelligence;
 CAccountRiskCoordinator g_accountRiskCoordinator;
 CDistributedRiskCoordinator g_distributedRiskCoordinator;
 CEmergencyControls    g_emergency;
@@ -1119,6 +1121,33 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      {
       if(InpVerboseLogging) Print("FLIPDEMON: account risk mutex busy; this entry attempt is rejected.");
       return(false);
+     }
+
+   // Currency-factor portfolio observation runs under the account mutex, after
+   // sizing and before the final monetary stop-risk decision. It reports net and
+   // gross currency exposure across broker positions, pending remainders and this
+   // candidate. It does not impose a fixed lot, count, direction or percentage cap.
+   SAxPortfolioExposureSnapshot portfolioSnapshot;
+   if(!g_portfolioIntelligence.Scan(_Symbol,dir,lots,portfolioSnapshot))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PORTFOLIO INTELLIGENCE: scan failed; entry blocked (%s).",
+                  portfolioSnapshot.failureReason);
+      return(false);
+     }
+   if(InpVerboseLogging)
+     {
+      PrintFormat("FLIPDEMON PORTFOLIO: positions=%d pending=%d included=%d unsupported=%d invalid=%d currencies=%d fxCoverage=%s",
+                  portfolioSnapshot.positionCount,portfolioSnapshot.pendingOrderCount,
+                  portfolioSnapshot.instrumentsIncluded,portfolioSnapshot.unsupportedInstruments,
+                  portfolioSnapshot.invalidInstruments,portfolioSnapshot.currencyCount,
+                  portfolioSnapshot.fxCoverageComplete?"COMPLETE":"PARTIAL");
+      for(int currencyIndex=0;currencyIndex<portfolioSnapshot.currencyCount;currencyIndex++)
+         PrintFormat("FLIPDEMON CURRENCY EXPOSURE: %s net_units=%.2f gross_units=%.2f contributors=%d",
+                     portfolioSnapshot.currency[currencyIndex],
+                     portfolioSnapshot.netUnits[currencyIndex],
+                     portfolioSnapshot.grossUnits[currencyIndex],
+                     portfolioSnapshot.contributorCount[currencyIndex]);
      }
 
    // Final account-wide monetary-risk scan immediately before order submission.
