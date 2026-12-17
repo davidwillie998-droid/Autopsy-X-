@@ -202,10 +202,11 @@ require("rec.dealIdOut=lastDealTicket;" in ea and "rec.positionIdentifier = g_po
 require("struct SAxRiskSizingDecision" in risk
         and "rejectionReason" in risk and "projectedRiskPercent" in risk,
         "risk engine exposes an auditable sizing decision and explicit rejection reason")
-require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
-        and "OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk,
+require("OrderCalcProfit(orderType,symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
+        and "OrderCalcProfit(orderType,symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk
+        and "CalculateLotSize(const string symbol" in risk,
         "one-lot and normalized-volume stop risk use broker-aware profit calculations")
-require("CalculateLotSize(g_md,intendedPrice,slPrice,dir," in ea
+require("CalculateLotSize(_Symbol,g_md,intendedPrice,slPrice,dir," in ea
         and "opportunityMultiplier,sizingDecision)" in ea
         and "sizingDecision.opportunityMultiplier" in ea
         and "sizingDecision.effectiveRiskPercent" in ea
