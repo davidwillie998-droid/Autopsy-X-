@@ -91,7 +91,7 @@ class Day23MomentumContractTests(unittest.TestCase):
 
     def test_normalized_momentum_reference_is_finite(self):
         # Deterministic geometric price path with a mild positive drift.
-        closes = [100.0 * math.exp(-0.0004 * i) for i in range(61)]
+        closes = [100.0 * math.exp(-0.0004 * i + 0.0002 * math.sin(i)) for i in range(61)]
         score = normalized_log_momentum(closes, 20)
         self.assertTrue(math.isfinite(score))
         self.assertGreater(score, 0.0)
