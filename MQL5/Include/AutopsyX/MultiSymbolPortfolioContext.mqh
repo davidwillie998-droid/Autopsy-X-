@@ -26,6 +26,14 @@ struct SAxPortfolioSymbolSnapshot
    double bid;
    double ask;
    double spreadPoints;
+   bool   timeSeriesMomentumAvailable;
+   ENUM_AX_DIR timeSeriesMomentumDirection;
+   double timeSeriesMomentumShortZ;
+   double timeSeriesMomentumMediumZ;
+   double timeSeriesMomentumLongZ;
+   double timeSeriesMomentumDecay;
+   double timeSeriesMomentumConsistency;
+   string timeSeriesMomentumReason;
    string failureReason;
   };
 
@@ -240,6 +248,14 @@ public:
       snapshot.bid=0.0;
       snapshot.ask=0.0;
       snapshot.spreadPoints=0.0;
+      snapshot.timeSeriesMomentumAvailable=false;
+      snapshot.timeSeriesMomentumDirection=AX_DIR_NONE;
+      snapshot.timeSeriesMomentumShortZ=0.0;
+      snapshot.timeSeriesMomentumMediumZ=0.0;
+      snapshot.timeSeriesMomentumLongZ=0.0;
+      snapshot.timeSeriesMomentumDecay=0.0;
+      snapshot.timeSeriesMomentumConsistency=0.0;
+      snapshot.timeSeriesMomentumReason="INVALID_SYMBOL_INDEX";
       snapshot.failureReason="INVALID_SYMBOL_INDEX";
       if(index<0 || index>=m_count) return(false);
       snapshot.symbol=m_symbols[index];
@@ -253,6 +269,14 @@ public:
       snapshot.bid=m_contexts[index].Bid();
       snapshot.ask=m_contexts[index].Ask();
       snapshot.spreadPoints=m_contexts[index].SpreadPoints();
+      snapshot.timeSeriesMomentumAvailable=m_contexts[index].TimeSeriesMomentumAvailable();
+      snapshot.timeSeriesMomentumDirection=m_contexts[index].TimeSeriesMomentumDirection();
+      snapshot.timeSeriesMomentumShortZ=m_contexts[index].TimeSeriesMomentumShortZ();
+      snapshot.timeSeriesMomentumMediumZ=m_contexts[index].TimeSeriesMomentumMediumZ();
+      snapshot.timeSeriesMomentumLongZ=m_contexts[index].TimeSeriesMomentumLongZ();
+      snapshot.timeSeriesMomentumDecay=m_contexts[index].TimeSeriesMomentumDecay();
+      snapshot.timeSeriesMomentumConsistency=m_contexts[index].TimeSeriesMomentumConsistency();
+      snapshot.timeSeriesMomentumReason=m_contexts[index].TimeSeriesMomentumReason();
       snapshot.failureReason=m_contexts[index].FailureReason();
       return(true);
      }
