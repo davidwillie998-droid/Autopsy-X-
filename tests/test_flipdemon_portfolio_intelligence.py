@@ -89,7 +89,7 @@ class PortfolioIntelligenceSourceContractTests(unittest.TestCase):
 
     def test_unsupported_instruments_are_reported_not_silently_zeroed(self):
         self.assertIn("snapshot.unsupportedInstruments++", self.module)
-        self.assertIn("snapshot.fxCoverageComplete=false", self.module)
+        self.assertIn("snapshot.factorCoverageComplete=false", self.module)
         self.assertIn("Unsupported non-FX instruments are reported, not vetoed", self.module)
 
     def test_no_fixed_position_or_percentage_limit_is_added(self):
