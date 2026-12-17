@@ -140,6 +140,17 @@ input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Complete
 input int InpPortfolioCorrelationLookback = 64; // Historical bars requested per instrument
 input int InpPortfolioCorrelationMinimumSamples = 32; // Minimum timestamp-matched returns required
 input bool          InpEnableMarketSnapshots = true; // Export timestamped market/decision rows for deterministic replay; observational only
+input group "=== HAWKES EVENT INTENSITY (RESEARCH ONLY) ===";
+input double InpHawkesMuBuy = 0.05; // Background upward-event intensity, events/second
+input double InpHawkesMuSell = 0.05; // Background downward-event intensity, events/second
+input double InpHawkesAlphaBuyBuy = 0.12; // Up event excitation of up-event intensity
+input double InpHawkesAlphaBuySell = 0.04; // Down event excitation of up-event intensity
+input double InpHawkesAlphaSellBuy = 0.04; // Up event excitation of down-event intensity
+input double InpHawkesAlphaSellSell = 0.12; // Down event excitation of down-event intensity
+input double InpHawkesBeta = 1.0; // Exponential excitation decay, inverse seconds
+input int InpHawkesMinimumEvents = 30; // Minimum classified events before snapshot is marked ready
+input int InpHawkesMaximumAgeMs = 10000; // Stale snapshot limit
+input double InpHawkesMinimumMovePoints = 0.0; // Optional displacement threshold; zero uses accepted tick direction
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Strategy aggression only; never a fixed risk percentage
 input ENUM_AX_MARGIN_PROFILE InpMarginProfile = AX_MARGIN_MEDIUM; // Independent account margin utilisation profile
 input group "=== MARKET-CLASS EXECUTION POLICY ===";
@@ -7066,6 +7077,15 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize market data for ",_Symbol);
       return(INIT_FAILED);
      }
+
+   // Research-only Hawkes calibration. Invalid parameters disable this estimator,
+   // but never alter trading initialization or grant it execution authority.
+   if(!g_hawkesEventIntensity.Configure(InpHawkesMuBuy,InpHawkesMuSell,
+         InpHawkesAlphaBuyBuy,InpHawkesAlphaBuySell,
+         InpHawkesAlphaSellBuy,InpHawkesAlphaSellSell,
+         InpHawkesBeta,InpHawkesMinimumEvents,
+         (long)InpHawkesMaximumAgeMs,InpHawkesMinimumMovePoints))
+      Print("AUTOPSY X HAWKES: invalid research parameters; event-intensity estimator remains unavailable.");
    string portfolioSymbols=InpPortfolioSymbols;
    if(StringLen(portfolioSymbols)==0) portfolioSymbols=_Symbol;
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
