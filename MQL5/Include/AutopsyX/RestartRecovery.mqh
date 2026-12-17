@@ -43,7 +43,6 @@
 #define AX_RESTARTRECOVERY_MQH
 #include "Defs.mqh"
 
-#define AX_RECOVERY_MAX_ENTRIES 64
 #define AX_RECOVERY_FIELD_COUNT 6
 
 struct SAxOpenSetupRecord
@@ -60,7 +59,7 @@ class CRestartRecovery
   {
 private:
    string             m_fileName;
-   SAxOpenSetupRecord m_records[AX_RECOVERY_MAX_ENTRIES];
+   SAxOpenSetupRecord m_records[];
    int                m_count;
    bool               m_persistOk; // false if the last write attempt failed - exposed so the caller
                                     // can know the registry is not actually being saved right now,
@@ -128,12 +127,13 @@ private:
      }
 
 public:
-                      CRestartRecovery(void) { m_count=0; m_persistOk=false; }
+                      CRestartRecovery(void) { ArrayResize(m_records,0); m_count=0; m_persistOk=false; }
 
    bool               Init(const string eaName,const string symbol,const ulong magic)
      {
       m_fileName = StringFormat("%s_%s_%s_OpenSetups_v2.csv",eaName,symbol,IntegerToString((long)magic));
       m_count=0;
+      if(ArrayResize(m_records,0)!=0) return(false);
 
       // Fail closed on an existing registry that cannot be read. The previous implementation
       // treated every FileOpen failure as "no registry" and immediately rewrote an empty file,
@@ -159,14 +159,6 @@ public:
         {
          string line = FileReadString(readHandle);
          if(StringLen(line)==0) continue;
-
-         if(m_count>=AX_RECOVERY_MAX_ENTRIES)
-           {
-            PrintFormat("FLIPDEMON RECOVERY ERROR: registry exceeds capacity (%d); refusing to truncate or overwrite it.",
-                        AX_RECOVERY_MAX_ENTRIES);
-            registryValid=false;
-            break;
-           }
 
          string fields[];
          int n = StringSplit(line,'|',fields);
@@ -202,6 +194,12 @@ public:
            }
          if(!registryValid) break;
 
+         if(ArrayResize(m_records,m_count+1)!=m_count+1)
+           {
+            Print("FLIPDEMON RECOVERY ERROR: cannot allocate registry record; refusing to truncate or overwrite the file.");
+            registryValid=false;
+            break;
+           }
          m_records[m_count].ticket    = (ulong)ticketLong;
          m_records[m_count].positionIdentifier = (ulong)positionIdLong;
          m_records[m_count].setupId   = fields[2];
@@ -250,15 +248,13 @@ public:
             return(false);
            }
 
-      if(m_count>=AX_RECOVERY_MAX_ENTRIES)
+      int previousCount=m_count;
+      if(ArrayResize(m_records,m_count+1)!=m_count+1)
         {
-         PrintFormat("FLIPDEMON RECOVERY ERROR: registry capacity %d reached; refusing new record.",
-                     AX_RECOVERY_MAX_ENTRIES);
          m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: cannot allocate open-setup record; entry remains blocked.");
          return(false);
         }
-
-      int previousCount=m_count;
       m_records[m_count].ticket=ticket; m_records[m_count].positionIdentifier=positionIdentifier; m_records[m_count].setupId=setupId;
       m_records[m_count].symbol=symbol; m_records[m_count].dir=dir; m_records[m_count].entryTime=entryTime;
       m_count++;
@@ -282,11 +278,24 @@ public:
       SAxOpenSetupRecord removed=m_records[found];
       for(int i=found;i<m_count-1;i++) m_records[i]=m_records[i+1];
       m_count--;
+      if(ArrayResize(m_records,m_count)!=m_count)
+        {
+         m_count++;
+         m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: cannot resize registry after removal; persistence state is uncertain.");
+         return(false);
+        }
 
       if(RewriteFile()) return(true);
 
       // Preserve the in-memory record if the disk update failed. This may leave a stale
       // record on disk, but it is safer than pretending removal was persisted.
+      if(ArrayResize(m_records,m_count+1)!=m_count+1)
+        {
+         m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: cannot restore in-memory registry after failed removal write.");
+         return(false);
+        }
       for(int i=m_count;i>found;i--) m_records[i]=m_records[i-1];
       m_records[found]=removed;
       m_count++;
@@ -351,8 +360,14 @@ public:
 
       //--- pass 2: every registry entry with no matching real position - the position closed while ---
       //--- this EA was offline. Removed from memory only here; ONE rewrite happens after the loop. ---
-      SAxOpenSetupRecord snapshot[AX_RECOVERY_MAX_ENTRIES];
+      SAxOpenSetupRecord snapshot[];
       int previousCount=m_count;
+      if(ArrayResize(snapshot,previousCount)!=previousCount)
+        {
+         m_persistOk=false;
+         Print("FLIPDEMON RECOVERY ERROR: cannot allocate reconciliation snapshot; registry left unchanged.");
+         return;
+        }
       for(int i=0;i<previousCount;i++) snapshot[i]=m_records[i];
 
       bool anyRemoved=false;
@@ -394,8 +409,16 @@ public:
         {
          // The broker reconciliation succeeded, but the updated registry did not persist.
          // Restore the in-memory snapshot and keep entries disabled until persistence recovers.
-         m_count=previousCount;
-         for(int i=0;i<previousCount;i++) m_records[i]=snapshot[i];
+         if(ArrayResize(m_records,previousCount)==previousCount)
+           {
+            m_count=previousCount;
+            for(int i=0;i<previousCount;i++) m_records[i]=snapshot[i];
+           }
+         else
+           {
+            m_count=0;
+            ArrayResize(m_records,0);
+           }
          m_persistOk=false;
          staleRemovedOut=0;
          Print("FLIPDEMON RECOVERY ERROR: stale-record cleanup was not persisted; original registry restored in memory.");
@@ -413,6 +436,11 @@ private:
       if(idx<0) return(false);
       for(int i=idx;i<m_count-1;i++) m_records[i]=m_records[i+1];
       m_count--;
+      if(ArrayResize(m_records,m_count)!=m_count)
+        {
+         m_count++;
+         return(false);
+        }
       return(true);
      }
   };
