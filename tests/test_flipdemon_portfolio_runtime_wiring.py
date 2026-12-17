@@ -93,8 +93,9 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
-        self.assertIn("AxRetryPendingPartialClose();", EA)
+        self.assertNotIn("AxRetryPendingPartialClose", EA)
         self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
+        self.assertNotIn("g_exec.ClosePartial(", EA)
 
     def test_trailing_stop_execution_is_not_enabled(self):
         self.assertNotIn("InpUseTrailing", EA)

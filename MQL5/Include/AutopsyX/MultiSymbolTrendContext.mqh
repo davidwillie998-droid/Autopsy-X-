@@ -14,6 +14,7 @@
 #include "H4TrendBreakoutEngine.mqh"
 #include "PrecisionEntryEngine.mqh"
 #include "Momentum.mqh"
+#include "TimeSeriesMomentum.mqh"
 #include "Microstructure.mqh"
 #include "Liquidity.mqh"
 #include "Regime.mqh"
@@ -33,6 +34,8 @@ private:
    CH4TrendBreakoutEngine       m_h4;
    CPrecisionEntryEngine        m_precision;
    CMomentumEngine              m_momentum;
+   CTimeSeriesMomentumEngine    m_timeSeriesMomentum;
+   bool                          m_timeSeriesMomentumReady;
    CMicrostructureEngine         m_microstructure;
    CLiquidityEngine              m_liquidity;
    CRegimeEngine                 m_regime;
@@ -73,6 +76,7 @@ public:
       m_liquidityReady=false;
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
+      m_timeSeriesMomentumReady=false;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -110,6 +114,13 @@ public:
                                          precisionCloseLocation);
       m_regimeTimeframe=regimeTimeframe;
       m_minConfidenceToEnter=minConfidenceToEnter;
+      // Each symbol estimates its own completed-bar momentum and volatility.
+      if(!m_timeSeriesMomentum.Init(m_symbol,regimeTimeframe,0.20))
+        {
+         m_failureReason="TIME_SERIES_MOMENTUM_INIT_FAILED";
+         return(false);
+        }
+      m_timeSeriesMomentumReady=false;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
       // Symbol-owned advanced trend evidence. Use completed H1 bars and the
@@ -155,6 +166,8 @@ public:
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
+      m_timeSeriesMomentum.Release();
+      m_timeSeriesMomentumReady=false;
       m_momentum.Clear();
       m_microstructure.Clear();
       m_lastSignalBar=0;
@@ -172,6 +185,7 @@ public:
      {
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
+      m_timeSeriesMomentumReady=m_timeSeriesMomentum.Update(force);
       datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
       if(advancedBar>0 &&
          (force || advancedBar!=m_lastAdvancedTrendBar || !m_advancedTrendReady))
@@ -254,9 +268,27 @@ public:
       score=m_score;
       return(m_initialized && m_signalReady);
      }
+   bool TimeSeriesMomentumAvailable(void) const { return(m_timeSeriesMomentumReady); }
+   ENUM_AX_DIR TimeSeriesMomentumDirection(void) const
+     { return(m_timeSeriesMomentum.Direction()); }
+   double TimeSeriesMomentumShortZ(void) const
+     { return(m_timeSeriesMomentum.ShortNormalizedMomentum()); }
+   double TimeSeriesMomentumMediumZ(void) const
+     { return(m_timeSeriesMomentum.MediumNormalizedMomentum()); }
+   double TimeSeriesMomentumLongZ(void) const
+     { return(m_timeSeriesMomentum.LongNormalizedMomentum()); }
+   double TimeSeriesMomentumDecay(void) const
+     { return(m_timeSeriesMomentum.MomentumDecay()); }
+   double TimeSeriesMomentumConsistency(void) const
+     { return(m_timeSeriesMomentum.DirectionalConsistency()); }
+   string TimeSeriesMomentumReason(void) const
+     { return(m_timeSeriesMomentum.Reason()); }
    bool SignalAllowsDirection(const ENUM_AX_DIR direction) const
      {
       if(!m_initialized || !m_signalReady || !AllowsDirection(direction))
+         return(false);
+      // Two-of-three completed-bar horizons must agree with the candidate.
+      if(!m_timeSeriesMomentumReady || !m_timeSeriesMomentum.AllowsDirection(direction))
          return(false);
       return(m_score.action==direction &&
              m_score.confidence>=m_minConfidenceToEnter);
