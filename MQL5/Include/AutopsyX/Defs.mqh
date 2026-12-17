@@ -11,7 +11,7 @@ enum ENUM_AX_MODE
   {
    AX_MODE_NORMAL = 0,      // 0.5% risk per trade
    AX_MODE_AGGRESSIVE = 1,  // 1.0% risk per trade
-   AX_MODE_EXTREME = 2      // up to 2.0% risk per trade (configurable)
+   AX_MODE_EXTREME = 2      // user-configured baseline sizing input, not a percentage ceiling
   };
 
 //--- Trade direction ---------------------------------------------------------
@@ -56,15 +56,12 @@ enum ENUM_AX_EXIT_REASON
    AX_EXIT_MOMENTUM_COLLAPSE,
    AX_EXIT_OPPOSITE_SIGNAL,
    AX_EXIT_MICROSTRUCTURE_REVERSAL,
-   AX_EXIT_MAX_HOLD_TIME,
    AX_EXIT_SPREAD_ABNORMAL,
    AX_EXIT_EXECUTION_QUALITY,
    AX_EXIT_RISK_SHUTDOWN,
    AX_EXIT_FLIP,
    AX_EXIT_MANUAL_KILL,
-   AX_EXIT_BREAKEVEN_STOP,
-   AX_EXIT_TRAIL_STOP,
-   AX_EXIT_VWAP_TREND_FLIP    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
+   AX_EXIT_VWAP_TREND_FLIP = 14    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
                                // wrong side of VWAP from the position's own direction; only armed
                                // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
   };
@@ -396,8 +393,7 @@ struct SAxTradeRecord
    double              netProfit;
    ENUM_AX_TRADE_CLASS tradeClass;
    int                 flipSeq;          // 0 = not a flip result, >0 = flip generation number
-   bool                isPartial;        // true = a scale-out slice, not a full trade outcome -
-                                          // excluded from win/loss and adaptive-tuning statistics
+   bool                isPartial;        // legacy journal compatibility only; new runtime records are always false
 
    //--- Adaptive Flip Engine readings AT ENTRY TIME - carried through so the autopsy CSV shows ---
    //--- why AFE allowed/scaled this specific trade, not just what happened to it afterward ---
@@ -549,14 +545,11 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_MOMENTUM_COLLAPSE:       return("MOMENTUM_COLLAPSE");
       case AX_EXIT_OPPOSITE_SIGNAL:         return("OPPOSITE_SIGNAL");
       case AX_EXIT_MICROSTRUCTURE_REVERSAL: return("MICROSTRUCTURE_REVERSAL");
-      case AX_EXIT_MAX_HOLD_TIME:           return("MAX_HOLD_TIME");
       case AX_EXIT_SPREAD_ABNORMAL:         return("SPREAD_ABNORMAL");
       case AX_EXIT_EXECUTION_QUALITY:       return("EXECUTION_QUALITY");
       case AX_EXIT_RISK_SHUTDOWN:           return("RISK_SHUTDOWN");
       case AX_EXIT_FLIP:                    return("FLIP");
       case AX_EXIT_MANUAL_KILL:             return("MANUAL_KILL");
-      case AX_EXIT_BREAKEVEN_STOP:          return("BREAKEVEN_STOP");
-      case AX_EXIT_TRAIL_STOP:              return("TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
      }
    return("NONE");
@@ -831,10 +824,7 @@ struct SAxPositionState
    double         lots;
    double         initialSlPrice;
    double         initialTpPrice;
-   double         originalSlPrice;      // initialSlPrice as placed at entry - NEVER mutated by
-                                         // break-even/trailing, so R-multiple triggers (partial
-                                         // take-profit) always measure against the true original risk
-   bool           breakEvenDone;
+   double         originalSlPrice;      // original protective stop as placed at entry, retained for R-multiple attribution
    double         bestFavorablePrice;   // best price reached in favor of the position
    double         mfeCurrency;
    double         maeCurrency;
@@ -847,12 +837,9 @@ struct SAxPositionState
    double         entrySlippagePts;
    int            flipSeq;
    bool           active;
-   int            modifyFailCount;      // consecutive failed SL/TP modify attempts on this position -
                                          // forces an execution-quality exit past a threshold, since a
                                          // position whose stops can't be reliably managed is unsafe to hold
-   bool           partialTaken;         // true once the scale-out partial close has fired
-   ulong          lastAccountedDealTicket; // highest deal ticket already reflected in a recorded
-                                            // trade (full or partial). Filtering by ticket rather
+   ulong          lastAccountedDealTicket; // highest deal ticket already reflected in the full-close record. Filtering by ticket rather
                                             // than time avoids same-second collisions - MT5 deal
                                             // time has only 1-second resolution, but deal tickets
                                             // are strictly increasing in chronological order.

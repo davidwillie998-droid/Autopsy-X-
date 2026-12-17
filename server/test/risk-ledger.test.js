@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openRiskLedger, RiskLedgerError } from '../risk-ledger.js';
 
 function fixture(options = {}) {
@@ -34,12 +35,11 @@ test('requires a fresh broker snapshot before any reservation', () => {
   } finally { f.close(); }
 });
 
-test('reconciles broker risk and derives the immutable 2% equity cap server-side', () => {
+test('reconciles and reports broker risk without imposing a fixed account percentage cap', () => {
   const f = fixture();
   try {
-    const result = f.ledger.reconcile({ ...f.base, existingRiskMoney: 30 });
-    assert.equal(result.hardCapMoney, 200);
-    assert.equal(result.withinCap, true);
+    const result = f.ledger.reconcile({ ...f.base, existingRiskMoney: 300 });
+    assert.equal(result.brokerRiskMoney, 300);
   } finally { f.close(); }
 });
 
@@ -54,15 +54,17 @@ test('rejects stale and out-of-order broker snapshots', () => {
   } finally { f.close(); }
 });
 
-test('atomically counts broker exposure and every active reservation against 2%', () => {
+test('atomically records broker exposure and active reservations without a fixed aggregate ceiling', () => {
   const f = fixture();
   try {
-    f.ledger.reconcile({ ...f.base, existingRiskMoney: 50 });
+    f.ledger.reconcile({ ...f.base, existingRiskMoney: 500 });
     const first = f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
       idempotencyKey: 'entry-00000001', riskMoney: 100 });
     assert.equal(first.ok, true);
-    expectCode(() => f.ledger.reserve({ ...f.base, instanceId: 'terminal-b',
-      idempotencyKey: 'entry-00000002', riskMoney: 51 }), 'ACCOUNT_RISK_BUDGET_EXCEEDED');
+    const second = f.ledger.reserve({ ...f.base, instanceId: 'terminal-b',
+      idempotencyKey: 'entry-00000002', riskMoney: 510 });
+    assert.equal(second.ok, true);
+    assert.equal(second.totalReservedRiskMoney, 610);
   } finally { f.close(); }
 });
 
@@ -87,8 +89,9 @@ test('separate ledger connections share reservations through the same persistent
     f.ledger.reconcile(f.base);
     f.ledger.reserve({ ...f.base, instanceId: 'terminal-a',
       idempotencyKey: 'entry-00000001', riskMoney: 150 });
-    expectCode(() => second.reserve({ ...f.base, instanceId: 'terminal-b',
-      idempotencyKey: 'entry-00000002', riskMoney: 51 }), 'ACCOUNT_RISK_BUDGET_EXCEEDED');
+    const next = second.reserve({ ...f.base, instanceId: 'terminal-b',
+      idempotencyKey: 'entry-00000002', riskMoney: 510 });
+    assert.equal(next.ok, true);
   } finally { second.close(); f.close(); }
 });
 
@@ -124,7 +127,6 @@ test('settlement updates broker exposure and consumes its reservation in one tra
     const settled = f.ledger.settle({ ...f.base, snapshotAtMs: f.base.snapshotAtMs + 100,
       snapshotId: 'snapshot-0002', existingRiskMoney: 100, reservationId: reservation.reservationId, instanceId: 'terminal-a' });
     assert.equal(settled.settled, true);
-    assert.equal(settled.withinCap, true);
     expectCode(() => f.ledger.release({ ...f.base, reservationId: reservation.reservationId, instanceId: 'terminal-a' }),
       'RESERVATION_ALREADY_SETTLED');
   } finally { f.close(); }
@@ -141,7 +143,7 @@ test('settlement refuses to consume a reservation without a new post-fill broker
   } finally { f.close(); }
 });
 
-test('settlement reports an actual broker overrun instead of hiding it', () => {
+test('settlement reports actual broker exposure without applying a fixed percentage cap', () => {
   const f = fixture();
   try {
     f.ledger.reconcile(f.base);
@@ -150,7 +152,7 @@ test('settlement reports an actual broker overrun instead of hiding it', () => {
     f.setNow(f.base.snapshotAtMs + 100);
     const result = f.ledger.settle({ ...f.base, snapshotAtMs: f.base.snapshotAtMs + 100,
       snapshotId: 'snapshot-0002', existingRiskMoney: 205, reservationId: reservation.reservationId, instanceId: 'terminal-a' });
-    assert.equal(result.withinCap, false);
+    assert.equal(result.brokerRiskMoney, 205);
   } finally { f.close(); }
 });
 
@@ -191,12 +193,32 @@ test('expired reservations block new risk until a newer broker reconciliation re
   } finally { f.close(); }
 });
 
-test('a client cannot raise the server-calculated cap by supplying extra fields', () => {
-  const f = fixture();
+test('legacy SQLite fixed-risk column is removed during startup migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ax-risk-ledger-legacy-'));
+  const path = join(dir, 'risk.sqlite');
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    CREATE TABLE risk_account_snapshots (
+      account_key TEXT PRIMARY KEY,
+      login TEXT NOT NULL,
+      server TEXT NOT NULL,
+      equity REAL NOT NULL CHECK (equity > 0),
+      broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+      hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
+      snapshot_at_ms INTEGER NOT NULL,
+      snapshot_id TEXT NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+  `);
+  legacy.close();
+  const ledger = openRiskLedger(path);
+  const migrated = new DatabaseSync(path);
   try {
-    f.ledger.reconcile({ ...f.base, hardCapMoney: 999999 });
-    expectCode(() => f.ledger.reserve({ ...f.base, hardCapMoney: 999999,
-      instanceId: 'terminal-a', idempotencyKey: 'entry-00000001', riskMoney: 201 }),
-      'ACCOUNT_RISK_BUDGET_EXCEEDED');
-  } finally { f.close(); }
+    const columns = migrated.prepare('PRAGMA table_info(risk_account_snapshots)').all();
+    assert.equal(columns.some(column => column.name === 'hard_cap_money'), false);
+  } finally {
+    migrated.close();
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

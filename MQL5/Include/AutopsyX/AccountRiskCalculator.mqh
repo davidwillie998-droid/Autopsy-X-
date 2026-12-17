@@ -7,15 +7,12 @@
 #ifndef AX_ACCOUNTRISKCALCULATOR_MQH
 #define AX_ACCOUNTRISKCALCULATOR_MQH
 
-#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0
 
 struct SAxAccountRiskSnapshot
   {
    double equity;
    double existingRiskMoney;
    double existingRiskPercent;
-   double hardRiskBudgetMoney;
-   double remainingRiskBudgetMoney;
    int    positionCount;
    int    pendingOrderCount;
    bool   exposureKnown;
@@ -33,7 +30,6 @@ struct SAxAccountRiskDecision
    double   proposedRiskMoney;
    int      adverseSlippagePoints;
    double   worstCaseEntryPrice;
-   double   remainingRiskBudgetMoney;
    int      positionCount;
    int      pendingOrderCount;
    bool     approved;
@@ -196,14 +192,13 @@ private:
       if(FileSize(handle)==0)
          FileWrite(handle,"timestamp","login","server","equity","existing_risk_money",
                    "existing_risk_percent","proposed_risk_money","adverse_slippage_points",
-                   "worst_case_entry_price","remaining_budget_money","positions","pending_orders","decision","rejection_reason","calculation_error");
+                   "worst_case_entry_price","positions","pending_orders","decision","rejection_reason","calculation_error");
       FileSeek(handle,0,SEEK_END);
       uint written=FileWrite(handle,TimeToString(decision.evaluatedAt,TIME_DATE|TIME_SECONDS),
                               decision.login,decision.server,decision.equity,
                               decision.existingRiskMoney,decision.existingRiskPercent,
                               decision.proposedRiskMoney,decision.adverseSlippagePoints,
-                              decision.worstCaseEntryPrice,decision.remainingRiskBudgetMoney,
-                              decision.positionCount,decision.pendingOrderCount,
+                              decision.worstCaseEntryPrice,decision.positionCount,decision.pendingOrderCount,
                               decision.decision,decision.rejectionReason,decision.calculationError);
       FileFlush(handle);
       FileClose(handle);
@@ -218,7 +213,7 @@ private:
 public:
                      CAccountRiskCalculator(void)
      {
-      m_auditFile=StringFormat("FlipDemon_AccountRisk_%I64d.csv",
+      m_auditFile=StringFormat("FlipDemon_AccountRisk_v2_%I64d.csv",
                                AccountInfoInteger(ACCOUNT_LOGIN));
      }
 
@@ -227,8 +222,6 @@ public:
       snapshot.equity=AccountInfoDouble(ACCOUNT_EQUITY);
       snapshot.existingRiskMoney=0.0;
       snapshot.existingRiskPercent=0.0;
-      snapshot.hardRiskBudgetMoney=0.0;
-      snapshot.remainingRiskBudgetMoney=0.0;
       snapshot.positionCount=0;
       snapshot.pendingOrderCount=0;
       snapshot.exposureKnown=false;
@@ -239,7 +232,7 @@ public:
          snapshot.failureReason="INVALID_ACCOUNT_EQUITY";
          return(false);
         }
-      snapshot.hardRiskBudgetMoney=snapshot.equity*(AX_ACCOUNT_RISK_HARD_CAP_PCT/100.0);
+      // No fixed account-wide percentage ceiling. Aggregate stop risk is observed and reported only.
 
       bool hedging=(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
       string seenSymbols[];
@@ -305,8 +298,6 @@ public:
          return(false);
         }
       snapshot.existingRiskPercent=snapshot.existingRiskMoney/snapshot.equity*100.0;
-      snapshot.remainingRiskBudgetMoney=MathMax(0.0,
-                                         snapshot.hardRiskBudgetMoney-snapshot.existingRiskMoney);
       snapshot.exposureKnown=true;
       snapshot.failureReason="";
       return(true);
@@ -317,7 +308,6 @@ public:
    bool              Evaluate(const string symbol,const ENUM_AX_DIR direction,
                               const double volume,const double stopPrice,
                               const int maxAdverseSlippagePoints,
-                              const double perEntryRiskPercent,
                               SAxAccountRiskDecision &decision,string &reason) const
      {
       decision.evaluatedAt=TimeCurrent();
@@ -329,7 +319,6 @@ public:
       decision.proposedRiskMoney=0.0;
       decision.adverseSlippagePoints=maxAdverseSlippagePoints;
       decision.worstCaseEntryPrice=0.0;
-      decision.remainingRiskBudgetMoney=0.0;
       decision.positionCount=0;
       decision.pendingOrderCount=0;
       decision.approved=false;
@@ -349,16 +338,11 @@ public:
          decision.equity=snapshot.equity;
          decision.existingRiskMoney=snapshot.existingRiskMoney;
          decision.existingRiskPercent=snapshot.existingRiskPercent;
-         decision.remainingRiskBudgetMoney=snapshot.remainingRiskBudgetMoney;
          decision.positionCount=snapshot.positionCount;
          decision.pendingOrderCount=snapshot.pendingOrderCount;
 
          if(direction!=AX_DIR_BUY && direction!=AX_DIR_SELL)
             reason="INVALID_PROPOSED_DIRECTION";
-         else if(!ValidNumber(perEntryRiskPercent) || perEntryRiskPercent<=0.0)
-            reason="INVALID_PER_ENTRY_RISK_LIMIT";
-         else if(perEntryRiskPercent>AX_ACCOUNT_RISK_HARD_CAP_PCT)
-            reason="PER_ENTRY_RISK_LIMIT_EXCEEDS_ABSOLUTE_CAP";
          else
            {
             MqlTick tick;
@@ -390,14 +374,6 @@ public:
                      reason="PROPOSED_ORDER_RISK_UNKNOWN";
                      decision.calculationError=calcError;
                     }
-                  else if(snapshot.existingRiskMoney>snapshot.hardRiskBudgetMoney+0.01)
-                     reason="EXISTING_ACCOUNT_RISK_ALREADY_EXCEEDS_2_PERCENT";
-                  else if(decision.proposedRiskMoney>
-                          snapshot.equity*perEntryRiskPercent/100.0+0.01)
-                     reason="PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT";
-                  else if(snapshot.existingRiskMoney+decision.proposedRiskMoney>
-                          snapshot.hardRiskBudgetMoney+0.01)
-                     reason="PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP";
                  }
               }
            }
@@ -427,15 +403,13 @@ public:
       if(!decision.approved)
         {
          reason=decision.rejectionReason;
-         PrintFormat("FLIPDEMON ACCOUNT RISK BLOCK: %s existing=%.2f proposed=%.2f remaining=%.2f equity=%.2f",
-                     reason,decision.existingRiskMoney,decision.proposedRiskMoney,
-                     decision.remainingRiskBudgetMoney,decision.equity);
+         PrintFormat("FLIPDEMON ACCOUNT RISK BLOCK: %s existing=%.2f proposed=%.2f equity=%.2f",
+                     reason,decision.existingRiskMoney,decision.proposedRiskMoney,decision.equity);
          return(false);
         }
 
-      PrintFormat("FLIPDEMON ACCOUNT RISK APPROVED: existing=%.2f proposed=%.2f remaining=%.2f equity=%.2f",
-                  decision.existingRiskMoney,decision.proposedRiskMoney,
-                  decision.remainingRiskBudgetMoney,decision.equity);
+      PrintFormat("FLIPDEMON ACCOUNT RISK OBSERVED: existing=%.2f proposed=%.2f equity=%.2f",
+                  decision.existingRiskMoney,decision.proposedRiskMoney,decision.equity);
       return(true);
      }
   };

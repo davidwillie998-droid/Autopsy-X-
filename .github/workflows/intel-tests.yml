@@ -24,6 +24,9 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       AUTOPSYX_PG: "host=localhost port=5432 user=postgres"
+      # Enforce the branch-wide Phase 3C path fence only on its dedicated branch.
+      # Shared EA branches must not classify unrelated MQL5 commits as Phase 3C work.
+      AUTOPSYX_PHASE3C_SCOPE_ENFORCE: ${{ github.ref_name == 'ccr-dea9382c-vwhvi6' || github.head_ref == 'ccr-dea9382c-vwhvi6' }}
     defaults:
       run:
         working-directory: intel

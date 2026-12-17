@@ -145,6 +145,9 @@ public:
       int entryOk=0;
       double exitEffSum=0; int exitEffCount=0;
       double netProfitAll=0;
+      double dailyProfit=0.0;
+      MqlDateTime today;
+      TimeToStruct(TimeCurrent(),today);
 
       for(int i=0;i<n;i++)
         {
@@ -154,6 +157,10 @@ public:
          // every record moves real money - reflected in net P&L and the drawdown curve
          // regardless of whether it's a full close or a scale-out slice
          netProfitAll += r.netProfit;
+         MqlDateTime closeDate;
+         TimeToStruct(r.exitTime,closeDate);
+         if(closeDate.year==today.year && closeDate.day_of_year==today.day_of_year)
+            dailyProfit += r.netProfit;
          equity += r.netProfit;
          if(equity>peak) peak = equity;
          double dd = peak-equity;
@@ -205,7 +212,7 @@ public:
       s.avgHoldSeconds           = (s.totalTrades>0)? sumHold/s.totalTrades : 0;
       s.entryAccuracyPct          = (s.totalTrades>0)? 100.0*entryOk/s.totalTrades : 0;
       s.exitEfficiencyPct          = (exitEffCount>0)? 100.0*exitEffSum/exitEffCount : 0;
-      s.dailyPnL = netProfitAll;
+      s.dailyPnL = dailyProfit;
       return(s);
      }
 
@@ -227,7 +234,9 @@ public:
       if(s.maxDrawdownPercent>maxAcceptableDrawdownPct) return(AX_GATE_PROMISING);
       if(s.profitFactor<1.15) return(AX_GATE_PROMISING);
 
-      return(AX_GATE_VALIDATED);
+      // This live-session heuristic cannot establish out-of-sample validation.
+      // Keep the state PROMISING until the separate validation workflow supplies evidence.
+      return(AX_GATE_PROMISING);
      }
   };
 //+------------------------------------------------------------------+

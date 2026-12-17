@@ -134,30 +134,21 @@ def test_exactly_one_ctrade_instance_in_the_entire_include_tree():
     assert declarations[0][0] == "ExecutionEngine"
 
 
-def test_risk_percent_is_clamped_at_its_only_write_site():
-    """m_riskPercent may ALSO be assigned a hardcoded literal in the
-    constructor (a sane default before Configure() ever runs, the same
-    pattern every engine in this codebase uses) - that write is not a bypass
-    since it takes no external input. The invariant this test actually
-    checks: exactly one write derives from a caller-supplied parameter
-    (`riskPercent`), and that write is clamped to [0.05, 2.0]."""
+def test_risk_percent_has_no_universal_percentage_ceiling():
+    """A configurable positive sizing input is accepted without a universal 2% clamp."""
     risk_file = INCLUDE_DIR / "RiskEngine.mqh"
     text = risk_file.read_text(errors="replace")
     writes = re.findall(r"m_riskPercent\s*=\s*[^;]+;", text)
-    assert writes, "No write to m_riskPercent found at all"
-    configurable_writes = [w for w in writes if "riskPercent" in w and "AxClampD" in w]
-    literal_default_writes = [w for w in writes if re.fullmatch(r"m_riskPercent\s*=\s*[\d.]+\s*;", w)]
-    assert len(writes) == len(configurable_writes) + len(literal_default_writes), (
-        f"Found a write to m_riskPercent that is neither a clamped configurable "
-        f"assignment nor a hardcoded literal default: {writes}"
+    assert writes, "No write to m_riskPercent found"
+    configurable = [w for w in writes if "riskPercent" in w]
+    defaults = [w for w in writes if re.fullmatch(r"m_riskPercent\s*=\s*[\d.]+\s*;", w)]
+    assert len(writes) == len(configurable) + len(defaults), (
+        f"Unexpected risk-percent assignment: {writes}"
     )
-    assert len(configurable_writes) == 1, (
-        f"Expected exactly one clamped, caller-driven write to m_riskPercent, found "
-        f"{len(configurable_writes)}: {configurable_writes}"
-    )
-    assert "0.05" in configurable_writes[0] and "2.0" in configurable_writes[0], (
-        f"Clamp bounds changed unexpectedly: {configurable_writes[0]}"
-    )
+    assert len(configurable) == 1, f"Expected one configurable assignment: {configurable}"
+    assert "AxClampD" not in configurable[0]
+    assert "2.0" not in configurable[0]
+    assert "riskPercent>0.0" in configurable[0]
 
 
 def test_adaptive_flip_engine_multiplier_is_bounded_to_unity():
@@ -179,11 +170,12 @@ def test_pretrade_allowed_checks_every_required_hard_gate():
     required_checks = [
         "m_killed", "DailyLossLimitBreached", "WeeklyLossLimitBreached",
         "ConsecutiveLossLimitBreached", "ExecutionFailureLimitBreached",
-        "m_maxOpenPositions", "m_maxExposureLots", "m_maxSpreadPts",
-        "MarginUsageAcceptable",
+        "m_maxSpreadPts", "MarginUsageAcceptable",
     ]
     missing = [c for c in required_checks if c not in body]
     assert not missing, f"PreTradeAllowed() is missing expected gate(s): {missing}"
+    assert "m_maxOpenPositions" not in text and "m_maxPositionsPerSymbol" not in text
+    assert "m_maxExposureLots" not in text and "m_maxDirectionalExposureLots" not in text
 
 
 def test_no_import_or_webrequest_anywhere_in_mql5():

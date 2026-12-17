@@ -16,14 +16,6 @@ class CExitEngine
 private:
    double            m_emergencySlPts;
    double            m_dynamicTpRR;         // reward:risk multiple applied to emergency SL distance
-   double            m_breakEvenTriggerPts;
-   double            m_breakEvenLockPts;
-   double            m_trailStartPts;
-   double            m_trailDistancePts;
-   int               m_maxHoldSeconds;
-   double            m_maxHoldExtensionMultiplier; // how far past m_maxHoldSeconds a still-favorable,
-                                                    // still-trending position may run before the
-                                                    // unconditional hard backstop fires regardless
    double            m_spreadAbnormalMult;
    double            m_opposingExitConfidence;
    bool              m_useAtrStops;
@@ -33,27 +25,20 @@ public:
                      CExitEngine(void)
      {
       m_emergencySlPts=300; m_dynamicTpRR=1.6;
-      m_breakEvenTriggerPts=150; m_breakEvenLockPts=20;
-      m_trailStartPts=220; m_trailDistancePts=120;
-      m_maxHoldSeconds=900; m_maxHoldExtensionMultiplier=1.0; m_spreadAbnormalMult=2.2;
+      m_spreadAbnormalMult=2.2;
       m_opposingExitConfidence=55.0;
       m_useAtrStops=true; m_atrMultiplier=1.8;
      }
 
    void              Configure(const double emergencySlPts,const double dynamicTpRR,
-                                const double breakEvenTriggerPts,const double breakEvenLockPts,
-                                const double trailStartPts,const double trailDistancePts,
-                                const int maxHoldSeconds,const double spreadAbnormalMult,
+                                const double spreadAbnormalMult,
                                 const double opposingExitConfidence,const bool useAtrStops,
-                                const double atrMultiplier,const double maxHoldExtensionMultiplier=1.0)
+                                const double atrMultiplier)
      {
       m_emergencySlPts=emergencySlPts; m_dynamicTpRR=dynamicTpRR;
-      m_breakEvenTriggerPts=breakEvenTriggerPts; m_breakEvenLockPts=breakEvenLockPts;
-      m_trailStartPts=trailStartPts; m_trailDistancePts=trailDistancePts;
-      m_maxHoldSeconds=maxHoldSeconds; m_spreadAbnormalMult=spreadAbnormalMult;
+      m_spreadAbnormalMult=spreadAbnormalMult;
       m_opposingExitConfidence=opposingExitConfidence;
       m_useAtrStops=useAtrStops; m_atrMultiplier=atrMultiplier;
-      m_maxHoldExtensionMultiplier=MathMax(1.0,maxHoldExtensionMultiplier);
      }
 
    //--- initial protective stops placed at entry - always present, never "unlimited risk". ---
@@ -104,80 +89,6 @@ public:
 
       bool improved = (st.dir==AX_DIR_BUY) ? (price>st.bestFavorablePrice) : (price<st.bestFavorablePrice);
       if(st.bestFavorablePrice==0 || improved) st.bestFavorablePrice = price;
-     }
-
-   //--- profit-management stage 2: move to break-even once triggered, only ever tightens ---
-   //--- does NOT mutate st.breakEvenDone - caller sets it only after the broker confirms the modify ---
-   bool              CheckBreakEven(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
-                                     double &newSlOut) const
-     {
-      if(st.breakEvenDone) return(false);
-      double point = md.Point();
-      double favorablePts = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice)/point : (st.entryPrice-currentPrice)/point;
-      if(favorablePts < m_breakEvenTriggerPts) return(false);
-
-      double lockDist = m_breakEvenLockPts*point;
-      double candidate = (st.dir==AX_DIR_BUY) ? st.entryPrice+lockDist : st.entryPrice-lockDist;
-
-      bool improvesOnCurrent = (st.dir==AX_DIR_BUY) ? (candidate>st.initialSlPrice) : (candidate<st.initialSlPrice);
-      if(!improvesOnCurrent) return(false);
-
-      newSlOut = md.NormalizePrice(candidate);
-      return(true);
-     }
-
-   //--- profit-management stage 3: momentum-adaptive trailing, only ever tightens ---
-   bool              CheckTrailing(const SAxPositionState &st,const CMarketData &md,const double currentPrice,
-                                    const double currentSl,const CMomentumEngine &mom,double &newSlOut) const
-     {
-      double point = md.Point();
-      double favorablePts = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice)/point : (st.entryPrice-currentPrice)/point;
-      if(favorablePts < m_trailStartPts) return(false);
-
-      double dist = m_trailDistancePts;
-      if(mom.IsExhausted()) dist *= 0.55; // tighten aggressively once momentum is fading
-
-      double candidate = (st.dir==AX_DIR_BUY) ? currentPrice-dist*point : currentPrice+dist*point;
-
-      bool improvesOnCurrent = (st.dir==AX_DIR_BUY) ? (candidate>currentSl) : (candidate<currentSl);
-      if(!improvesOnCurrent) return(false);
-
-      int minStop = md.MinStopDistancePts();
-      double distFromPrice = MathAbs(currentPrice-candidate)/point;
-      if(distFromPrice < minStop) return(false);
-
-      newSlOut = md.NormalizePrice(candidate);
-      return(true);
-     }
-
-   //--- optional scale-out: bank part of the position once it reaches triggerRR times the      ---
-   //--- ORIGINAL stop distance, letting the remainder ride under normal exit/trailing logic.    ---
-   //--- Fires once per position (caller tracks that via st.partialTaken / lastAccountedDealTicket). ---
-   bool              CheckPartialTakeProfit(const SAxPositionState &st,const CMarketData &md,
-                                             const double currentPrice,const double triggerRR,
-                                             const double closePercent,double &volumeToCloseOut) const
-     {
-      if(st.partialTaken) return(false);
-      double slDist = MathAbs(st.entryPrice-st.originalSlPrice);
-      if(slDist<=0) return(false);
-
-      double favorable = (st.dir==AX_DIR_BUY) ? (currentPrice-st.entryPrice) : (st.entryPrice-currentPrice);
-      if(favorable < slDist*triggerRR) return(false);
-
-      // floor to a valid volume step WITHOUT letting NormalizeVolume's own clamp-up-to-minimum
-      // silently inflate a too-small request into closing a disproportionate share of the
-      // position (e.g. 20% of a 0.03-lot position floors to 0 lots, not "round up to 0.01")
-      double step = md.VolumeStep();
-      if(step<=0) step=0.01;
-      double minVol = md.VolumeMin();
-      double rawVol = st.lots*(closePercent/100.0);
-      double vol = MathFloor(rawVol/step)*step;
-      if(vol<minVol) return(false); // requested percentage is too small to express as a valid partial
-      // never close so much that the remainder drops below the broker's minimum lot
-      if((st.lots-vol)<minVol) return(false);
-
-      volumeToCloseOut = md.NormalizeVolume(vol); // vol already >= minVol, this only rounds digits
-      return(true);
      }
 
    //--- fast defensive exits: profit-management stage 4 + spec section 9 ---
@@ -236,31 +147,6 @@ public:
            }
 
          if(triggered) { d.shouldExit=true; d.reason=AX_EXIT_VWAP_TREND_FLIP; return(d); }
-        }
-
-      //--- maximum holding time - Patnaik & Thomas (2004) find momentum profits RISE with holding ---
-      //--- period once formation is short (their Table 6: profits at a 250-day hold run 3-4x those ---
-      //--- at a 25-day hold, for the same short formation window this EA's tick-level lookback      ---
-      //--- mirrors). An unconditional clock cutoff throws away exactly the trades that finding says ---
-      //--- are worth holding. So: a SOFT cutoff at m_maxHoldSeconds is skippable, but only while the ---
-      //--- position is both currently in profit AND momentum is still persistent/not exhausted in   ---
-      //--- its own direction - every other defensive check below (momentum collapse, micro reversal,---
-      //--- opposing signal, abnormal spread) stays fully active regardless, so a position that's     ---
-      //--- actually turning still gets cut fast. A HARD backstop at                                  ---
-      //--- m_maxHoldSeconds*m_maxHoldExtensionMultiplier fires unconditionally no matter what, so    ---
-      //--- this can never become an unbounded hold - m_maxHoldExtensionMultiplier=1.0 (the default)  ---
-      //--- collapses soft==hard and restores the exact prior unconditional-cutoff behavior. ---
-      int heldSec = (int)(TimeCurrent()-st.entryTime);
-      int hardHoldCutoff = (int)((double)m_maxHoldSeconds*m_maxHoldExtensionMultiplier);
-      if(heldSec>=hardHoldCutoff) { d.shouldExit=true; d.reason=AX_EXIT_MAX_HOLD_TIME; return(d); }
-      if(heldSec>=m_maxHoldSeconds)
-        {
-         double curPrice = (st.dir==AX_DIR_BUY) ? md.CurrentBid() : md.CurrentAsk();
-         bool inProfit = (st.dir==AX_DIR_BUY) ? (curPrice>st.entryPrice) : (curPrice<st.entryPrice);
-         bool stillTrending = (st.dir==AX_DIR_BUY) ? (mom.PersistentBull() && !mom.IsExhausted())
-                                                    : (mom.PersistentBear() && !mom.IsExhausted());
-         if(!(inProfit && stillTrending)) { d.shouldExit=true; d.reason=AX_EXIT_MAX_HOLD_TIME; return(d); }
-         // else: still favorable and still trending - fall through to every check below unchanged
         }
 
       //--- abnormal spread: preserve capital, don't trade through bad liquidity ---

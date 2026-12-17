@@ -25,6 +25,7 @@
 #include <AutopsyX/AntiChop.mqh>
 #include <AutopsyX/RiskEngine.mqh>
 #include <AutopsyX/AccountRiskCalculator.mqh>
+#include <AutopsyX/PortfolioIntelligence.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
 #include <AutopsyX/EntryEngine.mqh>
 #include <AutopsyX/ExecutionEngine.mqh>
@@ -63,7 +64,7 @@ enum ENUM_AX_RISK_PROFILE
 input group "=== MODE ===";
 input ENUM_AX_RISK_PROFILE InpRiskProfile = AX_RISK_PROFILE_MEDIUM; // High profile may request Full Margin, subject to every qualification and broker-safety gate
 input ENUM_AX_MODE   InpMode                    = AX_MODE_AGGRESSIVE; // Aggression mode
-input double         InpExtremeRiskPercent      = 2.0;                // EXTREME mode risk % per trade (hard-capped at 2.0)
+input double         InpExtremeRiskPercent      = 1.0;                // EXTREME mode baseline sizing input; not a hard ceiling
 
 input group "=== SNIPER ENTRY (PRECISION TIMING) ===";
 input bool            InpUseSniperEntry           = true; // Wait for a precise pullback-then-resume before entering, instead of firing immediately
@@ -121,8 +122,6 @@ input double          InpVWAPAlignmentBonus  = 1.15;   // Sizing bonus applied O
 input group "=== RISK ENGINE ===";
 input double         InpDailyLossLimitPercent   = 8.0;    // Daily loss limit (%) - stops session when hit
 input int            InpMaxConsecutiveLosses    = 5;      // Max consecutive losses before pausing
-input int            InpMaxOpenPositions        = 1;      // Max simultaneously open positions
-input double         InpMaxExposureLots         = 1.0;    // Max total exposure, lots
 input int            InpMaxFlipsPerDay          = 20;      // Max direction flips per day
 input int            InpMaxTradesPerRollingPeriod = 10;    // Max trades within rolling window
 input int            InpRollingPeriodSeconds    = 300;     // Rolling window length, seconds
@@ -130,8 +129,6 @@ input double         InpMaxSpreadPoints         = 250;     // Max acceptable spr
 input double         InpMaxSlippagePoints       = 30;      // Max acceptable slippage, points
 input double         InpMinFreeMarginPercent    = 150.0;   // Min margin level %, refuse new entries below this
 input double         InpWeeklyLossLimitPercent  = 15.0;    // Weekly loss limit (%), Monday-anchored - stops the week when hit
-input int            InpMaxPositionsPerSymbol   = 1;       // Max simultaneously open positions on this symbol specifically
-input double         InpMaxDirectionalExposureLots = 1.0;  // Max exposure lots in one direction (BUY or SELL) at once
 input double         InpMaxMarginUsagePercent   = 50.0;     // Standard-mode max ACCOUNT_MARGIN / ACCOUNT_EQUITY, percent
 input bool           InpEnableFullMarginMode    = true;     // Master permission; Full Margin remains exclusive to HIGH profile and all qualification gates
 input double         InpFullMarginMinPersistence = 0.70;    // Directional tick persistence required, 0..1
@@ -169,21 +166,12 @@ input int            InpAntiChopMaxCooldownSec  = 1800;    // Max cooldown ceili
 input group "=== EXIT / PROFIT MANAGEMENT ===";
 input double         InpEmergencySlPoints       = 300;     // Emergency stop-loss distance, points
 input double         InpDynamicTpRR             = 1.6;     // Take-profit as multiple of SL distance
-input double         InpBreakEvenTriggerPoints  = 150;     // Favorable move required to arm break-even
-input double         InpBreakEvenLockPoints     = 20;      // Points locked in beyond entry at break-even
-input double         InpTrailStartPoints        = 220;     // Favorable move required to start trailing
-input double         InpTrailDistancePoints     = 120;     // Trailing distance, points
-input int            InpMaxHoldSeconds          = 900;     // Max holding time, seconds
-input double         InpMaxHoldExtensionMultiplier = 2.0;  // Let a still-profitable, still-trending position run up to this multiple of InpMaxHoldSeconds before the unconditional cutoff (1.0 = exact old behavior)
+input int            InpProjectedHoldSecondsForCost = 86400; // Swap-cost projection only; never closes a position
 input double         InpSpreadAbnormalMultiplier= 2.2;     // Spread-abnormal exit multiplier vs average
 input double         InpOpposingExitConfidence  = 55.0;    // Confidence required for a defensive opposite-signal exit
 input bool           InpUseAtrStops             = true;    // Widen the emergency SL by ATR when volatility warrants it
 input double          InpAtrStopMultiplier      = 1.8;     // ATR multiple compared against the fixed SL floor
 
-input group "=== PARTIAL PROFIT (SCALE-OUT) ===";
-input bool            InpEnablePartialTP        = false;   // Bank part of the position at a defined R-multiple
-input double          InpPartialTriggerRR       = 1.0;     // Favorable move required, as a multiple of the SL distance
-input double          InpPartialClosePercent    = 50.0;    // % of current position volume to close on trigger
 
 input group "=== HIGHER-TIMEFRAME CONFLUENCE ===";
 input ENUM_TIMEFRAMES InpHtfTimeframe           = PERIOD_H1; // Higher timeframe used for the confluence filter
@@ -210,7 +198,6 @@ input int            InpMaxExecRetries          = 2;        // Max retries on tr
 input group "=== LIVE EXECUTION QUALITY ===";
 input int             InpMaxFillLatencyMs        = 800;     // Fill considered "slow" past this, ms
 input int             InpMaxConsecutivePoorFills = 4;       // Kill switch after this many consecutive slow/high-slippage fills
-input int             InpMaxModifyFailures       = 3;       // Force-exit a position after this many failed SL/TP modifies
 
 input group "=== STATISTICS / GATE ===";
 input int            InpMinTradesForGateSignal  = 20;      // Min trades before the gate reports anything but INSUFFICIENT_DATA
@@ -238,6 +225,7 @@ CFlipEngine           g_flip;
 CAntiChopEngine       g_chop;
 CRiskEngine           g_risk;
 CAccountRiskCalculator g_accountRisk;
+CPortfolioIntelligence g_portfolioIntelligence;
 CAccountRiskCoordinator g_accountRiskCoordinator;
 CDistributedRiskCoordinator g_distributedRiskCoordinator;
 CEmergencyControls    g_emergency;
@@ -278,8 +266,6 @@ bool                   g_accountRiskReconciliationPending = false; // any broker
 SAxPositionState      g_posState;
 bool                  g_haveOpenPosition = false;
 ulong                 g_positionIdentifier = 0; // POSITION_IDENTIFIER retained for history lookup
-bool                  g_partialClosePending = false;
-double                g_pendingPartialCloseVolume = 0.0;
 ENUM_AX_ENGINE_STATE  g_engineState = AX_ENGINE_ACTIVE;
 datetime              g_lastBarTime = 0;
 datetime              g_lastHtfBarTime = 0;
@@ -327,7 +313,9 @@ double AxRiskPercentForMode(void)
   {
    if(InpMode==AX_MODE_NORMAL)      return(0.5);
    if(InpMode==AX_MODE_AGGRESSIVE)  return(1.0);
-   return(AxClampD(InpExtremeRiskPercent,0.05,2.0));
+   if(MathIsValidNumber(InpExtremeRiskPercent) && InpExtremeRiskPercent>0.0)
+      return(InpExtremeRiskPercent);
+   return(0.0); // Invalid sizing input fails closed; no forced minimum risk floor.
   }
 
 // Full Margin Mode is eligible only when the live tick stream shows strong momentum
@@ -463,11 +451,9 @@ bool AxFullMarginStopoutSafe(const double additionalMargin,string &reasonOut)
    return(true);
   }
 
-//--- sums only OUT deals with a ticket strictly greater than sinceTicketExclusive - lets partial ---
-//--- closes and the eventual final close each claim their own slice of a position's deal history ---
-//--- with no double count. Filtering by ticket (not DEAL_TIME) matters: MT5 deal time only has    ---
-//--- 1-second resolution, so a fast scalper's entry-to-exit could land in the same wall-clock      ---
-//--- second - deal tickets are strictly increasing in chronological order regardless.              ---
+//--- aggregates confirmed OUT deals strictly newer than the durable deal-ticket boundary.       ---
+//--- Ticket ordering prevents double counting when exit history is replayed after a restart.      ---
+//--- DEAL_TIME has only 1-second resolution, so timestamps cannot safely replace deal tickets.    ---
 bool AxFetchCloseFinancials(const ulong posTicket,const ulong sinceTicketExclusive,double &closePrice,
                              double &grossProfit,double &commission,double &swap,datetime &closeTime,
                              ulong &lastDealTicketOut)
@@ -516,7 +502,7 @@ string AxBuildEntryReason(const SAxScore &score,const ENUM_AX_DIR dir)
 //--- builds a trade record from the current position state; does NOT touch g_posState or file it ---
 SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProfit,const double commission,
                                    const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,
-                                   const double lotsForRecord,const bool isPartial)
+                                   const double lotsForRecord)
   {
    SAxTradeRecord rec;
    rec.ticket        = g_posState.ticket;
@@ -542,10 +528,8 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
    rec.commission    = commission;
    rec.swap          = swap;
    rec.netProfit     = grossProfit+commission+swap;
-   // a partial is never itself the flip's outcome - only the leg's eventual full close is,
-   // so tag it flipSeq=0 to keep it out of CORRECT_FLIP/FALSE_FLIP classification entirely
-   rec.flipSeq       = isPartial ? 0 : g_posState.flipSeq;
-   rec.isPartial     = isPartial;
+   rec.flipSeq       = g_posState.flipSeq;
+   rec.isPartial     = false; // New runtime records are always complete position outcomes.
    rec.afeCapitalState   = g_posState.afeCapitalState;
    rec.afeRiskOfRuinPct  = g_posState.afeRiskOfRuinPct;
    rec.afeExpectedValueR = g_posState.afeExpectedValueR;
@@ -553,14 +537,9 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
    rec.afeRiskMultiplier = g_posState.afeRiskMultiplier;
    rec.impactCostPct     = g_posState.impactCostPct;
 
-   //--- R-multiple (Journal v2, spec section 27) - only computed for a full close, never a partial  ---
-   //--- slice (a partial's netProfit isn't the whole original risk's outcome, and GetDatasetRecords  ---
-   //--- excludes isPartial records from Monte Carlo/Kelly input anyway, so 0 here is correct, not a   ---
-   //--- placeholder). Uses g_posState.originalSlPrice - the AS-PLACED stop, never mutated by break-   ---
-   //--- even/trailing - so this is always measured against the true original risk, same invariant    ---
-   //--- the existing partial-take-profit R-multiple trigger already relies on. ---
+   // R-multiple is measured against the original protective stop as placed at entry.
    rec.rMultiple = 0.0;
-   if(!isPartial && g_posState.originalSlPrice>0)
+   if(g_posState.originalSlPrice>0)
      {
       double riskPricePts = MathAbs(g_posState.entryPrice-g_posState.originalSlPrice);
       double tickSize = g_md.TickSize();
@@ -582,7 +561,9 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
 void AxFinalizeTrade(const double closePrice,const double grossProfit,const double commission,
                       const double swap,const datetime closeTime,const ENUM_AX_EXIT_REASON reason,const ulong lastDealTicket)
   {
-   SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots,false);
+   SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,reason,g_posState.lots);
+   rec.dealIdOut=lastDealTicket;
+   g_posState.lastAccountedDealTicket = lastDealTicket;
 
    g_autopsy.RecordTrade(rec);
    // Persist the exit-side registry update before clearing in-memory campaign state. A failed
@@ -609,9 +590,7 @@ void AxFinalizeTrade(const double closePrice,const double grossProfit,const doub
 
    g_positionIdentifier = 0;
 
-   g_partialClosePending = false;
 
-   g_pendingPartialCloseVolume = 0.0;
    g_posState.dir     = AX_DIR_NONE;
    g_posState.entryReason = "";
   }
@@ -718,109 +697,7 @@ void AxRecordExternalClose(void)
    double distToSl = MathAbs(closePrice-g_posState.initialSlPrice);
    double distToTp = MathAbs(closePrice-g_posState.initialTpPrice);
    reason = (distToTp<distToSl) ? AX_EXIT_TP : AX_EXIT_SL;
-   AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,reason);
-  }
-
-//--- records the banked slice of a scale-out partial close without touching g_haveOpenPosition; ---
-//--- the remainder keeps trading under the same ticket with g_posState.lots reduced accordingly ---
-void AxRecordPartialClose(const double volumeClosed,const double closePrice,const double grossProfit,
-                           const double commission,const double swap,const datetime closeTime,
-                           const ulong lastDealTicket)
-  {
-   SAxTradeRecord rec = AxBuildTradeRecord(closePrice,grossProfit,commission,swap,closeTime,AX_EXIT_TP,volumeClosed,true);
-   rec.dealIdOut=lastDealTicket;
-   rec.positionIdentifier=g_positionIdentifier;
-   g_autopsy.RecordTrade(rec);
-   if(lastDealTicket>0 && g_autopsy.LastAccountedDealTicket(g_positionIdentifier)<lastDealTicket)
-     {
-      g_recoveryReady=false;
-      Print("FLIPDEMON JOURNAL ERROR: partial exit record was not confirmed in the durable journal; new entries blocked.");
-     }
-   // deliberately NOT calling g_risk.RegisterTradeClosed / g_chop.RegisterStopOut here - a partial
-   // is a banked partial win, not the thesis's final outcome; consecutive-loss and chop tracking
-   // are driven by the remainder's eventual close, which reflects how the full trade actually ended
-   g_posState.lots -= volumeClosed;
-   g_posState.partialTaken = true;
-   g_posState.lastAccountedDealTicket = lastDealTicket;
-   // MFE/MAE currency tracking is lot-size-dependent (UpdateExcursion multiplies by st.lots) -
-   // a pre-partial peak measured at the old, larger lot size is no longer comparable to the
-   // remainder's excursion. Reset so exitEfficiencyPct/classification reflect only how the
-   // remaining, reduced position performed from here.
-   g_posState.mfeCurrency = 0;
-   g_posState.maeCurrency = 0;
-   g_posState.bestFavorablePrice = 0; // 0 signals UpdateExcursion to reinitialize on the next tick
-  }
-
-void AxExecutePartialClose(const double volumeToClose)
-  {
-   if(g_partialClosePending)
-     {
-      if(InpVerboseLogging) Print("FLIPDEMON: partial close reconciliation pending; refusing another scale-out.");
-      return;
-     }
-   string partErr;
-   if(!g_exec.ClosePartial(_Symbol,volumeToClose,partErr))
-     {
-      if(InpVerboseLogging) PrintFormat("AUTOPSY X: partial close failed (%s)",partErr);
-      return;
-     }
-
-   // Do not fabricate a partial-close result if the broker history cache lags.
-   double pClosePrice=0,pGross=0,pComm=0,pSwap=0;
-   datetime pTime=0;
-   ulong pLastTicket=g_posState.lastAccountedDealTicket;
-   if(!AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket,
-                              pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket))
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial close confirmed but deal history is not ready; accounting deferred.");
-      return;
-     }
-
-   if(!PositionSelect(_Symbol))
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial-close position snapshot unavailable; accounting deferred.");
-      return;
-     }
-   double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME);
-   if(actualClosed<=0.0)
-     {
-      g_partialClosePending=true;
-      g_pendingPartialCloseVolume=volumeToClose;
-      Print("FLIPDEMON: partial close deal found but broker volume has not reconciled; accounting deferred.");
-      return;
-     }
-   AxRecordPartialClose(actualClosed,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket);
-  }
-
-// Retry accounting only. Never submit a second close order while reconciliation is pending.
-void AxRetryPendingPartialClose(void)
-  {
-   if(!g_partialClosePending || !g_posState.active) return;
-   if(!g_exec.HasOpenPosition(_Symbol))
-     {
-      // The final-close history query will consume all unaccounted exit deals.
-      g_partialClosePending=false;
-      g_pendingPartialCloseVolume=0.0;
-      return;
-     }
-
-   double pClosePrice=0,pGross=0,pComm=0,pSwap=0;
-   datetime pTime=0;
-   ulong pLastTicket=g_posState.lastAccountedDealTicket;
-   if(!AxFetchCloseFinancials(g_posState.ticket,g_posState.lastAccountedDealTicket,
-                              pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket))
-      return;
-   if(!PositionSelect(_Symbol)) return;
-   double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME);
-   if(actualClosed<=0.0) return;
-
-   AxRecordPartialClose(actualClosed,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket);
-   g_partialClosePending=false;
-   g_pendingPartialCloseVolume=0.0;
+   AxFinalizeTrade(closePrice,grossProfit,commission,swap,closeTime,reason,lastTicket);
   }
 
 void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double lots,const double fillPrice,
@@ -846,7 +723,6 @@ void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double l
    g_posState.initialSlPrice     = slPrice;
    g_posState.initialTpPrice     = tpPrice;
    g_posState.originalSlPrice    = slPrice;
-   g_posState.breakEvenDone      = false;
    g_posState.bestFavorablePrice = fillPrice;
    g_posState.mfeCurrency        = 0;
    g_posState.maeCurrency        = 0;
@@ -860,8 +736,6 @@ void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double l
    g_posState.entrySlippagePts = (point>0) ? MathAbs(fillPrice-intendedPrice)/point : 0.0;
    g_posState.flipSeq = flipSeq;
    g_posState.active  = true;
-   g_posState.modifyFailCount = 0;
-   g_posState.partialTaken = false;
    g_posState.lastAccountedDealTicket = 0; // a freshly opened position has no OUT deals yet
    g_haveOpenPosition  = true;
   }
@@ -950,29 +824,6 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs)
       g_consecutivePoorFills = 0;
   }
 
-//--- real, broker-backed position/exposure counts for THIS symbol+magic, scanned by index (never   ---
-//--- PositionSelect(symbol) alone - see DuplicateGuard.mqh's own comment on why that alone misses    ---
-//--- positions on a hedging account). Used to feed CRiskEngine::PreTradeAllowed()'s per-symbol/     ---
-//--- directional-exposure circuit breakers with real numbers instead of the hardcoded 0/0.0 that     ---
-//--- call site used before Phase 8 (code-review finding: those two new breakers were otherwise       ---
-//--- silently unreachable, always seeing 0 regardless of real exposure). ---
-void AxCountRealPositions(int &positionsForSymbolOut,double &directionalExposureLotsOut,const ENUM_AX_DIR dir)
-  {
-   positionsForSymbolOut=0; directionalExposureLotsOut=0.0;
-   int total = PositionsTotal();
-   for(int i=0;i<total;i++)
-     {
-      ulong ticket = PositionGetTicket(i);
-      if(ticket==0) continue;
-      if(PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
-      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber) continue;
-      positionsForSymbolOut++;
-      long type = PositionGetInteger(POSITION_TYPE);
-      ENUM_AX_DIR posDir = (type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL;
-      if(posDir==dir) directionalExposureLotsOut += PositionGetDouble(POSITION_VOLUME);
-     }
-  }
-
 //--- every entry (fresh or flip re-entry) funnels through here, so risk/chop/HTF gates apply ---
 //--- unconditionally - a confirmed flip is always allowed to CLOSE the losing side, but the   ---
 //--- re-open into the new direction is still just another entry subject to every hard limit.  ---
@@ -999,36 +850,16 @@ bool AxHasForeignPositionOnSymbol(string &reasonOut)
    return(false);
   }
 
-//--- account-wide position count and gross lots. These feed the account-level hard caps in
-//--- CRiskEngine; passing literal zeroes here would silently disable both max-open-position and
-//--- total-exposure checks whenever other charts/EAs already had risk on the account.
-void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)
-  {
-   positionsOut=0;
-   grossLotsOut=0.0;
-   int total=PositionsTotal();
-   for(int i=0;i<total;i++)
-     {
-      ulong ticket=PositionGetTicket(i);
-      if(ticket==0) continue;
-      double volume=PositionGetDouble(POSITION_VOLUME);
-      if(volume<=0.0) continue;
-      positionsOut++;
-      grossLotsOut+=volume;
-     }
-  }
-
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag)
   {
    // A post-fill exposure breach latches entries until a fresh broker scan proves
-   // that all live positions and pending orders are known and back inside the cap.
+   // that all live positions and pending orders can be reconciled from broker state.
    if(g_accountRiskIntegrityLock)
      {
       SAxAccountRiskSnapshot unlockSnapshot;
-      if(!g_accountRisk.Scan(unlockSnapshot) || !unlockSnapshot.exposureKnown ||
-         unlockSnapshot.existingRiskMoney>unlockSnapshot.hardRiskBudgetMoney+0.01)
+      if(!g_accountRisk.Scan(unlockSnapshot) || !unlockSnapshot.exposureKnown)
         {
-         if(InpVerboseLogging) PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; broker exposure is unknown or above cap (%s).",unlockSnapshot.failureReason);
+         if(InpVerboseLogging) PrintFormat("FLIPDEMON ACCOUNT RISK LOCK: entries remain blocked; broker exposure is unknown (%s).",unlockSnapshot.failureReason);
          return(false);
         }
       g_accountRiskIntegrityLock=false;
@@ -1073,10 +904,6 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
       return(false);
      }
-   int realPositionsForSymbol; double realDirectionalExposure;
-   AxCountRealPositions(realPositionsForSymbol,realDirectionalExposure,dir);
-   int accountOpenPositions; double accountExposureLots;
-   AxCountAccountExposure(accountOpenPositions,accountExposureLots);
    if(!g_entryEngine.SessionAllowed(InpSessionStartHour,InpSessionEndHour,InpAvoidRolloverMinutes,gateReason))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
@@ -1098,11 +925,10 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // the standard 50% cap and 150% minimum margin-level requirement.
    bool fullMarginActive=fullMarginCandidate;
    if(fullMarginActive && InpVerboseLogging)
-      PrintFormat("FLIPDEMON FULL MARGIN QUALIFIED: confidence=%.2f%% direction=%s; applying 100%% ceiling subject to stop-out buffer and 2%% account risk cap.",
+      PrintFormat("FLIPDEMON FULL MARGIN QUALIFIED: confidence=%.2f%% direction=%s; applying the qualified margin path subject to broker stop-out and live margin checks.",
                   score.confidence,dir==AX_DIR_BUY?"BUY":"SELL");
 
-   if(!g_risk.PreTradeAllowed(accountOpenPositions,accountExposureLots,g_md.CurrentSpreadPts(),gateReason,
-                               realPositionsForSymbol,realDirectionalExposure,
+   if(!g_risk.PreTradeAllowed(g_md.CurrentSpreadPts(),gateReason,
                                fullMarginActive?100.0:-1.0,fullMarginActive?0.0:-1.0))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
@@ -1144,51 +970,23 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
 
-   // size off the ACTUAL resulting stop distance (which the above may have widened for the
-   // broker's stops/freeze level, widened for ATR, or tightened to structure) so the dollar
-   // risk stays pinned to the configured risk percent regardless of how far away the stop sits
+   // Size from the actual final stop distance. CRiskEngine performs the broker-aware
+   // one-lot and normalized-volume loss calculation and rejects invalid sizing itself.
    double actualSlDistPts = (point>0) ? MathAbs(intendedPrice-slPrice)/point : InpEmergencySlPoints;
 
+   // Confidence is a bounded strategy-strength score, not a win-probability estimate.
+   // At the configured entry threshold it preserves the baseline size; stronger qualified
+   // signals scale the sizing budget proportionally. No 2% ceiling or position-count cap.
+   double confidenceThreshold = MathMax(1.0,InpMinConfidenceToEnter);
+   double opportunityMultiplier = (score.action==dir) ?
+                                  AxClampD(score.confidence,0.0,100.0)/confidenceThreshold : 0.0;
    SAxRiskSizingDecision sizingDecision;
-   double lots = g_risk.CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision);
-   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
+   double lots = g_risk.CalculateLotSize(_Symbol,g_md,intendedPrice,slPrice,dir,
+                                         opportunityMultiplier,sizingDecision);
+   if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f base=%.2f%% opportunity=%.3f effective=%.2f%% budget=%.2f raw=%.5f lots=%.5f risk=%.2f%% reason=%s",sizingDecision.equity,sizingDecision.baseRiskPercent,sizingDecision.opportunityMultiplier,sizingDecision.effectiveRiskPercent,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskPercent,sizingDecision.rejectionReason);
 
-   // Enforce the remaining account-wide gross-lot budget, not just the per-order ceiling.
-   // NormalizeVolume may clamp upward to the broker minimum, so reject a remainder too small
-   // to represent safely rather than letting normalization exceed the account cap.
-   double remainingExposureLots = InpMaxExposureLots-accountExposureLots;
-   if(remainingExposureLots<=0.0)
-      lots=0.0;
-   else if(lots>remainingExposureLots)
-     {
-      if(remainingExposureLots<g_md.VolumeMin())
-         lots=0.0;
-      else
-        {
-         lots=g_md.NormalizeVolume(MathMin(lots,remainingExposureLots));
-         if(lots>remainingExposureLots+0.0000001)
-            lots=0.0;
-        }
-     }
-
-   // A broker minimum lot can otherwise force a position larger than the configured
-   // account-risk budget. Fail closed instead of allowing the minimum volume to
-   // override the risk ceiling.
-   if(lots>0.0 && AccountInfoDouble(ACCOUNT_EQUITY)>0.0)
-     {
-      double projectedProfit = 0.0;
-      ENUM_ORDER_TYPE riskOrderType = (dir==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(riskOrderType,_Symbol,lots,intendedPrice,slPrice,projectedProfit) ||
-         !MathIsValidNumber(projectedProfit) || projectedProfit>=0.0)
-         lots=0.0;
-      else
-        {
-         double projectedRiskPct = MathAbs(projectedProfit)/
-                                   AccountInfoDouble(ACCOUNT_EQUITY)*100.0;
-         if(projectedRiskPct > g_risk.RiskPercent()+0.0001)
-            lots = 0.0;
-        }
-     }
+   // No EA-imposed percentage, gross-lot or position-count ceiling. The sizing
+   // decision is made once by CRiskEngine; broker volume and margin checks remain.
 
    // Adaptive Flip Engine: capital-protection gate + position-size scaler, applied unconditionally
    // like every other gate above - a flip re-entry gets no exemption from risk-of-ruin/drawdown
@@ -1218,7 +1016,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       string afeReason;
       if(!g_afe.Evaluate(score,afeStats,g_consecutivePoorFills,
                           _Symbol,dir,lots,point,g_md.TickSize(),g_md.TickValue(),
-                          afeVolatilityPts,InpMaxHoldSeconds,afeSessionVolumeLots,
+                          afeVolatilityPts,InpProjectedHoldSecondsForCost,afeSessionVolumeLots,
                           InpUseVWAPExit,vwapAlignedForThisEntry,
                           afeRiskMultiplier,afeReason))
         {
@@ -1227,9 +1025,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         }
      }
 
-   // AFE only ever SCALES DOWN from RiskEngine's already-configured, already-capped risk percent -
-   // afeRiskMultiplier is clamped to [0,1] inside CAdaptiveFlipEngine, so this can never push size
-   // past what RiskEngine itself already decided was the maximum acceptable for this stop distance.
+   // AFE currently provides a defensive size adjustment after the base sizing decision.
+   // Opportunity-driven size increases are a separate integration target, not claimed here.
    // NormalizeVolume() clamps UP to the broker's minimum rather than down to zero, so a scaled size
    // that falls below half a volume step must be treated as "AFE wants this skipped", not silently
    // promoted back up to the broker minimum - that would defeat DEFENSIVE/CAUTION sizing outright
@@ -1326,13 +1123,40 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
 
+   // Currency-factor portfolio observation runs under the account mutex, after
+   // sizing and before the final monetary stop-risk decision. It reports net and
+   // gross currency exposure across broker positions, pending remainders and this
+   // candidate. It does not impose a fixed lot, count, direction or percentage cap.
+   SAxPortfolioExposureSnapshot portfolioSnapshot;
+   if(!g_portfolioIntelligence.Scan(_Symbol,dir,lots,portfolioSnapshot))
+     {
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      PrintFormat("FLIPDEMON PORTFOLIO INTELLIGENCE: scan failed; entry blocked (%s).",
+                  portfolioSnapshot.failureReason);
+      return(false);
+     }
+   if(InpVerboseLogging)
+     {
+      PrintFormat("FLIPDEMON PORTFOLIO: positions=%d pending=%d included=%d unsupported=%d invalid=%d currencies=%d factorCoverage=%s",
+                  portfolioSnapshot.positionCount,portfolioSnapshot.pendingOrderCount,
+                  portfolioSnapshot.instrumentsIncluded,portfolioSnapshot.unsupportedInstruments,
+                  portfolioSnapshot.invalidInstruments,portfolioSnapshot.currencyCount,
+                  portfolioSnapshot.fxCoverageComplete?"COMPLETE":"PARTIAL");
+      for(int currencyIndex=0;currencyIndex<portfolioSnapshot.currencyCount;currencyIndex++)
+         PrintFormat("FLIPDEMON CURRENCY EXPOSURE: %s net_units=%.2f gross_units=%.2f contributors=%d",
+                     portfolioSnapshot.currency[currencyIndex],
+                     portfolioSnapshot.netUnits[currencyIndex],
+                     portfolioSnapshot.grossUnits[currencyIndex],
+                     portfolioSnapshot.contributorCount[currencyIndex]);
+     }
+
    // Final account-wide monetary-risk scan immediately before order submission.
    // This uses the broker's latest quote and all broker-confirmed positions plus
    // the remaining unfilled volume of active pending orders. It fails closed when
    // any existing stop/exposure cannot be valued or the audit row cannot persist.
    SAxAccountRiskDecision accountRiskDecision;
    string accountRiskReason;
-   if(!g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent(),
+   if(!g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,
                               accountRiskDecision,accountRiskReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -1464,7 +1288,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          else
            {
             distributedReservationActive=false;
-            if(failedOrderSnapshot.existingRiskMoney>failedOrderSnapshot.hardRiskBudgetMoney+0.01)
+            if(!failedOrderSnapshot.exposureKnown)
                g_accountRiskIntegrityLock=true;
            }
         }
@@ -1514,12 +1338,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    SAxAccountRiskSnapshot postFillRisk;
    bool postFillScanOk=(g_accountRisk.Scan(postFillRisk) && postFillRisk.exposureKnown);
    bool distributedSettlementOk=true;
-   bool distributedWithinCap=true;
+   bool distributedSnapshotAccepted=true;
    string settlementError="";
    if(postFillScanOk && distributedReservationActive)
      {
       if(!g_distributedRiskCoordinator.Settle(distributedReservationId,distributedInstanceId,
-                                               postFillRisk,distributedWithinCap,settlementError))
+                                               postFillRisk,distributedSnapshotAccepted,settlementError))
         {
          distributedSettlementOk=false;
          g_accountRiskIntegrityLock=true;
@@ -1530,15 +1354,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          distributedReservationActive=false;
      }
 
-   if(!postFillScanOk || (postFillScanOk &&
-      (postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01 ||
-       !distributedWithinCap)))
+   if(!postFillScanOk || (postFillScanOk && !distributedSnapshotAccepted))
      {
       g_accountRiskIntegrityLock=true;
       string postFillReason=postFillRisk.failureReason;
       if(postFillRisk.exposureKnown)
-         postFillReason=StringFormat("POST_FILL_ACCOUNT_RISK_OVER_CAP risk=%.2f budget=%.2f",
-                                     postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+         postFillReason="DISTRIBUTED_POST_FILL_RECONCILIATION_FAILED";
       PrintFormat("FLIPDEMON POST-FILL RISK BREACH: ticket=%I64u actualLots=%.8f fill=%.8f; %s. New entries locked; attempting defensive close.",
                   newTicket,actualLots,fillPrice,postFillReason);
       if(!AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY))
@@ -1552,8 +1373,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       return(false);
      }
-   PrintFormat("FLIPDEMON POST-FILL RISK VERIFIED: ticket=%I64u actualLots=%.8f aggregateRisk=%.2f budget=%.2f",
-               newTicket,actualLots,postFillRisk.existingRiskMoney,postFillRisk.hardRiskBudgetMoney);
+   PrintFormat("FLIPDEMON POST-FILL EXPOSURE RECONCILED: ticket=%I64u actualLots=%.8f aggregateStopRiskObserved=%.2f",
+               newTicket,actualLots,postFillRisk.existingRiskMoney);
    if(!g_accountRiskCoordinator.Release())
      {
       g_accountRiskIntegrityLock=true;
@@ -1567,24 +1388,22 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    return(true);
   }
 
-//--- self-tuning: nudges the entry confidence bar from trailing live performance, bounded so ---
-//--- it can never widen or narrow the gate beyond the configured min/max multiplier. This is  ---
-//--- the only thing adaptive tuning touches - never position size, never risk limits. ---
+//--- self-tuning: nudges the entry confidence bar from completed campaign outcomes.             ---
+//--- Legacy journal rows marked as partial slices are excluded from this sample.                 ---
+//--- This changes entry selectivity only, never position size or risk limits.                     ---
 double AxAdaptiveConfidenceMultiplier(void)
   {
    if(!InpAdaptiveTuning) return(1.0);
    int n = g_autopsy.Count();
    if(n<=0) return(1.0);
 
-   // walk backward from the most recent record, skipping scale-out partials - a partial is a
-   // banked slice of a still-open thesis, not a standalone outcome, and would otherwise pad
-   // the win rate with guaranteed wins (it only ever fires in profit) and mislead this reading
+   // Legacy journal rows marked as partial slices are not completed campaign outcomes.
+   // New runtime records always set isPartial=false.
    int wins=0,counted=0; double netSum=0;
    for(int i=n-1;i>=0 && counted<InpAdaptiveLookbackTrades;i--)
      {
       SAxTradeRecord r;
-      if(!g_autopsy.GetRecord(i,r)) continue;
-      if(r.isPartial) continue;
+      if(!g_autopsy.GetRecord(i,r) || r.isPartial) continue;
       if(r.netProfit>0) wins++;
       netSum += r.netProfit;
       counted++;
@@ -1614,10 +1433,9 @@ void AxReconcileExistingPosition(void)
    g_posState.lots                  = PositionGetDouble(POSITION_VOLUME);
    g_posState.initialSlPrice         = PositionGetDouble(POSITION_SL);
    g_posState.initialTpPrice          = PositionGetDouble(POSITION_TP);
-   // true original (pre-break-even) SL isn't recoverable from position state alone after a
-   // restart - approximate with the current SL; only affects the partial-TP R-multiple trigger
+   // Original as-placed stop isn't recoverable from broker position state alone after a
+   // restart; use the current broker stop for historical R-multiple attribution.
    g_posState.originalSlPrice          = g_posState.initialSlPrice;
-   g_posState.breakEvenDone            = false;
    g_posState.bestFavorablePrice        = g_posState.entryPrice;
    g_posState.mfeCurrency                = 0;
    g_posState.maeCurrency                 = 0;
@@ -1630,7 +1448,6 @@ void AxReconcileExistingPosition(void)
    g_posState.entrySlippagePts                   = 0;
    g_posState.flipSeq = 0;
    g_posState.active  = true;
-   g_posState.modifyFailCount = 0;
    // no live AFE reading exists for a position the EA is re-attaching to after a restart -
    // neutral defaults rather than a fabricated one; the autopsy record for this trade will show them
    g_posState.afeCapitalState   = AX_CAPITAL_NORMAL;
@@ -1644,17 +1461,14 @@ void AxReconcileExistingPosition(void)
    g_posState.vwapAlignedAtEntry = false;
 
    // baseline to any OUT deals that already happened on this position before this EA session
-   // started (e.g. a partial close from before a restart), so they are never re-reported -
-   // and if any such deal exists, a partial must already have fired (the position is still
-   // open, so a full close would have left PositionSelect() false above) - never re-arm it
+   // started, so they are never re-reported.
    double rClosePrice=0,rGross=0,rComm=0,rSwap=0; datetime rTime=0; ulong rLastTicket=0;
    bool priorDealFound = AxFetchCloseFinancials(g_posState.ticket,0,rClosePrice,rGross,rComm,rSwap,rTime,rLastTicket);
    // A history high-water mark is NOT proof that earlier exit deals were durably journaled.
-   // This build has no persistent deal-by-deal accounting ledger, so silently baselining those
-   // deals can hide partial-close PnL after a restart. Keep the known boundary to avoid double
-   // counting already-journaled deals, but fail closed and report the unresolved history explicitly.
+   // This build has no persistent deal-by-deal accounting ledger, so silently baselining unjournaled
+   // exit deals could lose realized PnL after a restart. Preserve the confirmed journal boundary,
+   // and fail closed when broker history extends beyond it.
    g_posState.lastAccountedDealTicket = rLastTicket;
-   g_posState.partialTaken = priorDealFound;
    ulong journalBoundary=g_autopsy.LastAccountedDealTicket(g_positionIdentifier);
    if(priorDealFound && rLastTicket>journalBoundary)
      {
@@ -1790,10 +1604,10 @@ int OnInit(void)
          return(INIT_FAILED);
         }
       SAxAccountRiskSnapshot startupRisk;
-      bool startupWithinCap=false;
+      bool startupSnapshotAccepted=false;
       if(!g_accountRisk.Scan(startupRisk) || !startupRisk.exposureKnown ||
-         !g_distributedRiskCoordinator.Reconcile(startupRisk,startupWithinCap,coordinatorInitError) ||
-         !startupWithinCap)
+         !g_distributedRiskCoordinator.Reconcile(startupRisk,startupSnapshotAccepted,coordinatorInitError) ||
+         !startupSnapshotAccepted)
         {
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: startup reconciliation failed; LIVE mode refused (%s).",
                      coordinatorInitError);
@@ -1842,11 +1656,9 @@ int OnInit(void)
    g_flip.Configure(InpFlipRequiredConfirmations,InpFlipMinConfidence);
    g_chop.Configure(InpAntiChopBaseCooldownSec,InpAntiChopMaxCooldownSec);
    g_risk.Configure(AxRiskPercentForMode(),InpDailyLossLimitPercent,InpMaxConsecutiveLosses,
-                     InpMaxOpenPositions,InpMaxExposureLots,InpMaxFlipsPerDay,
-                     InpMaxTradesPerRollingPeriod,InpRollingPeriodSeconds,
+                     InpMaxFlipsPerDay,InpMaxTradesPerRollingPeriod,InpRollingPeriodSeconds,
                      InpMaxSpreadPoints,InpMaxSlippagePoints,InpMinFreeMarginPercent,
-                     InpWeeklyLossLimitPercent,InpMaxPositionsPerSymbol,
-                     InpMaxDirectionalExposureLots,InpMaxMarginUsagePercent,InpMaxExecutionFailures);
+                     InpWeeklyLossLimitPercent,InpMaxMarginUsagePercent,InpMaxExecutionFailures);
    g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
 
    //--- IMMEDIATE and CONFIRMED_CROSS_PLUS_STRUCTURE VWAP exit modes need live-price and structure-
@@ -1867,10 +1679,8 @@ int OnInit(void)
 
    g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_exec.Init(_Symbol,InpMagicNumber,InpDeviationPoints,InpMaxExecRetries);
-   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpBreakEvenTriggerPoints,InpBreakEvenLockPoints,
-                     InpTrailStartPoints,InpTrailDistancePoints,InpMaxHoldSeconds,
-                     InpSpreadAbnormalMultiplier,InpOpposingExitConfidence,InpUseAtrStops,
-                     InpAtrStopMultiplier,InpMaxHoldExtensionMultiplier);
+   g_exit.Configure(InpEmergencySlPoints,InpDynamicTpRR,InpSpreadAbnormalMultiplier,
+                     InpOpposingExitConfidence,InpUseAtrStops,InpAtrStopMultiplier);
    // sniper thresholds are configured in points but tracked internally in raw price units
    g_sniper.Configure(InpSniperPullbackPoints*g_md.Point(),InpSniperResumePoints*g_md.Point(),
                        InpSniperMaxWaitSeconds,InpSniperMaxChasePoints*g_md.Point());
@@ -2026,10 +1836,10 @@ void OnTick(void)
         }
       else
         {
-         bool distributedWithinCap=true;
+         bool distributedSnapshotAccepted=true;
          string distributedReconcileError="";
          bool distributedReconciled=(InpExecutionMode!=AX_EXEC_LIVE ||
-            g_distributedRiskCoordinator.Reconcile(transactionRisk,distributedWithinCap,distributedReconcileError));
+            g_distributedRiskCoordinator.Reconcile(transactionRisk,distributedSnapshotAccepted,distributedReconcileError));
          if(!distributedReconciled)
            {
             g_accountRiskIntegrityLock=true;
@@ -2040,13 +1850,11 @@ void OnTick(void)
          else
            {
             g_accountRiskReconciliationPending=false;
-            if(transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01 ||
-               !distributedWithinCap)
+            if(!distributedSnapshotAccepted)
               {
                g_accountRiskIntegrityLock=true;
-               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central account risk breach; local=%.2f budget=%.2f centralWithinCap=%s; new entries locked.",
-                           transactionRisk.existingRiskMoney,transactionRisk.hardRiskBudgetMoney,
-                           distributedWithinCap?"true":"false");
+               PrintFormat("FLIPDEMON TRANSACTION RECONCILIATION: local/central broker snapshot was not accepted; observed stop risk=%.2f; new entries locked.",
+                           transactionRisk.existingRiskMoney);
               }
             else if(g_accountRiskIntegrityLock)
               {
@@ -2063,9 +1871,7 @@ void OnTick(void)
    if(today!=g_lastStatsDay) { g_lastStatsDay=today; g_poorFillsToday=0; }
 
    //--- position may have closed externally (SL/TP hit, manual intervention) ---
-    // Resolve delayed scale-out accounting before processing the next signal.
-    AxRetryPendingPartialClose();
-
+  
    if(g_haveOpenPosition && !g_exec.HasOpenPosition(_Symbol))
       AxRecordExternalClose();
 
@@ -2227,44 +2033,9 @@ void OnTick(void)
            {
             double curPrice = (g_posState.dir==AX_DIR_BUY) ? g_md.CurrentBid() : g_md.CurrentAsk();
 
-            if(InpEnablePartialTP && !g_posState.partialTaken)
-              {
-               double volToClose;
-               if(g_exit.CheckPartialTakeProfit(g_posState,g_md,curPrice,InpPartialTriggerRR,
-                                                 InpPartialClosePercent,volToClose))
-                  AxExecutePartialClose(volToClose);
-              }
-
-            double newSl;
-            bool wantModify=false;
-            bool isBreakEvenMove=false;
-            if(g_exit.CheckBreakEven(g_posState,g_md,curPrice,newSl))
-              {
-               wantModify=true;
-               isBreakEvenMove=true;
-              }
-            else if(g_exit.CheckTrailing(g_posState,g_md,curPrice,g_posState.initialSlPrice,g_mom,newSl))
-              {
-               wantModify=true;
-              }
-            if(wantModify)
-              {
-               string modErr;
-               if(g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr))
-                 {
-                  g_posState.initialSlPrice = newSl;
-                  if(isBreakEvenMove) g_posState.breakEvenDone = true;
-                  g_posState.modifyFailCount = 0;
-                 }
-               else
-                 {
-                  g_posState.modifyFailCount++;
-                  if(InpVerboseLogging) PrintFormat("AUTOPSY X: stop modify failed (%s) - streak=%d",modErr,g_posState.modifyFailCount);
-                  // stops that can't be reliably managed are unsafe to hold - cut rather than run naked
-                  if(g_posState.modifyFailCount>=InpMaxModifyFailures)
-                     AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY);
-                 }
-              }
+            // Full-position campaign management only. No scale-out, break-even movement,
+            // or trailing-stop modification is permitted. The original protective stop remains
+            // in place; Evaluate() above handles full exits on invalidation/reversal.
            }
         }
      }
@@ -2402,7 +2173,6 @@ void OnTimer(void)
    extras.flipAccuracy          = g_accuracy.FlipAccuracy();
    extras.grossProfitFactor     = snap.grossProfitFactor;
    extras.adaptiveMultiplier    = g_adaptiveConfMultiplier;
-   extras.partialTaken          = g_posState.partialTaken;
    extras.htfConfluenceEnabled  = InpRequireHtfConfluence;
    extras.isLiveAccount         = g_isLiveAccount;
    extras.avgSlippagePts        = (g_fillCount>0)? g_sumSlippagePts/g_fillCount : 0.0;
@@ -2718,6 +2488,23 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       symbol=request.symbol;
       magic=request.magic;
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
+
+      // Async requests are correlated by MT5's request_id, not by callback order
+      // or a guessed symbol/volume match. This records the server response only;
+      // a DEAL_ADD plus a broker-position scan is still required to confirm a fill.
+      if(result.request_id>0 && g_exec.HasAsyncRequest(result.request_id))
+        {
+         if(!g_exec.ReconcileAsyncRequest(result.request_id,result.order,result.retcode))
+           {
+            g_recoveryReady=false;
+            g_accountRiskIntegrityLock=true;
+            PrintFormat("FLIPDEMON ASYNC EXECUTION: conflicting request response request_id=%I64u; new entries locked.",
+                        result.request_id);
+           }
+         else if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON ASYNC EXECUTION: request_id=%I64u order=%I64u retcode=%u correlated; fill remains unconfirmed.",
+                        result.request_id,result.order,result.retcode);
+        }
      }
    else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0)
      {
@@ -2747,8 +2534,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       // A DEAL_ADD is a broker-confirmed fill, but MT5 may deliver several deal/order
       // transactions for one request and their order is not guaranteed. Only finalize
       // when the deal is an exit, our tracked campaign is active, and the symbol no
-      // longer has a live position. Partial closes leave a live position and are left
-      // to the existing volume/history accounting path; entry deals never finalize.
+      // longer has a live position. Intermediate broker exit deals are reconciled from
+      // deal history; entry deals never finalize the campaign.
       if(relevant && g_haveOpenPosition && g_posState.active)
         {
          long dealEntry=HistoryDealGetInteger(trans.deal,DEAL_ENTRY);

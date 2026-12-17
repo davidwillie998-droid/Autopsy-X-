@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from math import isfinite
 import unittest
 
-HARD_CAP_PCT = 2.0
 
 
 @dataclass(frozen=True)
@@ -105,7 +104,7 @@ def proposed_entry_risk(side: str, volume: float, quote_entry: float, stop: floa
 
 def scan(positions: list[Exposure], pending: list[Exposure], equity: float,
          rates: dict[str, float], hedging: bool = False,
-         conversions: dict[str, float] | None = None) -> tuple[float, float]:
+         conversions: dict[str, float] | None = None) -> float:
     if not isfinite(equity) or equity <= 0:
         raise ValueError("INVALID_EQUITY")
     if not hedging:
@@ -113,7 +112,7 @@ def scan(positions: list[Exposure], pending: list[Exposure], equity: float,
         if len(symbols) != len(set(symbols)):
             raise ValueError("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL")
     total = sum(exposure_risk(p, rates, conversions) for p in positions + pending)
-    return total, max(0.0, equity * HARD_CAP_PCT / 100.0 - total)
+    return total
 
 
 def approve(equity: float, existing: float, proposed: float,
@@ -122,31 +121,27 @@ def approve(equity: float, existing: float, proposed: float,
         return False
     if equity <= 0 or existing < 0 or proposed < 0 or per_entry_pct <= 0:
         return False
-    return (existing <= equity * HARD_CAP_PCT / 100.0 + 0.01
-            and proposed <= equity * per_entry_pct / 100.0 + 0.01
-            and existing + proposed <= equity * HARD_CAP_PCT / 100.0 + 0.01)
+    return proposed <= equity * per_entry_pct / 100.0 + 0.01
 
 
-def post_fill_within_cap(equity: float, broker_confirmed_risk: float,
-                         snapshot_known: bool, hard_cap_pct: float = HARD_CAP_PCT) -> bool:
-    """Only retain a new fill when broker-confirmed aggregate stop risk is known and capped."""
-    if not snapshot_known or not all(isfinite(x) for x in (equity, broker_confirmed_risk, hard_cap_pct)):
+def post_fill_exposure_known(equity: float, broker_confirmed_risk: float,
+                         snapshot_known: bool) -> bool:
+    """Accept only a known, valid broker snapshot; no fixed aggregate cap is applied."""
+    if not snapshot_known or not all(isfinite(x) for x in (equity, broker_confirmed_risk)):
         return False
-    if equity <= 0 or broker_confirmed_risk < 0 or hard_cap_pct <= 0:
-        return False
-    return broker_confirmed_risk <= equity * hard_cap_pct / 100.0 + 0.01
+    return equity > 0 and broker_confirmed_risk >= 0
 
 
 def reconcile_transaction_snapshot(dirty: bool, snapshot_known: bool,
-                                   actual_risk: float, hard_budget: float) -> tuple[bool, bool]:
+                                   actual_risk: float) -> tuple[bool, bool]:
     """Return (retry_next_tick, lock_new_entries) from the broker-confirmed snapshot."""
     if not dirty:
         return False, False
-    if not snapshot_known or not all(isfinite(x) for x in (actual_risk, hard_budget)):
+    if not snapshot_known or not isfinite(actual_risk):
         return True, True
-    if actual_risk < 0 or hard_budget < 0:
+    if actual_risk < 0:
         return True, True
-    return False, actual_risk > hard_budget + 0.01
+    return False, False
 
 
 class AccountRiskCalculatorTests(unittest.TestCase):
@@ -155,21 +150,21 @@ class AccountRiskCalculatorTests(unittest.TestCase):
 
     def test_one_position_uses_stop_downside(self):
         p = Exposure("EURUSD", "BUY", 0.1, 1.10, 1.099)
-        risk, remaining = scan([p], [], 10000, self.rates)
+        risk = scan([p], [], 10000, self.rates)
         self.assertAlmostEqual(risk, 10.0)
-        self.assertAlmostEqual(remaining, 190.0)
 
     def test_multiple_symbols_aggregate_above_two_percent(self):
         positions = [
             Exposure("EURUSD", "BUY", 1.0, 1.10, 1.09),
             Exposure("XAUUSD", "SELL", 1.0, 2000, 2002),
         ]
-        risk, _ = scan(positions, [], 10000, self.rates)
+        risk = scan(positions, [], 10000, self.rates)
         self.assertGreater(risk, 200.0)
-        self.assertFalse(approve(10000, risk, 1.0))
+        self.assertTrue(approve(10000, risk, 1.0))
 
-    def test_proposed_entry_exceeding_remaining_budget_is_rejected(self):
-        self.assertFalse(approve(10000, 190, 20, per_entry_pct=1.0))
+    def test_proposed_entry_is_checked_against_its_calculated_sizing_budget(self):
+        self.assertTrue(approve(10000, 190, 20, per_entry_pct=1.0))
+        self.assertFalse(approve(10000, 190, 120, per_entry_pct=1.0))
 
     def test_missing_stop_is_unknown_not_zero(self):
         with self.assertRaisesRegex(ValueError, "UNKNOWN_STOP"):
@@ -203,14 +198,6 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "POSITION_STOP_CROSSED_OR_INVALID"):
             broker_position_risk(crossed_sell, 1.0998, 1.1000, self.rates)
 
-    def test_partial_close_recalculates_risk_from_remaining_volume(self):
-        before = Exposure("EURUSD", "BUY", 0.4, 1.10, 1.099)
-        after = Exposure("EURUSD", "BUY", 0.15, 1.10, 1.099)
-        before_risk = broker_position_risk(before, 1.1000, 1.1002, self.rates)
-        after_risk = broker_position_risk(after, 1.1000, 1.1002, self.rates)
-        self.assertAlmostEqual(before_risk, 40.0)
-        self.assertAlmostEqual(after_risk, 15.0)
-
     def test_netting_reversal_uses_actual_reversed_position_side_and_entry(self):
         # A reversal is one broker net position. Risk must follow its new SELL side,
         # actual open price and current stop, never the old BUY campaign metadata.
@@ -226,12 +213,12 @@ class AccountRiskCalculatorTests(unittest.TestCase):
     def test_different_contract_specifications_are_symbol_specific(self):
         gold = Exposure("XAUUSD", "BUY", 0.2, 2000, 1999)
         index = Exposure("US30", "SELL", 2.0, 40000, 40010)
-        risk, _ = scan([gold, index], [], 10000, self.rates)
+        risk = scan([gold, index], [], 10000, self.rates)
         self.assertAlmostEqual(risk, 40.0)
 
     def test_currency_conversion_is_applied_to_account_currency(self):
         p = Exposure("EURUSD", "BUY", 1.0, 1.10, 1.09)
-        risk, _ = scan([p], [], 10000, self.rates,
+        risk = scan([p], [], 10000, self.rates,
                        conversions={"EURUSD": 0.92})
         self.assertAlmostEqual(risk, 920.0)
 
@@ -240,7 +227,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         # pending volume is counted, not the order's original requested volume.
         position = Exposure("EURUSD", "BUY", 0.4, 1.10, 1.099)
         remainder = Exposure("EURUSD", "BUY", 0.6, 1.10, 1.099, True)
-        risk, _ = scan([position], [remainder], 10000, self.rates)
+        risk = scan([position], [remainder], 10000, self.rates)
         self.assertAlmostEqual(risk, 100.0)
 
     def test_netting_duplicate_symbol_is_ambiguous(self):
@@ -256,7 +243,7 @@ class AccountRiskCalculatorTests(unittest.TestCase):
             Exposure("EURUSD", "BUY", 0.1, 1.1, 1.099),
             Exposure("EURUSD", "SELL", 0.1, 1.1, 1.101),
         ]
-        risk, _ = scan(positions, [], 10000, self.rates, hedging=True)
+        risk = scan(positions, [], 10000, self.rates, hedging=True)
         self.assertAlmostEqual(risk, 20.0)
 
     def test_broker_minimum_cannot_override_available_budget(self):
@@ -291,30 +278,30 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "INVALID_PROPOSED_ENTRY"):
             proposed_entry_risk("BUY", 1.0, 1.1, 1.099, 100000.0, 1, 0.0)
 
-    def test_post_fill_actual_exposure_inside_cap_is_retained(self):
-        self.assertTrue(post_fill_within_cap(10000, 199.99, True))
+    def test_post_fill_actual_exposure_is_accepted_when_snapshot_is_valid(self):
+        self.assertTrue(post_fill_exposure_known(10000, 199.99, True))
 
-    def test_post_fill_slippage_breach_triggers_defensive_close(self):
-        self.assertFalse(post_fill_within_cap(10000, 205.0, True))
+    def test_post_fill_exposure_is_reported_without_fixed_aggregate_cap(self):
+        self.assertTrue(post_fill_exposure_known(10000, 205.0, True))
 
-    def test_post_fill_unknown_broker_snapshot_triggers_defensive_close(self):
-        self.assertFalse(post_fill_within_cap(10000, 50.0, False))
+    def test_post_fill_unknown_broker_snapshot_blocks_new_entries(self):
+        self.assertFalse(post_fill_exposure_known(10000, 50.0, False))
 
     def test_post_fill_invalid_equity_or_risk_fails_closed(self):
-        self.assertFalse(post_fill_within_cap(0, 10.0, True))
-        self.assertFalse(post_fill_within_cap(10000, float("nan"), True))
+        self.assertFalse(post_fill_exposure_known(0, 10.0, True))
+        self.assertFalse(post_fill_exposure_known(10000, float("nan"), True))
 
     def test_transaction_reconciliation_retries_unknown_broker_snapshot(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, False, 0.0, 200.0), (True, True))
+        self.assertEqual(reconcile_transaction_snapshot(True, False, 0.0), (True, True))
 
-    def test_transaction_reconciliation_locks_on_actual_account_risk_breach(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, True, 225.0, 200.0), (False, True))
+    def test_transaction_reconciliation_reports_known_exposure_without_fixed_cap_lockout(self):
+        self.assertEqual(reconcile_transaction_snapshot(True, True, 225.0), (False, False))
 
     def test_transaction_reconciliation_clears_dirty_state_after_clean_snapshot(self):
-        self.assertEqual(reconcile_transaction_snapshot(True, True, 175.0, 200.0), (False, False))
+        self.assertEqual(reconcile_transaction_snapshot(True, True, 175.0), (False, False))
 
     def test_no_transaction_does_not_trigger_unnecessary_rescan(self):
-        self.assertEqual(reconcile_transaction_snapshot(False, True, 500.0, 200.0), (False, False))
+        self.assertEqual(reconcile_transaction_snapshot(False, True, 500.0), (False, False))
 
     def test_account_mutex_allows_only_one_same_terminal_approval(self):
         mutex = TerminalRiskMutex()
@@ -336,8 +323,8 @@ class AccountRiskCalculatorTests(unittest.TestCase):
         # Separate MT5 terminals have separate terminal-global-variable stores.
         self.assertTrue(terminal_b.acquire("chart-B"))
 
-    def test_existing_exposure_already_over_cap_rejects_any_new_order(self):
-        self.assertFalse(approve(10000, 201, 0.01))
+    def test_existing_exposure_does_not_create_a_fixed_aggregate_rejection(self):
+        self.assertTrue(approve(10000, 201, 0.01))
 
     def test_zero_or_invalid_equity_fails_closed(self):
         for equity in (0, -1, float("nan")):
@@ -367,7 +354,7 @@ class Mql5SourceContractTests(unittest.TestCase):
 
     def test_production_calculator_uses_account_currency_order_calc_profit(self):
         self.assertIn("OrderCalcProfit(orderType,symbol,volume,entryPrice,stopPrice,result)", self.risk)
-        self.assertIn("#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0", self.risk)
+        self.assertNotIn("AX_ACCOUNT_RISK_HARD_CAP_PCT", self.risk)
 
     def test_pending_orders_use_remaining_unfilled_volume(self):
         self.assertIn("OrderGetDouble(ORDER_VOLUME_CURRENT)", self.risk)
@@ -376,7 +363,7 @@ class Mql5SourceContractTests(unittest.TestCase):
     def test_live_ea_keeps_hedging_disabled_until_multi_ticket_management_exists(self):
         # Risk arithmetic can enumerate hedging tickets, but this EA's position
         # lifecycle remains single-position oriented. Do not remove this guard
-        # until entry, exit, partial-close and restart recovery are multi-ticket safe.
+        # until entry, exit and restart recovery are multi-ticket safe.
         self.assertIn("marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.ea)
         self.assertIn("return(INIT_FAILED);", self.ea[
             self.ea.index("marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING"):
@@ -413,11 +400,11 @@ class FullMarginModeSourceTests(unittest.TestCase):
         cls.account_risk = (root / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh").read_text()
         cls.execution = (root / "MQL5/Include/AutopsyX/ExecutionEngine.mqh").read_text()
 
-    def test_mode_is_disabled_by_default_and_risk_remains_capped(self):
+    def test_mode_is_disabled_by_default_and_fixed_risk_cap_is_absent(self):
         self.assertIn("InpEnableFullMarginMode    = true", self.ea)
         self.assertIn("InpRiskProfile = AX_RISK_PROFILE_MEDIUM", self.ea)
-        self.assertIn("AxClampD(riskPercent,0.05,2.0)", self.risk)
-        self.assertIn("#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0", self.account_risk)
+        self.assertIn("riskPercent>0.0", self.risk)
+        self.assertNotIn("AX_ACCOUNT_RISK_HARD_CAP_PCT", self.account_risk)
 
     def test_full_margin_is_exclusive_to_high_risk_profile(self):
         self.assertIn("AX_RISK_PROFILE_LOW = 0", self.ea)
@@ -434,8 +421,8 @@ class FullMarginModeSourceTests(unittest.TestCase):
         self.assertIn("fullMarginActive?100.0:-1.0", entry)
         self.assertIn("fullMarginActive?0.0:-1.0", entry)
 
-    def test_full_margin_permission_does_not_change_account_risk_hard_cap(self):
-        self.assertIn("#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0", self.account_risk)
+    def test_full_margin_permission_does_not_restore_a_fixed_account_risk_cap(self):
+        self.assertNotIn("AX_ACCOUNT_RISK_HARD_CAP_PCT", self.account_risk)
         self.assertIn("g_accountRisk.Evaluate(", self.ea)
 
     def test_full_margin_requires_directional_momentum(self):
@@ -534,11 +521,13 @@ class FullMarginModeSourceTests(unittest.TestCase):
 
     def test_execution_close_rechecks_magic_before_initial_and_retry_close(self):
         close_start = self.execution.index("bool              ClosePosition(")
-        close_end = self.execution.index("//--- close part of an open position", close_start)
+        close_end = self.execution.index("//--- flip = close, confirm flat", close_start)
         close_method = self.execution[close_start:close_end]
         self.assertGreaterEqual(close_method.count("POSITION_MAGIC"), 2)
         self.assertIn("!=m_magic", close_method)
         self.assertIn("Position ownership changed before close", close_method)
+        self.assertNotIn("ClosePartial(", self.execution)
+        self.assertNotIn("PositionClosePartial(", self.execution)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

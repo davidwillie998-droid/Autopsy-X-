@@ -121,10 +121,10 @@ position size against estimated order-book depth when enabled).
 - **`CSniperEngine`** — an optional precision-entry layer that waits for
   a pullback confirmation before committing, rather than entering the
   instant a signal crosses threshold.
-- **`CExitEngine`** — momentum-collapse exits, microstructure-reversal
-  exits, max-hold-time (profit/trend-aware, not a fixed timer), spread-
-  abnormal exits, execution-quality circuit-breaker exits, breakeven and
-  trailing stops, and an optional mechanical VWAP exit (see 3.5).
+- **`CExitEngine`** — full-position thesis exits on momentum collapse,
+  microstructure reversal, abnormal spread, execution-quality failure,
+  and optional mechanical VWAP invalidation. No break-even, trailing-stop,
+  partial-profit or timed maximum-hold exit is active.
 - **`CVWAPEngine`** — Zarattini & Aziz (2023)-inspired: a bar closing on
   one side of VWAP tends to keep drifting that way. Adapted for 24-hour
   markets (rolling or FX-session-anchored VWAP, not the original paper's
@@ -135,17 +135,11 @@ position size against estimated order-book depth when enabled).
 
 ### 3.4 Risk management — the part with the hardest guarantees
 
-- **`CRiskEngine`** — the account's single source of truth for
-  risk-per-trade, **hard-clamped to 0.05%-2.0% of equity at
-  configuration time**, never touched again outside that one write. Also
-  owns every hard circuit breaker: daily/weekly loss limits (Monday-
-  anchored week, not a rolling 7 days), consecutive-loss lockout,
-  consecutive-execution-failure lockout, max open positions/exposure/
-  directional exposure, max flips per day, max trades in a rolling
-  window, margin-usage and margin-level floors, and spread ceilings.
-  This invariant — that nothing downstream can ever push risk-per-trade
-  above what `CRiskEngine` configured — was formally traced end-to-end
-  in `docs/RISK_INVARIANT_AUDIT.md` and holds.
+- **`CRiskEngine`** — stop-distance lot sizing, account-health and
+  execution-integrity checks, drawdown circuit breakers, margin and spread
+  checks. No universal 2% ceiling, EA position-count ceiling, gross-lot
+  ceiling or directional-lot ceiling remains. Opportunity-adaptive sizing
+  is still under implementation and must not be described as complete.
 - **`CAdaptiveFlipEngine`** — sits on top of `CRiskEngine`, tracking
   continuous peak-equity drawdown (catches a slow multi-day bleed that
   no single day's loss limit would trip), estimating win probability,
@@ -153,16 +147,15 @@ position size against estimated order-book depth when enabled).
   slippage cost, and an optional square-root price-impact term gated off
   by default since this EA's retail-scale sizing is a price-taker, not a
   price-mover), and an approximate risk-of-ruin figure. It can only ever
-  **scale a trade's size down** from what `CRiskEngine` already decided
-  — never up — enforced by four independent bounding mechanisms in code,
-  not just by convention.
+  adjust sizing from verified opportunity and account evidence. The
+  current integration remains scale-down-only, so adaptive size increases
+  are not yet implemented.
 - **`CEmergencyControls`** — execution-mode switch and a manual kill
   state, plus the on-chart KILL ENGINE button.
 
 ### 3.5 Logging, statistics, and display
 
-- **`CTradeAutopsy`** — every closed trade (including partial scale-outs)
-  written to a CSV with 43 columns: entry/exit reasoning, scores,
+- **`CTradeAutopsy`** — every completed position close written to a CSV with 43 columns: entry/exit reasoning, scores,
   regime, MFE/MAE, gross/net P&L, AFE readings at entry, VWAP state, and
   more.
 - **`CStatistics`** / **`CAccuracyEngine`** — win rate, profit factor

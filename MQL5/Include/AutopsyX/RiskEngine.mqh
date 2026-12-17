@@ -17,6 +17,8 @@ struct SAxRiskSizingDecision
   {
    double equity;
    double baseRiskPercent;
+   double opportunityMultiplier;
+   double effectiveRiskPercent;
    double riskBudgetMoney;
    double oneLotStopLossMoney;
    double rawLots;
@@ -33,8 +35,6 @@ private:
    double            m_riskPercent;
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
-   int               m_maxOpenPositions;
-   double            m_maxExposureLots;
    int               m_maxFlipsPerDay;
    int               m_maxTradesPerRollingPeriod;
    int               m_rollingPeriodSec;
@@ -44,8 +44,6 @@ private:
 
    //--- FLIPDEMON EXTREME upgrade (spec section 18): additional hard circuit breakers ---
    double            m_weeklyLossLimitPercent;
-   int               m_maxPositionsPerSymbol;
-   double            m_maxDirectionalExposureLots;
    double            m_maxMarginUsagePercent;   // ACCOUNT_MARGIN / ACCOUNT_EQUITY * 100 - distinct
                                                   // from margin LEVEL (which is the broker's own
                                                   // equity/margin ratio, already checked above)
@@ -100,10 +98,10 @@ public:
                      CRiskEngine(void)
      {
       m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
-      m_maxOpenPositions=1; m_maxExposureLots=1.0; m_maxFlipsPerDay=20;
+      m_maxFlipsPerDay=20;
       m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
-      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1; m_maxDirectionalExposureLots=1.0;
+      m_weeklyLossLimitPercent=15.0;
       m_maxMarginUsagePercent=50.0; m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
@@ -111,22 +109,18 @@ public:
      }
 
    void              Configure(const double riskPercent,const double dailyLossLimitPercent,
-                                const int maxConsecutiveLosses,const int maxOpenPositions,
-                                const double maxExposureLots,const int maxFlipsPerDay,
+                                const int maxConsecutiveLosses,
+                                const int maxFlipsPerDay,
                                 const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
                                 const double maxSpreadPts,const double maxSlippagePts,
                                 const double minFreeMarginPercent,
                                 const double weeklyLossLimitPercent=15.0,
-                                const int maxPositionsPerSymbol=1,
-                                const double maxDirectionalExposureLots=1.0,
                                 const double maxMarginUsagePercent=50.0,
                                 const int maxExecutionFailures=5)
      {
-      m_riskPercent               = AxClampD(riskPercent,0.05,2.0);   // hard ceiling: never >2% (spec section 2)
+      m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0; // No fixed percentage ceiling; invalid sizing input fails closed.
       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
-      m_maxOpenPositions          = maxOpenPositions;
-      m_maxExposureLots           = maxExposureLots;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
       m_rollingPeriodSec          = rollingPeriodSec;
@@ -134,8 +128,6 @@ public:
       m_maxSlippagePts            = maxSlippagePts;
       m_minFreeMarginPercent      = minFreeMarginPercent;
       m_weeklyLossLimitPercent    = weeklyLossLimitPercent;
-      m_maxPositionsPerSymbol     = maxPositionsPerSymbol;
-      m_maxDirectionalExposureLots= maxDirectionalExposureLots;
       m_maxMarginUsagePercent     = maxMarginUsagePercent;
       m_maxExecutionFailures      = maxExecutionFailures;
      }
@@ -167,14 +159,18 @@ public:
       if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
      }
 
-   //--- position sizing: risk-percent based, never martingale, never scaled by loss streak. ---
-   //--- uses the mode-clamped percent fixed once in Configure() - a single source of truth. ---
-   double            CalculateLotSize(const CMarketData &md,const double entryPrice,
-                                      const double stopPrice,const ENUM_AX_DIR direction,
+   //--- Opportunity strength scales the configured sizing baseline. The score is a strategy
+   //--- strength measure, not a calibrated win probability; the caller supplies its normalized
+   //--- multiplier and this method remains the single broker-aware volume authority.
+   double            CalculateLotSize(const string symbol,const CMarketData &md,
+                                      const double entryPrice,const double stopPrice,
+                                      const ENUM_AX_DIR direction,const double opportunityMultiplier,
                                       SAxRiskSizingDecision &decision) const
      {
       decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
       decision.baseRiskPercent=m_riskPercent;
+      decision.opportunityMultiplier=opportunityMultiplier;
+      decision.effectiveRiskPercent=0.0;
       decision.riskBudgetMoney=0.0;
       decision.oneLotStopLossMoney=0.0;
       decision.rawLots=0.0;
@@ -192,16 +188,21 @@ public:
 
       double equity=decision.equity;
       if(!MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0)
-        { decision.rejectionReason="INVALID_EQUITY_OR_RISK_PERCENT"; return(0.0); }
-      double riskAmount=equity*(m_riskPercent/100.0);
+         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0 ||
+         !MathIsValidNumber(opportunityMultiplier) || opportunityMultiplier<=0.0)
+        { decision.rejectionReason="INVALID_EQUITY_BASE_RISK_OR_OPPORTUNITY"; return(0.0); }
+      double effectiveRiskPercent=m_riskPercent*opportunityMultiplier;
+      if(!MathIsValidNumber(effectiveRiskPercent) || effectiveRiskPercent<=0.0)
+        { decision.rejectionReason="INVALID_ADAPTIVE_RISK_PERCENT"; return(0.0); }
+      decision.effectiveRiskPercent=effectiveRiskPercent;
+      double riskAmount=equity*(effectiveRiskPercent/100.0);
       decision.riskBudgetMoney=riskAmount;
       if(!MathIsValidNumber(riskAmount) || riskAmount<=0.0)
         { decision.rejectionReason="INVALID_RISK_BUDGET"; return(0.0); }
 
       double oneLotProfit=0.0;
       ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+      if(!OrderCalcProfit(orderType,symbol,1.0,entryPrice,stopPrice,oneLotProfit))
         { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
         { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
@@ -217,12 +218,8 @@ public:
       double lots=md.NormalizeVolume(rawLots);
       if(lots<=0.0)
         { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_VOLUME_INVALID"; return(0.0); }
-      lots=md.NormalizeVolume(MathMin(lots,m_maxExposureLots));
-      if(lots<=0.0)
-        { decision.rejectionReason="EXPOSURE_CAP_BELOW_BROKER_MINIMUM"; return(0.0); }
-
       double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+      if(!OrderCalcProfit(orderType,symbol,lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
         { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
@@ -325,31 +322,18 @@ public:
       return(c);
      }
 
-   //--- master pre-trade gate; returns false with reason if any hard limit blocks trading. ---
-   //--- positionsForSymbol/directionalExposureLots default to the same values as openPositions/     ---
-   //--- currentExposureLots - for a single-symbol EA (this one only ever trades _Symbol) those ARE   ---
-   //--- the per-symbol/directional figures, so no separate caller-side tracking is invented just to  ---
-   //--- fill a parameter; a multi-symbol deployment would pass genuinely distinct values here. ---
-   bool              PreTradeAllowed(const int openPositions,const double currentExposureLots,
-                                      const double spreadPts,string &reason,
-                                      const int positionsForSymbol=-1,
-                                      const double directionalExposureLots=-1,
+   //--- master pre-trade gate for execution quality, account health and broker margin. ---
+   //--- No EA-imposed open-position count, gross-lot or directional-lot ceiling is applied. ---
+   bool              PreTradeAllowed(const double spreadPts,string &reason,
                                       const double maxMarginUsageOverride=-1.0,
                                       const double minMarginLevelOverride=-1.0)
      {
-      int posForSymbol = (positionsForSymbol<0) ? openPositions : positionsForSymbol;
-      double dirExposure = (directionalExposureLots<0) ? currentExposureLots : directionalExposureLots;
-
       if(m_killed) { reason="Kill switch active"; return(false); }
       if(DailyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
       if(WeeklyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
       if(ConsecutiveLossLimitBreached()) { reason="Max consecutive losses reached - session paused"; return(false); }
       if(ExecutionFailureLimitBreached())
         { reason=StringFormat("Max consecutive execution failures reached (%d)",m_consecutiveExecutionFailures); return(false); }
-      if(openPositions>=m_maxOpenPositions) { reason="Max open positions reached"; return(false); }
-      if(posForSymbol>=m_maxPositionsPerSymbol) { reason="Max positions for this symbol reached"; return(false); }
-      if(currentExposureLots>=m_maxExposureLots) { reason="Max exposure reached"; return(false); }
-      if(dirExposure>=m_maxDirectionalExposureLots) { reason="Max directional exposure reached"; return(false); }
       if(m_flipsToday>=m_maxFlipsPerDay) { reason="Max flips per day reached"; return(false); }
       if(TradesInRollingWindow()>=m_maxTradesPerRollingPeriod) { reason="Max trades in rolling window reached"; return(false); }
       if(spreadPts>m_maxSpreadPts) { reason="Spread above maximum allowed"; return(false); }

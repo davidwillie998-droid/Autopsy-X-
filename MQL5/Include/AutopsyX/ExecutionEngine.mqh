@@ -10,6 +10,19 @@
 #include "Defs.mqh"
 #include "MarketData.mqh"
 
+struct SAxPendingAsyncRequest
+  {
+   ulong       requestId;
+   ulong       orderTicket;
+   string      symbol;
+   string      comment;
+   ENUM_AX_DIR direction;
+   double      requestedVolume;
+   datetime    submittedAt;
+   bool        requestResultReceived;
+   uint        retcode;
+  };
+
 class CExecutionEngine
   {
 private:
@@ -18,6 +31,9 @@ private:
    int               m_maxRetries;
    int               m_retryDelayMs;
    ulong             m_magic;
+   int               m_deviationPts;
+   SAxPendingAsyncRequest m_asyncRequests[];
+   bool              m_asyncLedgerHealthy;
 
    bool              RetryableRetcode(const uint code) const
      {
@@ -39,7 +55,7 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; }
+                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; m_deviationPts=0; m_asyncLedgerHealthy=true; }
 
    void              Init(const string symbol,const ulong magic,const int deviationPts,const int maxRetries=2)
      {
@@ -47,6 +63,7 @@ public:
       m_magic = magic;
       m_trade.SetExpertMagicNumber(magic);
       m_trade.SetDeviationInPoints(deviationPts);
+      m_deviationPts=deviationPts;
       m_trade.SetTypeFilling(DetectFillingMode(symbol));
       m_trade.SetAsyncMode(false);
       m_maxRetries = maxRetries;
@@ -58,6 +75,150 @@ public:
    void              SetDeviationPoints(const int deviationPts)
      {
       m_trade.SetDeviationInPoints(deviationPts);
+      m_deviationPts=deviationPts;
+     }
+
+   // Submit a market request through MT5's asynchronous trade API. A true return
+   // means only that the terminal accepted the request for dispatch. It is NOT a
+   // fill confirmation. The caller must persist the campaign intent first, retain
+   // requestIdOut, and wait for OnTradeTransaction plus broker-position reconciliation.
+   // No automatic retry is permitted here: a timeout or lost callback must be resolved
+   // against the durable intent and broker history before another order can be sent.
+   bool              SubmitMarketAsync(const string symbol,const ENUM_AX_DIR dir,const double lots,
+                                       const double slPrice,const double tpPrice,const string comment,
+                                       ulong &requestIdOut,ulong &orderTicketOut,uint &retcodeOut,
+                                       string &errorReason)
+     {
+      requestIdOut=0;
+      orderTicketOut=0;
+      retcodeOut=0;
+      errorReason="";
+      if(!m_asyncLedgerHealthy)
+        {
+         errorReason="ASYNC_REQUEST_LEDGER_UNHEALTHY";
+         return(false);
+        }
+      if(symbol=="" || dir==AX_DIR_NONE || !MathIsValidNumber(lots) || lots<=0.0)
+        {
+         errorReason="ASYNC_INVALID_SYMBOL_DIRECTION_OR_VOLUME";
+         return(false);
+        }
+      if(!SymbolSelect(symbol,true))
+        {
+         errorReason=StringFormat("ASYNC_SYMBOL_SELECTION_FAILED: %s",symbol);
+         return(false);
+        }
+      double bid=SymbolInfoDouble(symbol,SYMBOL_BID);
+      double ask=SymbolInfoDouble(symbol,SYMBOL_ASK);
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) || bid<=0.0 || ask<=0.0 || ask<bid)
+        {
+         errorReason="ASYNC_MARKET_QUOTE_UNAVAILABLE";
+         return(false);
+        }
+
+      MqlTradeRequest request={};
+      MqlTradeResult result={};
+      request.action=TRADE_ACTION_DEAL;
+      request.magic=m_magic;
+      request.symbol=symbol;
+      request.volume=lots;
+      request.type=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+      request.price=(dir==AX_DIR_BUY)?ask:bid;
+      request.sl=slPrice;
+      request.tp=tpPrice;
+      request.deviation=(ulong)MathMax(0,m_deviationPts);
+      request.type_filling=DetectFillingMode(symbol);
+      request.type_time=ORDER_TIME_GTC;
+      request.comment=comment;
+
+      ResetLastError();
+      bool dispatched=OrderSendAsync(request,result);
+      retcodeOut=result.retcode;
+      orderTicketOut=result.order;
+      requestIdOut=result.request_id;
+      if(!dispatched)
+        {
+         errorReason=StringFormat("ASYNC_DISPATCH_FAILED: terminal_error=%d retcode=%u",
+                                  GetLastError(),result.retcode);
+         return(false);
+        }
+      if(requestIdOut==0)
+        {
+         // The terminal reported dispatch but supplied no correlation key. Treat this
+         // as ambiguous, not rejected. The pre-order intent must remain unresolved.
+         errorReason=StringFormat("ASYNC_DISPATCH_AMBIGUOUS_NO_REQUEST_ID: retcode=%u order=%I64u",
+                                  result.retcode,result.order);
+         return(false);
+        }
+
+      int count=ArraySize(m_asyncRequests);
+      if(ArrayResize(m_asyncRequests,count+1)!=count+1)
+        {
+         // The broker request is already dispatched. Preserve its identifiers in the
+         // caller's durable intent and lock this in-memory ledger against further sends.
+         m_asyncLedgerHealthy=false;
+         errorReason="ASYNC_REQUEST_DISPATCHED_BUT_LEDGER_ALLOCATION_FAILED";
+         return(false);
+        }
+      m_asyncRequests[count].requestId=requestIdOut;
+      m_asyncRequests[count].orderTicket=orderTicketOut;
+      m_asyncRequests[count].symbol=symbol;
+      m_asyncRequests[count].comment=comment;
+      m_asyncRequests[count].direction=dir;
+      m_asyncRequests[count].requestedVolume=lots;
+      m_asyncRequests[count].submittedAt=TimeCurrent();
+      m_asyncRequests[count].requestResultReceived=false;
+      m_asyncRequests[count].retcode=0;
+      return(true);
+     }
+
+   bool              HasAsyncRequest(const ulong requestId) const
+     {
+      if(requestId==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+         if(m_asyncRequests[i].requestId==requestId) return(true);
+      return(false);
+     }
+
+   // Correlate TRADE_TRANSACTION_REQUEST with the exact terminal request ID.
+   // Repeated identical callbacks are idempotent; conflicting amendments fail closed.
+   bool              ReconcileAsyncRequest(const ulong requestId,const ulong orderTicket,
+                                           const uint retcode)
+     {
+      if(requestId==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+        {
+         if(m_asyncRequests[i].requestId!=requestId) continue;
+         if(m_asyncRequests[i].requestResultReceived)
+            return(m_asyncRequests[i].orderTicket==orderTicket &&
+                   m_asyncRequests[i].retcode==retcode);
+         if(m_asyncRequests[i].orderTicket>0 && orderTicket>0 &&
+            m_asyncRequests[i].orderTicket!=orderTicket)
+            return(false);
+         m_asyncRequests[i].orderTicket=orderTicket;
+         m_asyncRequests[i].retcode=retcode;
+         m_asyncRequests[i].requestResultReceived=true;
+         return(true);
+        }
+      return(false);
+     }
+
+   bool              FindAsyncRequestByOrder(const ulong orderTicket,
+                                             SAxPendingAsyncRequest &record) const
+     {
+      if(orderTicket==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+         if(m_asyncRequests[i].orderTicket==orderTicket)
+           {
+            record=m_asyncRequests[i];
+            return(true);
+           }
+      return(false);
+     }
+
+   int               PendingAsyncRequestCount(void) const
+     {
+      return(ArraySize(m_asyncRequests));
      }
 
    //--- confirm actual open position matches expectation; never trust the send() return alone ---
@@ -66,6 +227,11 @@ public:
      {
       actualLotsOut=0.0;
       if(!PositionSelect(symbol)) return(expectedDir==AX_DIR_NONE);
+      // A symbol match is not proof of ownership. In netting mode another
+      // EA or a manual deal can change the single symbol position. Never
+      // adopt that position into this execution engine's campaign state.
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=m_magic) return(false);
+      if(PositionGetString(POSITION_SYMBOL)!=symbol) return(false);
       long type = PositionGetInteger(POSITION_TYPE);
       ENUM_AX_DIR actualDir = (type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL;
       if(actualDir!=expectedDir) return(false);
@@ -81,12 +247,17 @@ public:
 
    bool              HasOpenPosition(const string symbol) const
      {
-      return(PositionSelect(symbol));
+      if(!PositionSelect(symbol)) return(false);
+      return((ulong)PositionGetInteger(POSITION_MAGIC)==m_magic &&
+             PositionGetString(POSITION_SYMBOL)==symbol);
      }
 
    ENUM_AX_DIR       CurrentPositionDir(const string symbol) const
      {
       if(!PositionSelect(symbol)) return(AX_DIR_NONE);
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=m_magic ||
+         PositionGetString(POSITION_SYMBOL)!=symbol)
+         return(AX_DIR_NONE);
       long type = PositionGetInteger(POSITION_TYPE);
       return((type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL);
      }
@@ -170,11 +341,20 @@ public:
             errorReason="Position ownership changed before close; refusing foreign position";
             return(false);
            }
-         ok = m_trade.PositionClose(symbol);
+         // Close the exact position ticket we just ownership-checked.
+         // The symbol overload is ambiguous on hedging accounts and can
+         // select a different ticket if account mode or ownership changes.
+         ulong positionTicket=(ulong)PositionGetInteger(POSITION_TICKET);
+         if(positionTicket==0)
+           {
+            errorReason="Position ticket is unavailable; refusing symbol-level close";
+            return(false);
+           }
+         ok = m_trade.PositionClose(positionTicket);
          if(ok)
            {
-            if(!PositionSelect(symbol)) { errorReason=""; return(true); }
-            errorReason="Close reported success but position still open";
+            if(!PositionSelectByTicket(positionTicket)) { errorReason=""; return(true); }
+            errorReason="Close reported success but owned position ticket remains open";
            }
          else
            {
@@ -185,55 +365,6 @@ public:
            }
         }
       return(!PositionSelect(symbol));
-     }
-
-   //--- close part of an open position (scale-out). This EA runs on NETTING accounts, where
-   //--- CTrade::PositionClosePartial() is a hedging-only helper. On netting we reduce the
-   //--- existing position with an opposite market deal for the exact requested volume.
-   bool              ClosePartial(const string symbol,const double volumeToClose,string &errorReason)
-     {
-      if(!PositionSelect(symbol)) { errorReason="No position to partially close"; return(false); }
-      double before = PositionGetDouble(POSITION_VOLUME);
-      if(volumeToClose<=0 || volumeToClose>=before) { errorReason="Invalid partial close volume"; return(false); }
-
-      long marginMode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
-      bool isHedging = (marginMode==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
-      bool ok=false;
-      for(int attempt=0; attempt<=m_maxRetries; attempt++)
-        {
-         if(attempt>0) Sleep(m_retryDelayMs);
-         if(!PositionSelect(symbol)) { errorReason="Position closed before partial could execute"; return(false); }
-
-         if(isHedging)
-           ok = m_trade.PositionClosePartial((ulong)PositionGetInteger(POSITION_TICKET),volumeToClose);
-         else
-           {
-            long type = PositionGetInteger(POSITION_TYPE);
-            // Netting reduction: an opposite deal decreases the one existing position.
-            if(type==POSITION_TYPE_BUY) ok = m_trade.Sell(volumeToClose,symbol,0.0,0.0,0.0,"AXFDX|PARTIAL");
-            else if(type==POSITION_TYPE_SELL) ok = m_trade.Buy(volumeToClose,symbol,0.0,0.0,0.0,"AXFDX|PARTIAL");
-            else { errorReason="Unknown position type"; return(false); }
-           }
-
-         uint retcode = m_trade.ResultRetcode();
-         bool serverAccepted = (retcode==TRADE_RETCODE_DONE || retcode==TRADE_RETCODE_DONE_PARTIAL);
-         if(ok && serverAccepted)
-           {
-            if(!PositionSelect(symbol))
-              {
-               errorReason="Partial close left the position fully closed unexpectedly";
-               return(false);
-              }
-            double after = PositionGetDouble(POSITION_VOLUME);
-            if(after < before-0.0000001 && after>0.0) { errorReason=""; return(true); }
-            errorReason="Partial close did not leave the expected reduced open position";
-            return(false);
-           }
-
-         errorReason = StringFormat("Partial close failed: %u %s",retcode,m_trade.ResultRetcodeDescription());
-         if(!RetryableRetcode(retcode)) return(false);
-        }
-      return(false);
      }
 
    //--- flip = close, confirm flat, then open opposite direction ---
@@ -247,20 +378,6 @@ public:
       ulong orderTicket;
       uint retcode;
       return(OpenMarket(symbol,newDir,lots,slPrice,tpPrice,comment,ticketOut,fillPriceOut,errorReason,latencyMs,actualLots,orderTicket,retcode));
-     }
-
-   bool              ModifyStops(const string symbol,const double slPrice,const double tpPrice,string &errorReason)
-     {
-      if(!PositionSelect(symbol)) { errorReason="No position to modify"; return(false); }
-      bool ok = m_trade.PositionModify(symbol,slPrice,tpPrice);
-      uint retcode = m_trade.ResultRetcode();
-      if(!ok || retcode!=TRADE_RETCODE_DONE)
-        {
-         errorReason = StringFormat("Modify failed: %u %s",retcode,m_trade.ResultRetcodeDescription());
-         return(false);
-        }
-      errorReason="";
-      return(true);
      }
 
    //--- pending stop entry (spec section 19: "OPTIONAL BUY STOP / OPTIONAL SELL STOP"). Confirms   ---
