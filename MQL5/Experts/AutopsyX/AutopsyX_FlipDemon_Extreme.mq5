@@ -28,6 +28,7 @@
 #include <AutopsyX/GapWindowAnalytics.mqh>
 #include <AutopsyX/Momentum.mqh>
 #include <AutopsyX/BlackScholesGreeks.mqh> // Research-only valuation; no trade-path dependency.
+#include <AutopsyX/OptimalExecution.mqh> // Almgren-Chriss schedule analytics; not connected to order routing.
 #include <AutopsyX/Microstructure.mqh>
 #include <AutopsyX/HawkesEventIntensity.mqh>
 #include <AutopsyX/Liquidity.mqh>
