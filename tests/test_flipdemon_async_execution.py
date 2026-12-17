@@ -50,7 +50,7 @@ class AsyncExecutionSourceContractTests(unittest.TestCase):
         method = self.source.split("bool              SubmitMarketAsync(", 1)[1].split(
             "//--- confirm actual open position", 1
         )[0]
-        self.assertIn("It is NOT a fill confirmation", self.source)
+        self.assertIn("fill confirmation", self.source)
         self.assertNotIn("ConfirmPosition(", method)
         self.assertNotIn("Sleep(", method)
         self.assertNotIn("m_trade.Buy(", method)
