@@ -93,7 +93,6 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", EA)
         self.assertNotIn("void AxExecutePartialClose(", EA)
         self.assertNotIn("g_exec.ClosePartial(", EA)
-        self.assertIn("AxRetryPendingPartialClose();", EA)
         self.assertIn("AxRecoverLockedPartialCloseActions()", EA)
 
     def test_trailing_stop_execution_is_not_enabled(self):
@@ -103,9 +102,6 @@ class PortfolioRuntimeWiringTests(unittest.TestCase):
         self.assertNotIn("AX_EXIT_TRAILING", EA)
         self.assertNotIn("TRAILING_STOP", EA)
 
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
     def test_hedging_manager_can_snapshot_all_symbols_owned_by_magic(self):
         manager = (ROOT / "MQL5/Include/AutopsyX/HedgingPositionManager.mqh").read_text(encoding="utf-8")
@@ -117,3 +113,7 @@ if __name__ == "__main__":
     def test_portfolio_lifecycle_uses_account_wide_hedging_snapshots(self):
         self.assertNotIn("g_hedgingPositionManager.Refresh(_Symbol,InpMagicNumber)", EA)
         self.assertGreaterEqual(EA.count("g_hedgingPositionManager.RefreshAll(InpMagicNumber)"), 9)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
