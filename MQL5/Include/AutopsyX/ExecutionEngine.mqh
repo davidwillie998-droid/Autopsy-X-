@@ -66,6 +66,11 @@ public:
      {
       actualLotsOut=0.0;
       if(!PositionSelect(symbol)) return(expectedDir==AX_DIR_NONE);
+      // A symbol match is not proof of ownership. In netting mode another
+      // EA or a manual deal can change the single symbol position. Never
+      // adopt that position into this execution engine's campaign state.
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=m_magic) return(false);
+      if(PositionGetString(POSITION_SYMBOL)!=symbol) return(false);
       long type = PositionGetInteger(POSITION_TYPE);
       ENUM_AX_DIR actualDir = (type==POSITION_TYPE_BUY) ? AX_DIR_BUY : AX_DIR_SELL;
       if(actualDir!=expectedDir) return(false);
@@ -170,11 +175,20 @@ public:
             errorReason="Position ownership changed before close; refusing foreign position";
             return(false);
            }
-         ok = m_trade.PositionClose(symbol);
+         // Close the exact position ticket we just ownership-checked.
+         // The symbol overload is ambiguous on hedging accounts and can
+         // select a different ticket if account mode or ownership changes.
+         ulong positionTicket=(ulong)PositionGetInteger(POSITION_TICKET);
+         if(positionTicket==0)
+           {
+            errorReason="Position ticket is unavailable; refusing symbol-level close";
+            return(false);
+           }
+         ok = m_trade.PositionClose(positionTicket);
          if(ok)
            {
-            if(!PositionSelect(symbol)) { errorReason=""; return(true); }
-            errorReason="Close reported success but position still open";
+            if(!PositionSelectByTicket(positionTicket)) { errorReason=""; return(true); }
+            errorReason="Close reported success but owned position ticket remains open";
            }
          else
            {
