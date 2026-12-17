@@ -10,6 +10,19 @@
 #include "Defs.mqh"
 #include "MarketData.mqh"
 
+struct SAxPendingAsyncRequest
+  {
+   ulong       requestId;
+   ulong       orderTicket;
+   string      symbol;
+   string      comment;
+   ENUM_AX_DIR direction;
+   double      requestedVolume;
+   datetime    submittedAt;
+   bool        requestResultReceived;
+   uint        retcode;
+  };
+
 class CExecutionEngine
   {
 private:
@@ -19,6 +32,8 @@ private:
    int               m_retryDelayMs;
    ulong             m_magic;
    int               m_deviationPts;
+   SAxPendingAsyncRequest m_asyncRequests[];
+   bool              m_asyncLedgerHealthy;
 
    bool              RetryableRetcode(const uint code) const
      {
@@ -40,7 +55,7 @@ private:
      }
 
 public:
-                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; m_deviationPts=0; }
+                     CExecutionEngine(void) { m_maxRetries=2; m_retryDelayMs=200; m_magic=0; m_deviationPts=0; m_asyncLedgerHealthy=true; }
 
    void              Init(const string symbol,const ulong magic,const int deviationPts,const int maxRetries=2)
      {
@@ -78,6 +93,11 @@ public:
       orderTicketOut=0;
       retcodeOut=0;
       errorReason="";
+      if(!m_asyncLedgerHealthy)
+        {
+         errorReason="ASYNC_REQUEST_LEDGER_UNHEALTHY";
+         return(false);
+        }
       if(symbol=="" || dir==AX_DIR_NONE || !MathIsValidNumber(lots) || lots<=0.0)
         {
          errorReason="ASYNC_INVALID_SYMBOL_DIRECTION_OR_VOLUME";
@@ -130,7 +150,75 @@ public:
                                   result.retcode,result.order);
          return(false);
         }
+
+      int count=ArraySize(m_asyncRequests);
+      if(ArrayResize(m_asyncRequests,count+1)!=count+1)
+        {
+         // The broker request is already dispatched. Preserve its identifiers in the
+         // caller's durable intent and lock this in-memory ledger against further sends.
+         m_asyncLedgerHealthy=false;
+         errorReason="ASYNC_REQUEST_DISPATCHED_BUT_LEDGER_ALLOCATION_FAILED";
+         return(false);
+        }
+      m_asyncRequests[count].requestId=requestIdOut;
+      m_asyncRequests[count].orderTicket=orderTicketOut;
+      m_asyncRequests[count].symbol=symbol;
+      m_asyncRequests[count].comment=comment;
+      m_asyncRequests[count].direction=dir;
+      m_asyncRequests[count].requestedVolume=lots;
+      m_asyncRequests[count].submittedAt=TimeCurrent();
+      m_asyncRequests[count].requestResultReceived=false;
+      m_asyncRequests[count].retcode=0;
       return(true);
+     }
+
+   bool              HasAsyncRequest(const ulong requestId) const
+     {
+      if(requestId==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+         if(m_asyncRequests[i].requestId==requestId) return(true);
+      return(false);
+     }
+
+   // Correlate TRADE_TRANSACTION_REQUEST with the exact terminal request ID.
+   // Repeated identical callbacks are idempotent; conflicting amendments fail closed.
+   bool              ReconcileAsyncRequest(const ulong requestId,const ulong orderTicket,
+                                           const uint retcode)
+     {
+      if(requestId==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+        {
+         if(m_asyncRequests[i].requestId!=requestId) continue;
+         if(m_asyncRequests[i].requestResultReceived)
+            return(m_asyncRequests[i].orderTicket==orderTicket &&
+                   m_asyncRequests[i].retcode==retcode);
+         if(m_asyncRequests[i].orderTicket>0 && orderTicket>0 &&
+            m_asyncRequests[i].orderTicket!=orderTicket)
+            return(false);
+         m_asyncRequests[i].orderTicket=orderTicket;
+         m_asyncRequests[i].retcode=retcode;
+         m_asyncRequests[i].requestResultReceived=true;
+         return(true);
+        }
+      return(false);
+     }
+
+   bool              FindAsyncRequestByOrder(const ulong orderTicket,
+                                             SAxPendingAsyncRequest &record) const
+     {
+      if(orderTicket==0) return(false);
+      for(int i=0;i<ArraySize(m_asyncRequests);i++)
+         if(m_asyncRequests[i].orderTicket==orderTicket)
+           {
+            record=m_asyncRequests[i];
+            return(true);
+           }
+      return(false);
+     }
+
+   int               PendingAsyncRequestCount(void) const
+     {
+      return(ArraySize(m_asyncRequests));
      }
 
    //--- confirm actual open position matches expectation; never trust the send() return alone ---
