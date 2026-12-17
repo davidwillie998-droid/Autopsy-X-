@@ -50,11 +50,44 @@ class AsyncExecutionSourceContractTests(unittest.TestCase):
         method = self.source.split("bool              SubmitMarketAsync(", 1)[1].split(
             "//--- confirm actual open position", 1
         )[0]
-        self.assertIn("it is NOT a fill confirmation", self.source)
+        self.assertIn("It is NOT a fill confirmation", self.source)
         self.assertNotIn("ConfirmPosition(", method)
         self.assertNotIn("Sleep(", method)
         self.assertNotIn("m_trade.Buy(", method)
         self.assertNotIn("m_trade.Sell(", method)
+
+    def test_request_id_ledger_tracks_and_reconciles_async_requests(self):
+        for expression in (
+            "SAxPendingAsyncRequest",
+            "m_asyncRequests[]",
+            "m_asyncLedgerHealthy",
+            "m_asyncRequests[count].requestId=requestIdOut",
+            "bool              HasAsyncRequest(const ulong requestId)",
+            "bool              ReconcileAsyncRequest(const ulong requestId",
+            "bool              FindAsyncRequestByOrder(const ulong orderTicket",
+            "requestResultReceived",
+        ):
+            self.assertIn(expression, self.source)
+
+    def test_duplicate_async_request_response_is_idempotent_but_conflicts_fail(self):
+        reconcile = self.source.split(
+            "bool              ReconcileAsyncRequest(", 1
+        )[1].split("bool              FindAsyncRequestByOrder(", 1)[0]
+        self.assertIn("return(m_asyncRequests[i].orderTicket==orderTicket", reconcile)
+        self.assertIn("m_asyncRequests[i].retcode==retcode", reconcile)
+        self.assertIn("return(false)", reconcile)
+
+    def test_trade_transaction_callback_correlates_by_request_id(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(
+            encoding="utf-8"
+        )
+        callback = ea.split("void OnTradeTransaction(", 1)[1]
+        self.assertIn("g_exec.HasAsyncRequest(result.request_id)", callback)
+        self.assertIn(
+            "g_exec.ReconcileAsyncRequest(result.request_id,result.order,result.retcode)",
+            callback,
+        )
+        self.assertIn("fill remains unconfirmed", callback)
 
     def test_existing_synchronous_path_is_not_silently_switched(self):
         # The new API is not wired into the current single-symbol controller yet.
