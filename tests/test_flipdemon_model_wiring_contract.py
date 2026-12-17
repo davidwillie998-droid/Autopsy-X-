@@ -162,18 +162,14 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertIn("return;", guard)
         self.assertNotIn("g_virtualExitRegistry.Remove", guard)
 
-    def test_recovered_partial_close_clears_stale_pending_latch(self):
-        retry = extract_function(self.ea, "AxRetryPendingPartialClose")
-        recovery_check = retry.find("!recoveredPartial.actionLocked")
-        volume_check = retry.find("MathAbs(recoveredVolume-g_posState.lots)")
-        clear_pending = retry.find("g_partialClosePending=false;")
-        normal_delta = retry.find("double actualClosed=")
-        self.assertGreaterEqual(recovery_check, 0)
-        self.assertGreater(volume_check, recovery_check)
-        self.assertGreater(clear_pending, volume_check)
-        self.assertGreater(normal_delta, clear_pending)
-        self.assertIn("g_posState.lastAccountedDealTicket>=recoveredPartial.partialLastDealTicket", retry)
-        self.assertIn("(ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier", retry)
+    def test_partial_close_recovery_is_reconciliation_only(self):
+        recovery = extract_function(self.ea, "AxRecoverLockedPartialCloseActions")
+        self.assertIn("AxRecoverHedgingPartialCloseAction(hedged)", recovery)
+        self.assertIn("HistorySelectByPosition", recovery)
+        self.assertIn("g_virtualExitReady=false;", recovery)
+        self.assertIn("g_hedgingLifecycleLock=true;", recovery)
+        self.assertNotIn("AxRetryPendingPartialClose", self.ea)
+        self.assertNotIn("g_exec.ClosePartial(", self.ea)
 
     def test_hedging_partial_recovery_is_idempotent_after_registry_cursor_commit(self):
         recovery = extract_function(self.ea, "AxRecoverHedgingPartialCloseAction")
@@ -232,7 +228,6 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertNotIn("void AxExecutePartialClose(", self.ea)
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", self.ea)
         self.assertNotIn("g_exec.ClosePartial(", self.ea)
-        self.assertIn("AxRetryPendingPartialClose();", self.ea)
         self.assertIn("AxRecoverLockedPartialCloseActions()", self.ea)
         self.assertNotIn("InpPartialTriggerRR", self.ea)
         self.assertNotIn("InpPartialClosePercent", self.ea)
