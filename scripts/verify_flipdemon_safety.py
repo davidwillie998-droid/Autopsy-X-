@@ -126,10 +126,11 @@ require("previous registry retained" in recovery
 require("written!=expected" in recovery
         and "short registry write" in recovery,
         "short writes are detected before the staged registry can replace the active file")
-require("SAxOpenSetupRecord snapshot[AX_RECOVERY_MAX_ENTRIES];" in recovery
+require("SAxOpenSetupRecord snapshot[];" in recovery
+        and "ArrayResize(snapshot,previousCount)" in recovery
         and "original registry restored in memory" in recovery
         and "staleRemovedOut=0;" in recovery,
-        "failed stale-record cleanup restores the prior in-memory registry snapshot")
+        "failed stale-record cleanup restores the dynamically sized prior registry snapshot")
 
 require("metadata does not match broker state" in recovery
         and "liveMagic==magic" in recovery
@@ -138,9 +139,10 @@ require("metadata does not match broker state" in recovery
 require("A fresh successful reconciliation is required to clear that safety latch." in ea
         and "else if(g_recoveryInitialized)" not in ea,
         "trade-exit callbacks cannot accidentally clear a startup recovery block")
-require("registry exceeds capacity" in recovery
+require("SAxOpenSetupRecord m_records[];" in recovery
+        and "ArrayResize(m_records,m_count+1)" in recovery
         and "duplicate ticket" in recovery,
-        "restart recovery rejects overflow and duplicate position tickets")
+        "restart recovery uses dynamically sized storage and rejects duplicate position tickets")
 require("bool               RecordOpenSetup(" in recovery
         and "if(RewriteFile()) return(true);" in recovery
         and "m_count=previousCount;" in recovery,
