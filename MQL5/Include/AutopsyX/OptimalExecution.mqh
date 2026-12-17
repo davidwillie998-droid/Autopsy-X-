@@ -8,7 +8,7 @@ class COptimalExecutionPlanner
   {
 private:
    int m_intervals;
-   double m_totalQuantity,m_horizon,m_dt,m_temporaryImpact;
+   double m_totalQuantity,m_horizon,m_dt;
    double m_volatility,m_riskAversion,m_kappa;
    double m_temporaryCost,m_inventoryRisk,m_objective;
    bool m_ready;
@@ -19,7 +19,7 @@ private:
    void Reset(void)
      {
       m_intervals=0; m_totalQuantity=0.0; m_horizon=0.0; m_dt=0.0;
-      m_temporaryImpact=0.0; m_volatility=0.0; m_riskAversion=0.0;
+      m_volatility=0.0; m_riskAversion=0.0;
       m_kappa=0.0; m_temporaryCost=0.0; m_inventoryRisk=0.0;
       m_objective=0.0; m_ready=false;
       ArrayInitialize(m_inventory,0.0);
@@ -46,7 +46,7 @@ public:
          return(false);
 
       m_intervals=intervals; m_totalQuantity=quantity; m_horizon=horizon;
-      m_dt=horizon/(double)intervals; m_temporaryImpact=temporaryImpact;
+      m_dt=horizon/(double)intervals;
       m_volatility=volatilityPerSqrtUnit; m_riskAversion=riskAversion;
       m_kappa=MathSqrt(riskAversion*volatilityPerSqrtUnit*
                        volatilityPerSqrtUnit/temporaryImpact);
