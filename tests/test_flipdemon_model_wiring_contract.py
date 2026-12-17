@@ -230,8 +230,12 @@ class FlipDemonModelWiringContractTests(unittest.TestCase):
         self.assertNotIn("void AxExecutePartialClose(", self.ea)
         self.assertNotIn("bool AxManageHedgingPartialCloseTickets(", self.ea)
         self.assertNotIn("g_exec.ClosePartial(", self.ea)
-        self.assertIn("AxRetryPendingPartialClose();", self.ea)
+        self.assertNotIn("AxRetryPendingPartialClose();", self.ea)
         self.assertIn("AxRecoverLockedPartialCloseActions()", self.ea)
+        self.assertIn("AxRecoverHedgingPartialCloseAction(hedged)", self.ea)
+        self.assertIn("g_virtualExitReady=false", self.ea)
+        self.assertIn("g_hedgingLifecycleLock=true", self.ea)
+        self.assertIn("g_recoveryReady=false", self.ea)
         self.assertNotIn("InpPartialTriggerRR", self.ea)
         self.assertNotIn("InpPartialClosePercent", self.ea)
 
