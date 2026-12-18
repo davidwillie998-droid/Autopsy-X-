@@ -4695,12 +4695,33 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       Print("FLIPDEMON HYBRID LOT BLOCK: final-volume expectancy/cost recalculation failed.");
       return(false);
      }
-   double finalNetRewardRisk=(hybridExpectedValueR+
-                              (1.0-candidateWinProbability))/
-                             candidateWinProbability;
-   if(!MathIsValidNumber(finalNetRewardRisk) || finalNetRewardRisk<1.5)
+   // Reconcile the final, volume-specific execution-stress estimate against
+   // the same monetary allowance used to size the trade. Slippage can be
+   // nonlinear with volume, so the preliminary per-lot estimate is not enough.
+   double finalTradingCostMoney=allInCostPerLotMoney*hybridLots;
+   double finalAllInRiskMoney=MathAbs(hybridStopPnl)+
+                              finalTradingCostMoney+
+                              hybridStressCostMoney;
+   double finalNetRewardPerLot=grossRewardPerLotMoney-
+                               allInCostPerLotMoney-
+                               (hybridStressCostMoney/hybridLots);
+   double finalNetRewardMoney=finalNetRewardPerLot*hybridLots;
+   double finalNetRewardRisk=(finalAllInRiskMoney>0.0)
+      ?finalNetRewardMoney/finalAllInRiskMoney:0.0;
+   if(!MathIsValidNumber(hybridStressCostMoney) || hybridStressCostMoney<0.0 ||
+      !MathIsValidNumber(finalTradingCostMoney) || finalTradingCostMoney<0.0 ||
+      !MathIsValidNumber(finalAllInRiskMoney) ||
+      finalAllInRiskMoney>opportunityRiskBudgetMoney+0.01)
      {
-      PrintFormat("FLIPDEMON HYBRID LOT BLOCK: final-volume net R:R %.3f is below 1.5.",
+      PrintFormat("FLIPDEMON HYBRID LOT BLOCK: final all-in risk %.2f exceeds approved allowance %.2f (stop %.2f, trading cost %.2f, execution stress %.2f).",
+                  finalAllInRiskMoney,opportunityRiskBudgetMoney,
+                  MathAbs(hybridStopPnl),finalTradingCostMoney,hybridStressCostMoney);
+      return(false);
+     }
+   if(!MathIsValidNumber(finalNetRewardPerLot) || finalNetRewardPerLot<=0.0 ||
+      !MathIsValidNumber(finalNetRewardRisk) || finalNetRewardRisk<1.5)
+     {
+      PrintFormat("FLIPDEMON HYBRID LOT BLOCK: final all-in net R:R %.3f is below 1.5.",
                   finalNetRewardRisk);
       return(false);
      }
@@ -4715,7 +4736,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    sizingDecision.oneLotStopLossMoney=hybridDecision.oneLotStopLossMoney;
    sizingDecision.rawLots=hybridDecision.rawLots;
    sizingDecision.normalizedLots=hybridLots;
-   sizingDecision.projectedRiskMoney=hybridDecision.projectedAllInRiskMoney;
+   sizingDecision.projectedRiskMoney=finalAllInRiskMoney;
    sizingDecision.projectedRiskPercent=(hybridDecision.equity>0.0)
       ?100.0*hybridDecision.projectedStopRiskMoney/hybridDecision.equity:0.0;
    sizingDecision.rejectionReason="HYBRID_OPPORTUNITY_SIZING_APPROVED";
@@ -4725,8 +4746,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   directionalOpportunityScore,score.confidence,
                   hybridDecision.opportunityAllocationFactor,
                   hybridDecision.survivalRiskBudgetMoney,lots,
-                  hybridDecision.projectedAllInRiskMoney,
-                  hybridDecision.projectedNetRewardRisk,
+                  finalAllInRiskMoney,
+                  finalNetRewardRisk,
                   hybridDecision.projectedExecutionStressMoney);
 
    if(InpVerboseLogging)
