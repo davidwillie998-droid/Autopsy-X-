@@ -1172,9 +1172,9 @@ require("item.parentCampaignId!=item.campaignId" in INTENT_JOURNAL_SOURCE
         and "intent.parentCampaignId!=intent.campaignId" in EA_SOURCE,
         "pyramid intent parent campaign must match the campaign being extended")
 require('string legSetupId=pyramidIntentId;' in EA_SOURCE
-        and 'intent.parentPositionIdentifier==positionId' in EA_SOURCE
-        and 'intent.parentPositionIdentifier==positionId' not in EA_SOURCE[EA_SOURCE.index("SAxCampaignIntent intent;"):EA_SOURCE.index("bool AxPersistConfirmedPortfolioPosition")],
-        "hedging pyramid legs retain the durable add-intent identity while referencing a distinct parent position")
+        and 'AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING &&' in EA_SOURCE
+        and 'intent.parentPositionIdentifier==positionId' in EA_SOURCE,
+        "hedging pyramid legs retain the durable add-intent identity and reject parent/child position identity collisions")
 require('intent.campaignId!=StringFormat("%I64u",intent.parentPositionIdentifier)' in EA_SOURCE
         and 'existingState.state.setupId!=intent.intentId' in EA_SOURCE
         and 'intent.intentKind!="PYRAMID_ADD"' in EA_SOURCE,
