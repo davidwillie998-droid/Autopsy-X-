@@ -9144,7 +9144,8 @@ void AxProcessTick(void)
                if(survivalCapacityReady && opportunityReady &&
                   MathIsValidNumber(pyramidRiskBudget) && pyramidRiskBudget>0.0)
                   symbolSizingReady=g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney(
-                     _Symbol,g_md,(campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
+                     campaign.symbol,
+                     (campaign.dir==AX_DIR_BUY)?pyramidTick.ask:pyramidTick.bid,
                      stop,campaign.dir,pyramidRiskBudget,pyramidSizingDecision,
                      survivalAllowedLots);
                if(!survivalCapacityReady)
@@ -9159,7 +9160,7 @@ void AxProcessTick(void)
                SAxAccountRiskDecision pyramidRiskDecision;
                if(candidateLots>=volMin &&
                   g_accountRisk.EvaluateMonetaryWithReservations(
-                     _Symbol,campaign.dir,candidateLots,stop,InpDeviationPoints,
+                     campaign.symbol,campaign.dir,candidateLots,stop,InpDeviationPoints,
                      grossSurvivalCapacityMoney,reservedSurvivalRiskMoney,
                      pyramidRiskDecision,pyramidRiskReason))
                  {
