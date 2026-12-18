@@ -10787,6 +10787,26 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                        accountDecision.proposedRiskMoney<=0.0 ||
                        dispatchStopRisk>accountDecision.proposedRiskMoney+riskTolerance)
                   failureReason="PORTFOLIO_DISPATCH_RISK_EXCEEDS_APPROVED_RESERVATION";
+               if(failureReason=="")
+                 {
+                  SAxExecutionStressEstimate dispatchStress;
+                  if(!g_executionStressEstimator.EstimateCandidate(
+                        symbol,dispatchOrderType,lots,InpSpreadCostMinSamples,
+                        InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
+                        dispatchStress))
+                     failureReason="PORTFOLIO_DISPATCH_EXECUTION_STRESS_UNAVAILABLE:"+
+                                   dispatchStress.rejectionReason;
+                  else
+                    {
+                     double dispatchAllInRisk=dispatchStopRisk+
+                                               dispatchStress.totalStressMoney;
+                     if(!MathIsValidNumber(dispatchAllInRisk) ||
+                        !MathIsValidNumber(dispatchStress.totalStressMoney) ||
+                        dispatchStress.totalStressMoney<0.0 ||
+                        dispatchAllInRisk>opportunityBudget+0.01)
+                        failureReason="PORTFOLIO_DISPATCH_ALL_IN_RISK_EXCEEDS_APPROVED_OPPORTUNITY_BUDGET";
+                    }
+                 }
               }
            }
         }
