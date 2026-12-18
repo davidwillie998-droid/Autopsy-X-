@@ -9501,7 +9501,8 @@ bool AxPersistConfirmedNettingPyramidFills(
          SAxCampaignIntent intent;
          if(!g_multiSymbolCampaignIntentRegistry.FindByOrderTicket(order,intent) ||
             intent.status!="BOUND" || intent.orderTicket!=order ||
-            intent.symbol!=symbol || intent.campaignId!=existingState.state.campaignId ||
+            intent.symbol!=symbol ||
+            (haveExistingState && intent.campaignId!=existingState.state.campaignId) ||
             intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL") ||
             intent.intentId=="")
             return(false);
@@ -9590,6 +9591,9 @@ bool AxPersistConfirmedNettingPyramidFills(
       return(false);
    if(!haveExistingState && baseIntent.campaignId=="")
       return(false);
+   for(int orderIndex=0;orderIndex<ArraySize(orderIntents);orderIndex++)
+      if(orderIntents[orderIndex].campaignId!=baseIntent.campaignId)
+         return(false);
 
    // The deal ledger is keyed by deal ticket and intent. Replaying this loop after
    // a restart is idempotent, while an order/deal reassignment is rejected.
@@ -9732,6 +9736,13 @@ bool AxPersistConfirmedNettingPyramidFills(
       exitRecord.updatedAt=TimeCurrent();
       exitRecord.entryPrice=state.entryPrice;
       exitRecord.entryVolume=baseOrderFilledVolume;
+      if(!g_virtualExitRegistry.Save(exitRecord) ||
+         !g_virtualExitRegistry.IsPersisting())
+         return(false);
+     }
+   else if(exitRecord.ticket!=liveTicket)
+     {
+      exitRecord.ticket=liveTicket;
       if(!g_virtualExitRegistry.Save(exitRecord) ||
          !g_virtualExitRegistry.IsPersisting())
          return(false);
