@@ -1185,6 +1185,14 @@ require('FindByIdentifier(\n               intent.parentPositionIdentifier,paren
         and 'parentLifecycle.state.campaignId!=intent.parentCampaignId' in EA_SOURCE
         and 'parentLifecycle.state.dir!=direction' in EA_SOURCE,
         "hedging pyramid fill recovery verifies the live parent position, symbol, direction and campaign identity")
+legacy_pyramid_start = EA_SOURCE.index("symbolSizingReady=g_multiSymbolRiskRegistry.CalculateLotSizeFromMoney")
+legacy_pyramid_end = EA_SOURCE.index("candidateLots=MathMin(candidateLots,survivalAllowedLots)", legacy_pyramid_start)
+legacy_pyramid_sizing = EA_SOURCE[legacy_pyramid_start:legacy_pyramid_end]
+require("campaign.symbol," in legacy_pyramid_sizing
+        and "_Symbol,g_md" not in legacy_pyramid_sizing,
+        "legacy pyramid monetary sizing uses the campaign-owned symbol, not chart-symbol market data")
+require("g_accountRisk.EvaluateMonetaryWithReservations(\n                     campaign.symbol," in EA_SOURCE,
+        "legacy pyramid account-wide monetary gate evaluates the campaign's actual broker symbol")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
