@@ -13,8 +13,11 @@ class OpportunityRiskAllocationTests(unittest.TestCase):
     def test_allocator_uses_directional_score_and_score_separation(self):
         self.assertIn("selectedScore/100.0", ALLOCATOR)
         self.assertIn("score.scoreGap/100.0", ALLOCATOR)
-        self.assertIn("0.60*directionalStrength", ALLOCATOR)
-        self.assertIn("0.40*separationStrength", ALLOCATOR)
+        self.assertIn("0.40*directionalStrength", ALLOCATOR)
+        self.assertIn("0.25*separationStrength", ALLOCATOR)
+        self.assertIn("0.35*confidenceStrength", ALLOCATOR)
+        self.assertIn("MathPow(evidence,1.15)", ALLOCATOR)
+        self.assertIn("score.confidence", ALLOCATOR)
 
     def test_allocator_never_creates_or_exceeds_monetary_capacity(self):
         self.assertIn("allocationFraction=AxClampD", ALLOCATOR)
