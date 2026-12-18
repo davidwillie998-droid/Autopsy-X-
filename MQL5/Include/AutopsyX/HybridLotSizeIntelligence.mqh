@@ -200,11 +200,11 @@ public:
          return(false);
         }
 
-      // Quality and confidence are independent gates. Their product determines
-      // the share of the pre-approved monetary allowance assigned to this setup.
-      // A perfect score can use the allowance, but cannot enlarge it.
-      decision.opportunityAllocationFactor=
-         (request.opportunityScore/100.0)*(request.confidenceScore/100.0);
+      // The caller supplies the final opportunity-allocated monetary allowance.
+      // Score and confidence above are eligibility gates only. Reapplying them
+      // here would double-discount the same evidence and make the approved budget
+      // depend on an inverse-budget workaround in the EA entry path.
+      decision.opportunityAllocationFactor=1.0;
       if(!Valid(decision.opportunityAllocationFactor) ||
          decision.opportunityAllocationFactor<=0.0 ||
          decision.opportunityAllocationFactor>1.0)
@@ -213,8 +213,7 @@ public:
          return(false);
         }
 
-      double allocatedRiskMoney=request.survivalRiskBudgetMoney*
-                                decision.opportunityAllocationFactor;
+      double allocatedRiskMoney=request.survivalRiskBudgetMoney;
       if(!Valid(allocatedRiskMoney) || allocatedRiskMoney<=0.0)
         {
          Reject(decision,"ZERO_OPPORTUNITY_RISK_ALLOCATION");
