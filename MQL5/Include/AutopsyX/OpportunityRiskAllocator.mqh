@@ -29,23 +29,26 @@ public:
          !MathIsValidNumber(score.minimumScoreToAct) ||
          !MathIsValidNumber(score.minimumGapToAct) ||
          selectedScore<score.minimumScoreToAct ||
-         score.scoreGap<score.minimumGapToAct)
+         score.scoreGap<score.minimumGapToAct ||
+         score.confidence<=0.0 || score.confidence>100.0)
         {
          reason="OPPORTUNITY_EVIDENCE_INVALID_OR_BELOW_ENTRY_THRESHOLD";
          return(false);
         }
 
-      // Scores are normalized evidence strengths, not win probabilities.
-      // The output is a fraction of already-approved monetary capacity,
-      // never a percentage of equity and never an independent risk budget.
+      // Scores and confidence are evidence strengths, not win probabilities.
+      // Allocation is a share of independently approved monetary capacity.
+      // Confidence is weighted explicitly so a high directional score with
+      // weak calibration cannot command an oversized share of the portfolio.
       double directionalStrength=AxClampD(selectedScore/100.0,0.0,1.0);
       double separationStrength=AxClampD(score.scoreGap/100.0,0.0,1.0);
+      double confidenceStrength=AxClampD(score.confidence/100.0,0.0,1.0);
 
-      // High-conviction setups receive a larger share of the already-approved
-      // monetary capacity. A perfect normalized score can use the full approved
-      // capacity, but a score is not a forecast of 100% win probability.
-      allocationFraction=AxClampD(0.60*directionalStrength+
-                                  0.40*separationStrength,0.0,1.0);
+      double evidence=AxClampD(0.40*directionalStrength+
+                               0.25*separationStrength+
+                               0.35*confidenceStrength,0.0,1.0);
+      allocationFraction=MathPow(evidence,1.15);
+      allocationFraction=AxClampD(allocationFraction,0.0,1.0);
       if(!MathIsValidNumber(allocationFraction) || allocationFraction<=0.0)
         {
          allocationFraction=0.0;
