@@ -9510,7 +9510,6 @@ bool AxPersistConfirmedNettingPyramidFills(
            {
             if(intent.parentCampaignId!="" || intent.parentPositionIdentifier!=0)
                return(false);
-            baseOrderCount++;
            }
          else if(intent.intentKind=="PYRAMID_ADD")
            {
@@ -9535,13 +9534,15 @@ bool AxPersistConfirmedNettingPyramidFills(
             orderTickets[orderIndex]=order;
             orderIntents[orderIndex]=intent;
             orderVolumes[orderIndex]=0.0;
+            if(intent.intentKind=="FRESH_ENTRY" || isPersistedLegacyBase)
+               baseOrderCount++;
            }
          else if(orderIntents[orderIndex].intentId!=intent.intentId)
             return(false);
 
          orderVolumes[orderIndex]+=volume;
          totalEntryVolume+=volume;
-         if(intent.intentKind=="FRESH_ENTRY")
+         if(intent.intentKind=="FRESH_ENTRY" || isPersistedLegacyBase)
            {
             if(baseOrderIndex>=0 && baseOrderIndex!=orderIndex)
                return(false);
