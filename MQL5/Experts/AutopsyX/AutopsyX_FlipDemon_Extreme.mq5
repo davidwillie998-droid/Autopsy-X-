@@ -7265,6 +7265,11 @@ int OnInit(void)
      }
    g_spreadCost.Configure(InpSpreadCostMinSamples,InpSpreadCostMaxCostToGross,
                           InpSpreadCostMaxSpreadToAtr);
+   if(!g_spreadCost.BindSymbol(_Symbol))
+     {
+      PrintFormat("FLIPDEMON EXECUTION CALIBRATION: chart observer could not bind to %s; new entries remain blocked by missing symbol-matched stress evidence.",_Symbol);
+      return(INIT_FAILED);
+     }
    g_gapIntelligence.Configure(InpGapQuoteFreshnessMs);
    g_gapJournalReady=g_gapJournal.Init(_Symbol,InpMagicNumber);
    g_gapAnalyticsReady=g_gapAnalytics.Init(g_brokerSnapshot.brokerCompany,
