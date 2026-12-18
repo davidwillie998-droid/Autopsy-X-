@@ -47,16 +47,22 @@ def opportunity_allocation(remaining_money: float,
                            selected_score: float,
                            score_gap: float,
                            minimum_score: float,
-                           minimum_gap: float) -> float:
+                           minimum_gap: float,
+                           confidence_score: float = 100.0) -> float:
     vals = (remaining_money, selected_score, score_gap,
-            minimum_score, minimum_gap)
+            minimum_score, minimum_gap, confidence_score)
     if not all(math.isfinite(v) for v in vals):
         return 0.0
-    if remaining_money <= 0 or selected_score < minimum_score or score_gap < minimum_gap:
+    if (remaining_money <= 0 or selected_score < minimum_score or
+            score_gap < minimum_gap or confidence_score <= 0 or
+            confidence_score > 100):
         return 0.0
     direction = min(1.0, max(0.0, selected_score / 100.0))
     separation = min(1.0, max(0.0, score_gap / 100.0))
-    fraction = min(1.0, max(0.0, 0.60 * direction + 0.40 * separation))
+    confidence = min(1.0, max(0.0, confidence_score / 100.0))
+    evidence = min(1.0, max(0.0,
+        0.40 * direction + 0.25 * separation + 0.35 * confidence))
+    fraction = min(1.0, max(0.0, evidence ** 1.15))
     return remaining_money * fraction
 
 
@@ -109,6 +115,22 @@ class SizingPolicyTests(unittest.TestCase):
     def test_invalid_or_below_threshold_opportunity_receives_no_budget(self):
         self.assertEqual(opportunity_allocation(500, 40, 20, 55, 8), 0.0)
         self.assertEqual(opportunity_allocation(500, float("nan"), 20, 55, 8), 0.0)
+        self.assertEqual(opportunity_allocation(500, 90, 45, 55, 8, 0), 0.0)
+
+    def test_confidence_changes_allocation_monotonically(self):
+        high = opportunity_allocation(500, 90, 45, 55, 8, 90)
+        low = opportunity_allocation(500, 90, 45, 55, 8, 45)
+        self.assertGreater(high, low)
+        self.assertLessEqual(high, 500)
+
+    def test_final_allocator_budget_is_not_discounted_twice(self):
+        # Hybrid sizing receives this already-allocated amount as its exact
+        # stop-risk ceiling. It must not multiply the score/confidence again.
+        approved_budget = opportunity_allocation(500, 90, 45, 55, 8, 90)
+        stop_loss_per_lot = 100.0
+        lots = monetary_sized_lots(approved_budget, stop_loss_per_lot,
+                                   0.01, 10, 0.01)
+        self.assertLessEqual(lots * stop_loss_per_lot, approved_budget + 1e-8)
 
     def test_existing_exposure_reduces_new_monetary_capacity(self):
         gross_capacity = 1000.0
