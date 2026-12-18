@@ -9434,6 +9434,260 @@ void OnTick(void)
 //====================================================================
 // TIMER: dashboard redraw only - never in the hot tick path
 //====================================================================
+// Netting pyramid positions retain one POSITION_IDENTIFIER while their
+// opening history contains one order per tier. Reconcile every order to its
+// own durable intent, then update the existing campaign state without replacing
+// the original entry thesis with the broker's new volume-weighted average price.
+bool AxPersistConfirmedNettingPyramidFills(
+   const ulong positionTicket,const ulong positionId,const string symbol,
+   const ulong magic,const ENUM_AX_DIR direction,const double liveVolume,
+   const SAxPositionLifecycleRecord &existingState)
+  {
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING ||
+      positionTicket==0 || positionId==0 || symbol=="" || magic!=InpMagicNumber ||
+      !existingState.state.active || existingState.positionIdentifier!=positionId ||
+      existingState.symbol!=symbol || existingState.magic!=magic ||
+      existingState.state.campaignId=="" || existingState.state.setupId=="" ||
+      !MathIsValidNumber(liveVolume) || liveVolume<=0.0 ||
+      !HistorySelectByPosition((long)positionId))
+      return(false);
+
+   double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+   double tolerance=MathMax(step*0.51,0.00000001);
+   if(step<=0.0) return(false);
+
+   ulong orderTickets[];
+   SAxCampaignIntent orderIntents[];
+   double orderVolumes[];
+   ArrayResize(orderTickets,0);
+   ArrayResize(orderIntents,0);
+   ArrayResize(orderVolumes,0);
+   int baseOrderCount=0;
+   int baseOrderIndex=-1;
+   double totalEntryVolume=0.0;
+   double totalExitVolume=0.0;
+   ulong firstBaseDeal=0;
+   datetime firstBaseDealTime=0;
+   int totalDeals=HistoryDealsTotal();
+
+   for(int i=0;i<totalDeals;i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0) return(false);
+      if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=positionId)
+         continue;
+      if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic)
+         return(false);
+
+      long entry=HistoryDealGetInteger(deal,DEAL_ENTRY);
+      long dealType=HistoryDealGetInteger(deal,DEAL_TYPE);
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      if(volume<=0.0 || !MathIsValidNumber(volume)) return(false);
+
+      if(entry==DEAL_ENTRY_INOUT)
+         return(false); // A reversal cannot inherit the existing campaign.
+      if(entry==DEAL_ENTRY_IN)
+        {
+         bool directionMatches=(direction==AX_DIR_BUY && dealType==DEAL_TYPE_BUY) ||
+                               (direction==AX_DIR_SELL && dealType==DEAL_TYPE_SELL);
+         ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+         if(!directionMatches || order==0) return(false);
+
+         SAxCampaignIntent intent;
+         if(!g_multiSymbolCampaignIntentRegistry.FindByOrderTicket(order,intent) ||
+            intent.status!="BOUND" || intent.orderTicket!=order ||
+            intent.symbol!=symbol || intent.campaignId!=existingState.state.campaignId ||
+            intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL") ||
+            intent.intentId=="")
+            return(false);
+
+         if(intent.intentKind=="FRESH_ENTRY")
+           {
+            if(intent.parentCampaignId!="" || intent.parentPositionIdentifier!=0)
+               return(false);
+            baseOrderCount++;
+           }
+         else if(intent.intentKind=="PYRAMID_ADD")
+           {
+            if(intent.parentCampaignId!=existingState.state.campaignId ||
+               intent.parentPositionIdentifier!=positionId)
+               return(false);
+           }
+         else
+            return(false);
+
+         int orderIndex=-1;
+         for(int n=0;n<ArraySize(orderTickets);n++)
+            if(orderTickets[n]==order) { orderIndex=n; break; }
+         if(orderIndex<0)
+           {
+            orderIndex=ArraySize(orderTickets);
+            int next=orderIndex+1;
+            if(ArrayResize(orderTickets,next)!=next ||
+               ArrayResize(orderIntents,next)!=next ||
+               ArrayResize(orderVolumes,next)!=next)
+               return(false);
+            orderTickets[orderIndex]=order;
+            orderIntents[orderIndex]=intent;
+            orderVolumes[orderIndex]=0.0;
+           }
+         else if(orderIntents[orderIndex].intentId!=intent.intentId)
+            return(false);
+
+         orderVolumes[orderIndex]+=volume;
+         totalEntryVolume+=volume;
+         if(intent.intentKind=="FRESH_ENTRY")
+           {
+            if(baseOrderIndex>=0 && baseOrderIndex!=orderIndex)
+               return(false);
+            baseOrderIndex=orderIndex;
+            datetime dealTime=(datetime)HistoryDealGetInteger(deal,DEAL_TIME);
+            if(firstBaseDeal==0 || dealTime<firstBaseDealTime)
+              {
+               firstBaseDeal=deal;
+               firstBaseDealTime=dealTime;
+              }
+           }
+        }
+      else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+        {
+         long expectedCloseType=(direction==AX_DIR_BUY)?DEAL_TYPE_SELL:DEAL_TYPE_BUY;
+         if(dealType!=expectedCloseType) return(false);
+         totalExitVolume+=volume;
+        }
+     }
+
+   if(baseOrderCount!=1 || baseOrderIndex<0 || firstBaseDeal==0 ||
+      firstBaseDealTime<=0 || ArraySize(orderTickets)<2 ||
+      MathAbs(totalEntryVolume-totalExitVolume-liveVolume)>tolerance)
+      return(false);
+
+   SAxCampaignIntent baseIntent=orderIntents[baseOrderIndex];
+   if(baseIntent.intentId!=existingState.state.setupId ||
+      baseIntent.campaignId!=existingState.state.campaignId)
+      return(false);
+
+   // The deal ledger is keyed by deal ticket and intent. Replaying this loop after
+   // a restart is idempotent, while an order/deal reassignment is rejected.
+   for(int i=0;i<totalDeals;i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0 ||
+         (ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=positionId ||
+         HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)
+         continue;
+      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      int orderIndex=-1;
+      for(int n=0;n<ArraySize(orderTickets);n++)
+         if(orderTickets[n]==order) { orderIndex=n; break; }
+      if(orderIndex<0) return(false);
+
+      SAxCampaignDealFill fill;
+      fill.dealTicket=deal;
+      fill.orderTicket=order;
+      fill.positionIdentifier=positionId;
+      fill.symbol=symbol;
+      fill.direction=(direction==AX_DIR_BUY)?"BUY":"SELL";
+      fill.volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      fill.price=HistoryDealGetDouble(deal,DEAL_PRICE);
+      fill.timeMsc=HistoryDealGetInteger(deal,DEAL_TIME_MSC);
+      fill.intentId=orderIntents[orderIndex].intentId;
+      if(!g_campaignDealFillJournal.Record(fill))
+         return(false);
+     }
+
+   for(int n=0;n<ArraySize(orderTickets);n++)
+     {
+      double journalVolume=0.0;
+      int journalDeals=0;
+      if(orderVolumes[n]>orderIntents[n].requestedVolume+tolerance ||
+         !g_campaignDealFillJournal.AggregateOrder(orderTickets[n],
+            orderIntents[n].intentId,journalVolume,journalDeals) ||
+         MathAbs(journalVolume-orderVolumes[n])>tolerance)
+         return(false);
+     }
+
+   ulong liveTicket=positionTicket;
+   if(!PositionSelectByTicket(liveTicket) ||
+      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=positionId ||
+      PositionGetString(POSITION_SYMBOL)!=symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+      return(false);
+   double brokerStop=PositionGetDouble(POSITION_SL);
+   double brokerTarget=PositionGetDouble(POSITION_TP);
+   double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
+   double originalStop=existingState.state.originalSlPrice;
+   bool protectedPosition=(brokerStop>0.0 &&
+      ((direction==AX_DIR_BUY && brokerStop<PositionGetDouble(POSITION_PRICE_OPEN)) ||
+       (direction==AX_DIR_SELL && brokerStop>PositionGetDouble(POSITION_PRICE_OPEN))));
+   if(tickSize<=0.0 || !protectedPosition || originalStop<=0.0 ||
+      existingState.state.entryPrice<=0.0)
+      return(false);
+
+   SAxPositionState state=existingState.state;
+   state.ticket=liveTicket;
+   state.lots=liveVolume;
+   state.initialSlPrice=brokerStop;
+   state.initialTpPrice=brokerTarget;
+   state.active=true;
+   if(!g_positionStateRegistry.Upsert(positionId,liveTicket,symbol,magic,state) ||
+      !g_positionStateRegistry.IsPersisting())
+      return(false);
+
+   SAxOpenSetupRecord setup;
+   bool haveSetup=g_restartRecovery.FindByPositionIdentifier(positionId,setup);
+   if(haveSetup &&
+      (setup.symbol!=symbol || setup.setupId!=baseIntent.intentId ||
+       setup.campaignId!=baseIntent.campaignId || setup.dir!=direction))
+      return(false);
+   if(!haveSetup &&
+      !g_restartRecovery.RecordOpenSetup(liveTicket,positionId,baseIntent.intentId,
+         baseIntent.campaignId,symbol,direction,state.entryTime,0.0,0.0,0.0,0.0,0.0,0.0,
+         state.entryModel))
+      return(false);
+
+   SAxVirtualExitRecord exitRecord;
+   bool haveExit=g_virtualExitRegistry.Find(positionId,exitRecord);
+   if(haveExit &&
+      (exitRecord.symbol!=symbol || exitRecord.dir!=direction ||
+       MathAbs(exitRecord.initialSlPrice-originalStop)>tickSize*0.51 ||
+       MathAbs(exitRecord.entryPrice-state.entryPrice)>tickSize*2.0))
+      return(false);
+   if(!haveExit)
+     {
+      ZeroMemory(exitRecord);
+      exitRecord.ticket=liveTicket;
+      exitRecord.positionIdentifier=positionId;
+      exitRecord.symbol=symbol;
+      exitRecord.dir=direction;
+      exitRecord.initialSlPrice=originalStop;
+      exitRecord.emergencySlPrice=brokerStop;
+      exitRecord.virtualSlPrice=brokerStop;
+      exitRecord.virtualTpPrice=brokerTarget;
+      exitRecord.originalRiskDistance=MathAbs(state.entryPrice-originalStop);
+      exitRecord.entryTime=state.entryTime;
+      exitRecord.updatedAt=TimeCurrent();
+      exitRecord.entryPrice=state.entryPrice;
+      exitRecord.entryVolume=orderVolumes[baseOrderIndex];
+      if(!g_virtualExitRegistry.Save(exitRecord) ||
+         !g_virtualExitRegistry.IsPersisting())
+         return(false);
+     }
+
+   bool campaignRecovered=false;
+   if(!g_pyramidCampaignRegistry.ReconcileLivePosition(liveTicket,campaignRecovered) ||
+      !campaignRecovered || !g_pyramidCampaignRegistry.IsPersisting())
+      return(false);
+   if(!g_multiSymbolRiskRegistry.RegisterExecutionSuccessOnce(symbol,positionId))
+      return(false);
+
+   PrintFormat("FLIPDEMON NETTING PYRAMID RECOVERED: symbol=%s ticket=%I64u positionId=%I64u campaign=%s orders=%d entryVolume=%.8f exitVolume=%.8f liveVolume=%.8f.",
+      symbol,liveTicket,positionId,baseIntent.campaignId,ArraySize(orderTickets),
+      totalEntryVolume,totalExitVolume,liveVolume);
+   return(true);
+  }
+
 // Rebuild a portfolio position's durable lifecycle records only from a broker
 // position whose opening deal order is bound to an exact persisted campaign intent.
 // This runs on the timer, never inside OnTradeTransaction.
@@ -9462,6 +9716,35 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       (existingState.symbol!=symbol || existingState.magic!=magic ||
        !existingState.state.active || existingState.positionIdentifier!=positionId))
       return(false);
+
+   // A netting pyramid has multiple opening orders on one stable position ID.
+   // Route that case through intent-per-order reconciliation, not the fresh-entry
+   // single-opening-order rule below.
+   if(haveState && AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+     {
+      if(!HistorySelectByPosition((long)positionId))
+         return(false);
+      ulong firstOrder=0;
+      bool multipleOpeningOrders=false;
+      for(int n=0;n<HistoryDealsTotal();n++)
+        {
+         ulong deal=HistoryDealGetTicket(n);
+         if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN)
+            continue;
+         ulong dealOrder=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+         if(dealOrder==0) return(false);
+         if(firstOrder==0) firstOrder=dealOrder;
+         else if(firstOrder!=dealOrder) multipleOpeningOrders=true;
+        }
+      if(multipleOpeningOrders)
+        {
+         ENUM_AX_DIR liveDirection=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY)
+                                    ?AX_DIR_BUY:AX_DIR_SELL;
+         double liveVolume=PositionGetDouble(POSITION_VOLUME);
+         return(AxPersistConfirmedNettingPyramidFills(positionTicket,positionId,
+            symbol,magic,liveDirection,liveVolume,existingState));
+        }
+     }
 
    // Continue through all three ledgers even when position state already exists.
    // A prior interrupted write may have persisted only one or two of them.
