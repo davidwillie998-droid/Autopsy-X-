@@ -19,6 +19,18 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("EXECUTION_OBSERVATION_SYMBOL_MISMATCH_OR_UNBOUND", ESTIMATOR)
         self.assertIn("g_spreadCost.BindSymbol(_Symbol)", EA)
 
+    def test_multi_symbol_live_entry_cannot_bypass_execution_stress(self):
+        portfolio = EA[EA.index("bool AxExecutePortfolioOpportunity("):]
+        stress_gate = portfolio.index("g_executionStressEstimator.EstimateCandidate(")
+        account_gate = portfolio.index("g_accountRisk.EvaluateMonetaryWithReservations(")
+        dispatch = portfolio.index("g_multiSymbolEntryController.ExecuteAsync(")
+        self.assertLess(stress_gate, account_gate)
+        self.assertLess(account_gate, dispatch)
+        self.assertIn("SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE", portfolio)
+        self.assertIn("PORTFOLIO_STOP_PLUS_EXECUTION_STRESS_EXCEEDS_OPPORTUNITY_BUDGET", portfolio)
+        self.assertIn("MathAbs(stopProfit)+portfolioExecutionStressMoney", portfolio)
+        self.assertIn("opportunityBudget=remainingCapacity*opportunityAllocation", portfolio)
+
     def test_entry_and_exit_slippage_samples_have_freshness_timestamps(self):
         self.assertIn("m_lastEntrySlippageAt", SPREAD)
         self.assertIn("m_lastExitSlippageAt", SPREAD)
