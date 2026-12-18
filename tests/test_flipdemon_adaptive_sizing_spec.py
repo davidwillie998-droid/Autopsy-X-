@@ -140,7 +140,7 @@ class SizingPolicyTests(unittest.TestCase):
 
     def test_all_in_costs_and_execution_stress_reduce_approved_volume(self):
         no_costs = monetary_sized_lots(500, 100, 0.01, 10, 0.01)
-        with_costs = monetary_sized_lots(500, 100, 10, 10, 0.01, 10, 5)
+        with_costs = monetary_sized_lots(500, 100, 0.01, 10, 0.01, 10, 5)
         self.assertLess(with_costs, no_costs)
         self.assertLessEqual(with_costs * (100 + 10 + 5), 500 + 1e-8)
 
