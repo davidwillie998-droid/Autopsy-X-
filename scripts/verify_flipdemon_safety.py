@@ -1175,10 +1175,12 @@ require('string legSetupId=pyramidIntentId;' in EA_SOURCE
         and 'AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING &&' in EA_SOURCE
         and 'intent.parentPositionIdentifier==positionId' in EA_SOURCE,
         "hedging pyramid legs retain the durable add-intent identity and reject parent/child position identity collisions")
-require('intent.campaignId!=StringFormat("%I64u",intent.parentPositionIdentifier)' in EA_SOURCE
+require('pyramidIntent.campaignId=pyramidParentCampaignId' in EA_SOURCE
+        and 'pyramidIntent.parentCampaignId=pyramidParentCampaignId' in EA_SOURCE
+        and 'FindByIdentifier(campaign.positionIdentifier,' in EA_SOURCE
         and 'existingState.state.setupId!=intent.intentId' in EA_SOURCE
         and 'intent.intentKind!="PYRAMID_ADD"' in EA_SOURCE,
-        "hedging pyramid recovery validates the parent campaign and preserves its distinct leg setup identity")
+        "pyramid intents preserve the original strategy campaign ID separately from the parent broker position ID")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
