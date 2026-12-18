@@ -1171,6 +1171,14 @@ require("if(intent.intentKind==\"FRESH_ENTRY\" || isPersistedLegacyBase)" in EA_
 require("item.parentCampaignId!=item.campaignId" in INTENT_JOURNAL_SOURCE
         and "intent.parentCampaignId!=intent.campaignId" in EA_SOURCE,
         "pyramid intent parent campaign must match the campaign being extended")
+require('string legSetupId=pyramidIntentId;' in EA_SOURCE
+        and 'intent.parentPositionIdentifier==positionId' in EA_SOURCE
+        and 'intent.parentPositionIdentifier==positionId' not in EA_SOURCE[EA_SOURCE.index("SAxCampaignIntent intent;"):EA_SOURCE.index("bool AxPersistConfirmedPortfolioPosition")],
+        "hedging pyramid legs retain the durable add-intent identity while referencing a distinct parent position")
+require('intent.campaignId!=StringFormat("%I64u",intent.parentPositionIdentifier)' in EA_SOURCE
+        and 'existingState.state.setupId!=intent.intentId' in EA_SOURCE
+        and 'intent.intentKind!="PYRAMID_ADD"' in EA_SOURCE,
+        "hedging pyramid recovery validates the parent campaign and preserves its distinct leg setup identity")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
