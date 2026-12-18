@@ -164,7 +164,7 @@ private:
          item.riskBudgetMoney<=0.0 || !MathIsValidNumber(item.riskBudgetMoney) ||
          item.createdAt<=0 ||
          (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD" &&
-          !(recordSchema<4 && item.intentKind=="LEGACY_UNCLASSIFIED")) ||
+          item.intentKind!="LEGACY_UNCLASSIFIED") ||
          (item.intentKind=="FRESH_ENTRY" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.intentKind=="PYRAMID_ADD" &&
