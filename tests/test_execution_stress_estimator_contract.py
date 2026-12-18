@@ -34,6 +34,11 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("CalculateLotSizeFromMoney(", portfolio)
         self.assertIn("adjustedLots>=previousLots", portfolio)
         self.assertIn("PORTFOLIO_ALL_IN_RISK_RESIZE_DID_NOT_CONVERGE", portfolio)
+        self.assertIn("PORTFOLIO_DISPATCH_EXECUTION_STRESS_UNAVAILABLE", portfolio)
+        self.assertIn("PORTFOLIO_DISPATCH_ALL_IN_RISK_EXCEEDS_APPROVED_OPPORTUNITY_BUDGET", portfolio)
+        dispatch_stress = portfolio.index("PORTFOLIO_DISPATCH_EXECUTION_STRESS_UNAVAILABLE")
+        async_send = portfolio.index("g_multiSymbolEntryController.ExecuteAsync(")
+        self.assertLess(dispatch_stress, async_send)
 
     def test_entry_and_exit_slippage_samples_have_freshness_timestamps(self):
         self.assertIn("m_lastEntrySlippageAt", SPREAD)
