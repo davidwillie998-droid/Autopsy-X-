@@ -9906,6 +9906,23 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
          (AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING &&
           intent.parentPositionIdentifier==positionId))
          return(false);
+
+      // A hedging pyramid leg is a separate broker position. Its intent must
+      // still resolve to the exact active parent campaign, not merely carry a
+      // non-zero parent identifier supplied by an old or malformed journal row.
+      if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+        {
+         SAxPositionLifecycleRecord parentLifecycle;
+         if(!g_positionStateRegistry.FindByIdentifier(
+               intent.parentPositionIdentifier,parentLifecycle) ||
+            !parentLifecycle.state.active ||
+            parentLifecycle.positionIdentifier!=intent.parentPositionIdentifier ||
+            parentLifecycle.symbol!=symbol || parentLifecycle.magic!=magic ||
+            parentLifecycle.state.dir!=direction ||
+            parentLifecycle.state.campaignId!=intent.parentCampaignId ||
+            parentLifecycle.state.campaignId!=intent.campaignId)
+            return(false);
+        }
      }
    else if(!persistedLegacyBase)
       return(false);
