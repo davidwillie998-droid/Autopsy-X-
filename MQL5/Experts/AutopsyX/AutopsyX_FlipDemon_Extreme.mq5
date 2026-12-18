@@ -9447,6 +9447,7 @@ bool AxPersistConfirmedNettingPyramidFills(
       positionTicket==0 || positionId==0 || symbol=="" || magic!=InpMagicNumber ||
       !existingState.state.active || existingState.positionIdentifier!=positionId ||
       existingState.symbol!=symbol || existingState.magic!=magic ||
+      existingState.state.dir!=direction ||
       existingState.state.campaignId=="" || existingState.state.setupId=="" ||
       !MathIsValidNumber(liveVolume) || liveVolume<=0.0 ||
       !HistorySelectByPosition((long)positionId))
@@ -9502,7 +9503,10 @@ bool AxPersistConfirmedNettingPyramidFills(
             intent.intentId=="")
             return(false);
 
-         if(intent.intentKind=="FRESH_ENTRY")
+         bool isPersistedLegacyBase=(intent.intentKind=="LEGACY_UNCLASSIFIED" &&
+            intent.intentId==existingState.state.setupId &&
+            intent.campaignId==existingState.state.campaignId);
+         if(intent.intentKind=="FRESH_ENTRY" || isPersistedLegacyBase)
            {
             if(intent.parentCampaignId!="" || intent.parentPositionIdentifier!=0)
                return(false);
