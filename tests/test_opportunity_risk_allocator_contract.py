@@ -20,9 +20,11 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("SAxScore      score;", self.selector)
         self.assertIn("candidate.score=score;", self.selector)
 
-    def test_allocator_uses_evidence_not_win_probability(self):
-        self.assertIn("0.60*directionalStrength", self.allocator)
-        self.assertIn("0.40*separationStrength", self.allocator)
+    def test_allocator_uses_directional_separation_and_calibrated_confidence(self):
+        self.assertIn("0.40*directionalStrength", self.allocator)
+        self.assertIn("0.25*separationStrength", self.allocator)
+        self.assertIn("0.35*confidenceStrength", self.allocator)
+        self.assertIn("MathPow(evidence,1.15)", self.allocator)
         self.assertIn("not win probabilities", self.allocator.lower())
 
     def test_all_entry_and_pyramid_paths_allocate_before_monetary_sizing(self):
@@ -47,8 +49,11 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
     def test_pyramid_tier_growth_is_scaled_by_live_opportunity_evidence(self):
         self.assertIn("double AxOpportunityPyramidMultiplier(", self.ea)
         self.assertIn("score.action!=campaignDirection", self.ea)
-        self.assertIn("0.60*AxClampD(directional/100.0", self.ea)
-        self.assertIn("0.40*AxClampD(score.scoreGap/100.0", self.ea)
+        self.assertIn("0.40*directionalStrength", self.ea)
+        self.assertIn("0.25*separationStrength", self.ea)
+        self.assertIn("0.35*confidenceStrength", self.ea)
+        self.assertIn("MathPow(evidence,1.25)", self.ea)
+        self.assertIn("score.confidence<InpMinConfidenceToEnter", self.ea)
         self.assertGreaterEqual(self.ea.count("AxOpportunityPyramidMultiplier("), 3)
         self.assertIn("MathMin(tierLots,allowedLots)", self.ea)
         self.assertIn("MathMin(candidateLots,survivalAllowedLots)", self.ea)
