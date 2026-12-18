@@ -1193,6 +1193,15 @@ require("campaign.symbol," in legacy_pyramid_sizing
         "legacy pyramid monetary sizing uses the campaign-owned symbol, not chart-symbol market data")
 require("g_accountRisk.EvaluateMonetaryWithReservations(\n                     campaign.symbol," in EA_SOURCE,
         "legacy pyramid account-wide monetary gate evaluates the campaign's actual broker symbol")
+chart_pyramid_start = EA_SOURCE.index("if(g_pyramidCampaignRegistry.Find(g_positionIdentifier,campaign)")
+chart_pyramid_end = EA_SOURCE.index("double basketProfit=", chart_pyramid_start)
+chart_pyramid_guard = EA_SOURCE[chart_pyramid_start:chart_pyramid_end]
+require("campaign.positionIdentifier==g_positionIdentifier" in chart_pyramid_guard
+        and "campaign.symbol==_Symbol" in chart_pyramid_guard
+        and "POSITION_IDENTIFIER)==g_positionIdentifier" in chart_pyramid_guard
+        and "POSITION_SYMBOL)==campaign.symbol" in chart_pyramid_guard
+        and "POSITION_MAGIC)==InpMagicNumber" in chart_pyramid_guard,
+        "chart pyramid preflight confirms the selected broker ticket is the exact chart campaign position")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
