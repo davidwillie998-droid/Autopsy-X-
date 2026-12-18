@@ -5783,7 +5783,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    if(hedgingAccount)
      {
       int addLatencyMs=0;
-      string legSetupId=AxGenerateSetupId(campaign.symbol,campaign.dir);
+      string legSetupId=pyramidIntentId;
       added=g_multiSymbolExecutionRouter.OpenMarket(campaign.symbol,campaign.dir,
                               approvedLots,stop,0.0,pyramidBrokerComment,
                               newTicket,fillPrice,executionError,addLatencyMs,
@@ -9871,6 +9871,26 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       intent.direction!=((direction==AX_DIR_BUY)?"BUY":"SELL"))
       return(false);
 
+   bool persistedLegacyBase=(intent.intentKind=="LEGACY_UNCLASSIFIED" && haveState &&
+      existingState.state.setupId==intent.intentId &&
+      existingState.state.campaignId==intent.campaignId);
+   if(intent.intentKind=="FRESH_ENTRY")
+     {
+      if(intent.parentCampaignId!="" || intent.parentPositionIdentifier!=0)
+         return(false);
+     }
+   else if(intent.intentKind=="PYRAMID_ADD")
+     {
+      if(intent.parentCampaignId!=intent.campaignId ||
+         intent.parentPositionIdentifier==0 ||
+         intent.campaignId!=StringFormat("%I64u",intent.parentPositionIdentifier) ||
+         (AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING &&
+          intent.parentPositionIdentifier==positionId))
+         return(false);
+     }
+   else if(!persistedLegacyBase)
+      return(false);
+
    // Persist every broker-confirmed opening deal separately. A single request may
    // produce multiple fills; the stable deal ticket makes replay idempotent.
    if(!g_campaignDealFillJournal.IsReady())
@@ -9952,7 +9972,9 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       return(false);
    if(haveState &&
       (existingState.state.dir!=direction ||
-       existingState.state.setupId!=intent.intentId ||
+       (intent.intentKind!="PYRAMID_ADD" &&
+        existingState.state.setupId!=intent.intentId) ||
+       (intent.intentKind=="PYRAMID_ADD" && existingState.state.setupId=="") ||
        existingState.state.campaignId!=intent.campaignId ||
        existingState.state.entryPrice<=0.0 ||
        MathAbs(existingState.state.entryPrice-entryPrice)>tickSize*2.0))
@@ -9982,7 +10004,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       state.initialTpPrice=brokerTarget;
       state.originalSlPrice=originalStop;
       state.bestFavorablePrice=entryPrice;
-      state.entryReason="PORTFOLIO_CONFIRMED_FILL";
+      state.entryReason=(intent.intentKind=="PYRAMID_ADD")?"PYRAMID_CONTINUATION":"PORTFOLIO_CONFIRMED_FILL";
       state.setupId=intent.intentId;
       state.campaignId=intent.campaignId;
       state.entryModel="PORTFOLIO_SELECTED_OPPORTUNITY";
@@ -10019,11 +10041,11 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    SAxOpenSetupRecord savedSetup;
    bool haveSetup=g_restartRecovery.FindByPositionIdentifier(positionId,savedSetup);
    if(haveSetup &&
-      (savedSetup.symbol!=symbol || savedSetup.setupId!=intent.intentId ||
+      (savedSetup.symbol!=symbol || savedSetup.setupId!=state.setupId ||
        savedSetup.campaignId!=intent.campaignId || savedSetup.dir!=direction))
       return(false);
    if(!haveSetup &&
-      !g_restartRecovery.RecordOpenSetup(liveTicket,positionId,intent.intentId,
+      !g_restartRecovery.RecordOpenSetup(liveTicket,positionId,state.setupId,
           intent.campaignId,symbol,direction,entryTime,0.0,0.0,0.0,0.0,0.0,0.0,
           state.entryModel))
      {
