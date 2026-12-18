@@ -1134,6 +1134,8 @@ require("(recordSchema==3 && fieldCount!=23)" in INTENT_JOURNAL_SOURCE
 require('?f[22]:"LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE
         and 'intent.intentKind=="LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE,
         "ambiguous legacy pending intents remain unresolved instead of being guessed as fresh entries")
+require('item.intentKind!="LEGACY_UNCLASSIFIED") ||' in INTENT_JOURNAL_SOURCE,
+        "schema v4 can append and replay legacy unclassified intent events without reclassifying them")
 require('item.intentKind=="PYRAMID_ADD"' in INTENT_JOURNAL_SOURCE
         and "item.parentPositionIdentifier==0" in INTENT_JOURNAL_SOURCE
         and "old.parentPositionIdentifier!=item.parentPositionIdentifier" in INTENT_JOURNAL_SOURCE,
