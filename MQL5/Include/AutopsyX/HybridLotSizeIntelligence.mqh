@@ -35,9 +35,12 @@ struct SAxHybridLotDecision
    double      survivalRiskBudgetMoney;
    double      opportunityAllocationFactor;
    double      oneLotStopLossMoney;
+   double      oneLotAllInRiskMoney;
    double      rawLots;
    double      normalizedLots;
    double      projectedStopRiskMoney;
+   double      projectedTradingCostMoney;
+   double      projectedAllInRiskMoney;
    double      projectedNetRewardMoney;
    double      projectedExecutionStressMoney;
    double      projectedNetRewardRisk;
@@ -88,6 +91,8 @@ private:
       decision.approved=false;
       decision.normalizedLots=0.0;
       decision.projectedStopRiskMoney=0.0;
+      decision.projectedTradingCostMoney=0.0;
+      decision.projectedAllInRiskMoney=0.0;
       decision.projectedNetRewardMoney=0.0;
       decision.projectedExecutionStressMoney=0.0;
       decision.projectedNetRewardRisk=0.0;
@@ -109,9 +114,12 @@ public:
       decision.survivalRiskBudgetMoney=request.survivalRiskBudgetMoney;
       decision.opportunityAllocationFactor=0.0;
       decision.oneLotStopLossMoney=0.0;
+      decision.oneLotAllInRiskMoney=0.0;
       decision.rawLots=0.0;
       decision.normalizedLots=0.0;
       decision.projectedStopRiskMoney=0.0;
+      decision.projectedTradingCostMoney=0.0;
+      decision.projectedAllInRiskMoney=0.0;
       decision.projectedNetRewardMoney=0.0;
       decision.projectedExecutionStressMoney=0.0;
       decision.projectedNetRewardRisk=0.0;
@@ -220,7 +228,20 @@ public:
          return(false);
         }
 
-      decision.rawLots=allocatedRiskMoney/decision.oneLotStopLossMoney;
+      // The survival allowance covers the complete loss at the protective stop,
+      // including round-trip trading costs and the measured adverse-execution
+      // stress. Sizing on stop loss alone would overstate usable capacity.
+      decision.oneLotAllInRiskMoney=decision.oneLotStopLossMoney+
+                                    request.allInCostPerLotMoney+
+                                    request.executionStressCostPerLotMoney;
+      if(!Valid(decision.oneLotAllInRiskMoney) ||
+         decision.oneLotAllInRiskMoney<=0.0)
+        {
+         Reject(decision,"ONE_LOT_ALL_IN_RISK_INVALID");
+         return(false);
+        }
+
+      decision.rawLots=allocatedRiskMoney/decision.oneLotAllInRiskMoney;
       if(!Valid(decision.rawLots) || decision.rawLots<=0.0)
         {
          Reject(decision,"INVALID_RAW_LOT_SIZE");
@@ -245,9 +266,17 @@ public:
          return(false);
         }
       decision.projectedStopRiskMoney=MathAbs(stopPnl);
-      if(decision.projectedStopRiskMoney>allocatedRiskMoney+0.01)
+      decision.projectedTradingCostMoney=request.allInCostPerLotMoney*
+                                         decision.normalizedLots;
+      decision.projectedExecutionStressMoney=request.executionStressCostPerLotMoney*
+                                              decision.normalizedLots;
+      decision.projectedAllInRiskMoney=decision.projectedStopRiskMoney+
+                                       decision.projectedTradingCostMoney+
+                                       decision.projectedExecutionStressMoney;
+      if(!Valid(decision.projectedAllInRiskMoney) ||
+         decision.projectedAllInRiskMoney>allocatedRiskMoney+0.01)
         {
-         Reject(decision,"NORMALIZED_VOLUME_EXCEEDS_ALLOCATED_RISK");
+         Reject(decision,"NORMALIZED_VOLUME_EXCEEDS_ALLOCATED_ALL_IN_RISK");
          return(false);
         }
 
@@ -259,11 +288,9 @@ public:
          Reject(decision,"ALL_IN_COSTS_ERASE_EXPECTED_REWARD");
          return(false);
         }
-      decision.projectedExecutionStressMoney=request.executionStressCostPerLotMoney*
-                                              decision.normalizedLots;
       decision.projectedNetRewardMoney=netRewardPerLot*decision.normalizedLots;
       decision.projectedNetRewardRisk=decision.projectedNetRewardMoney/
-                                      decision.projectedStopRiskMoney;
+                                      decision.projectedAllInRiskMoney;
       if(!Valid(decision.projectedNetRewardRisk) ||
          decision.projectedNetRewardRisk<request.minimumNetRewardRisk)
         {
