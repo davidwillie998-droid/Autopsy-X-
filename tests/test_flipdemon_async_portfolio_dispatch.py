@@ -10,10 +10,15 @@ REGISTRY = (ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh").read_text(
 
 
 class AsyncPortfolioDispatchTests(unittest.TestCase):
-    def test_async_mode_is_explicitly_opt_in_and_analysis_only_remains_default(self):
+    def test_analysis_only_remains_default_and_live_execution_forces_async(self):
         self.assertIn("InpExecutionMode = AX_EXEC_ANALYSIS_ONLY", EA)
         self.assertIn("InpEnableAsyncPortfolioSubmission = false", EA)
-        self.assertIn("if(InpEnableAsyncPortfolioSubmission)", EA)
+        self.assertIn("if(InpExecutionMode==AX_EXEC_LIVE || InpEnableAsyncPortfolioSubmission)", EA)
+        self.assertIn("g_multiSymbolEntryController.ExecuteAsync(", EA)
+        dispatch = EA[EA.index("if(InpExecutionMode==AX_EXEC_LIVE || InpEnableAsyncPortfolioSubmission)"):EA.index("if(InpExecutionMode==AX_EXEC_LIVE || InpEnableAsyncPortfolioSubmission)")+900]
+        self.assertIn("g_multiSymbolEntryController.ExecuteAsync(", dispatch)
+        self.assertIn("else", dispatch)
+        self.assertIn("g_multiSymbolEntryController.Execute(", dispatch)
 
     def test_async_controller_requires_prepared_intent_and_live_reservation(self):
         self.assertIn("bool ExecuteAsync(", CONTROLLER)
