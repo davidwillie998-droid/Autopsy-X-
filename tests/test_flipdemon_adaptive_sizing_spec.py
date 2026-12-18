@@ -28,17 +28,23 @@ def normalize_down(raw_lots: float, minimum: float, maximum: float,
 def monetary_sized_lots(available_risk_money: float,
                         one_lot_stop_loss: float,
                         min_lot: float, max_lot: float,
-                        step: float) -> float:
-    vals = (available_risk_money, one_lot_stop_loss)
+                        step: float,
+                        all_in_cost_per_lot: float = 0.0,
+                        execution_stress_per_lot: float = 0.0) -> float:
+    vals = (available_risk_money, one_lot_stop_loss,
+            all_in_cost_per_lot, execution_stress_per_lot)
     if not all(math.isfinite(v) for v in vals):
         return 0.0
-    if available_risk_money <= 0 or one_lot_stop_loss <= 0:
+    if (available_risk_money <= 0 or one_lot_stop_loss <= 0 or
+            all_in_cost_per_lot < 0 or execution_stress_per_lot < 0):
         return 0.0
-    raw_lots = available_risk_money / one_lot_stop_loss
+    one_lot_all_in_risk = (one_lot_stop_loss + all_in_cost_per_lot +
+                           execution_stress_per_lot)
+    raw_lots = available_risk_money / one_lot_all_in_risk
     lots = normalize_down(raw_lots, min_lot, max_lot, step)
     if lots <= 0:
         return 0.0
-    if lots * one_lot_stop_loss > available_risk_money + 1e-8:
+    if lots * one_lot_all_in_risk > available_risk_money + 1e-8:
         return 0.0
     return lots
 
@@ -131,6 +137,12 @@ class SizingPolicyTests(unittest.TestCase):
         lots = monetary_sized_lots(approved_budget, stop_loss_per_lot,
                                    0.01, 10, 0.01)
         self.assertLessEqual(lots * stop_loss_per_lot, approved_budget + 1e-8)
+
+    def test_all_in_costs_and_execution_stress_reduce_approved_volume(self):
+        no_costs = monetary_sized_lots(500, 100, 0.01, 10, 0.01)
+        with_costs = monetary_sized_lots(500, 100, 10, 10, 0.01, 10, 5)
+        self.assertLess(with_costs, no_costs)
+        self.assertLessEqual(with_costs * (100 + 10 + 5), 500 + 1e-8)
 
     def test_existing_exposure_reduces_new_monetary_capacity(self):
         gross_capacity = 1000.0
