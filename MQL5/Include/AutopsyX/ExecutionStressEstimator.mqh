@@ -70,6 +70,13 @@ public:
          out.rejectionReason="INVALID_CANDIDATE_OR_SAMPLE_POLICY";
          return(false);
         }
+      // Prevent chart-symbol calibration from leaking into an off-chart
+      // candidate. The caller must supply a stream explicitly bound to symbol.
+      if(spreadCost.BoundSymbol()!=symbol)
+        {
+         out.rejectionReason="EXECUTION_OBSERVATION_SYMBOL_MISMATCH_OR_UNBOUND";
+         return(false);
+        }
 
       datetime now=TimeCurrent();
       datetime entryAt=spreadCost.LastEntrySlippageAt();
