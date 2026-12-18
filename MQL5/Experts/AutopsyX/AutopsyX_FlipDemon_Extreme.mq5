@@ -5623,6 +5623,26 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       return(false);
      }
 
+   // Resolve the durable parent lifecycle before creating an add intent.
+   // Campaign identity and broker position identity are separate keys.
+   SAxPositionLifecycleRecord pyramidParentLifecycle;
+   if(!g_positionStateRegistry.FindByIdentifier(campaign.positionIdentifier,
+                                                 pyramidParentLifecycle) ||
+      !pyramidParentLifecycle.state.active ||
+      pyramidParentLifecycle.positionIdentifier!=campaign.positionIdentifier ||
+      pyramidParentLifecycle.symbol!=campaign.symbol ||
+      pyramidParentLifecycle.magic!=InpMagicNumber ||
+      pyramidParentLifecycle.state.dir!=campaign.dir ||
+      pyramidParentLifecycle.state.campaignId=="")
+     {
+      g_accountRiskIntegrityLock=true;
+      g_pyramidReady=false;
+      Print("FLIPDEMON PYRAMID BLOCKED: durable parent campaign lifecycle is unavailable or inconsistent.");
+      if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
+      return(false);
+     }
+   string pyramidParentCampaignId=pyramidParentLifecycle.state.campaignId;
+
    // Persist a pyramid-specific intent before reserving risk or sending an order.
    // The broker comment carries the journal's unique token for restart reconciliation.
    string pyramidIntentId=AxGenerateSetupId(campaign.symbol,campaign.dir)+"P"+
@@ -5630,7 +5650,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                           IntegerToString(campaign.tierCount+1);
    SAxCampaignIntent pyramidIntent;
    pyramidIntent.intentId=pyramidIntentId;
-   pyramidIntent.campaignId=StringFormat("%I64u",campaign.positionIdentifier);
+   pyramidIntent.campaignId=pyramidParentCampaignId;
    pyramidIntent.signalKey=pyramidIntentId;
    pyramidIntent.symbol=campaign.symbol;
    pyramidIntent.direction=(campaign.dir==AX_DIR_BUY)?"BUY":"SELL";
@@ -5642,7 +5662,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    pyramidIntent.reservationId="";
    pyramidIntent.status="PREPARED";
    pyramidIntent.intentKind="PYRAMID_ADD";
-   pyramidIntent.parentCampaignId=pyramidIntent.campaignId;
+   pyramidIntent.parentCampaignId=pyramidParentCampaignId;
    pyramidIntent.parentPositionIdentifier=campaign.positionIdentifier;
    if(pyramidIntent.riskBudgetMoney<=0.0 ||
       !g_multiSymbolCampaignIntentReady ||
@@ -9883,7 +9903,6 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
      {
       if(intent.parentCampaignId!=intent.campaignId ||
          intent.parentPositionIdentifier==0 ||
-         intent.campaignId!=StringFormat("%I64u",intent.parentPositionIdentifier) ||
          (AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING &&
           intent.parentPositionIdentifier==positionId))
          return(false);
