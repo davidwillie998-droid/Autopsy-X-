@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
 AFE = (ROOT / "MQL5/Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8-sig")
+HYBRID = (ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh").read_text(encoding="utf-8-sig")
 
 
 def monetary_method():
@@ -37,6 +38,14 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertNotIn("InpExtremeRiskPercent", EA)
         self.assertIn("g_risk.Configure(InpDailyLossLimitPercent", EA)
         self.assertRegex(EA, r"g_multiSymbolRiskRegistry\.Init\(portfolioSymbols,\s*InpDailyLossLimitPercent")
+
+    def test_hybrid_sizer_uses_the_final_allocator_budget_without_double_discount(self):
+        self.assertIn("decision.opportunityAllocationFactor=1.0;", HYBRID)
+        self.assertIn("double allocatedRiskMoney=request.survivalRiskBudgetMoney;", HYBRID)
+        self.assertNotIn("(request.opportunityScore/100.0)*(request.confidenceScore/100.0)", HYBRID)
+        self.assertIn("double hybridSurvivalBudget=opportunityRiskBudgetMoney;", EA)
+        self.assertNotIn("hybridOpportunityFactor", EA)
+        self.assertIn("sizingDecision.riskBudgetMoney=hybridDecision.survivalRiskBudgetMoney;", EA)
 
     def test_volume_is_derived_from_real_stop_loss_money(self):
         method = monetary_method()
