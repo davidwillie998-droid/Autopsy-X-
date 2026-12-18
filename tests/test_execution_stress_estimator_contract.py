@@ -11,6 +11,14 @@ HYBRID = (ROOT / "MQL5/Include/AutopsyX/HybridLotSizeIntelligence.mqh").read_tex
 
 
 class ExecutionStressEstimatorContractTests(unittest.TestCase):
+    def test_execution_observation_stream_is_symbol_bound(self):
+        self.assertIn("string            m_symbol;", SPREAD)
+        self.assertIn("bool              BindSymbol(const string symbol)", SPREAD)
+        self.assertIn("string            BoundSymbol(void) const", SPREAD)
+        self.assertIn("spreadCost.BoundSymbol()!=symbol", ESTIMATOR)
+        self.assertIn("EXECUTION_OBSERVATION_SYMBOL_MISMATCH_OR_UNBOUND", ESTIMATOR)
+        self.assertIn("g_spreadCost.BindSymbol(_Symbol)", EA)
+
     def test_entry_and_exit_slippage_samples_have_freshness_timestamps(self):
         self.assertIn("m_lastEntrySlippageAt", SPREAD)
         self.assertIn("m_lastExitSlippageAt", SPREAD)
