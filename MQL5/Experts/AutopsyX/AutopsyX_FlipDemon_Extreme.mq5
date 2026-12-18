@@ -9441,14 +9441,15 @@ void OnTick(void)
 bool AxPersistConfirmedNettingPyramidFills(
    const ulong positionTicket,const ulong positionId,const string symbol,
    const ulong magic,const ENUM_AX_DIR direction,const double liveVolume,
-   const SAxPositionLifecycleRecord &existingState)
+   const bool haveExistingState,const SAxPositionLifecycleRecord &existingState)
   {
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)==ACCOUNT_MARGIN_MODE_RETAIL_HEDGING ||
       positionTicket==0 || positionId==0 || symbol=="" || magic!=InpMagicNumber ||
-      !existingState.state.active || existingState.positionIdentifier!=positionId ||
-      existingState.symbol!=symbol || existingState.magic!=magic ||
-      existingState.state.dir!=direction ||
-      existingState.state.campaignId=="" || existingState.state.setupId=="" ||
+      (haveExistingState &&
+       (!existingState.state.active || existingState.positionIdentifier!=positionId ||
+        existingState.symbol!=symbol || existingState.magic!=magic ||
+        existingState.state.dir!=direction ||
+        existingState.state.campaignId=="" || existingState.state.setupId=="")) ||
       !MathIsValidNumber(liveVolume) || liveVolume<=0.0 ||
       !HistorySelectByPosition((long)positionId))
       return(false);
@@ -9467,6 +9468,8 @@ bool AxPersistConfirmedNettingPyramidFills(
    int baseOrderIndex=-1;
    double totalEntryVolume=0.0;
    double totalExitVolume=0.0;
+   double baseOrderPriceValue=0.0;
+   double baseOrderFilledVolume=0.0;
    ulong firstBaseDeal=0;
    datetime firstBaseDealTime=0;
    int totalDeals=HistoryDealsTotal();
@@ -9503,12 +9506,15 @@ bool AxPersistConfirmedNettingPyramidFills(
             intent.intentId=="")
             return(false);
 
-         bool isPersistedLegacyBase=(intent.intentKind=="LEGACY_UNCLASSIFIED" &&
+         bool isPersistedLegacyBase=(haveExistingState &&
+            intent.intentKind=="LEGACY_UNCLASSIFIED" &&
             intent.intentId==existingState.state.setupId &&
             intent.campaignId==existingState.state.campaignId);
          if(intent.intentKind=="FRESH_ENTRY" || isPersistedLegacyBase)
            {
             if(intent.parentCampaignId!="" || intent.parentPositionIdentifier!=0)
+               return(false);
+            if(haveExistingState && intent.campaignId!=existingState.state.campaignId)
                return(false);
            }
          else if(intent.intentKind=="PYRAMID_ADD")
@@ -9547,6 +9553,8 @@ bool AxPersistConfirmedNettingPyramidFills(
             if(baseOrderIndex>=0 && baseOrderIndex!=orderIndex)
                return(false);
             baseOrderIndex=orderIndex;
+            baseOrderPriceValue+=HistoryDealGetDouble(deal,DEAL_PRICE)*volume;
+            baseOrderFilledVolume+=volume;
             datetime dealTime=(datetime)HistoryDealGetInteger(deal,DEAL_TIME);
             if(firstBaseDeal==0 || dealTime<firstBaseDealTime)
               {
@@ -9569,8 +9577,16 @@ bool AxPersistConfirmedNettingPyramidFills(
       return(false);
 
    SAxCampaignIntent baseIntent=orderIntents[baseOrderIndex];
-   if(baseIntent.intentId!=existingState.state.setupId ||
-      baseIntent.campaignId!=existingState.state.campaignId)
+   if(baseIntent.intentKind!="FRESH_ENTRY" &&
+      !(haveExistingState && baseIntent.intentKind=="LEGACY_UNCLASSIFIED" &&
+        baseIntent.intentId==existingState.state.setupId &&
+        baseIntent.campaignId==existingState.state.campaignId))
+      return(false);
+   if(haveExistingState &&
+      (baseIntent.intentId!=existingState.state.setupId ||
+       baseIntent.campaignId!=existingState.state.campaignId))
+      return(false);
+   if(!haveExistingState && baseIntent.campaignId=="")
       return(false);
 
    // The deal ledger is keyed by deal ticket and intent. Replaying this loop after
@@ -9622,15 +9638,53 @@ bool AxPersistConfirmedNettingPyramidFills(
    double brokerStop=PositionGetDouble(POSITION_SL);
    double brokerTarget=PositionGetDouble(POSITION_TP);
    double tickSize=SymbolInfoDouble(symbol,SYMBOL_TRADE_TICK_SIZE);
-   double originalStop=existingState.state.originalSlPrice;
+   double baseEntryPrice=(baseOrderFilledVolume>0.0)?
+                         baseOrderPriceValue/baseOrderFilledVolume:0.0;
+   double originalStop=haveExistingState?existingState.state.originalSlPrice:
+                                         baseIntent.intendedStop;
+   double brokerOpen=PositionGetDouble(POSITION_PRICE_OPEN);
    bool protectedPosition=(brokerStop>0.0 &&
-      ((direction==AX_DIR_BUY && brokerStop<PositionGetDouble(POSITION_PRICE_OPEN)) ||
-       (direction==AX_DIR_SELL && brokerStop>PositionGetDouble(POSITION_PRICE_OPEN))));
-   if(tickSize<=0.0 || !protectedPosition || originalStop<=0.0 ||
-      existingState.state.entryPrice<=0.0)
+      ((direction==AX_DIR_BUY && brokerStop<brokerOpen) ||
+       (direction==AX_DIR_SELL && brokerStop>brokerOpen)));
+   bool originalStopValid=(direction==AX_DIR_BUY)?
+                          originalStop<baseEntryPrice-tickSize*0.5:
+                          originalStop>baseEntryPrice+tickSize*0.5;
+   if(tickSize<=0.0 || !protectedPosition || !originalStopValid ||
+      baseEntryPrice<=0.0 || baseOrderFilledVolume<=0.0)
       return(false);
 
-   SAxPositionState state=existingState.state;
+   SAxPositionState state;
+   if(haveExistingState)
+      state=existingState.state;
+   else
+     {
+      ZeroMemory(state);
+      state.entryTime=firstBaseDealTime;
+      state.entryPrice=baseEntryPrice;
+      state.dir=direction;
+      state.lots=liveVolume;
+      state.initialSlPrice=brokerStop;
+      state.initialTpPrice=brokerTarget;
+      state.originalSlPrice=originalStop;
+      state.bestFavorablePrice=baseEntryPrice;
+      state.entryReason="NETTING_PYRAMID_RECOVERED";
+      state.setupId=baseIntent.intentId;
+      state.campaignId=baseIntent.campaignId;
+      state.entryModel="PORTFOLIO_SELECTED_OPPORTUNITY";
+      state.entryDealId=firstBaseDeal;
+      state.vwapStateAtEntry="NOT_CAPTURED";
+      state.vpMacdStateAtEntry="NOT_CAPTURED";
+      state.orderFlowStateAtEntry="NOT_CAPTURED";
+      state.structureStateAtEntry="NOT_CAPTURED";
+      state.liquidityStateAtEntry="NOT_CAPTURED";
+      state.newsStateAtEntry="NOT_CAPTURED";
+      state.sessionAtEntry="NOT_CAPTURED";
+      state.active=true;
+      state.partialTaken=false;
+      state.lastAccountedDealTicket=0;
+      state.vwapAlignedAtEntry=false;
+      state.afeCapitalState=(ENUM_AX_CAPITAL_STATE)0;
+     }
    state.ticket=liveTicket;
    state.lots=liveVolume;
    state.initialSlPrice=brokerStop;
@@ -9657,7 +9711,8 @@ bool AxPersistConfirmedNettingPyramidFills(
    if(haveExit &&
       (exitRecord.symbol!=symbol || exitRecord.dir!=direction ||
        MathAbs(exitRecord.initialSlPrice-originalStop)>tickSize*0.51 ||
-       MathAbs(exitRecord.entryPrice-state.entryPrice)>tickSize*2.0))
+       MathAbs(exitRecord.entryPrice-state.entryPrice)>tickSize*2.0 ||
+       MathAbs(exitRecord.entryVolume-baseOrderFilledVolume)>tolerance))
       return(false);
    if(!haveExit)
      {
@@ -9674,7 +9729,7 @@ bool AxPersistConfirmedNettingPyramidFills(
       exitRecord.entryTime=state.entryTime;
       exitRecord.updatedAt=TimeCurrent();
       exitRecord.entryPrice=state.entryPrice;
-      exitRecord.entryVolume=orderVolumes[baseOrderIndex];
+      exitRecord.entryVolume=baseOrderFilledVolume;
       if(!g_virtualExitRegistry.Save(exitRecord) ||
          !g_virtualExitRegistry.IsPersisting())
          return(false);
@@ -9747,7 +9802,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
                                     ?AX_DIR_BUY:AX_DIR_SELL;
          double liveVolume=PositionGetDouble(POSITION_VOLUME);
          return(AxPersistConfirmedNettingPyramidFills(positionTicket,positionId,
-            symbol,magic,liveDirection,liveVolume,existingState));
+            symbol,magic,liveDirection,liveVolume,haveState,existingState));
         }
      }
 
