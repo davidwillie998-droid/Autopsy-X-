@@ -1160,6 +1160,17 @@ require("existingState.state.dir!=direction" in EA_SOURCE
         and "baseIntent.intentId!=existingState.state.setupId" in EA_SOURCE
         and "g_pyramidCampaignRegistry.ReconcileLivePosition(liveTicket,campaignRecovered)" in EA_SOURCE,
         "netting pyramid recovery preserves original campaign identity and rebuilds tier history")
+require("const bool haveExistingState" in EA_SOURCE
+        and "if(!haveExistingState && baseIntent.campaignId==\"\")" in EA_SOURCE
+        and "NETTING_PYRAMID_RECOVERED" in EA_SOURCE,
+        "netting pyramid recovery can reconstruct missing base lifecycle state after a partial persistence crash")
+require("if(intent.intentKind==\"FRESH_ENTRY\" || isPersistedLegacyBase)" in EA_SOURCE
+        and "if(orderIndex<0)" in EA_SOURCE
+        and "baseOrderCount++" in EA_SOURCE,
+        "netting recovery counts the base order once while accepting multiple partial-fill deals")
+require("item.parentCampaignId!=item.campaignId" in INTENT_JOURNAL_SOURCE
+        and "intent.parentCampaignId!=intent.campaignId" in EA_SOURCE,
+        "pyramid intent parent campaign must match the campaign being extended")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
