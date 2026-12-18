@@ -1116,5 +1116,33 @@ require('metaeditor64.exe' in NATIVE_VALIDATION_SOURCE
         and '0 errors' not in NATIVE_VALIDATION_SOURCE,
         "native validation runner invokes MetaEditor and persists compiler evidence")
 
+# Campaign intent schema v4: fresh entries and pyramid additions have distinct,
+# immutable parent identity. Legacy unresolved rows fail closed because v1-v3
+# did not persist enough information to distinguish the two lifecycles.
+INTENT_JOURNAL = MQL5_ROOT / "Include/AutopsyX/CampaignIntentJournal.mqh"
+require(INTENT_JOURNAL.is_file(), "durable campaign intent journal exists")
+INTENT_JOURNAL_SOURCE = INTENT_JOURNAL.read_text(encoding="utf-8")
+require("#define AX_CAMPAIGN_INTENT_SCHEMA 4" in INTENT_JOURNAL_SOURCE
+        and "parentCampaignId" in INTENT_JOURNAL_SOURCE
+        and "parentPositionIdentifier" in INTENT_JOURNAL_SOURCE
+        and "intentKind" in INTENT_JOURNAL_SOURCE,
+        "campaign intent schema persists intent kind and stable parent campaign identity")
+require("(recordSchema==3 && fieldCount!=23)" in INTENT_JOURNAL_SOURCE
+        and "(recordSchema==4 && fieldCount!=26)" in INTENT_JOURNAL_SOURCE
+        and "fileHeader!=Header(3)" in INTENT_JOURNAL_SOURCE,
+        "campaign intent journal accepts legacy schema 3 and validates schema 4 row widths")
+require('?f[22]:"LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE
+        and 'intent.intentKind=="LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE,
+        "ambiguous legacy pending intents remain unresolved instead of being guessed as fresh entries")
+require('item.intentKind=="PYRAMID_ADD"' in INTENT_JOURNAL_SOURCE
+        and "item.parentPositionIdentifier==0" in INTENT_JOURNAL_SOURCE
+        and "old.parentPositionIdentifier!=item.parentPositionIdentifier" in INTENT_JOURNAL_SOURCE,
+        "pyramid intents require a stable parent position and cannot change parent identity")
+require('pyramidIntent.intentKind="PYRAMID_ADD"' in EA_SOURCE
+        and "pyramidIntent.parentPositionIdentifier=campaign.positionIdentifier" in EA_SOURCE
+        and 'preparedCampaignIntent.intentKind="FRESH_ENTRY"' in EA_SOURCE
+        and 'intent.intentKind="FRESH_ENTRY"' in EA_SOURCE,
+        "EA classifies pyramid additions separately from fresh-entry intents")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
