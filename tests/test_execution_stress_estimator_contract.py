@@ -78,6 +78,9 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("request.executionStressCostPerLotMoney<0.0", HYBRID)
         self.assertIn("request.allInCostPerLotMoney-\n                             request.executionStressCostPerLotMoney", HYBRID)
         self.assertIn("decision.projectedExecutionStressMoney", HYBRID)
+        self.assertIn("decision.oneLotAllInRiskMoney=decision.oneLotStopLossMoney+", HYBRID)
+        self.assertIn("decision.projectedAllInRiskMoney=decision.projectedStopRiskMoney+", HYBRID)
+        self.assertIn("decision.projectedNetRewardRisk=decision.projectedNetRewardMoney/\n                                      decision.projectedAllInRiskMoney;", HYBRID)
 
     def test_estimator_rejects_missing_quotes_and_invalid_adverse_prices(self):
         self.assertIn("CURRENT_BROKER_QUOTE_INVALID", ESTIMATOR)
