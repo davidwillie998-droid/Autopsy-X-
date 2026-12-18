@@ -10543,21 +10543,23 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                  }
               }
             if(failureReason=="")
-              deviationPoints=(int)MathMax(InpDeviationPoints,
-                              MathRound(spreadPoints*InpDeviationSpreadMultiplier));
-            string accountReason="";
-            if(!g_accountRisk.EvaluateMonetaryWithReservations(
-                  symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
-                  reservedCapacity,accountDecision,accountReason))
-               failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
-            else
               {
-               string brokerReason="";
-               if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
-                     symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
-                  failureReason="BROKER_PREFLIGHT:"+brokerReason;
+               deviationPoints=(int)MathMax(InpDeviationPoints,
+                               MathRound(spreadPoints*InpDeviationSpreadMultiplier));
+               string accountReason="";
+               if(!g_accountRisk.EvaluateMonetaryWithReservations(
+                     symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
+                     reservedCapacity,accountDecision,accountReason))
+                  failureReason="ACCOUNT_MONETARY_GATE:"+accountReason;
                else
-                  g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints);
+                 {
+                  string brokerReason="";
+                  if(!g_multiSymbolBrokerPreflight.ValidateMarketEntry(
+                        symbol,direction,lots,stopLoss,takeProfit,deviationPoints,5,brokerReason))
+                     failureReason="BROKER_PREFLIGHT:"+brokerReason;
+                  else
+                     g_multiSymbolExecutionRouter.SetDeviationPoints(symbol,deviationPoints);
+                 }
               }
            }
         }
