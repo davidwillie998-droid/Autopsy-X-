@@ -140,14 +140,20 @@ require("request.survivalRiskBudgetMoney" in hybrid
 require("NormalizeDown(" in hybrid and "MathFloor((bounded/step)" in hybrid
         and "MINIMUM_BROKER_VOLUME_EXCEEDS_APPROVED_RISK" in hybrid,
         "hybrid sizing rounds down and rejects broker minimum volume when it exceeds approved risk")
-require("(request.opportunityScore/100.0)*(request.confidenceScore/100.0)" in hybrid
+require("decision.opportunityAllocationFactor=1.0;" in hybrid
         and "request.minimumOpportunityScore" in hybrid
-        and "request.minimumConfidenceScore" in hybrid,
-        "opportunity quality and confidence independently govern allocation without enlarging survival capacity")
+        and "request.minimumConfidenceScore" in hybrid
+        and "decision.rawLots=allocatedRiskMoney/decision.oneLotAllInRiskMoney;" in hybrid
+        and "decision.projectedAllInRiskMoney>allocatedRiskMoney+0.01" in hybrid,
+        "pre-allocated opportunity budget is not discounted twice and complete stop risk stays within capacity")
 require("allInCostPerLotMoney" in hybrid
+        and "projectedTradingCostMoney" in hybrid
+        and "projectedExecutionStressMoney" in hybrid
+        and "projectedNetRewardRisk=decision.projectedNetRewardMoney/" in hybrid
+        and "decision.projectedAllInRiskMoney;" in hybrid
         and "NET_REWARD_RISK_BELOW_POLICY_THRESHOLD" in hybrid
         and "ALL_IN_COSTS_ERASE_EXPECTED_REWARD" in hybrid,
-        "hybrid sizing rejects opportunities whose estimated all-in costs or net reward-to-risk fail policy")
+        "hybrid sizing includes trading costs and execution stress in both risk and net reward-to-risk")
 require("OrderSend(" not in hybrid and "CTrade" not in hybrid
         and "PositionOpen(" not in hybrid,
         "hybrid lot allocator has no order execution authority")
