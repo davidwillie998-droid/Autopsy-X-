@@ -1181,6 +1181,10 @@ require('pyramidIntent.campaignId=pyramidParentCampaignId' in EA_SOURCE
         and 'existingState.state.setupId!=intent.intentId' in EA_SOURCE
         and 'intent.intentKind!="PYRAMID_ADD"' in EA_SOURCE,
         "pyramid intents preserve the original strategy campaign ID separately from the parent broker position ID")
+require('FindByIdentifier(\n               intent.parentPositionIdentifier,parentLifecycle)' in EA_SOURCE
+        and 'parentLifecycle.state.campaignId!=intent.parentCampaignId' in EA_SOURCE
+        and 'parentLifecycle.state.dir!=direction' in EA_SOURCE,
+        "hedging pyramid fill recovery verifies the live parent position, symbol, direction and campaign identity")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
