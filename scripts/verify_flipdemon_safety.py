@@ -1146,5 +1146,20 @@ require('pyramidIntent.intentKind="PYRAMID_ADD"' in EA_SOURCE
         and 'intent.intentKind="FRESH_ENTRY"' in EA_SOURCE,
         "EA classifies pyramid additions separately from fresh-entry intents")
 
+# Netting pyramid additions share one broker position identifier but have
+# separate opening orders. Recovery must bind every order to its own durable intent.
+require("bool AxPersistConfirmedNettingPyramidFills(" in EA_SOURCE
+        and "intent.parentPositionIdentifier!=positionId" in EA_SOURCE
+        and "intent.parentCampaignId!=existingState.state.campaignId" in EA_SOURCE,
+        "netting pyramid recovery verifies each add against its exact parent campaign and position identifier")
+require("MathAbs(totalEntryVolume-totalExitVolume-liveVolume)>tolerance" in EA_SOURCE
+        and "AggregateOrder(orderTickets[n]" in EA_SOURCE
+        and "g_campaignDealFillJournal.Record(fill)" in EA_SOURCE,
+        "netting pyramid recovery reconciles broker volume and idempotent per-order deal fills")
+require("existingState.state.dir!=direction" in EA_SOURCE
+        and "baseIntent.intentId!=existingState.state.setupId" in EA_SOURCE
+        and "g_pyramidCampaignRegistry.ReconcileLivePosition(liveTicket,campaignRecovered)" in EA_SOURCE,
+        "netting pyramid recovery preserves original campaign identity and rebuilds tier history")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
