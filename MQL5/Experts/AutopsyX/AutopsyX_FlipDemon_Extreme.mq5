@@ -10423,6 +10423,8 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
    string instanceId=g_distributedRiskCoordinator.InstanceId();
    double entryPrice=0.0,stopLoss=0.0,takeProfit=0.0,spreadPoints=0.0;
    double grossCapacity=0.0,remainingCapacity=0.0,reservedCapacity=0.0,lots=0.0;
+   double opportunityBudget=0.0;
+   double portfolioExecutionStressMoney=0.0;
    int deviationPoints=0;
    SAxRiskSizingDecision sizing;
    SAxAccountRiskDecision accountDecision;
@@ -10488,7 +10490,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
          else
            {
-            double opportunityBudget=remainingCapacity*opportunityAllocation;
+            opportunityBudget=remainingCapacity*opportunityAllocation;
             if(!MathIsValidNumber(opportunityBudget) || opportunityBudget<=0.0 ||
                !g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
                   g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
@@ -10502,7 +10504,46 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             failureReason="ADAPTIVE_SYMBOL_SIZING:"+sizing.rejectionReason;
          else
            {
-            deviationPoints=(int)MathMax(InpDeviationPoints,
+            // The multi-symbol LIVE path previously sized from stop loss alone.
+            // Require symbol-matched confirmed entry and exit slippage evidence
+            // and charge its account-currency stress cost against this
+            // opportunity's allocation before any reservation or order send.
+            if(symbol!=_Symbol)
+               failureReason="SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE";
+            else
+              {
+               SAxExecutionStressEstimate portfolioStress;
+               ENUM_ORDER_TYPE stressType=(direction==AX_DIR_BUY)
+                                          ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+               if(!g_executionStressEstimator.EstimateCandidate(
+                     symbol,stressType,lots,InpSpreadCostMinSamples,
+                     InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
+                     portfolioStress))
+                  failureReason="PORTFOLIO_EXECUTION_STRESS:"+portfolioStress.rejectionReason;
+               else
+                 {
+                  portfolioExecutionStressMoney=portfolioStress.totalStressMoney;
+                  double stopProfit=0.0;
+                  double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+                  MqlTick stressQuote;
+                  double executable=(SymbolInfoTick(symbol,stressQuote) &&
+                     stressQuote.bid>0.0 && stressQuote.ask>=stressQuote.bid)
+                     ?((direction==AX_DIR_BUY)?stressQuote.ask:stressQuote.bid):0.0;
+                  if(point<=0.0 || executable<=0.0 ||
+                     !OrderCalcProfit(stressType,symbol,lots,executable,stopLoss,stopProfit) ||
+                     !MathIsValidNumber(stopProfit) || stopProfit>=0.0)
+                     failureReason="PORTFOLIO_STOP_RISK_REVALUATION_FAILED";
+                  else
+                    {
+                     double allInOpportunityRisk=MathAbs(stopProfit)+portfolioExecutionStressMoney;
+                     if(!MathIsValidNumber(allInOpportunityRisk) ||
+                        allInOpportunityRisk>opportunityBudget+0.01)
+                        failureReason="PORTFOLIO_STOP_PLUS_EXECUTION_STRESS_EXCEEDS_OPPORTUNITY_BUDGET";
+                    }
+                 }
+              }
+            if(failureReason=="")
+              deviationPoints=(int)MathMax(InpDeviationPoints,
                               MathRound(spreadPoints*InpDeviationSpreadMultiplier));
             string accountReason="";
             if(!g_accountRisk.EvaluateMonetaryWithReservations(
