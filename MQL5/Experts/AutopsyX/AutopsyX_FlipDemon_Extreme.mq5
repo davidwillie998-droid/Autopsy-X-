@@ -4844,6 +4844,9 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    preparedCampaignIntent.orderTicket=0;
    preparedCampaignIntent.reservationId="";
    preparedCampaignIntent.status="PREPARED";
+   preparedCampaignIntent.intentKind="FRESH_ENTRY";
+   preparedCampaignIntent.parentCampaignId="";
+   preparedCampaignIntent.parentPositionIdentifier=0;
    if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(preparedCampaignIntent))
      {
       g_multiSymbolCampaignIntentReady=false;
@@ -5638,6 +5641,9 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    pyramidIntent.orderTicket=0;
    pyramidIntent.reservationId="";
    pyramidIntent.status="PREPARED";
+   pyramidIntent.intentKind="PYRAMID_ADD";
+   pyramidIntent.parentCampaignId=pyramidIntent.campaignId;
+   pyramidIntent.parentPositionIdentifier=campaign.positionIdentifier;
    if(pyramidIntent.riskBudgetMoney<=0.0 ||
       !g_multiSymbolCampaignIntentReady ||
       !g_multiSymbolCampaignIntentRegistry.CreateIntent(pyramidIntent))
@@ -10085,6 +10091,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       intent.orderTicket=0;
       intent.reservationId="";
       intent.status="PREPARED";
+      intent.intentKind="FRESH_ENTRY";
+      intent.parentCampaignId="";
+      intent.parentPositionIdentifier=0;
       if(!g_multiSymbolCampaignIntentRegistry.CreateIntent(intent))
          failureReason="DURABLE_PORTFOLIO_PREPARE_FAILED:"+
                        g_multiSymbolCampaignIntentRegistry.FailureReason();
