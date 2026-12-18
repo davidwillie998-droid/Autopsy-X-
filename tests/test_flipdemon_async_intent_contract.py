@@ -29,7 +29,10 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertLess(create, submit)
 
     def test_request_id_is_durable_and_recoverable(self):
-        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 3", self.journal)
+        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 4", self.journal)
+        self.assertIn("(recordSchema>=2)?(uint)StringToInteger(f[18]):0", self.journal)
+        self.assertIn("recordSchema==3 && fieldCount!=23", self.journal)
+        self.assertIn("recordSchema==4 && fieldCount!=26", self.journal)
         self.assertIn("uint     requestId;", self.journal)
         self.assertIn('WriteEvent(item,"REQUEST")', self.journal)
         self.assertIn("FindByRequestId(const uint requestId", self.journal)
