@@ -10512,35 +10512,68 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                failureReason="SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE";
             else
               {
-               SAxExecutionStressEstimate portfolioStress;
                ENUM_ORDER_TYPE stressType=(direction==AX_DIR_BUY)
                                           ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
-               if(!g_executionStressEstimator.EstimateCandidate(
-                     symbol,stressType,lots,InpSpreadCostMinSamples,
-                     InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
-                     portfolioStress))
-                  failureReason="PORTFOLIO_EXECUTION_STRESS:"+portfolioStress.rejectionReason;
-               else
+               bool stressApproved=false;
+               // Recalculate volume against stop risk plus measured execution
+               // stress. Each pass uses a fresh estimate for the revised lots.
+               // If broker normalization stops reducing volume, fail closed.
+               for(int stressPass=0;stressPass<12 && failureReason=="";stressPass++)
                  {
+                  SAxExecutionStressEstimate portfolioStress;
+                  if(!g_executionStressEstimator.EstimateCandidate(
+                        symbol,stressType,lots,InpSpreadCostMinSamples,
+                        InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
+                        portfolioStress))
+                    {
+                     failureReason="PORTFOLIO_EXECUTION_STRESS:"+portfolioStress.rejectionReason;
+                     break;
+                    }
                   portfolioExecutionStressMoney=portfolioStress.totalStressMoney;
                   double stopProfit=0.0;
-                  double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
                   MqlTick stressQuote;
                   double executable=(SymbolInfoTick(symbol,stressQuote) &&
                      stressQuote.bid>0.0 && stressQuote.ask>=stressQuote.bid)
                      ?((direction==AX_DIR_BUY)?stressQuote.ask:stressQuote.bid):0.0;
-                  if(point<=0.0 || executable<=0.0 ||
+                  if(executable<=0.0 ||
                      !OrderCalcProfit(stressType,symbol,lots,executable,stopLoss,stopProfit) ||
                      !MathIsValidNumber(stopProfit) || stopProfit>=0.0)
-                     failureReason="PORTFOLIO_STOP_RISK_REVALUATION_FAILED";
-                  else
                     {
-                     double allInOpportunityRisk=MathAbs(stopProfit)+portfolioExecutionStressMoney;
-                     if(!MathIsValidNumber(allInOpportunityRisk) ||
-                        allInOpportunityRisk>opportunityBudget+0.01)
-                        failureReason="PORTFOLIO_STOP_PLUS_EXECUTION_STRESS_EXCEEDS_OPPORTUNITY_BUDGET";
+                     failureReason="PORTFOLIO_STOP_RISK_REVALUATION_FAILED";
+                     break;
                     }
+                  double allInOpportunityRisk=MathAbs(stopProfit)+portfolioExecutionStressMoney;
+                  if(!MathIsValidNumber(allInOpportunityRisk) ||
+                     !MathIsValidNumber(portfolioExecutionStressMoney) ||
+                     portfolioExecutionStressMoney<0.0)
+                    {
+                     failureReason="PORTFOLIO_ALL_IN_EXECUTION_RISK_INVALID";
+                     break;
+                    }
+                  if(allInOpportunityRisk<=opportunityBudget+0.01)
+                    {
+                     stressApproved=true;
+                     break;
+                    }
+                  double remainingStopAllowance=opportunityBudget-portfolioExecutionStressMoney;
+                  double previousLots=lots,adjustedLots=0.0;
+                  SAxRiskSizingDecision adjustedSizing;
+                  if(!MathIsValidNumber(remainingStopAllowance) ||
+                     remainingStopAllowance<=0.0 ||
+                     !g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                        g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
+                        remainingStopAllowance,adjustedSizing,adjustedLots) ||
+                     !MathIsValidNumber(adjustedLots) || adjustedLots<=0.0 ||
+                     adjustedLots>=previousLots)
+                    {
+                     failureReason="PORTFOLIO_ALL_IN_RISK_CANNOT_BE_RESIZED_WITHIN_BROKER_VOLUME_RULES";
+                     break;
+                    }
+                  lots=adjustedLots;
+                  sizing=adjustedSizing;
                  }
+               if(!stressApproved && failureReason=="")
+                  failureReason="PORTFOLIO_ALL_IN_RISK_RESIZE_DID_NOT_CONVERGE";
               }
             if(failureReason=="")
               {
