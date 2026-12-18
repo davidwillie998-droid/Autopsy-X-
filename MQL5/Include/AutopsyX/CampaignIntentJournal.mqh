@@ -7,7 +7,7 @@
 #ifndef AX_CAMPAIGNINTENTJOURNAL_MQH
 #define AX_CAMPAIGNINTENTJOURNAL_MQH
 
-#define AX_CAMPAIGN_INTENT_SCHEMA 3
+#define AX_CAMPAIGN_INTENT_SCHEMA 4
 
 struct SAxCampaignIntent
   {
@@ -26,6 +26,9 @@ struct SAxCampaignIntent
    uint     requestRetcode;
    ulong    requestOrderTicket;
    string   status; // PREPARED, BOUND, REJECTED
+   string   intentKind; // FRESH_ENTRY or PYRAMID_ADD
+   string   parentCampaignId;
+   ulong    parentPositionIdentifier;
   };
 
 class CCampaignIntentJournal
@@ -102,14 +105,15 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s",
+      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u", 
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
          DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
          item.reservationId,(eventType=="PREPARE"?0:item.requestId),
          (eventType=="PREPARE"?0:item.requestRetcode),
-         (eventType=="PREPARE"?0:item.requestOrderTicket),item.status);
+         (eventType=="PREPARE"?0:item.requestOrderTicket),item.status,item.intentKind,
+         item.parentCampaignId,item.parentPositionIdentifier);
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -117,12 +121,13 @@ private:
      {
       string f[];
       int fieldCount=StringSplit(line,'|',f);
-      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23) return(false);
+      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23 && fieldCount!=26) return(false);
       int recordSchema=(int)StringToInteger(f[1]);
       if(f[0]!="AXCI" || recordSchema<1 || recordSchema>AX_CAMPAIGN_INTENT_SCHEMA) return(false);
       if((recordSchema==1 && fieldCount!=19 && fieldCount!=20) ||
          (recordSchema==2 && fieldCount!=21) ||
-         (recordSchema==3 && fieldCount!=23)) return(false);
+         (recordSchema==3 && fieldCount!=23) ||
+         (recordSchema==4 && fieldCount!=26)) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
@@ -148,6 +153,9 @@ private:
       item.requestRetcode=(recordSchema>=3)?(uint)StringToInteger(f[19]):0;
       item.requestOrderTicket=(recordSchema>=3)?(ulong)StringToInteger(f[20]):0;
       item.status=(recordSchema>=3)?f[21]:(recordSchema==2?f[19]:((fieldCount==20)?f[18]:f[17]));
+      item.intentKind=(recordSchema>=4)?f[22]:\"FRESH_ENTRY\";
+      item.parentCampaignId=(recordSchema>=4)?f[23]:\"\";
+      item.parentPositionIdentifier=(recordSchema>=4)?(ulong)StringToInteger(f[24]):0;
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -155,6 +163,11 @@ private:
          item.intendedStop<=0.0 || !MathIsValidNumber(item.intendedStop) ||
          item.riskBudgetMoney<=0.0 || !MathIsValidNumber(item.riskBudgetMoney) ||
          item.createdAt<=0 ||
+         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD") ||
+         (item.intentKind=="FRESH_ENTRY" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
+         (item.intentKind=="PYRAMID_ADD" &&
+          (!Safe(item.parentCampaignId) || item.parentPositionIdentifier==0)) ||
          (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
          return(false);
       if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
@@ -226,7 +239,7 @@ public:
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
       string fileHeader=FileReadString(m_handle);
       if(fileHeader!=Header(1) && fileHeader!=Header(2) &&
-         fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
+         fileHeader!=Header(3) && fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
         { Deinit(); return(false); }
 
       long previous=0;
@@ -256,7 +269,10 @@ public:
                old.symbol!=item.symbol || old.direction!=item.direction ||
                old.requestedVolume!=item.requestedVolume ||
                old.intendedStop!=item.intendedStop ||
-               old.riskBudgetMoney!=item.riskBudgetMoney || old.createdAt!=item.createdAt)
+               old.riskBudgetMoney!=item.riskBudgetMoney || old.createdAt!=item.createdAt ||
+               old.intentKind!=item.intentKind ||
+               old.parentCampaignId!=item.parentCampaignId ||
+               old.parentPositionIdentifier!=item.parentPositionIdentifier)
               { Deinit(); return(false); }
             if(eventType=="RESERVE")
               {
@@ -535,7 +551,13 @@ public:
          (item.direction!="BUY" && item.direction!="SELL") ||
          item.requestedVolume<=0.0 || item.intendedStop<=0.0 ||
          item.riskBudgetMoney<=0.0 || item.createdAt<=0 ||
-         item.orderTicket!=0 || item.status!="PREPARED" || Find(item.intentId)>=0)
+         item.orderTicket!=0 || item.status!="PREPARED" ||
+         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD") ||
+         (item.intentKind=="FRESH_ENTRY" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
+         (item.intentKind=="PYRAMID_ADD" &&
+          (!Safe(item.parentCampaignId) || item.parentPositionIdentifier==0)) ||
+         Find(item.intentId)>=0)
          return(false);
       if(!WriteEvent(item,"PREPARE")) return(false);
       int n=ArraySize(m_items);
