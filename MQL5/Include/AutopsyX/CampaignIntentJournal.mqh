@@ -168,7 +168,8 @@ private:
          (item.intentKind=="FRESH_ENTRY" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.intentKind=="PYRAMID_ADD" &&
-          (!Safe(item.parentCampaignId) || item.parentPositionIdentifier==0)) ||
+          (!Safe(item.parentCampaignId) || item.parentCampaignId!=item.campaignId ||
+           item.parentPositionIdentifier==0)) ||
          (item.intentKind=="LEGACY_UNCLASSIFIED" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
@@ -566,7 +567,8 @@ public:
          (item.intentKind=="FRESH_ENTRY" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.intentKind=="PYRAMID_ADD" &&
-          (!Safe(item.parentCampaignId) || item.parentPositionIdentifier==0)) ||
+          (!Safe(item.parentCampaignId) || item.parentCampaignId!=item.campaignId ||
+           item.parentPositionIdentifier==0)) ||
          Find(item.intentId)>=0)
          return(false);
       if(!WriteEvent(item,"PREPARE")) return(false);
