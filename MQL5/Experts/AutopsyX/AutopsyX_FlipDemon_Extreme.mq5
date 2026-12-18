@@ -5275,9 +5275,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    return(true);
   }
 
-// Converts the live directional evidence into a progressive anti-martingale tier factor.
-// The configured multiplier is only the upper progression factor; the actual add is
-// independently capped by fresh monetary survival capacity, portfolio risk and margin.
+// Converts live directional evidence into an adaptive anti-martingale tier factor.
+// Directional strength, separation from the opposing side and calibrated confidence
+// must agree. A large score without confidence cannot justify aggressive scaling.
+// This factor proposes progression only. Fresh monetary survival capacity, exact
+// stop-loss exposure, portfolio reservations, broker volume rules and margin remain
+// authoritative caps at every add. There is deliberately no position-count ceiling.
 double AxOpportunityPyramidMultiplier(const SAxScore &score,
                                       const ENUM_AX_DIR campaignDirection)
   {
@@ -5286,15 +5289,33 @@ double AxOpportunityPyramidMultiplier(const SAxScore &score,
       !MathIsValidNumber(InpPyramidLotMultiplier) ||
       InpPyramidLotMultiplier<=1.0 || InpPyramidLotMultiplier>5.0)
       return(0.0);
+
    double directional=(campaignDirection==AX_DIR_BUY)?score.buyScore:score.sellScore;
    if(!MathIsValidNumber(directional) || !MathIsValidNumber(score.scoreGap) ||
+      !MathIsValidNumber(score.confidence) ||
       !MathIsValidNumber(score.minimumScoreToAct) ||
       !MathIsValidNumber(score.minimumGapToAct) ||
-      directional<score.minimumScoreToAct || score.scoreGap<score.minimumGapToAct)
+      directional<score.minimumScoreToAct || score.scoreGap<score.minimumGapToAct ||
+      score.confidence<InpMinConfidenceToEnter ||
+      score.confidence<0.0 || score.confidence>100.0)
       return(0.0);
-   double evidence=AxClampD(0.60*AxClampD(directional/100.0,0.0,1.0)+
-                            0.40*AxClampD(score.scoreGap/100.0,0.0,1.0),0.0,1.0);
-   return(1.0+(InpPyramidLotMultiplier-1.0)*evidence);
+
+   double directionalStrength=AxClampD(directional/100.0,0.0,1.0);
+   double separationStrength=AxClampD(score.scoreGap/100.0,0.0,1.0);
+   double confidenceStrength=AxClampD(score.confidence/100.0,0.0,1.0);
+
+   // Confidence has material weight. The convex response makes weak or mixed
+   // continuation evidence grow exposure slowly, while strong independent evidence
+   // can approach the configured progression factor without exceeding it.
+   double evidence=AxClampD(0.40*directionalStrength+
+                            0.25*separationStrength+
+                            0.35*confidenceStrength,0.0,1.0);
+   double conviction= MathPow(evidence,1.25);
+   double progression=1.0+(InpPyramidLotMultiplier-1.0)*conviction;
+   if(!MathIsValidNumber(progression) || progression<=1.0 ||
+      progression>InpPyramidLotMultiplier+1e-10)
+      return(0.0);
+   return(progression);
   }
 
 // Broker-confirmed pyramid continuation for single-symbol NETTING, EXCHANGE and HEDGING accounts.
