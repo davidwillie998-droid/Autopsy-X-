@@ -153,8 +153,8 @@ private:
       item.requestRetcode=(recordSchema>=3)?(uint)StringToInteger(f[19]):0;
       item.requestOrderTicket=(recordSchema>=3)?(ulong)StringToInteger(f[20]):0;
       item.status=(recordSchema>=3)?f[21]:(recordSchema==2?f[19]:((fieldCount==20)?f[18]:f[17]));
-      item.intentKind=(recordSchema>=4)?f[22]:\"FRESH_ENTRY\";
-      item.parentCampaignId=(recordSchema>=4)?f[23]:\"\";
+      item.intentKind=(recordSchema>=4)?f[22]:"FRESH_ENTRY";
+      item.parentCampaignId=(recordSchema>=4)?f[23]:"";
       item.parentPositionIdentifier=(recordSchema>=4)?(ulong)StringToInteger(f[24]):0;
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
