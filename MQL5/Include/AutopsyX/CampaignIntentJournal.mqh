@@ -153,7 +153,7 @@ private:
       item.requestRetcode=(recordSchema>=3)?(uint)StringToInteger(f[19]):0;
       item.requestOrderTicket=(recordSchema>=3)?(ulong)StringToInteger(f[20]):0;
       item.status=(recordSchema>=3)?f[21]:(recordSchema==2?f[19]:((fieldCount==20)?f[18]:f[17]));
-      item.intentKind=(recordSchema>=4)?f[22]:"FRESH_ENTRY";
+      item.intentKind=(recordSchema>=4)?f[22]:"LEGACY_UNCLASSIFIED";
       item.parentCampaignId=(recordSchema>=4)?f[23]:"";
       item.parentPositionIdentifier=(recordSchema>=4)?(ulong)StringToInteger(f[24]):0;
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
@@ -163,11 +163,14 @@ private:
          item.intendedStop<=0.0 || !MathIsValidNumber(item.intendedStop) ||
          item.riskBudgetMoney<=0.0 || !MathIsValidNumber(item.riskBudgetMoney) ||
          item.createdAt<=0 ||
-         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD") ||
+         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD" &&
+          !(recordSchema<4 && item.intentKind=="LEGACY_UNCLASSIFIED")) ||
          (item.intentKind=="FRESH_ENTRY" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.intentKind=="PYRAMID_ADD" &&
           (!Safe(item.parentCampaignId) || item.parentPositionIdentifier==0)) ||
+         (item.intentKind=="LEGACY_UNCLASSIFIED" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
          (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
          return(false);
       if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
@@ -356,6 +359,13 @@ public:
         {
          if(m_items[i].status!="PREPARED") continue;
          SAxCampaignIntent intent=m_items[i];
+         // Legacy schema rows did not identify fresh entries versus pyramid adds.
+         // Never infer the parent lifecycle from incomplete historical metadata.
+         if(intent.intentKind=="LEGACY_UNCLASSIFIED")
+           {
+            ambiguousCount++;
+            continue;
+           }
          string token=BrokerToken(intent.intentId);
          if(CountTokenOwners(token)!=1)
            {
