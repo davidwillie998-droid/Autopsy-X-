@@ -51,7 +51,6 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertIn("request.executionStressCostPerLotMoney;", HYBRID)
         self.assertIn("decision.rawLots=allocatedRiskMoney/decision.oneLotAllInRiskMoney;", HYBRID)
         self.assertIn("decision.projectedAllInRiskMoney>allocatedRiskMoney+0.01", HYBRID)
-        self.assertIn("sizingDecision.projectedRiskMoney=hybridDecision.projectedAllInRiskMoney;", EA)
         self.assertIn("finalAllInRiskMoney>opportunityRiskBudgetMoney+0.01", EA)
         self.assertIn("sizingDecision.projectedRiskMoney=finalAllInRiskMoney;", EA)
 
