@@ -46,6 +46,11 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("remainingCapacity*opportunityAllocation", self.ea)
         self.assertIn("CalculateKnownRemainingRiskMoney", self.ea)
 
+    def test_hybrid_sizer_does_not_apply_opportunity_evidence_twice(self):
+        self.assertIn("double hybridSurvivalBudget=opportunityRiskBudgetMoney;", self.ea)
+        self.assertNotIn("hybridOpportunityFactor", self.ea)
+        self.assertIn("sizingDecision.riskBudgetMoney=hybridDecision.survivalRiskBudgetMoney;", self.ea)
+
     def test_pyramid_tier_growth_is_scaled_by_live_opportunity_evidence(self):
         self.assertIn("double AxOpportunityPyramidMultiplier(", self.ea)
         self.assertIn("score.action!=campaignDirection", self.ea)
