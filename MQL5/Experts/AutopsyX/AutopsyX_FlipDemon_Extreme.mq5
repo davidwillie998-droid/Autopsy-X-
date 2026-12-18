@@ -4597,15 +4597,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // already-approved monetary survival capacity, the independent opportunity
    // allocator, calibrated win probability, and measured execution costs.
    double directionalOpportunityScore=(dir==AX_DIR_BUY)?score.buyScore:score.sellScore;
-   double hybridOpportunityFactor=(directionalOpportunityScore/100.0)*
-                                  (score.confidence/100.0);
-   if(!MathIsValidNumber(hybridOpportunityFactor) || hybridOpportunityFactor<=0.0)
-     {
-      Print("FLIPDEMON HYBRID LOT BLOCK: invalid opportunity/confidence allocation factor.");
-      return(false);
-     }
-   double hybridSurvivalBudget=MathMin(remainingNewRiskMoney,
-                                      opportunityRiskBudgetMoney/hybridOpportunityFactor);
+   // OpportunityRiskAllocator has already converted the live evidence into
+   // opportunityRiskBudgetMoney. Pass that final allowance through unchanged.
+   // HybridLotSizeIntelligence validates evidence and expectancy, then sizes
+   // against this exact budget without applying a second score/confidence haircut.
+   double hybridSurvivalBudget=opportunityRiskBudgetMoney;
    double oneLotStopPnl=0.0;
    ENUM_ORDER_TYPE hybridOrderType=(dir==AX_DIR_BUY)?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
    if(!MathIsValidNumber(hybridSurvivalBudget) || hybridSurvivalBudget<=0.0 ||
@@ -4715,8 +4711,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    candidateCostR=hybridCostR;
    executionThesis.expectedValueR=hybridExpectedValueR;
    sizingDecision.equity=hybridDecision.equity;
-   sizingDecision.riskBudgetMoney=hybridSurvivalBudget*
-                                  hybridDecision.opportunityAllocationFactor;
+   sizingDecision.riskBudgetMoney=hybridDecision.survivalRiskBudgetMoney;
    sizingDecision.oneLotStopLossMoney=hybridDecision.oneLotStopLossMoney;
    sizingDecision.rawLots=hybridDecision.rawLots;
    sizingDecision.normalizedLots=hybridLots;
