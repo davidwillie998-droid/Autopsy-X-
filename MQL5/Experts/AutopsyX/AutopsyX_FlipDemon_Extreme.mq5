@@ -9072,7 +9072,12 @@ void AxProcessTick(void)
          SAxPyramidCampaignRecord campaign;
          if(g_pyramidCampaignRegistry.Find(g_positionIdentifier,campaign) &&
             campaign.active &&
-             PositionSelectByTicket(g_posState.ticket))
+            campaign.positionIdentifier==g_positionIdentifier &&
+            campaign.symbol==_Symbol &&
+            PositionSelectByTicket(g_posState.ticket) &&
+            (ulong)PositionGetInteger(POSITION_IDENTIFIER)==g_positionIdentifier &&
+            PositionGetString(POSITION_SYMBOL)==campaign.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagicNumber)
            {
             double basketProfit=PositionGetDouble(POSITION_PROFIT)+PositionGetDouble(POSITION_SWAP);
             ENUM_AX_DIR closedTrend=AX_DIR_NONE;
