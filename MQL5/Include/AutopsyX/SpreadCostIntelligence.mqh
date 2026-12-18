@@ -56,6 +56,7 @@ private:
    int               m_minSamples;
    double            m_maxCostToGross;
    double            m_maxSpreadToAtr;
+   string            m_symbol;
 
    void              SortValues(double &values[],const int count) const
      {
@@ -84,6 +85,7 @@ public:
                      CSpreadCostIntelligence(void)
      {
       Reset();
+      m_symbol="";
       m_minSamples=20;
       m_maxCostToGross=0.25;
       m_maxSpreadToAtr=0.15;
@@ -134,6 +136,18 @@ public:
       if(m_count<AX_SCI_BUFFER_SIZE) m_count++;
       return(true);
      }
+
+   // Bind this observation stream to one broker symbol. A single-symbol
+   // stream must never be reused to price another symbol's execution risk.
+   bool              BindSymbol(const string symbol)
+     {
+      if(StringLen(symbol)==0) return(false);
+      if(m_symbol!="" && m_symbol!=symbol) return(false);
+      m_symbol=symbol;
+      return(true);
+     }
+
+   string            BoundSymbol(void) const { return(m_symbol); }
 
    int               SampleCount(void) const { return(m_count); }
 
