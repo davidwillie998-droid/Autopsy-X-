@@ -30,6 +30,10 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("PORTFOLIO_STOP_PLUS_EXECUTION_STRESS_EXCEEDS_OPPORTUNITY_BUDGET", portfolio)
         self.assertIn("MathAbs(stopProfit)+portfolioExecutionStressMoney", portfolio)
         self.assertIn("opportunityBudget=remainingCapacity*opportunityAllocation", portfolio)
+        self.assertIn("remainingStopAllowance=opportunityBudget-portfolioExecutionStressMoney", portfolio)
+        self.assertIn("CalculateLotSizeFromMoney(", portfolio)
+        self.assertIn("adjustedLots>=previousLots", portfolio)
+        self.assertIn("PORTFOLIO_ALL_IN_RISK_RESIZE_DID_NOT_CONVERGE", portfolio)
 
     def test_entry_and_exit_slippage_samples_have_freshness_timestamps(self):
         self.assertIn("m_lastEntrySlippageAt", SPREAD)
