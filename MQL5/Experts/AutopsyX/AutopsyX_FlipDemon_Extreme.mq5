@@ -9519,7 +9519,9 @@ bool AxPersistConfirmedNettingPyramidFills(
            }
          else if(intent.intentKind=="PYRAMID_ADD")
            {
-            if(intent.parentCampaignId!=existingState.state.campaignId ||
+            if(intent.parentCampaignId!=intent.campaignId ||
+               (haveExistingState &&
+                intent.parentCampaignId!=existingState.state.campaignId) ||
                intent.parentPositionIdentifier!=positionId)
                return(false);
            }
