@@ -381,7 +381,7 @@ input int            InpMaxExecutionFailures    = 5;        // Max consecutive o
 
 input group "=== EXECUTION MODE & EMERGENCY CONTROLS ===";
 input ENUM_AX_EXECUTION_MODE InpExecutionMode = AX_EXEC_ANALYSIS_ONLY; // ANALYSIS_ONLY sends no orders at all - see EmergencyControls.mqh
-input bool InpEnableAsyncPortfolioSubmission = false; // Opt-in only. Queued requests remain quarantined until broker deal and protection recovery completes.
+input bool InpEnableAsyncPortfolioSubmission = false; // Diagnostic override for non-live execution only. LIVE always uses asynchronous submission.
 input group "=== MACRO SWING HOLDING (ADVISORY ONLY) ===";
 input string InpMacroBridgeUrl = ""; // HTTPS bridge base URL; add exact host to MT5 WebRequest allowlist
 input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the risk-coordinator key
@@ -10716,7 +10716,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       SAxPortfolioEntryResult entryResult;
       ulong portfolioOrderCallStartUs=GetMicrosecondCount();
       bool submitted=false;
-      if(InpEnableAsyncPortfolioSubmission)
+      // LIVE broker execution must never fall back to synchronous CTrade submission.
+      // The input only selects the async path for non-live diagnostic execution.
+      if(InpExecutionMode==AX_EXEC_LIVE || InpEnableAsyncPortfolioSubmission)
          submitted=g_multiSymbolEntryController.ExecuteAsync(
             g_multiSymbolCampaignIntentRegistry,g_multiSymbolExecutionRouter,
             intent,direction,lots,stopLoss,takeProfit,intentId,
