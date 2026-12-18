@@ -9793,7 +9793,7 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
    // A netting pyramid has multiple opening orders on one stable position ID.
    // Route that case through intent-per-order reconciliation, not the fresh-entry
    // single-opening-order rule below.
-   if(haveState && AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      {
       if(!HistorySelectByPosition((long)positionId))
          return(false);
