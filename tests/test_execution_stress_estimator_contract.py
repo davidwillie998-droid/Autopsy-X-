@@ -82,6 +82,14 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("decision.projectedAllInRiskMoney=decision.projectedStopRiskMoney+", HYBRID)
         self.assertIn("decision.projectedNetRewardRisk=decision.projectedNetRewardMoney/\n                                      decision.projectedAllInRiskMoney;", HYBRID)
 
+    def test_final_volume_stress_is_rechecked_against_the_exact_approved_budget(self):
+        self.assertIn("double finalAllInRiskMoney=MathAbs(hybridStopPnl)+", EA)
+        self.assertIn("finalTradingCostMoney+", EA)
+        self.assertIn("hybridStressCostMoney;", EA)
+        self.assertIn("finalAllInRiskMoney>opportunityRiskBudgetMoney+0.01", EA)
+        self.assertIn("sizingDecision.projectedRiskMoney=finalAllInRiskMoney;", EA)
+        self.assertIn("finalNetRewardMoney/finalAllInRiskMoney", EA)
+
     def test_estimator_rejects_missing_quotes_and_invalid_adverse_prices(self):
         self.assertIn("CURRENT_BROKER_QUOTE_INVALID", ESTIMATOR)
         self.assertIn("ADVERSE_EXECUTION_PRICE_INVALID", ESTIMATOR)
