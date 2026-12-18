@@ -4715,7 +4715,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    sizingDecision.oneLotStopLossMoney=hybridDecision.oneLotStopLossMoney;
    sizingDecision.rawLots=hybridDecision.rawLots;
    sizingDecision.normalizedLots=hybridLots;
-   sizingDecision.projectedRiskMoney=hybridDecision.projectedStopRiskMoney;
+   sizingDecision.projectedRiskMoney=hybridDecision.projectedAllInRiskMoney;
    sizingDecision.projectedRiskPercent=(hybridDecision.equity>0.0)
       ?100.0*hybridDecision.projectedStopRiskMoney/hybridDecision.equity:0.0;
    sizingDecision.rejectionReason="HYBRID_OPPORTUNITY_SIZING_APPROVED";
@@ -4725,7 +4725,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   directionalOpportunityScore,score.confidence,
                   hybridDecision.opportunityAllocationFactor,
                   hybridDecision.survivalRiskBudgetMoney,lots,
-                  hybridDecision.projectedStopRiskMoney,
+                  hybridDecision.projectedAllInRiskMoney,
                   hybridDecision.projectedNetRewardRisk,
                   hybridDecision.projectedExecutionStressMoney);
 
