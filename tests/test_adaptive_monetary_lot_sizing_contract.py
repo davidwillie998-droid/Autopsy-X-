@@ -52,6 +52,8 @@ class AdaptiveMonetaryLotSizingTests(unittest.TestCase):
         self.assertIn("decision.rawLots=allocatedRiskMoney/decision.oneLotAllInRiskMoney;", HYBRID)
         self.assertIn("decision.projectedAllInRiskMoney>allocatedRiskMoney+0.01", HYBRID)
         self.assertIn("sizingDecision.projectedRiskMoney=hybridDecision.projectedAllInRiskMoney;", EA)
+        self.assertIn("finalAllInRiskMoney>opportunityRiskBudgetMoney+0.01", EA)
+        self.assertIn("sizingDecision.projectedRiskMoney=finalAllInRiskMoney;", EA)
 
     def test_volume_is_derived_from_real_stop_loss_money(self):
         method = monetary_method()
