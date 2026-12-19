@@ -3491,6 +3491,7 @@ void AxApplyReflexiveBrokenPegScoreBonus(SAxScore &score)
 void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)
   {
    if(!g_advancedVwapReady || !g_advancedVwapSnapshot.available ||
+      g_advancedVwapSnapshot.regime=="EXTENDED" ||
       !g_regime.TradingAllowed())
       return;
    int signedConfluence=g_advancedVwapSnapshot.confluenceScore;
