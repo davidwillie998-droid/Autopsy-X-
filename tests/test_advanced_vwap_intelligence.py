@@ -93,9 +93,13 @@ class AdvancedVWAPIntelligenceTests(unittest.TestCase):
 
     def test_ea_wires_module_as_bounded_score_evidence(self):
         self.assertIn("#include <AutopsyX/AdvancedVWAPIntelligence.mqh>", self.ea)
-        self.assertIn("g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe", self.ea)
-        self.assertIn("g_advancedVwap.Update(true)", self.ea)
-        self.assertIn("g_advancedVwap.Update(true)", self.ea)
+        self.assertIn("class CMultiSymbolAdvancedVWAPRegistry", self.source)
+        self.assertIn("g_multiSymbolAdvancedVwap.Init(", self.ea)
+        self.assertIn("g_multiSymbolAdvancedVwap.UpdateAll()", self.ea)
+        self.assertIn("g_multiSymbolAdvancedVwap.Read(_Symbol,g_advancedVwapSnapshot)", self.ea)
+        self.assertIn("g_multiSymbolAdvancedVwap.Release()", self.ea)
+        self.assertNotIn("g_advancedVwap.Configure(", self.ea)
+        self.assertNotIn("g_advancedVwap.Update(true)", self.ea)
         self.assertIn("void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)", self.ea)
         self.assertIn("AxApplyAdvancedVWAPScoreBonus(score);", self.ea)
         self.assertIn("g_advancedVwapSnapshot.confluenceScore", self.ea)
