@@ -48,7 +48,7 @@ if (RISK_COORDINATOR_KEY.length >= 32 && isAbsolute(RISK_LEDGER_PATH) &&
 
 const app = express();
 app.use(cors({ origin: ALLOWED_ORIGIN }));
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '1mb' }));
 
 const analyzeHits = new Map();
 function analysisRateLimit(req, res, next) {
@@ -249,7 +249,7 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
       !finiteNonNegative(account.margin) || !finiteNonNegative(account.freeMargin) ||
       typeof account.currency !== 'string' || account.currency.length > 16 ||
       !Array.isArray(symbols) || symbols.length < 1 || symbols.length > 100 ||
-      !Array.isArray(positions) || positions.length > 500) {
+      !Array.isArray(positions)) {
     return res.status(400).json({ error: 'Invalid or stale MT5 portfolio snapshot envelope.' });
   }
   const seenSymbols = new Set();
