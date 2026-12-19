@@ -72,7 +72,7 @@ private:
          spreadPoints=snapshot.spreadPoints;
         }
       string row="{"+
-         "\"symbol\":\""+JsonEscape(normalized)+"\","+
+         "\"symbol\":\""+JsonEscape(symbol)+"\","+
          "\"bid\":"+DoubleToString(tick.bid,10)+","+
          "\"ask\":"+DoubleToString(tick.ask,10)+","+
          "\"spreadPoints\":"+DoubleToString(spreadPoints,2)+","+
