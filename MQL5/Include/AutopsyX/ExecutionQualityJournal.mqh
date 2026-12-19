@@ -338,6 +338,7 @@ public:
          double atrPoints=StringToDouble(fields[8]);
          double adversePoints=StringToDouble(fields[11]);
          long latency=StringToInteger(fields[12]);
+          long benchmarkTimeMsc=StringToInteger(fields[13]);
          datetime stamp=(datetime)rawTime;
 
          if(rawTime<=0 || fields[2]!=StringFormat("%I64u",m_magic) ||
