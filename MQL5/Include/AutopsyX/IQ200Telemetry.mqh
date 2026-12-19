@@ -378,7 +378,7 @@ public:
       event.eventType=eventType;
       event.symbol=symbol;
       event.magic=magic;
-      event.eventTimeMsc=(long)TimeLocal()*1000;
+      event.eventTimeMsc=(long)TimeGMT()*1000;
       event.timeSource=0;
       event.sessionId=m_sessionId;
      }
@@ -395,7 +395,7 @@ public:
       event.schemaVersion=AX_IQ200_SCHEMA_VERSION;
       event.eventId=m_nextEventId++;
       if(event.eventTimeMsc<=0)
-         event.eventTimeMsc=(long)TimeLocal()*1000;
+         event.eventTimeMsc=(long)TimeGMT()*1000;
       if(StringLen(event.sessionId)==0) event.sessionId=m_sessionId;
       if(event.direction< -1 || event.direction>1 ||
          event.eventType<AX_IQ200_DECISION || event.eventType>AX_IQ200_QUEUE_OVERFLOW ||
@@ -462,7 +462,7 @@ public:
          sample.eventType=AX_IQ200_MARKOUT;
          sample.markoutHorizonMs=m_markoutHorizons[i];
          sample.eventTimeMsc=(quoteReady && tick.time_msc>0)
-                             ?(long)tick.time_msc:(long)TimeLocal()*1000;
+                             ?(long)tick.time_msc:(long)TimeGMT()*1000;
          sample.timeSource=quoteReady?1:0;
          if(quoteReady)
            {
