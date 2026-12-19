@@ -1332,7 +1332,7 @@ require(TRADE_EVENT_TEST.is_file(), "trade-event ingestion integration tests exi
 TRADE_EVENT_TEST_SOURCE = TRADE_EVENT_TEST.read_text(encoding="utf-8")
 require("duplicates: 2" in TRADE_EVENT_TEST_SOURCE
         and "afterRestart" in TRADE_EVENT_TEST_SOURCE
-        and "response.status, 401" in TRADE_EVENT_TEST_SOURCE
+        and "denied.status, 401" in TRADE_EVENT_TEST_SOURCE
         and "response.status, 503" in TRADE_EVENT_TEST_SOURCE,
         "trade-event integration tests cover authentication, duplicate replay, restart recovery and disabled persistence")
 
