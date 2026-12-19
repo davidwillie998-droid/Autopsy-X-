@@ -17,6 +17,13 @@ struct SAxCampaignDealFill
    double price;
    long timeMsc;
    string intentId;
+   double benchmarkBid;
+   double benchmarkAsk;
+   double benchmarkPoint;
+   long benchmarkTimeMsc;
+   double benchmarkExecutablePrice;
+   double adverseSlippagePoints;
+   double favorableSlippagePoints;
   };
 
 class CCampaignDealFillJournal
@@ -70,24 +77,33 @@ private:
 
    string Serialize(const SAxCampaignDealFill &fill,const long sequence) const
      {
-      string payload=StringFormat("AXDF|1|%I64d|%I64u|%I64u|%I64u|%I64u|%s|%s|%s|%s|%I64d|%s",
+      string payload=StringFormat("AXDF|2|%I64d|%I64u|%I64u|%I64u|%s|%s|%s|%s|%I64d|%s|%s|%s|%s|%I64d|%s|%s|%s",
          sequence,fill.dealTicket,fill.orderTicket,fill.positionIdentifier,
          fill.symbol,fill.direction,DoubleToString(fill.volume,12),
-         DoubleToString(fill.price,12),fill.timeMsc,fill.intentId);
+         DoubleToString(fill.price,12),fill.timeMsc,fill.intentId,
+         DoubleToString(fill.benchmarkBid,12),DoubleToString(fill.benchmarkAsk,12),
+         DoubleToString(fill.benchmarkPoint,12),fill.benchmarkTimeMsc,
+         DoubleToString(fill.benchmarkExecutablePrice,12),
+         DoubleToString(fill.adverseSlippagePoints,8),
+         DoubleToString(fill.favorableSlippagePoints,8));
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
    bool Parse(const string line,long &sequence,SAxCampaignDealFill &fill) const
      {
       string f[];
-      if(StringSplit(line,'|',f)!=13 || f[0]!="AXDF" || f[1]!="1")
+      int fieldCount=StringSplit(line,'|',f);
+      if((fieldCount!=13 && fieldCount!=20) || f[0]!="AXDF" ||
+         (f[1]!="1" && f[1]!="2") ||
+         (f[1]=="1" && fieldCount!=13) || (f[1]=="2" && fieldCount!=20))
          return(false);
       int last=StringLen(line)-1;
       int delimiter=-1;
       for(int i=last;i>=0;i--)
          if(StringGetCharacter(line,i)=='|') { delimiter=i; break; }
+      int checksumIndex=fieldCount-1;
       if(delimiter<0 ||
-         (uint)StringToInteger(f[12])!=HashText(StringSubstr(line,0,delimiter)))
+         (uint)StringToInteger(f[checksumIndex])!=HashText(StringSubstr(line,0,delimiter)))
          return(false);
       sequence=StringToInteger(f[2]);
       fill.dealTicket=(ulong)StringToInteger(f[3]);
@@ -99,7 +115,27 @@ private:
       fill.price=StringToDouble(f[9]);
       fill.timeMsc=StringToInteger(f[10]);
       fill.intentId=f[11];
-      return(sequence>0 && fill.dealTicket>0 && fill.orderTicket>0 &&
+      fill.benchmarkBid=(fieldCount==20)?StringToDouble(f[12]):0.0;
+      fill.benchmarkAsk=(fieldCount==20)?StringToDouble(f[13]):0.0;
+      fill.benchmarkPoint=(fieldCount==20)?StringToDouble(f[14]):0.0;
+      fill.benchmarkTimeMsc=(fieldCount==20)?StringToInteger(f[15]):0;
+      fill.benchmarkExecutablePrice=(fieldCount==20)?StringToDouble(f[16]):0.0;
+      fill.adverseSlippagePoints=(fieldCount==20)?StringToDouble(f[17]):0.0;
+      fill.favorableSlippagePoints=(fieldCount==20)?StringToDouble(f[18]):0.0;
+      bool benchmarkAbsent=(fill.benchmarkTimeMsc==0 &&
+         fill.benchmarkBid==0.0 && fill.benchmarkAsk==0.0 &&
+         fill.benchmarkPoint==0.0 && fill.benchmarkExecutablePrice==0.0 &&
+         fill.adverseSlippagePoints==0.0 && fill.favorableSlippagePoints==0.0);
+      bool benchmarkValid=(fill.benchmarkTimeMsc>0 &&
+         MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0 &&
+         MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>=fill.benchmarkBid &&
+         MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0 &&
+         MathIsValidNumber(fill.benchmarkExecutablePrice) &&
+         fill.benchmarkExecutablePrice>0.0 &&
+         MathIsValidNumber(fill.adverseSlippagePoints) && fill.adverseSlippagePoints>=0.0 &&
+         MathIsValidNumber(fill.favorableSlippagePoints) && fill.favorableSlippagePoints>=0.0);
+      return(sequence>0 && (benchmarkAbsent || benchmarkValid) &&
+             fill.dealTicket>0 && fill.orderTicket>0 &&
              fill.positionIdentifier>0 && Safe(fill.symbol) &&
              (fill.direction=="BUY" || fill.direction=="SELL") &&
              MathIsValidNumber(fill.volume) && fill.volume>0.0 &&
@@ -203,6 +239,30 @@ public:
                 old.symbol==fill.symbol && old.direction==fill.direction &&
                 old.volume==fill.volume && old.price==fill.price &&
                 old.timeMsc==fill.timeMsc && old.intentId==fill.intentId);
+        }
+      bool benchmarkAbsent=(fill.benchmarkTimeMsc==0 &&
+         fill.benchmarkBid==0.0 && fill.benchmarkAsk==0.0 &&
+         fill.benchmarkPoint==0.0 && fill.benchmarkExecutablePrice==0.0 &&
+         fill.adverseSlippagePoints==0.0 && fill.favorableSlippagePoints==0.0);
+      if(!benchmarkAbsent)
+        {
+         if(fill.benchmarkTimeMsc<=0 || fill.benchmarkBid<=0.0 ||
+            fill.benchmarkAsk<fill.benchmarkBid || fill.benchmarkPoint<=0.0 ||
+            fill.benchmarkExecutablePrice<=0.0 ||
+            !MathIsValidNumber(fill.benchmarkBid) ||
+            !MathIsValidNumber(fill.benchmarkAsk) ||
+            !MathIsValidNumber(fill.benchmarkPoint) ||
+            !MathIsValidNumber(fill.benchmarkExecutablePrice) ||
+            !MathIsValidNumber(fill.adverseSlippagePoints) ||
+            !MathIsValidNumber(fill.favorableSlippagePoints) ||
+            fill.adverseSlippagePoints<0.0 || fill.favorableSlippagePoints<0.0)
+            return(false);
+         double signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+         if(MathAbs(fill.adverseSlippagePoints-MathMax(0.0,signedSlippage))>0.000001 ||
+            MathAbs(fill.favorableSlippagePoints-MathMax(0.0,-signedSlippage))>0.000001)
+            return(false);
         }
       string line=Serialize(fill,m_sequence+1)+"\r\n";
       FileSeek(m_handle,0,SEEK_END);
