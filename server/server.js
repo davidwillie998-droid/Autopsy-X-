@@ -71,6 +71,7 @@ const state = {
 
 let tradeEventJournalReady = false;
 let tradeEventJournal = { schemaVersion: 1, events: [], keys: {} };
+let tradeEventWriteQueue = Promise.resolve();
 const TRADE_EVENT_JOURNAL_MAX_EVENTS = 50000;
 const TRADE_EVENT_BATCH_MAX = 128;
 
@@ -413,24 +414,38 @@ app.post('/ingest/events', requireBridgeKey, async (req, res) => {
     batchKeys.add(key);
     incoming.push({ ...candidate, receivedAtMs: now });
   }
-  const unseen = incoming.filter(event => !tradeEventJournal.keys[`${terminalId}:${event.sessionId}:${event.eventId}`]);
-  if (unseen.length === 0) return res.json({ ok: true, accepted: 0, duplicates: incoming.length, total: tradeEventJournal.events.length });
-  if (tradeEventJournal.events.length + unseen.length > TRADE_EVENT_JOURNAL_MAX_EVENTS) {
-    return res.status(507).json({ error: 'Trade-event journal capacity reached. No events were committed; operator retention action required.' });
-  }
-  const candidate = {
-    schemaVersion: 1,
-    events: [...tradeEventJournal.events, ...unseen],
-    keys: { ...tradeEventJournal.keys },
-  };
-  for (const event of unseen) candidate.keys[`${terminalId}:${event.sessionId}:${event.eventId}`] = true;
-  try {
+  const commitBatch = async () => {
+    const unseen = incoming.filter(event => !tradeEventJournal.keys[\`\${terminalId}:\${event.sessionId}:\${event.eventId}\`]);
+    if (unseen.length === 0) {
+      return { status: 200, body: { ok: true, accepted: 0, duplicates: incoming.length, total: tradeEventJournal.events.length } };
+    }
+    if (tradeEventJournal.events.length + unseen.length > TRADE_EVENT_JOURNAL_MAX_EVENTS) {
+      return { status: 507, body: { error: 'Trade-event journal capacity reached. No events were committed; operator retention action required.' } };
+    }
+    const candidate = {
+      schemaVersion: 1,
+      events: [...tradeEventJournal.events, ...unseen],
+      keys: { ...tradeEventJournal.keys },
+    };
+    for (const event of unseen) candidate.keys[\`\${terminalId}:\${event.sessionId}:\${event.eventId}\`] = true;
     await persistTradeEventJournal(candidate);
+    tradeEventJournal = candidate;
+    return {
+      status: 200,
+      body: { ok: true, accepted: unseen.length, duplicates: incoming.length - unseen.length, total: candidate.events.length },
+    };
+  };
+
+  // Serialize concurrent writers so each atomic replacement includes every
+  // previously acknowledged batch. A failed write does not poison the queue.
+  const pendingCommit = tradeEventWriteQueue.then(commitBatch, commitBatch);
+  tradeEventWriteQueue = pendingCommit.then(() => undefined, () => undefined);
+  try {
+    const committed = await pendingCommit;
+    return res.status(committed.status).json(committed.body);
   } catch (error) {
     return res.status(503).json({ error: 'Trade events could not be committed to persistent storage. Retry the same event IDs.' });
   }
-  tradeEventJournal = candidate;
-  return res.json({ ok: true, accepted: unseen.length, duplicates: incoming.length - unseen.length, total: candidate.events.length });
 });
 
 app.get('/events', requireBridgeKey, (req, res) => {
