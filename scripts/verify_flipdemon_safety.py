@@ -1347,5 +1347,13 @@ require('"modelVersion\\":"+JsonString(f[32])' in IQ200_SOURCE
         and '"positionIdentifier\\":"+JsonString(f[11])' in IQ200_SOURCE,
         "IQ200 event serialization preserves exact broker identifiers and the complete execution-evidence payload")
 
+require("let tradeEventWriteQueue = Promise.resolve()" in SERVER_SOURCE
+        and "tradeEventWriteQueue.then(commitBatch, commitBatch)" in SERVER_SOURCE
+        and "tradeEventWriteQueue = pendingCommit.then" in SERVER_SOURCE,
+        "concurrent event batches are serialized before atomic journal replacement")
+require("concurrent event batches serialize" in TRADE_EVENT_TEST_SOURCE
+        and "Promise.all([send(11), send(12)])" in TRADE_EVENT_TEST_SOURCE,
+        "trade-event integration tests exercise concurrent writer serialization")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
