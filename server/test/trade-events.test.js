@@ -185,7 +185,7 @@ test('concurrent event batches serialize without losing acknowledged records', a
     const bodies = await Promise.all(responses.map(response => response.json()));
     assert.deepEqual(responses.map(response => response.status), [200, 200]);
     assert.equal(bodies.reduce((sum, body) => sum + body.accepted, 0), 2);
-    const read = await fetch(\`\${bridge.baseUrl}/events?offset=0&limit=10\`, {
+    const read = await fetch(`${bridge.baseUrl}/events?offset=0&limit=10`, {
       headers: { 'x-bridge-key': KEY },
     });
     const page = await read.json();
