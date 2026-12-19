@@ -1,0 +1,84 @@
+name: AUTOPSY X dashboard staging gate
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches:
+      - develop
+      - claude/install-ui-ux-pro-max-ooxkv2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard-and-bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install bridge dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Run bridge tests
+        working-directory: server
+        run: npm test
+
+      - name: Validate dashboard JavaScript syntax
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1]).filter(source => source.trim());
+          if (!scripts.length) throw new Error('No inline JavaScript blocks found');
+          scripts.forEach((source, index) => {
+            try { new Function(source); }
+            catch (error) { throw new Error('Inline script ' + (index + 1) + ': ' + error.message); }
+          });
+          console.log('Dashboard JavaScript syntax passed for ' + scripts.length + ' inline script block(s).');
+          NODE
+
+      - name: Validate dashboard structure
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/gi)].map(match => match[1]);
+          const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+          if (duplicates.length) throw new Error('Duplicate HTML IDs: ' + [...new Set(duplicates)].join(', '));
+          for (const marker of ['FLIPDEMON EXTREME', 'Decision Intelligence Command Surface', 'System Health']) {
+            if (!html.includes(marker)) throw new Error('Missing dashboard marker: ' + marker);
+          }
+          console.log('Dashboard structure passed. ' + ids.length + ' IDs inspected.');
+          NODE
+
+      - name: Validate staging blueprint separation
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          data = yaml.safe_load(Path("render.staging.yaml").read_text(encoding="utf-8"))
+          services = {item["name"]: item for item in data["services"]}
+          assert "autopsy-x-dashboard-staging" in services
+          assert "autopsy-x-bridge-staging" in services
+          assert services["autopsy-x-dashboard-staging"]["branch"] == "develop"
+          assert services["autopsy-x-bridge-staging"]["branch"] == "flipdemon-staging"
+          assert all(item.get("autoDeployTrigger") == "checksPass" for item in services.values())
+          assert all("production" not in item["name"] for item in services.values())
+          print("Staging Blueprint separation passed.")
+          PY
