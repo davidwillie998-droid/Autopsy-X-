@@ -1729,7 +1729,7 @@ function renderBridgeTicker(state){
   const grid=document.getElementById('bridgeTicker');
   const symbols=Object.values(state.symbols||{});
   const stalenessSec = state.staleness_ms!=null ? (state.staleness_ms/1000).toFixed(1) : '—';
-
+  const portfolio=state.portfolio||null;
   const tiles = symbols.slice(0,4).map(s=>{
     const domTag = s.dom && s.dom.available
       ? '<span style="color:var(--emerald-bright);">DOM: '+ (s.dom.levels?s.dom.levels.length:0) +' levels</span>'
@@ -1740,7 +1740,35 @@ function renderBridgeTicker(state){
   if(state.account){
     tiles.push(`<div><div class="stat-label">EQUITY</div><div class="stat-val">${esc(state.account.equity)} ${esc(state.account.currency||'')}</div></div>`);
   }
-  grid.innerHTML = tiles.join('') || '<div style="color:var(--grey);font-size:12px;">No ticks received yet — is the EA attached and pushing?</div>';
+  if(portfolio){
+    const ageMs=Math.max(0,Date.now()-portfolio.publishedAtMs);
+    const account=portfolio.account||{};
+    tiles.push(`<div><div class="stat-label">MT5 PORTFOLIO FEED</div><div class="stat-val">${ageMs<=15000?'FRESH':'STALE'} · ${(ageMs/1000).toFixed(1)}s</div><div style="font-size:10px;margin-top:3px;color:var(--grey);">${esc(account.login||'')} @ ${esc(account.server||'')}</div></div>`);
+    tiles.push(`<div><div class="stat-label">BROKER POSITIONS</div><div class="stat-val">${(portfolio.positions||[]).length} OPEN · ${(portfolio.symbols||[]).length} SYMBOLS</div><div style="font-size:10px;margin-top:3px;color:var(--grey);">Terminal ${esc(portfolio.terminalId||'')}</div></div>`);
+  }
+  grid.innerHTML = tiles.join('') || '<div style="color:var(--grey);font-size:12px;">No ticks received yet. Waiting for authenticated MT5 telemetry.</div>';
+  let positionsPanel=document.getElementById('bridgePortfolioPositions');
+  if(!positionsPanel){
+    positionsPanel=document.createElement('div');
+    positionsPanel.id='bridgePortfolioPositions';
+    positionsPanel.style.cssText='margin-top:12px;display:grid;gap:6px;';
+    grid.parentNode.appendChild(positionsPanel);
+  }
+  if(!portfolio){
+    positionsPanel.innerHTML='<div style="color:var(--grey);font-size:11px;">No authenticated account-wide MT5 portfolio snapshot received yet.</div>';
+    return;
+  }
+  const positions=Array.isArray(portfolio.positions)?portfolio.positions:[];
+  if(positions.length===0){
+    positionsPanel.innerHTML='<div style="color:var(--grey);font-size:11px;">Broker snapshot confirms no open positions.</div>';
+    return;
+  }
+  positionsPanel.innerHTML='<div class="stat-label" style="margin-bottom:4px;">BROKER-CONFIRMED OPEN POSITIONS</div>'+positions.slice(0,20).map(p=>{
+    const side=p.direction===1?'BUY':'SELL';
+    const pnl=Number(p.profit)||0;
+    const pnlColor=pnl>=0?'var(--emerald-bright)':'var(--oxblood-bright)';
+    return `<div style="display:grid;grid-template-columns:1.2fr .8fr 1fr 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--hairline);font-size:11px;font-family:'IBM Plex Mono',monospace;"><span>${esc(p.symbol)} ${side}</span><span>${esc(p.volume)} lots</span><span>${esc(p.positionIdentifier)}</span><span style="color:${pnlColor};text-align:right;">${pnl.toFixed(2)} ${esc(portfolio.account.currency||'')}</span></div>`;
+  }).join('')+(positions.length>20?`<div style="color:var(--grey);font-size:10px;">Showing 20 of ${positions.length} broker positions.</div>`:'');
 }
 
 function getBridgeLivePrice(asset){
