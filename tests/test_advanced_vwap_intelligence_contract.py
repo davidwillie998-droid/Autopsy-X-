@@ -54,6 +54,24 @@ class AdvancedVWAPContractTests(unittest.TestCase):
         self.assertIn("g_multiSymbolAdvancedVwap.Read(_Symbol,g_advancedVwapSnapshot)", EA)
         self.assertIn("g_multiSymbolAdvancedVwap.Release()", EA)
 
+    def test_advanced_score_requires_complete_multitimeframe_and_volatility_context(self):
+        self.assertIn("m_read.mtfExecutionVwap>0.0", ADVANCED)
+        self.assertIn("m_read.mtfConfirmationVwap>0.0", ADVANCED)
+        self.assertIn("m_read.mtfMacroVwap>0.0", ADVANCED)
+        self.assertIn("atr>0.0 && m_read.movingVwap>0.0 && m_read.ema>0.0", ADVANCED)
+        self.assertIn("ADVANCED_VWAP_REQUIRED_CONTEXT_MISSING", ADVANCED)
+
+    def test_live_diagnostics_expose_symbol_regime_slope_acceptance_and_extension(self):
+        for field in (
+            "g_advancedVwapSnapshot.regime",
+            "g_advancedVwapSnapshot.vwapSlopeAtr",
+            "g_advancedVwapSnapshot.priceDistanceAtr",
+            "g_advancedVwapSnapshot.acceptanceRatio",
+            "g_advancedVwapSnapshot.bullishReclaim",
+            "g_advancedVwapSnapshot.bearishRejection",
+        ):
+            self.assertIn(field, EA)
+
     def test_score_contribution_remains_bounded_and_macro_direction_gated(self):
         self.assertIn("AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0)", EA)
         self.assertIn("MathAbs((double)signedConfluence)/10.0", EA)
