@@ -63,6 +63,7 @@ function analysisRateLimit(req, res, next) {
 const state = {
   symbols: {}, // upper symbol -> {symbol, bid, ask, dom, receivedAt}
   account: null, // {balance, equity, margin, freeMargin, currency, leverage, type, receivedAt}
+  portfolio: null, // last authenticated EA snapshot: broker account, configured symbols and open positions
   macroEvidence: {}, // upper symbol -> timestamped, authenticated observations
 };
 
@@ -211,7 +212,7 @@ app.get('/health', (req, res) => {
 app.get('/state', requireBridgeKey, (req, res) => {
   const ages = Object.values(state.symbols).map((s) => Date.now() - (s.receivedAt || 0));
   const staleness_ms = ages.length ? Math.min(...ages) : null;
-  res.json({ symbols: state.symbols, account: state.account, macroEvidence: state.macroEvidence, staleness_ms });
+  res.json({ symbols: state.symbols, account: state.account, portfolio: state.portfolio, macroEvidence: state.macroEvidence, staleness_ms });
 });
 
 // Read only the requested symbol's macro observations. The consumer must still
@@ -229,6 +230,77 @@ app.get('/macro/:symbol', requireBridgeKey, (req, res) => {
     receivedAtMs: record.receivedAtMs,
     observations: record.observations,
   });
+});
+
+// Atomic account-wide MT5 telemetry snapshot. This endpoint is observational only.
+// Ticket and POSITION_IDENTIFIER values are decimal strings to preserve full ulong precision.
+app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
+  const payload = req.body || {};
+  const now = Date.now();
+  const { schemaVersion, terminalId, publishedAtMs, account, symbols, positions } = payload;
+  const finiteNonNegative = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  const ticketString = value => typeof value === 'string' && /^\\d{1,24}$/.test(value);
+  if (schemaVersion !== 1 || typeof terminalId !== 'string' || terminalId.length < 1 || terminalId.length > 128 ||
+      !Number.isSafeInteger(publishedAtMs) || publishedAtMs <= 0 || publishedAtMs > now + 60000 || now - publishedAtMs > 15000 ||
+      !account || typeof account !== 'object' || Array.isArray(account) ||
+      typeof account.login !== 'string' || !/^\\d{1,24}$/.test(account.login) ||
+      typeof account.server !== 'string' || account.server.length < 1 || account.server.length > 128 ||
+      !finiteNonNegative(account.balance) || !finiteNonNegative(account.equity) ||
+      !finiteNonNegative(account.margin) || !finiteNonNegative(account.freeMargin) ||
+      typeof account.currency !== 'string' || account.currency.length > 16 ||
+      !Array.isArray(symbols) || symbols.length < 1 || symbols.length > 100 ||
+      !Array.isArray(positions) || positions.length > 500) {
+    return res.status(400).json({ error: 'Invalid or stale MT5 portfolio snapshot envelope.' });
+  }
+  const seenSymbols = new Set();
+  for (const item of symbols) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        typeof item.symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/.test(item.symbol) ||
+        seenSymbols.has(item.symbol) || !finiteNonNegative(item.bid) || item.bid <= 0 ||
+        !finiteNonNegative(item.ask) || item.ask < item.bid ||
+        !finiteNonNegative(item.spreadPoints) || typeof item.initialized !== 'boolean' ||
+        typeof item.signalReady !== 'boolean' || typeof item.directionReady !== 'boolean' ||
+        ![-1, 0, 1].includes(item.signalDirection) || ![-1, 0, 1].includes(item.trendDirection)) {
+      return res.status(400).json({ error: 'Invalid or duplicate symbol telemetry row.' });
+    }
+    seenSymbols.add(item.symbol);
+  }
+  const seenPositions = new Set();
+  for (const item of positions) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        !ticketString(item.ticket) || !ticketString(item.positionIdentifier) ||
+        !ticketString(item.magic) || typeof item.symbol !== 'string' || !seenSymbols.has(item.symbol) ||
+        ![0, 1].includes(item.direction) || !finiteNonNegative(item.volume) || item.volume <= 0 ||
+        !finiteNonNegative(item.openPrice) || item.openPrice <= 0 ||
+        !finiteNonNegative(item.currentPrice) || item.currentPrice <= 0 ||
+        !Number.isFinite(item.profit) || !Number.isFinite(item.swap) ||
+        !finiteNonNegative(item.stopLoss) || !finiteNonNegative(item.takeProfit) ||
+        !Number.isSafeInteger(item.openedAtMs) || item.openedAtMs <= 0 || item.openedAtMs > publishedAtMs) {
+      return res.status(400).json({ error: 'Invalid broker position telemetry row.' });
+    }
+    const identity = item.positionIdentifier;
+    if (seenPositions.has(identity)) return res.status(400).json({ error: 'Duplicate POSITION_IDENTIFIER in broker snapshot.' });
+    seenPositions.add(identity);
+  }
+  const snapshot = {
+    schemaVersion, terminalId, publishedAtMs,
+    account: { ...account }, symbols: symbols.map(item => ({ ...item })),
+    positions: positions.map(item => ({ ...item })),
+    receivedAtMs: now,
+  };
+  state.portfolio = snapshot;
+  state.account = {
+    balance: account.balance, equity: account.equity, margin: account.margin,
+    freeMargin: account.freeMargin, currency: account.currency,
+    leverage: account.leverage, type: account.type, receivedAt: now,
+  };
+  for (const item of symbols) {
+    state.symbols[item.symbol] = {
+      symbol: item.symbol, bid: item.bid, ask: item.ask,
+      dom: null, receivedAt: now,
+    };
+  }
+  return res.json({ ok: true, receivedAtMs: now, symbols: symbols.length, positions: positions.length });
 });
 
 // Push a price tick in from an EA/script: { symbol, bid, ask, dom? }
