@@ -255,7 +255,7 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
   const seenSymbols = new Set();
   for (const item of symbols) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
-        typeof item.symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/.test(item.symbol) ||
+        typeof item.symbol !== 'string' || !/^[A-Za-z0-9._-]{2,32}$/.test(item.symbol) ||
         seenSymbols.has(item.symbol.toUpperCase()) || !finiteNonNegative(item.bid) || item.bid <= 0 ||
         !finiteNonNegative(item.ask) || item.ask < item.bid ||
         !finiteNonNegative(item.spreadPoints) || typeof item.initialized !== 'boolean' ||
