@@ -3983,7 +3983,10 @@ bool AxInitPortfolioExecutionQualityJournals(void)
             !g_executionQualityJournal.RestoreRecentSamples(
                g_portfolioSpreadCostStreams[i],TimeCurrent(),
                InpExecutionStressMaxSampleAgeSeconds,restoredEntry,restoredExit))
+           {
+            g_portfolioExecutionQualityJournalReady[i]=false;
             allReady=false;
+           }
         }
       else
         {
