@@ -8,6 +8,7 @@
 #define AX_DASHBOARD_TELEMETRY_PUBLISHER_MQH
 
 #include <AutopsyX/MultiSymbolPortfolioContext.mqh>
+#include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
 
 class CDashboardTelemetryPublisher
   {
@@ -163,7 +164,8 @@ public:
       m_lastError="RELEASED";
      }
 
-   bool Publish(CMultiSymbolPortfolioContext &portfolio)
+   bool Publish(CMultiSymbolPortfolioContext &portfolio,
+                CMultiSymbolPositionStateRegistry &positionRegistry)
      {
       if(!m_ready) return(false);
       ulong nowTick=GetTickCount64();
@@ -209,10 +211,30 @@ public:
             continue;
          long positionType=PositionGetInteger(POSITION_TYPE);
          int direction=(positionType==POSITION_TYPE_BUY)?1:0;
+         ulong positionIdentifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         ulong positionMagic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         SAxPositionLifecycleRecord lifecycle;
+         bool lifecycleKnown=(positionIdentifier>0 &&
+            positionRegistry.FindByIdentifier(positionIdentifier,lifecycle) &&
+            lifecycle.positionIdentifier==positionIdentifier &&
+            lifecycle.ticket==ticket && lifecycle.symbol==symbol &&
+            lifecycle.magic==positionMagic && lifecycle.state.active &&
+            lifecycle.state.campaignId!="" && lifecycle.state.setupId!="" &&
+            ((lifecycle.state.dir==AX_DIR_BUY && positionType==POSITION_TYPE_BUY) ||
+             (lifecycle.state.dir==AX_DIR_SELL && positionType==POSITION_TYPE_SELL)));
+         string campaignId=lifecycleKnown?lifecycle.state.campaignId:"";
+         string setupId=lifecycleKnown?lifecycle.state.setupId:"";
+         string entryModel=lifecycleKnown?lifecycle.state.entryModel:"";
+         string entryReason=lifecycleKnown?lifecycle.state.entryReason:"";
+         double entryConfidence=lifecycleKnown?lifecycle.state.entryConfidence:0.0;
+         double entryBuyScore=lifecycleKnown?lifecycle.state.entryBuyScore:0.0;
+         double entrySellScore=lifecycleKnown?lifecycle.state.entrySellScore:0.0;
+         double initialStop=lifecycleKnown?lifecycle.state.initialSlPrice:0.0;
+         double initialTarget=lifecycleKnown?lifecycle.state.initialTpPrice:0.0;
          string row="{"+
             "\"ticket\":\""+(string)ticket+"\","+
             "\"positionIdentifier\":\""+(string)PositionGetInteger(POSITION_IDENTIFIER)+"\","+
-            "\"magic\":\""+(string)PositionGetInteger(POSITION_MAGIC)+"\","+
+            "\"magic\":\""+(string)positionMagic+"\","+
             "\"symbol\":\""+JsonEscape(symbol)+"\","+
             "\"direction\":"+(string)direction+","+
             "\"volume\":"+DoubleToString(PositionGetDouble(POSITION_VOLUME),8)+","+
@@ -222,7 +244,17 @@ public:
             "\"swap\":"+DoubleToString(PositionGetDouble(POSITION_SWAP),2)+","+
             "\"stopLoss\":"+DoubleToString(PositionGetDouble(POSITION_SL),10)+","+
             "\"takeProfit\":"+DoubleToString(PositionGetDouble(POSITION_TP),10)+","+
-            "\"openedAtMs\":"+(string)openedAtMs+"}";
+            "\"openedAtMs\":"+(string)openedAtMs+","+
+            "\"lifecycleKnown\":"+BoolJson(lifecycleKnown)+","+ 
+            "\"campaignId\":\""+JsonEscape(campaignId)+"\","+ 
+            "\"setupId\":\""+JsonEscape(setupId)+"\","+ 
+            "\"entryModel\":\""+JsonEscape(entryModel)+"\","+ 
+            "\"entryReason\":\""+JsonEscape(entryReason)+"\","+ 
+            "\"entryConfidence\":"+DoubleToString(entryConfidence,4)+","+ 
+            "\"entryBuyScore\":"+DoubleToString(entryBuyScore,4)+","+ 
+            "\"entrySellScore\":"+DoubleToString(entrySellScore,4)+","+ 
+            "\"initialStop\":"+DoubleToString(initialStop,10)+","+ 
+            "\"initialTarget\":"+DoubleToString(initialTarget,10)+"}";
          int positionCount=ArraySize(positionRows);
          if(ArrayResize(positionRows,positionCount+1)!=positionCount+1)
            {
