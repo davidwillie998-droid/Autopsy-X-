@@ -14,6 +14,13 @@ class AdvancedVWAPContractTests(unittest.TestCase):
         self.assertIn("if(copied<m_rollingBars) return(-1);", VWAP)
         self.assertIn("realVolBarCount*2>count", VWAP)
 
+    def test_base_vwap_rejects_invalid_prices_and_volume(self):
+        self.assertIn("!MathIsValidNumber(rates[i].high)", VWAP)
+        self.assertIn("!MathIsValidNumber(rates[i].low)", VWAP)
+        self.assertIn("!MathIsValidNumber(rates[i].close)", VWAP)
+        self.assertIn("!MathIsValidNumber(vol) || vol<0.0", VWAP)
+        self.assertIn("rates[i].high<rates[i].low", VWAP)
+
     def test_advanced_vwap_exposes_distinct_directional_and_extension_evidence(self):
         for field in (
             "vwapSlopeAtr",
@@ -93,6 +100,10 @@ class AdvancedVWAPContractTests(unittest.TestCase):
     def test_score_contribution_remains_bounded_and_macro_direction_gated(self):
         self.assertIn("AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0)", EA)
         self.assertIn("MathAbs((double)signedConfluence)/10.0", EA)
+        score_gate = EA.split("void AxApplyAdvancedVWAPScoreBonus(", 1)[1].split(
+            "void AxApplyOpenCloseCrossScoreBonus(", 1
+        )[0]
+        self.assertIn('g_advancedVwapSnapshot.regime=="EXTENDED"', score_gate)
         self.assertIn("g_w1Institutional.AllowsDirection(AX_DIR_BUY)", EA)
         self.assertIn("g_d1Institutional.AllowsDirection(AX_DIR_BUY)", EA)
         self.assertIn("g_w1Institutional.AllowsDirection(AX_DIR_SELL)", EA)
