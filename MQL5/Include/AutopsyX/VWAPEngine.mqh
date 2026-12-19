@@ -199,7 +199,17 @@ private:
       for(int i=0;i<count;i++)
         {
          double vol = useReal ? (double)rates[i].real_volume : (double)rates[i].tick_volume;
+         if(!MathIsValidNumber(rates[i].high) ||
+            !MathIsValidNumber(rates[i].low) ||
+            !MathIsValidNumber(rates[i].close) ||
+            !MathIsValidNumber(vol) || vol<0.0 ||
+            rates[i].high<=0.0 || rates[i].low<=0.0 ||
+            rates[i].high<rates[i].low ||
+            rates[i].close<rates[i].low || rates[i].close>rates[i].high)
+            return(-1.0);
          double typical = (rates[i].high+rates[i].low+rates[i].close)/3.0;
+         if(!MathIsValidNumber(typical) || typical<=0.0)
+            return(-1.0);
          sumPV += typical*vol;
          sumV  += vol;
         }
