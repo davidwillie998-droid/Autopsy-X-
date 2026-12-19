@@ -472,9 +472,16 @@ public:
          else if(m_read.bearishCross) m_read.crossoverDirection=AX_DIR_SELL;
         }
 
-      m_read.available=(m_read.mtfExecutionVwap>0.0);
+      // Advanced confluence is available only when execution, confirmation
+      // and macro VWAPs plus volatility-normalized context are all valid.
+      // A partial snapshot remains inspectable but cannot add entry score.
+      m_read.available=(m_read.mtfExecutionVwap>0.0 &&
+                        m_read.mtfConfirmationVwap>0.0 &&
+                        m_read.mtfMacroVwap>0.0 &&
+                        atr>0.0 && m_read.movingVwap>0.0 && m_read.ema>0.0);
       m_read.state=m_read.available ? "READY" : "PARTIAL";
-      m_read.reason=m_read.available ? "CLOSED_BAR_VWAP_ENGINES_UPDATED" : "BASE_VWAP_UNAVAILABLE";
+      m_read.reason=m_read.available ? "CLOSED_BAR_VWAP_ENGINES_UPDATED" :
+                                       "ADVANCED_VWAP_REQUIRED_CONTEXT_MISSING";
       BuildConfluence(rates[0].close);
       m_lastBar=closedBarTime;
       return(m_read.available);
