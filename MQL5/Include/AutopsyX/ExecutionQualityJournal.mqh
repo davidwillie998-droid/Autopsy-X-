@@ -101,7 +101,8 @@ private:
       double atr=StringToDouble(fields[8]);
       double adverse=StringToDouble(fields[11]);
       long stamp=StringToInteger(fields[0]);
-      long latency=StringToInteger(fields[12]);\n       long benchmarkTimeMsc=StringToInteger(fields[13]);
+      long latency=StringToInteger(fields[12]);
+          long benchmarkTimeMsc=StringToInteger(fields[13]);\n       long benchmarkTimeMsc=StringToInteger(fields[13]);
       int direction=(int)StringToInteger(fields[4]);
       return(stamp>0 &&
              fields[1]==SafeSymbol(m_symbol) &&
@@ -236,7 +237,7 @@ public:
          !MathIsValidNumber(point) || !MathIsValidNumber(atrPoints) ||
          !MathIsValidNumber(adverseSlippagePts) ||
          bid<=0.0 || ask<bid || point<=0.0 || atrPoints<0.0 ||
-         adverseSlippagePts<0.0 || latencyMs<0 ||\n          benchmarkTimeMsc<=0 || benchmarkTimeMsc>=(long)timestamp*1000+1000)
+         adverseSlippagePts<0.0 || latencyMs<0 ||\n          benchmarkTimeMsc<=0 || benchmarkTimeMsc>(long)timestamp*1000+999)
          return(false);
 
       double spreadPoints=(ask-bid)/point;
@@ -322,7 +323,8 @@ public:
             !IsNumericToken(fields[7],true) ||
             !IsNumericToken(fields[8],true) ||
             !IsNumericToken(fields[11],true) ||
-            !IsNumericToken(fields[12],false))
+            !IsNumericToken(fields[12],false) ||
+             !IsNumericToken(fields[13],false))
             continue;
 
          long rawTime=StringToInteger(fields[0]);
@@ -344,7 +346,8 @@ public:
             !MathIsValidNumber(spreadPoints) || !MathIsValidNumber(atrPoints) ||
             !MathIsValidNumber(adversePoints) ||
             bid<=0.0 || ask<bid || spreadPoints<0.0 || atrPoints<0.0 ||
-            adversePoints<0.0 || latency<0)
+            adversePoints<0.0 || latency<0 ||
+             benchmarkTimeMsc<=0 || benchmarkTimeMsc>(rawTime*1000+999))
             continue;
 
          if(fields[3]=="ENTRY")
