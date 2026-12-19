@@ -858,6 +858,9 @@
     .console button{width:100%;align-self:stretch;}
   }
 
+
+  /* The dashboard is an observation surface, never an independent order terminal. */
+  #orderPanel{display:none !important;}
 </style>
 </head>
 <body>
@@ -1081,7 +1084,7 @@
       </div>
 
       <div class="mt5-error" id="mt5Error"></div>
-      <div class="mt5-note">Connects via MetaApi's cloud bridge, not a direct link to your terminal. Get a token and account id at app.metaapi.cloud. Use a demo account until you've verified this behaves the way you expect.</div>
+      <div class="mt5-note">Read-only account and position monitoring through MetaAPI. This dashboard cannot submit, modify or close broker orders. All live execution and campaign management remain under FlipDemon Extreme in MT5.</div>
 
       <div id="mt5AccountPanel" style="display:none;">
         <div class="mt5-account-grid" id="mt5AccountGrid"></div>
