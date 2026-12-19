@@ -1235,7 +1235,7 @@ SERVER_SOURCE = SERVER_SOURCE_PATH.read_text(encoding="utf-8")
 DASHBOARD_SOURCE = DASHBOARD_SOURCE_PATH.read_text(encoding="utf-8")
 require('#include <AutopsyX/DashboardTelemetryPublisher.mqh>' in EA_SOURCE
         and 'CDashboardTelemetryPublisher g_dashboardTelemetry;' in EA_SOURCE
-        and 'g_dashboardTelemetry.Publish(g_multiSymbolPortfolio)' in EA_SOURCE
+        and 'g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry)' in EA_SOURCE
         and 'g_dashboardTelemetry.Release();' in EA_SOURCE,
         "EA initializes, timer-publishes and releases the dashboard telemetry adapter")
 require('WebRequest("POST",m_baseUrl+"/ingest/portfolio"' in TELEMETRY_SOURCE
@@ -1272,7 +1272,7 @@ require('seenSymbols.has(item.symbol.toUpperCase())' in SERVER_SOURCE
         and 'state.symbols[item.symbol.toUpperCase()]' in SERVER_SOURCE,
         "telemetry validation preserves broker suffix casing while normalizing quote-cache keys")
 require('InpDashboardTelemetryTimeoutMs = 1000' in EA_SOURCE
-        and EA_SOURCE.index('g_dashboardTelemetry.Publish(g_multiSymbolPortfolio)')
+        and EA_SOURCE.index('g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry)')
             > EA_SOURCE.index('g_iq200Telemetry.Flush(1024)'),
         "synchronous dashboard publishing is short-timeout and ordered after timer-side campaign work")
 require("app.use(express.json({ limit: '1mb' }))" in SERVER_SOURCE
