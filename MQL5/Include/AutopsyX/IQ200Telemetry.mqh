@@ -243,18 +243,18 @@ private:
 
    string JsonString(const string value) const
      {
-      string out="\\\"";
+      string out="\"";
       for(int i=0;i<StringLen(value);i++)
         {
          ushort ch=StringGetCharacter(value,i);
-         if(ch==34) out+="\\\\\\\"";
-         else if(ch==92) out+="\\\\\\\\";
-         else if(ch==10) out+="\\\\n";
-         else if(ch==13) out+="\\\\r";
-         else if(ch==9) out+="\\\\t";
+         if(ch==34) out+="\\\"";
+         else if(ch==92) out+="\\\\";
+         else if(ch==10) out+="\\n";
+         else if(ch==13) out+="\\r";
+         else if(ch==9) out+="\\t";
          else out+=ShortToString(ch);
         }
-      return(out+"\\\"");
+      return(out+"\"");
      }
 
    void LatchFailure(const string reason)
