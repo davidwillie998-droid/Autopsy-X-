@@ -55,13 +55,3 @@ jobs:
       - name: Run bridge and risk-ledger tests
         working-directory: server
         run: npm test
-
-  release-evidence:
-    runs-on: ubuntu-latest
-    needs: source-and-reference-validation
-    steps:
-      - name: Record validation boundary
-        run: |
-          echo "GitHub CI validates source contracts, Python references, static safety and Node bridge tests."
-          echo "This job does not claim native MetaEditor compilation, MT5 Strategy Tester validation, broker-demo validation or profitability."
-          echo "Production release remains blocked until those external evidence gates are attached and approved."
