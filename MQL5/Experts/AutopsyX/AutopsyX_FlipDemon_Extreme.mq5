@@ -524,6 +524,8 @@ CSpreadCostIntelligence g_portfolioSpreadCostStreams[];
 string g_portfolioSpreadCostSymbols[];
 long g_portfolioSpreadLastTickMsc[];
 int g_portfolioSpreadCostCount=0;
+CExecutionQualityJournal g_portfolioExecutionQualityJournals[];
+bool g_portfolioExecutionQualityJournalReady[];
 CExecutionStressEstimator g_executionStressEstimator;
 CGapIntelligenceEngine g_gapIntelligence;
 CGapExecutionEngine g_gapExecution;
@@ -2563,8 +2565,20 @@ bool AxRecordPortfolioExitCalibration(const SAxFullCloseLedgerRecord &closed)
    double adverseSlippagePts=(closed.direction==AX_DIR_BUY)
       ?MathMax(0.0,(executable-brokerClosePrice)/point)
       :MathMax(0.0,(brokerClosePrice-executable)/point);
-   if(!MathIsValidNumber(adverseSlippagePts) ||
-      !AxObservePortfolioExitSlippage(closed.symbol,adverseSlippagePts,closed.closeTime))
+   if(!MathIsValidNumber(adverseSlippagePts))
+      return(false);
+   int symbolIndex=AxPortfolioSpreadCostIndex(closed.symbol);
+   if(symbolIndex<0) return(false);
+   if(closed.symbol!=_Symbol)
+     {
+      if(symbolIndex>=ArraySize(g_portfolioExecutionQualityJournalReady) ||
+         !g_portfolioExecutionQualityJournalReady[symbolIndex] ||
+         !g_portfolioExecutionQualityJournals[symbolIndex].Record(
+            closed.closeTime,"EXIT",(closed.direction==AX_DIR_BUY)?1:-1,
+            bid,ask,point,0.0,0,0,adverseSlippagePts,0,(long)timeMsc))
+         return(false);
+     }
+   if(!AxObservePortfolioExitSlippage(closed.symbol,adverseSlippagePts,closed.closeTime))
       return(false);
    GlobalVariableDel(bidKey);
    GlobalVariableDel(askKey);
@@ -3950,6 +3964,50 @@ bool AxInitPortfolioSpreadCostRegistry(const string csvSymbols)
    return(g_portfolioSpreadCostCount>0);
   }
 
+
+bool AxInitPortfolioExecutionQualityJournals(void)
+  {
+   if(g_portfolioSpreadCostCount<=0) return(false);
+   if(ArrayResize(g_portfolioExecutionQualityJournals,g_portfolioSpreadCostCount)!=g_portfolioSpreadCostCount ||
+      ArrayResize(g_portfolioExecutionQualityJournalReady,g_portfolioSpreadCostCount)!=g_portfolioSpreadCostCount)
+      return(false);
+   bool allReady=true;
+   for(int i=0;i<g_portfolioSpreadCostCount;i++)
+     {
+      string symbol=g_portfolioSpreadCostSymbols[i];
+      int restoredEntry=0,restoredExit=0;
+      if(symbol==_Symbol)
+        {
+         g_portfolioExecutionQualityJournalReady[i]=g_executionQualityJournalReady;
+         if(g_executionQualityJournalReady &&
+            !g_executionQualityJournal.RestoreRecentSamples(
+               g_portfolioSpreadCostStreams[i],TimeCurrent(),
+               InpExecutionStressMaxSampleAgeSeconds,restoredEntry,restoredExit))
+            allReady=false;
+        }
+      else
+        {
+         g_portfolioExecutionQualityJournalReady[i]=
+            g_portfolioExecutionQualityJournals[i].Init(symbol,InpMagicNumber);
+         if(g_portfolioExecutionQualityJournalReady[i] &&
+            !g_portfolioExecutionQualityJournals[i].RestoreRecentSamples(
+               g_portfolioSpreadCostStreams[i],TimeCurrent(),
+               InpExecutionStressMaxSampleAgeSeconds,restoredEntry,restoredExit))
+            g_portfolioExecutionQualityJournalReady[i]=false;
+        }
+      if(!g_portfolioExecutionQualityJournalReady[i])
+        {
+         allReady=false;
+         PrintFormat("FLIPDEMON EXECUTION CALIBRATION: durable per-symbol journal unavailable for %s; that symbol cannot satisfy fresh execution evidence.",
+                     symbol);
+        }
+      else
+         PrintFormat("FLIPDEMON EXECUTION CALIBRATION: %s journal restored entry=%d exit=%d.",
+                     symbol,restoredEntry,restoredExit);
+     }
+   return(allReady);
+  }
+
 void AxObservePortfolioSpreadCosts(void)
   {
    for(int i=0;i<g_portfolioSpreadCostCount;i++)
@@ -3975,6 +4033,17 @@ bool AxObservePortfolioEntryFill(const SAxCampaignDealFill &fill)
       g_portfolioSpreadCostStreams[index].BoundSymbol()!=fill.symbol)
       return(false);
    datetime observedAt=(datetime)(fill.benchmarkTimeMsc/1000);
+   if(fill.symbol!=_Symbol)
+     {
+      if(index>=ArraySize(g_portfolioExecutionQualityJournalReady) ||
+         !g_portfolioExecutionQualityJournalReady[index] ||
+         !g_portfolioExecutionQualityJournals[index].Record(
+            (datetime)(fill.timeMsc/1000),"ENTRY",
+            (fill.direction=="BUY")?1:-1,fill.benchmarkBid,fill.benchmarkAsk,
+            fill.benchmarkPoint,0.0,0,0,fill.adverseSlippagePoints,0,
+            fill.benchmarkTimeMsc))
+         return(false);
+     }
    if(!g_portfolioSpreadCostStreams[index].ObserveFillSlippage(
          fill.adverseSlippagePoints,observedAt))
       return(false);
@@ -7536,6 +7605,8 @@ int OnInit(void)
       Print("AUTOPSY X MARKOUT WARNING: fill markout journal unavailable; execution and risk decisions are unchanged.");
    else
       PrintFormat("AUTOPSY X MARKOUT: ready file=%s",g_executionMarkout.FileName());
+   if(!AxInitPortfolioExecutionQualityJournals())
+      Print("FLIPDEMON EXECUTION CALIBRATION WARNING: one or more symbol journals are unavailable; affected symbols remain blocked until durable evidence is available.");
    if(!g_executionQualityJournalReady)
       Print("FLIPDEMON EXECUTION JOURNAL WARNING: durable execution telemetry unavailable; trading decisions are unchanged.");
    else
