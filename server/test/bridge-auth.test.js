@@ -505,7 +505,7 @@ test('/health reports the risk coordinator ready only after ledger initializatio
 
 test('authenticated MT5 portfolio ingress preserves exact broker identifiers and rejects incomplete snapshots', async () => {
   const key = 'test-bridge-key-for-portfolio-ingress-123456';
-  const bridge = await startBridge(key);
+  const bridge = await startBridge({ bridgeKey: key });
   const baseUrl = bridge.baseUrl;
   try {
     const now = Date.now();
