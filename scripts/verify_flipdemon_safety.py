@@ -1378,7 +1378,7 @@ require("pollInFlight" in DASHBOARD_SOURCE
 require('"receivedAtMs":0' not in IQ200_SOURCE,
         "EA does not fabricate a bridge receipt timestamp before server ingestion")
 
-print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
+
 
 require("CSpreadCostIntelligence g_portfolioSpreadCostStreams[]" in ea
         and "AxInitPortfolioSpreadCostRegistry(portfolioSymbols)" in ea
@@ -1393,3 +1393,5 @@ require("AxEstimatePortfolioExecutionStress(" in ea
         "portfolio stress estimation uses the candidate symbol's own execution evidence rather than chart-symbol data")
 require("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]" in ea,
         "spread samples are admitted once per distinct broker tick, preventing timer polling from fabricating sample depth")
+
+print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
