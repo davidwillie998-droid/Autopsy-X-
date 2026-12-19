@@ -324,6 +324,21 @@ public:
       return(dealCount>0 && MathIsValidNumber(volume) && volume>0.0);
      }
 
+   // Resolve execution evidence by the broker's immutable deal ticket.
+   // Never substitute a callback-time quote when the original dispatch benchmark
+   // is unavailable or belongs to another symbol.
+   bool FindByDealTicket(const ulong dealTicket,SAxCampaignDealFill &fillOut) const
+     {
+      if(!IsReady() || dealTicket==0) return(false);
+      for(int i=0;i<ArraySize(m_fills);i++)
+         if(m_fills[i].dealTicket==dealTicket)
+           {
+            fillOut=m_fills[i];
+            return(true);
+           }
+      return(false);
+     }
+
    int DealCount(void) const { return(ArraySize(m_fills)); }
 
    void Deinit(void)
