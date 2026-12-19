@@ -7,7 +7,7 @@
 #ifndef AX_CAMPAIGNINTENTJOURNAL_MQH
 #define AX_CAMPAIGNINTENTJOURNAL_MQH
 
-#define AX_CAMPAIGN_INTENT_SCHEMA 4
+#define AX_CAMPAIGN_INTENT_SCHEMA 5
 
 struct SAxCampaignIntent
   {
@@ -29,6 +29,11 @@ struct SAxCampaignIntent
    string   intentKind; // FRESH_ENTRY or PYRAMID_ADD
    string   parentCampaignId;
    ulong    parentPositionIdentifier;
+   double   benchmarkBid;
+   double   benchmarkAsk;
+   double   benchmarkPoint;
+   long     benchmarkTimeMsc;
+   double   benchmarkExecutablePrice;
   };
 
 class CCampaignIntentJournal
@@ -113,7 +118,10 @@ private:
          item.reservationId,(eventType=="PREPARE"?0:item.requestId),
          (eventType=="PREPARE"?0:item.requestRetcode),
          (eventType=="PREPARE"?0:item.requestOrderTicket),item.status,item.intentKind,
-         item.parentCampaignId,item.parentPositionIdentifier);
+         item.parentCampaignId,item.parentPositionIdentifier,
+         DoubleToString(item.benchmarkBid,12),DoubleToString(item.benchmarkAsk,12),
+         DoubleToString(item.benchmarkPoint,12),item.benchmarkTimeMsc,
+         DoubleToString(item.benchmarkExecutablePrice,12));
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
@@ -121,13 +129,14 @@ private:
      {
       string f[];
       int fieldCount=StringSplit(line,'|',f);
-      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23 && fieldCount!=26) return(false);
+      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23 && fieldCount!=26 && fieldCount!=31) return(false);
       int recordSchema=(int)StringToInteger(f[1]);
       if(f[0]!="AXCI" || recordSchema<1 || recordSchema>AX_CAMPAIGN_INTENT_SCHEMA) return(false);
       if((recordSchema==1 && fieldCount!=19 && fieldCount!=20) ||
          (recordSchema==2 && fieldCount!=21) ||
          (recordSchema==3 && fieldCount!=23) ||
-         (recordSchema==4 && fieldCount!=26)) return(false);
+         (recordSchema==4 && fieldCount!=26) ||
+         (recordSchema==5 && fieldCount!=31)) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
@@ -156,6 +165,11 @@ private:
       item.intentKind=(recordSchema>=4)?f[22]:"LEGACY_UNCLASSIFIED";
       item.parentCampaignId=(recordSchema>=4)?f[23]:"";
       item.parentPositionIdentifier=(recordSchema>=4)?(ulong)StringToInteger(f[24]):0;
+      item.benchmarkBid=(recordSchema>=5)?StringToDouble(f[25]):0.0;
+      item.benchmarkAsk=(recordSchema>=5)?StringToDouble(f[26]):0.0;
+      item.benchmarkPoint=(recordSchema>=5)?StringToDouble(f[27]):0.0;
+      item.benchmarkTimeMsc=(recordSchema>=5)?StringToInteger(f[28]):0;
+      item.benchmarkExecutablePrice=(recordSchema>=5)?StringToDouble(f[29]):0.0;
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -172,12 +186,22 @@ private:
            item.parentPositionIdentifier==0)) ||
          (item.intentKind=="LEGACY_UNCLASSIFIED" &&
           (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
-         (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
+         (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED") ||
+         (item.benchmarkTimeMsc>0 &&
+          (item.benchmarkBid<=0.0 || item.benchmarkAsk<item.benchmarkBid ||
+           item.benchmarkPoint<=0.0 || item.benchmarkExecutablePrice<=0.0 ||
+           !MathIsValidNumber(item.benchmarkBid) || !MathIsValidNumber(item.benchmarkAsk) ||
+           !MathIsValidNumber(item.benchmarkPoint) ||
+           !MathIsValidNumber(item.benchmarkExecutablePrice))) ||
+         (item.benchmarkTimeMsc==0 &&
+          (item.benchmarkBid!=0.0 || item.benchmarkAsk!=0.0 ||
+           item.benchmarkPoint!=0.0 || item.benchmarkExecutablePrice!=0.0)))
          return(false);
       if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
       return(eventType=="PREPARE" || eventType=="RESERVE" ||
              eventType=="REQUEST" || eventType=="ACK" ||
-             eventType=="BIND" || eventType=="REJECT");
+             eventType=="BIND" || eventType=="REJECT" ||
+             eventType=="BENCHMARK");
      }
 
    bool WriteEvent(const SAxCampaignIntent &item,const string eventType)
@@ -243,7 +267,8 @@ public:
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
       string fileHeader=FileReadString(m_handle);
       if(fileHeader!=Header(1) && fileHeader!=Header(2) &&
-         fileHeader!=Header(3) && fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
+         fileHeader!=Header(3) && fileHeader!=Header(4) &&
+         fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
         { Deinit(); return(false); }
 
       long previous=0;
@@ -278,7 +303,23 @@ public:
                old.parentCampaignId!=item.parentCampaignId ||
                old.parentPositionIdentifier!=item.parentPositionIdentifier)
               { Deinit(); return(false); }
-            if(eventType=="RESERVE")
+            if(eventType=="BENCHMARK")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || old.benchmarkTimeMsc!=0 ||
+                  item.benchmarkTimeMsc<=0 || item.requestId!=old.requestId ||
+                  item.requestRetcode!=old.requestRetcode ||
+                  item.requestOrderTicket!=old.requestOrderTicket)
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(item.benchmarkBid!=old.benchmarkBid ||
+                    item.benchmarkAsk!=old.benchmarkAsk ||
+                    item.benchmarkPoint!=old.benchmarkPoint ||
+                    item.benchmarkTimeMsc!=old.benchmarkTimeMsc ||
+                    item.benchmarkExecutablePrice!=old.benchmarkExecutablePrice)
+              { Deinit(); return(false); }
+            else if(eventType=="RESERVE")
               {
                if(item.status!="PREPARED" || item.orderTicket!=0 ||
                   item.reservationId=="" ||
@@ -575,6 +616,11 @@ public:
       int n=ArraySize(m_items);
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
       SAxCampaignIntent prepared=item;
+      prepared.benchmarkBid=0.0;
+      prepared.benchmarkAsk=0.0;
+      prepared.benchmarkPoint=0.0;
+      prepared.benchmarkTimeMsc=0;
+      prepared.benchmarkExecutablePrice=0.0;
       prepared.requestId=0;
       prepared.requestRetcode=0;
       prepared.requestOrderTicket=0;
@@ -591,6 +637,32 @@ public:
       if(item.reservationId!="") return(item.reservationId==reservationId);
       item.reservationId=reservationId;
       if(!WriteEvent(item,"RESERVE")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool AttachExecutionBenchmark(const string intentId,const double bid,
+                                 const double ask,const double point,
+                                 const long timeMsc,const double executablePrice)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || bid<=0.0 || ask<bid || point<=0.0 ||
+         timeMsc<=0 || executablePrice<=0.0 ||
+         !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         !MathIsValidNumber(point) || !MathIsValidNumber(executablePrice))
+         return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      if(item.benchmarkTimeMsc>0)
+         return(item.benchmarkBid==bid && item.benchmarkAsk==ask &&
+                item.benchmarkPoint==point && item.benchmarkTimeMsc==timeMsc &&
+                item.benchmarkExecutablePrice==executablePrice);
+      item.benchmarkBid=bid;
+      item.benchmarkAsk=ask;
+      item.benchmarkPoint=point;
+      item.benchmarkTimeMsc=timeMsc;
+      item.benchmarkExecutablePrice=executablePrice;
+      if(!WriteEvent(item,"BENCHMARK")) return(false);
       m_items[i]=item;
       return(true);
      }
