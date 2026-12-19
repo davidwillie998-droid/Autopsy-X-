@@ -164,6 +164,18 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertEqual(self.ea.count("fill.benchmarkExecutablePrice="), 3)
         self.assertEqual(self.ea.count("fill.adverseSlippagePoints=0.0;"), 3)
 
+    def test_distributed_risk_recovery_fill_carries_original_intent_benchmark(self):
+        recovery = self.ea.split("bool AxReconcileDistributedRiskIntent", 1)[-1]
+        self.assertIn("fill.benchmarkBid=intent.benchmarkBid;", recovery)
+        self.assertIn("fill.benchmarkAsk=intent.benchmarkAsk;", recovery)
+        self.assertIn("fill.benchmarkPoint=intent.benchmarkPoint;", recovery)
+        self.assertIn("fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;", recovery)
+        self.assertIn("fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;", recovery)
+        self.assertIn('(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint', recovery)
+        self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', recovery)
+        self.assertLess(recovery.index("fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;"),
+                        recovery.index("g_campaignDealFillJournal.Record(fill)"))
+
 
 if __name__ == "__main__":
     unittest.main()
