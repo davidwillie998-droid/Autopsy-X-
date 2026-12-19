@@ -29,10 +29,11 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertLess(create, submit)
 
     def test_request_id_is_durable_and_recoverable(self):
-        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 4", self.journal)
+        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 5", self.journal)
         self.assertIn("(recordSchema>=2)?(uint)StringToInteger(f[18]):0", self.journal)
         self.assertIn("recordSchema==3 && fieldCount!=23", self.journal)
         self.assertIn("recordSchema==4 && fieldCount!=26", self.journal)
+        self.assertIn("recordSchema==5 && fieldCount!=31", self.journal)
         self.assertIn("uint     requestId;", self.journal)
         self.assertIn('WriteEvent(item,"REQUEST")', self.journal)
         self.assertIn("FindByRequestId(const uint requestId", self.journal)
@@ -91,6 +92,37 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("AttachRequestId(const string symbol", self.registry)
         self.assertIn("FindByRequestId(const uint requestId", self.registry)
         self.assertIn("m_journals[i].FindByRequestId(requestId,candidate)", self.registry)
+
+    def test_schema_four_intent_logs_remain_readable_after_benchmark_upgrade(self):
+        self.assertIn("fileHeader!=Header(4)", self.journal)
+        self.assertIn("recordSchema==4 && fieldCount!=26", self.journal)
+        self.assertIn('(recordSchema>=5)?StringToDouble(f[25]):0.0', self.journal)
+        self.assertIn('(recordSchema>=5)?StringToInteger(f[28]):0', self.journal)
+
+    def test_pre_send_benchmark_is_durable_in_the_intent_record(self):
+        record = self.journal.split("struct SAxCampaignIntent", 1)[1].split("};", 1)[0]
+        for field in ("benchmarkBid", "benchmarkAsk", "benchmarkPoint",
+                      "benchmarkTimeMsc", "benchmarkExecutablePrice"):
+            self.assertIn(field, record)
+        self.assertIn('WriteEvent(item,"BENCHMARK")', self.journal)
+        self.assertIn('eventType=="BENCHMARK"', self.journal)
+        self.assertIn("AttachExecutionBenchmark(const string symbol", self.registry)
+
+    def test_async_dispatch_persists_executable_side_quote_before_order_send(self):
+        engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionEngine.mqh").read_text(encoding="utf-8")
+        benchmark = engine.index("intentRegistry.AttachExecutionBenchmark(")
+        send = engine.index("OrderSendAsync(request,result)")
+        self.assertLess(benchmark, send)
+        self.assertIn('request.price=(dir==AX_DIR_BUY)?quote.ask:quote.bid;', engine)
+        self.assertIn("quote.time_msc<=0", engine)
+        self.assertIn("ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT", engine)
+        self.assertIn("request.price));", engine[benchmark:send])
+
+    def test_benchmark_is_single_assignment_and_side_correct(self):
+        self.assertIn('double expectedExecutable=(item.direction=="BUY")?ask:bid;', self.journal)
+        self.assertIn("MathAbs(executablePrice-expectedExecutable)>point*0.5", self.journal)
+        self.assertIn("old.benchmarkTimeMsc!=0", self.journal)
+        self.assertIn("item.benchmarkTimeMsc<=0", self.journal)
 
     def test_async_adapter_is_explicit_and_does_not_change_legacy_sync_mode(self):
         engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionEngine.mqh").read_text(encoding="utf-8")
