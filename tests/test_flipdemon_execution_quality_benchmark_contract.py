@@ -48,6 +48,35 @@ class ExecutionQualityBenchmarkContractTests(unittest.TestCase):
         self.assertIn("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]", self.ea)
         self.assertIn("AxObservePortfolioSpreadCosts();", self.ea)
 
+    def test_portfolio_exit_benchmark_is_persisted_before_exact_ticket_close(self):
+        capture = self.ea.split("bool AxCapturePortfolioExitBenchmark(", 1)[1].split(
+            "bool AxRecordPortfolioExitCalibration(", 1
+        )[0]
+        close = self.ea.split(
+            "bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)\n  {", 1
+        )[1].split("// Enforce each hedging leg", 1)[0]
+        self.assertIn("GlobalVariableSet(bidKey,quote.bid)", capture)
+        self.assertIn("GlobalVariableSet(askKey,quote.ask)", capture)
+        self.assertIn("GlobalVariableSet(pointKey,point)", capture)
+        self.assertIn("GlobalVariableSet(timeKey,(double)quote.time_msc)", capture)
+        self.assertIn("GlobalVariablesFlush();", capture)
+        self.assertLess(close.index("AxCapturePortfolioExitBenchmark(live)"),
+                        close.index("g_exec.ClosePositionByTicket("))
+
+    def test_portfolio_exit_calibration_uses_exact_confirmed_final_deal(self):
+        resolve = self.ea.split("bool AxRecordPortfolioExitCalibration(", 1)[1].split(
+            "bool AxFinalizeHedgingFullClose(", 1
+        )[0]
+        self.assertIn("HistoryDealSelect(closed.finalDealTicket)", resolve)
+        self.assertIn("DEAL_POSITION_ID", resolve)
+        self.assertIn("DEAL_SYMBOL", resolve)
+        self.assertIn("DEAL_MAGIC", resolve)
+        self.assertIn("DEAL_ENTRY_OUT", resolve)
+        self.assertIn("DEAL_TYPE", resolve)
+        self.assertIn("brokerClosePrice", resolve)
+        self.assertIn("AxObservePortfolioExitSlippage(closed.symbol", resolve)
+        self.assertIn("AxRecordPortfolioExitCalibration(verified)", self.ea)
+
     def test_fill_quality_call_uses_broker_confirmed_deal_ticket(self):
         self.assertIn(
             "AxRegisterFillQuality(g_posState.entrySlippagePts,fillLatencyMs,g_posState.entryDealId);",
