@@ -3970,9 +3970,12 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs,
             Print("FLIPDEMON EXECUTION JOURNAL WARNING: persistence lost; telemetry disabled, trading decisions unchanged.");
         }
      }
-   else if(confirmedDealTicket>0 && InpVerboseLogging)
+   else if(!haveBenchmark && confirmedDealTicket>0 && InpVerboseLogging)
       PrintFormat("FLIPDEMON EXECUTION CALIBRATION: deal=%I64u excluded, no exact symbol-matched dispatch benchmark.",
                   confirmedDealTicket);
+   else if(haveBenchmark && confirmedFill.symbol!=_Symbol && InpVerboseLogging)
+      PrintFormat("FLIPDEMON EXECUTION CALIBRATION: off-chart deal=%I64u admitted to %s stream; chart-context journal intentionally skipped.",
+                  confirmedDealTicket,confirmedFill.symbol);
 
    bool poor = !g_risk.SlippageAcceptable(slippagePts) || (latencyMs>InpMaxFillLatencyMs);
    if(poor)
