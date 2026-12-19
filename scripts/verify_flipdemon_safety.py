@@ -1257,5 +1257,14 @@ require('state.portfolio' in DASHBOARD_SOURCE
         and 'portfolio.publishedAtMs' in DASHBOARD_SOURCE,
         "dashboard renders broker-confirmed positions and exposes snapshot freshness")
 
+PORTFOLIO_TELEMETRY_TEST = ROOT / "server/test/portfolio-telemetry.test.js"
+require(PORTFOLIO_TELEMETRY_TEST.is_file(), "portfolio telemetry HTTP integration test exists")
+PORTFOLIO_TELEMETRY_TEST_SOURCE = PORTFOLIO_TELEMETRY_TEST.read_text(encoding="utf-8")
+require("18446744073709551614" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "positionIdentifier" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "unauthenticated.status, 401" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "staleResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "duplicateResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
+        "portfolio telemetry HTTP tests cover auth, stale snapshots, duplicate identifiers and full-width broker tickets")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
