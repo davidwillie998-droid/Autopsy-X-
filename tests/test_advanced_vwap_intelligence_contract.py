@@ -72,6 +72,24 @@ class AdvancedVWAPContractTests(unittest.TestCase):
         ):
             self.assertIn(field, EA)
 
+    def test_live_portfolio_entries_use_fresh_symbol_owned_base_and_advanced_vwap(self):
+        entry = EA.split("bool AxExecutePortfolioOpportunity(", 1)[1].split(
+            "void OnTimer(void)", 1
+        )[0]
+        self.assertIn("g_multiSymbolVwap.Read(symbol,InpRegimeTimeframe", entry)
+        self.assertIn("g_multiSymbolAdvancedVwap.Read(symbol,symbolAdvancedVwap)", entry)
+        self.assertIn("symbolAdvancedVwap.barTime!=vwapBarTime", entry)
+        self.assertIn('symbolAdvancedVwap.regime=="EXTENDED"', entry)
+        self.assertIn("strongVwapConflict", entry)
+        self.assertIn("vwapConfluenceAligned", entry)
+        self.assertIn("g_opportunityRiskAllocator.Calculate(allocationScore", entry)
+
+    def test_portfolio_advanced_vwap_refreshes_from_timer_without_chart_ticks(self):
+        timer = EA.split("void OnTimer(void)", 1)[1].split(
+            "void OnTradeTransaction(", 1
+        )[0]
+        self.assertIn("g_multiSymbolAdvancedVwap.UpdateAll()", timer)
+
     def test_score_contribution_remains_bounded_and_macro_direction_gated(self):
         self.assertIn("AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0)", EA)
         self.assertIn("MathAbs((double)signedConfluence)/10.0", EA)
