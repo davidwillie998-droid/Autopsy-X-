@@ -1394,4 +1394,16 @@ require("AxEstimatePortfolioExecutionStress(" in ea
 require("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]" in ea,
         "spread samples are admitted once per distinct broker tick, preventing timer polling from fabricating sample depth")
 
+
+require("AxCapturePortfolioExitBenchmark(live)" in ea
+        and "GlobalVariablesFlush();" in ea
+        and "AxRecordPortfolioExitCalibration(verified)" in ea,
+        "portfolio exit benchmark is persisted before full-close submission and reconciled after broker-confirmed liquidation")
+require("HistoryDealSelect(closed.finalDealTicket)" in ea
+        and "DEAL_POSITION_ID" in ea
+        and "DEAL_MAGIC" in ea
+        and "brokerClosePrice" in ea
+        and "AxObservePortfolioExitSlippage(closed.symbol" in ea,
+        "per-symbol exit calibration uses the exact final broker deal and its own symbol-bound stream")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
