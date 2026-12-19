@@ -424,7 +424,7 @@ public:
 
       m_read.bandVwap=m_read.mtfExecutionVwap;
       double atr=CalculateATRFromRates(rates,copied,14);
-      if(atr>0.0)
+      if(atr>0.0 && m_read.bandVwap>0.0)
         {
          m_read.priceDistanceAtr=(rates[0].close-m_read.bandVwap)/atr;
          double olderVwap=WindowVWAP(rates,5,m_historyBars);
@@ -488,6 +488,126 @@ private:
      {
       return(m_historyBars+m_movingVwapPeriod);
      }
+  };
+
+// Portfolio-wide advanced VWAP registry. Each symbol owns its own swing
+// anchors, MTF history and closed-bar cache. One symbol's missing history
+// never substitutes another symbol's price, ATR or volume observations.
+class CMultiSymbolAdvancedVWAPRegistry
+  {
+private:
+   CAdvancedVWAPIntelligence m_engines[];
+   string m_symbols[];
+   int m_count;
+   bool m_ready;
+   string m_failureReason;
+
+   int FindSymbol(const string symbol) const
+     {
+      for(int i=0;i<m_count;i++)
+         if(m_symbols[i]==symbol) return(i);
+      return(-1);
+     }
+
+public:
+                     CMultiSymbolAdvancedVWAPRegistry(void)
+     {
+      m_count=0;
+      m_ready=false;
+      m_failureReason="NOT_INITIALIZED";
+     }
+
+   void Release(void)
+     {
+      ArrayResize(m_engines,0);
+      ArrayResize(m_symbols,0);
+      m_count=0;
+      m_ready=false;
+      m_failureReason="RELEASED";
+     }
+
+   bool Init(const string csvSymbols,const ENUM_TIMEFRAMES executionTf,
+             const ENUM_TIMEFRAMES confirmationTf,const ENUM_TIMEFRAMES macroTf,
+             const int historyBars=240,const int swingLeft=3,
+             const int swingRight=3,const int movingVwapPeriod=10,
+             const int emaPeriod=20,const double bandDeviation=1.0)
+     {
+      Release();
+      string tokens[];
+      ushort separator=StringGetCharacter(",",0);
+      int tokenCount=StringSplit(csvSymbols,separator,tokens);
+      if(tokenCount<=0)
+        {
+         m_failureReason="EMPTY_ADVANCED_VWAP_SYMBOL_UNIVERSE";
+         return(false);
+        }
+      for(int token=0;token<tokenCount;token++)
+        {
+         string symbol=tokens[token];
+         StringTrimLeft(symbol);
+         StringTrimRight(symbol);
+         if(StringLen(symbol)==0 || FindSymbol(symbol)>=0)
+            continue;
+         if(!SymbolSelect(symbol,true))
+           {
+            m_failureReason=StringFormat("ADVANCED_VWAP_SYMBOL_SELECT_FAILED:%s",symbol);
+            Release();
+            m_failureReason=StringFormat("ADVANCED_VWAP_SYMBOL_SELECT_FAILED:%s",symbol);
+            return(false);
+           }
+         int next=m_count+1;
+         if(ArrayResize(m_engines,next)!=next || ArrayResize(m_symbols,next)!=next)
+           {
+            m_failureReason="ADVANCED_VWAP_REGISTRY_ALLOCATION_FAILED";
+            Release();
+            m_failureReason="ADVANCED_VWAP_REGISTRY_ALLOCATION_FAILED";
+            return(false);
+           }
+         if(!m_engines[m_count].Configure(symbol,executionTf,confirmationTf,
+                                           macroTf,historyBars,swingLeft,swingRight,
+                                           movingVwapPeriod,emaPeriod,bandDeviation))
+           {
+            m_failureReason=StringFormat("ADVANCED_VWAP_CONFIGURATION_FAILED:%s",symbol);
+            Release();
+            m_failureReason=StringFormat("ADVANCED_VWAP_CONFIGURATION_FAILED:%s",symbol);
+            return(false);
+           }
+         m_symbols[m_count]=symbol;
+         m_count++;
+        }
+      if(m_count<=0)
+        {
+         m_failureReason="NO_ADVANCED_VWAP_SYMBOL_CONTEXTS";
+         return(false);
+        }
+      m_ready=true;
+      m_failureReason="";
+      return(true);
+     }
+
+   bool UpdateAll(void)
+     {
+      if(!m_ready) return(false);
+      bool allReady=true;
+      for(int i=0;i<m_count;i++)
+         if(!m_engines[i].Update(false))
+            allReady=false;
+      return(allReady);
+     }
+
+   bool Read(const string symbol,SAxAdvancedVwapSnapshot &snapshot) const
+     {
+      int index=FindSymbol(symbol);
+      if(!m_ready || index<0)
+         return(false);
+      snapshot=m_engines[index].Read();
+      return(snapshot.available);
+     }
+
+   bool Contains(const string symbol) const { return(FindSymbol(symbol)>=0); }
+   int SymbolCount(void) const { return(m_count); }
+   bool IsReady(void) const { return(m_ready); }
+   string FailureReason(void) const { return(m_failureReason); }
   };
 
 #endif // AX_ADVANCED_VWAP_INTELLIGENCE_MQH
