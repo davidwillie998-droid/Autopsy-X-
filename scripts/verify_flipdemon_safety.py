@@ -1375,6 +1375,8 @@ require("pollInFlight" in DASHBOARD_SOURCE
         and "if(!bridge.connected || bridge.pollInFlight) return;" in DASHBOARD_SOURCE
         and "if(bridge!==activeBridge || !activeBridge.connected) return;" in DASHBOARD_SOURCE,
         "dashboard prevents overlapping polls and ignores responses from stale bridge sessions")
+require('"receivedAtMs":0' not in IQ200_SOURCE,
+        "EA does not fabricate a bridge receipt timestamp before server ingestion")
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
