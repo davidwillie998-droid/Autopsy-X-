@@ -1257,7 +1257,7 @@ require('state.portfolio' in DASHBOARD_SOURCE
         and 'portfolio.publishedAtMs' in DASHBOARD_SOURCE,
         "dashboard renders broker-confirmed positions and exposes snapshot freshness")
 
-PORTFOLIO_TELEMETRY_TEST = ROOT / "server/test/portfolio-telemetry.test.js"
+PORTFOLIO_TELEMETRY_TEST = ROOT / "server/test/bridge-auth.test.js"
 require(PORTFOLIO_TELEMETRY_TEST.is_file(), "portfolio telemetry HTTP integration test exists")
 PORTFOLIO_TELEMETRY_TEST_SOURCE = PORTFOLIO_TELEMETRY_TEST.read_text(encoding="utf-8")
 require("18446744073709551614" in PORTFOLIO_TELEMETRY_TEST_SOURCE
@@ -1279,7 +1279,7 @@ require("app.use(express.json({ limit: '1mb' }))" in SERVER_SOURCE
         and "positions.length > 500" not in SERVER_SOURCE,
         "portfolio telemetry has a payload-size guard without an arbitrary open-position count cap")
 require("new URL('../server.js', import.meta.url)" in PORTFOLIO_TELEMETRY_TEST_SOURCE
-        and "async function startBridge(key)" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "async function startBridge({" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "stdio: ['ignore', 'pipe', 'pipe']" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
         "portfolio integration harness uses the repository's established child-server lifecycle and captures startup diagnostics")
 require('CMultiSymbolPositionStateRegistry &positionRegistry' in TELEMETRY_SOURCE
