@@ -1092,7 +1092,7 @@
             <span class="exec-mode-label">EXECUTION MODE</span>
             <div class="exec-mode-buttons">
               <button type="button" class="exec-mode-btn active" id="execModePaperBtn" onclick="setExecutionMode('PAPER')">PAPER — safe</button>
-              <button type="button" class="exec-mode-btn" id="execModeLiveBtn" onclick="setExecutionMode('LIVE')">LIVE — real orders</button>
+              <button type="button" class="exec-mode-btn" id="execModeLiveBtn" disabled title="Live execution is controlled exclusively by FlipDemon Extreme in MT5">LIVE — EA CONTROLLED</button>
             </div>
           </div>
           <div class="order-warning">This places a real order on the connected account. Verify symbol, side, volume, stop, and targets before sending. There is no undo.</div>
@@ -1661,6 +1661,7 @@ async function connectBridge(){
   errEl.classList.remove('active');
 
   if(!url){ showBridgeError('Bridge server URL is required.'); return; }
+  if(!key){ showBridgeError('A bridge key is required. Public unauthenticated access is disabled.'); return; }
 
   btn.disabled=true;
   setBridgeStatus('connecting','CONNECTING');
@@ -1669,6 +1670,7 @@ async function connectBridge(){
     const healthRes=await fetch(url+'/health');
     if(!healthRes.ok) throw new Error('Health check failed with status '+healthRes.status);
     const health=await healthRes.json();
+    if(health.bridgeAuthReady===false) throw new Error('Bridge authentication is not configured on the server.');
 
     bridge.url=url;
     bridge.key=key;
@@ -1854,9 +1856,13 @@ let executionMode='PAPER';
 let paperTradeLog=[];
 
 function setExecutionMode(mode){
-  executionMode=mode;
-  document.getElementById('execModePaperBtn').classList.toggle('active', mode==='PAPER');
-  document.getElementById('execModeLiveBtn').classList.toggle('active', mode==='LIVE');
+  executionMode='PAPER';
+  document.getElementById('execModePaperBtn').classList.add('active');
+  document.getElementById('execModeLiveBtn').classList.remove('active');
+  if(mode==='LIVE'){
+    const errBox=document.getElementById('orderError');
+    if(errBox){errBox.textContent='Dashboard live orders are disabled. All live execution must pass through FlipDemon Extreme in MT5.';errBox.classList.add('active');}
+  }
 }
 
 function toggleSendButton(){
@@ -1866,64 +1872,12 @@ function toggleSendButton(){
 
 async function sendOrder(){
   const errBox=document.getElementById('orderError');
-  errBox.classList.remove('active');
-
-  if(!mt5.connected||!mt5.connection){
-    errBox.textContent='Not connected to MT5.';
-    errBox.classList.add('active');
-    return;
-  }
-
-  const symbol=document.getElementById('orderSymbol').value.trim().toUpperCase();
-  const side=document.getElementById('orderSide').value.trim().toUpperCase();
-  const volume=parseFloat(document.getElementById('orderVolume').value);
-  const slRaw=document.getElementById('orderSL').value.trim();
-  const tpRaw=document.getElementById('orderTP').value.trim();
-  const sl=slRaw?parseFloat(slRaw.replace(/,/g,'')):undefined;
-  const tp=tpRaw?parseFloat(tpRaw.replace(/,/g,'')):undefined;
-
-  if(!symbol||!volume||isNaN(volume)||(side!=='BUY'&&side!=='SELL')){
-    errBox.textContent='Symbol, side (BUY/SELL), and a valid volume are required.';
-    errBox.classList.add('active');
-    return;
-  }
-
-  const btn=document.getElementById('sendOrderBtn');
-
-  if(executionMode!=='LIVE'){
-    paperTradeLog.unshift({symbol, side, volume, sl, tp, time:new Date().toLocaleTimeString()});
-    errBox.style.color='var(--gold-bright)';
-    errBox.textContent='PAPER MODE — nothing was sent to MT5. Would have placed: '+side+' '+volume+' lots '+symbol+
-      (sl?' · SL '+sl:'')+(tp?' · TP '+tp:'')+'. Switch to LIVE to actually execute.';
-    errBox.classList.add('active');
-    document.getElementById('orderConfirm').value='';
-    toggleSendButton();
-    return;
-  }
-
-  btn.disabled=true;
-  btn.textContent='Sending...';
-
-  try{
-    const result = side==='BUY'
-      ? await mt5.connection.createMarketBuyOrder(symbol, volume, sl, tp)
-      : await mt5.connection.createMarketSellOrder(symbol, volume, sl, tp);
-    errBox.style.color='var(--emerald-bright)';
-    errBox.textContent='Order sent. Result: '+JSON.stringify(result);
-    errBox.classList.add('active');
-    document.getElementById('orderConfirm').value='';
-
-    const accountInfo=await mt5.connection.getAccountInformation();
-    const positions=await mt5.connection.getPositions();
-    renderMT5Account(accountInfo,positions);
-  }catch(err){
+  if(errBox){
     errBox.style.color='var(--oxblood-bright)';
-    errBox.textContent='Order failed: '+(err.message||String(err));
+    errBox.textContent='Dashboard-originated live orders are disabled. Submit and manage live trades exclusively through FlipDemon Extreme in MT5.';
     errBox.classList.add('active');
-  }finally{
-    btn.textContent='Send Order to MT5';
-    toggleSendButton();
   }
+  return;
 }
 
 window.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250); });
