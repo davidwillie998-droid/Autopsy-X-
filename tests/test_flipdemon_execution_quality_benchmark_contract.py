@@ -48,6 +48,17 @@ class ExecutionQualityBenchmarkContractTests(unittest.TestCase):
         self.assertIn("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]", self.ea)
         self.assertIn("AxObservePortfolioSpreadCosts();", self.ea)
 
+    def test_each_portfolio_symbol_has_durable_entry_exit_journal_and_restore_failure_blocks(self):
+        init = self.ea.split("bool AxInitPortfolioExecutionQualityJournals(", 1)[1].split(
+            "void AxObservePortfolioSpreadCosts(", 1
+        )[0]
+        self.assertIn("g_portfolioExecutionQualityJournals[i].Init(symbol,InpMagicNumber)", init)
+        self.assertIn("RestoreRecentSamples(", init)
+        self.assertIn("g_portfolioExecutionQualityJournalReady[i]=false;", init)
+        self.assertIn("if(!g_portfolioExecutionQualityJournalReady[i])", init)
+        self.assertIn("allReady=false;", init)
+        self.assertIn("AxInitPortfolioExecutionQualityJournals()", self.ea)
+
     def test_portfolio_exit_benchmark_is_persisted_before_exact_ticket_close(self):
         capture = self.ea.split("bool AxCapturePortfolioExitBenchmark(", 1)[1].split(
             "bool AxRecordPortfolioExitCalibration(", 1
