@@ -1431,7 +1431,8 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
    MqlTick exitBenchmarkTick;
    ZeroMemory(exitBenchmarkTick);
    bool exitBenchmarkValid=SymbolInfoTick(_Symbol,exitBenchmarkTick) &&
-                           exitBenchmarkTick.bid>0.0 && exitBenchmarkTick.ask>=exitBenchmarkTick.bid &&\n                           exitBenchmarkTick.time_msc>0;
+                           exitBenchmarkTick.bid>0.0 && exitBenchmarkTick.ask>=exitBenchmarkTick.bid &&
+                           exitBenchmarkTick.time_msc>0;
    double exitBenchmarkPrice=0.0;
    if(exitBenchmarkValid)
       exitBenchmarkPrice=(g_posState.dir==AX_DIR_BUY)?exitBenchmarkTick.bid:exitBenchmarkTick.ask;
