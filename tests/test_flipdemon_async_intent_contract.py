@@ -116,7 +116,7 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn('request.price=(dir==AX_DIR_BUY)?quote.ask:quote.bid;', engine)
         self.assertIn("quote.time_msc<=0", engine)
         self.assertIn("ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT", engine)
-        self.assertIn("request.price));", engine[benchmark:send])
+        self.assertIn("quote.time_msc,request.price))", engine[benchmark:send])
 
     def test_benchmark_is_single_assignment_and_side_correct(self):
         self.assertIn('double expectedExecutable=(item.direction=="BUY")?ask:bid;', self.journal)
