@@ -197,3 +197,31 @@ test('concurrent event batches serialize without losing acknowledged records', a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test('trade-event validation tolerates broker clock offsets but rejects implausible estimated future times', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flipdemon-trade-events-clock-'));
+  const journalPath = join(directory, 'trade-events.json');
+  let bridge;
+  try {
+    bridge = await startBridge(journalPath);
+    const send = async (record) => fetch(bridge.baseUrl + '/ingest/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': KEY },
+      body: JSON.stringify({ terminalId: 'MT5-terminal-clock', events: [record] }),
+    });
+    const brokerClock = await send(event(31, {
+      timeSource: 1,
+      eventTimeMsc: Date.now() + 2 * 60 * 60 * 1000,
+    }));
+    assert.equal(brokerClock.status, 200);
+    const estimatedClock = await send(event(32, {
+      timeSource: 2,
+      eventTimeMsc: Date.now() + 2 * 60 * 60 * 1000,
+    }));
+    assert.equal(estimatedClock.status, 400);
+  } finally {
+    if (bridge) await bridge.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
