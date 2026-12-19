@@ -208,7 +208,10 @@ public:
          long positionTime=(long)PositionGetInteger(POSITION_TIME);
          long openedAtMs=(long)(utcNow-(terminalNow-(datetime)positionTime))*1000;
          if(openedAtMs<=0 || openedAtMs>publishedAtMs)
-            continue;
+           {
+            m_lastError="TELEMETRY_POSITION_OPEN_TIME_INVALID:"+symbol;
+            return(false); // Never silently omit a broker-selected open position.
+           }
          long positionType=PositionGetInteger(POSITION_TYPE);
          int direction=(positionType==POSITION_TYPE_BUY)?1:0;
          ulong positionIdentifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
