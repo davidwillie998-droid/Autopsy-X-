@@ -32,8 +32,9 @@ class ExecutionQualityBenchmarkContractTests(unittest.TestCase):
         self.assertIn("FindByDealTicket(const ulong dealTicket", self.deal)
         fn = self.ea.split("void AxRegisterFillQuality(", 1)[1].split("bool poor =", 1)[0]
         self.assertIn("FindByDealTicket(confirmedDealTicket,confirmedFill)", fn)
+        self.assertIn("AxPortfolioSpreadCostIndex(confirmedFill.symbol)>=0", fn)
+        self.assertIn("AxObservePortfolioEntryFill(confirmedFill)", fn)
         self.assertIn("confirmedFill.symbol==_Symbol", fn)
-        self.assertIn("g_spreadCost.BoundSymbol()==confirmedFill.symbol", fn)
         self.assertNotIn("SymbolInfoTick", fn)
         self.assertNotIn("fillObservationTick", fn)
         self.assertIn("confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk", fn)
