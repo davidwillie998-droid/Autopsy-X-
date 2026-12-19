@@ -110,7 +110,7 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u", 
+      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u|%s|%s|%s|%I64d|%s", 
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
@@ -612,9 +612,6 @@ public:
            item.parentPositionIdentifier==0)) ||
          Find(item.intentId)>=0)
          return(false);
-      if(!WriteEvent(item,"PREPARE")) return(false);
-      int n=ArraySize(m_items);
-      if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
       SAxCampaignIntent prepared=item;
       prepared.benchmarkBid=0.0;
       prepared.benchmarkAsk=0.0;
@@ -624,6 +621,9 @@ public:
       prepared.requestId=0;
       prepared.requestRetcode=0;
       prepared.requestOrderTicket=0;
+      if(!WriteEvent(prepared,"PREPARE")) return(false);
+      int n=ArraySize(m_items);
+      if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
       m_items[n]=prepared;
       return(true);
      }
@@ -653,6 +653,9 @@ public:
          return(false);
       SAxCampaignIntent item=m_items[i];
       if(item.status!="PREPARED") return(false);
+      double expectedExecutable=(item.direction=="BUY")?ask:bid;
+      if(MathAbs(executablePrice-expectedExecutable)>point*0.5)
+         return(false);
       if(item.benchmarkTimeMsc>0)
          return(item.benchmarkBid==bid && item.benchmarkAsk==ask &&
                 item.benchmarkPoint==point && item.benchmarkTimeMsc==timeMsc &&
