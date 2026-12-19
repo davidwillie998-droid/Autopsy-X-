@@ -7398,7 +7398,10 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
-   if(InpEnableDashboardTelemetry && InpMacroBridgeUrl!="" && InpMacroBridgeKey!="")
+   if(InpEnableDashboardTelemetry &&
+      (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
+      Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
+   else if(InpEnableDashboardTelemetry && InpMacroBridgeUrl!="" && InpMacroBridgeKey!="")
      {
       g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
          InpMacroBridgeUrl,InpMacroBridgeKey,InpDashboardTelemetryTimeoutMs,
