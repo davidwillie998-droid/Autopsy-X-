@@ -110,7 +110,7 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u|%s|%s|%s|%I64d|%s", 
+       string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u|%s|%s|%s|%I64d|%s",
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
