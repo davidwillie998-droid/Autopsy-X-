@@ -151,6 +151,8 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn('(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint', self.ea)
         self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', self.ea)
         self.assertIn('f[1]=="1" && fieldCount!=13', journal)
+        self.assertIn("fileHeader!=Header() && fileHeader!=LegacyHeader()", journal)
+        self.assertIn("if(old.benchmarkTimeMsc==0) return(true);", journal)
         self.assertIn('f[1]=="2" && fieldCount!=20', journal)
 
     def test_all_confirmed_fill_paths_copy_benchmark_from_correlated_intent(self):
