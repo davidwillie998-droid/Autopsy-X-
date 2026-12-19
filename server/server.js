@@ -63,8 +63,12 @@ const state = {
 };
 
 function requireBridgeKey(req, res, next) {
-  if (!BRIDGE_KEY) return next(); // dev-mode fallback when no key is configured
-  if (req.get('x-bridge-key') !== BRIDGE_KEY) {
+  if (!BRIDGE_KEY) {
+    return res.status(503).json({ error: 'Bridge authentication is not configured. Protected endpoints remain unavailable.' });
+  }
+  const supplied = Buffer.from(req.get('x-bridge-key') || '');
+  const expected = Buffer.from(BRIDGE_KEY);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return res.status(401).json({ error: 'Invalid or missing x-bridge-key header.' });
   }
   next();
@@ -75,10 +79,8 @@ app.get('/health', (req, res) => {
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
-// NOTE: unauthenticated, same as the frontend's current fetch(url + '/state') call —
-// anyone who can reach this bridge can read live prices and account balance/equity.
-// Keep this bound to 127.0.0.1 unless you add auth here and to the frontend's poll call.
-app.get('/state', (req, res) => {
+// Account and quote snapshots are sensitive. Require the bridge key on every read.
+app.get('/state', requireBridgeKey, (req, res) => {
   const ages = Object.values(state.symbols).map((s) => Date.now() - (s.receivedAt || 0));
   const staleness_ms = ages.length ? Math.min(...ages) : null;
   res.json({ symbols: state.symbols, account: state.account, staleness_ms });
@@ -150,7 +152,7 @@ app.post('/risk/settle', requireRiskCoordinator, (req, res) => {
 
 // Proxies to Claude so the API key never reaches the browser.
 // Body: { system, prompt, useSearch }
-app.post('/analyze', analysisRateLimit, async (req, res) => {
+app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
   if (!ANTHROPIC_API_KEY) {
     return res.status(500).json({ error: 'Server has no ANTHROPIC_API_KEY configured.' });
   }
