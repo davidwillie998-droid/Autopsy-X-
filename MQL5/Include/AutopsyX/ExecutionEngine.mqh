@@ -254,6 +254,20 @@ public:
       request.type_time=ORDER_TIME_GTC;
       request.comment=comment;
 
+      // Persist the exact executable-side quote before the broker can receive
+      // this request. BUY execution is benchmarked against ask; SELL against bid.
+      // The opposite side and point size are retained for spread-aware analysis.
+      // A missing timestamp or failed durable append is a hard no-send condition.
+      double benchmarkPoint=SymbolInfoDouble(symbol,SYMBOL_POINT);
+      if(quote.time_msc<=0 || benchmarkPoint<=0.0 ||
+         !intentRegistry.AttachExecutionBenchmark(
+            symbol,intentId,quote.bid,quote.ask,benchmarkPoint,
+            quote.time_msc,request.price))
+        {
+         errorReason="ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT";
+         return(false);
+        }
+
       ResetLastError();
       bool queued=OrderSendAsync(request,result);
       int terminalError=GetLastError();
