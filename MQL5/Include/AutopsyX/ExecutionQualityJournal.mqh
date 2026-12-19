@@ -8,7 +8,7 @@
 
 #include "SpreadCostIntelligence.mqh"
 
-#define AX_EXEC_QUALITY_FIELDS 13
+#define AX_EXEC_QUALITY_FIELDS 14
 // Hard persistence ceiling. No destructive compaction until native MQL5
 // replacement semantics are validated; reaching this ceiling disables only
 // further journaling and leaves in-memory observations and trading unchanged.
@@ -78,7 +78,7 @@ private:
 
    string Header(void) const
      {
-      return("timestamp,symbol,magic,event,direction,bid,ask,spread_points,atr_points,regime,volatility_state,adverse_slippage_points,latency_ms");
+      return("timestamp,symbol,magic,event,direction,bid,ask,spread_points,atr_points,regime,volatility_state,adverse_slippage_points,latency_ms,benchmark_time_msc");
      }
 
    bool IsValidJournalRow(const string &fields[]) const
@@ -92,7 +92,7 @@ private:
          !IsNumericToken(fields[7],true) ||
          !IsNumericToken(fields[8],true) ||
          !IsNumericToken(fields[11],true) ||
-         !IsNumericToken(fields[12],false))
+         !IsNumericToken(fields[12],false) ||\n          !IsNumericToken(fields[13],false))
          return(false);
 
       double bid=StringToDouble(fields[5]);
@@ -101,7 +101,7 @@ private:
       double atr=StringToDouble(fields[8]);
       double adverse=StringToDouble(fields[11]);
       long stamp=StringToInteger(fields[0]);
-      long latency=StringToInteger(fields[12]);
+      long latency=StringToInteger(fields[12]);\n       long benchmarkTimeMsc=StringToInteger(fields[13]);
       int direction=(int)StringToInteger(fields[4]);
       return(stamp>0 &&
              fields[1]==SafeSymbol(m_symbol) &&
@@ -112,7 +112,7 @@ private:
              MathIsValidNumber(spread) && MathIsValidNumber(atr) &&
              MathIsValidNumber(adverse) &&
              bid>0.0 && ask>=bid && spread>=0.0 &&
-             atr>=0.0 && adverse>=0.0 && latency>=0);
+             atr>=0.0 && adverse>=0.0 && latency>=0 &&\n             benchmarkTimeMsc>0 && benchmarkTimeMsc<=stamp*1000);
      }
 
    bool RecoverTail(void)
@@ -189,7 +189,7 @@ public:
       m_needsLineBreak=false;
       m_rowsWritten=0;
       if(StringLen(symbol)==0 || magic==0) return(false);
-      m_fileName=StringFormat("AX_ExecutionQuality_%s_%I64u.csv",SafeSymbol(symbol),magic);
+      m_fileName=StringFormat("AX_ExecutionQuality_v2_%s_%I64u.csv",SafeSymbol(symbol),magic);
 
       int createHandle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(createHandle==INVALID_HANDLE) return(false);
@@ -227,7 +227,7 @@ public:
    bool Record(const datetime timestamp,const string eventType,const int direction,
                const double bid,const double ask,const double point,
                const double atrPoints,const int regime,const int volatilityState,
-               const double adverseSlippagePts,const int latencyMs)
+               const double adverseSlippagePts,const int latencyMs,\n                const long benchmarkTimeMsc)
      {
       if(!m_persistenceHealthy || m_handle==INVALID_HANDLE) return(false);
       if(timestamp<=0 || (eventType!="ENTRY" && eventType!="EXIT") ||
@@ -236,7 +236,7 @@ public:
          !MathIsValidNumber(point) || !MathIsValidNumber(atrPoints) ||
          !MathIsValidNumber(adverseSlippagePts) ||
          bid<=0.0 || ask<bid || point<=0.0 || atrPoints<0.0 ||
-         adverseSlippagePts<0.0 || latencyMs<0)
+         adverseSlippagePts<0.0 || latencyMs<0 ||\n          benchmarkTimeMsc<=0 || benchmarkTimeMsc>=(long)timestamp*1000+1000)
          return(false);
 
       double spreadPoints=(ask-bid)/point;
@@ -244,7 +244,7 @@ public:
       string payload=StringFormat("%I64d,%s,%I64u,%s,%d,%.10f,%.10f,%.3f,%.3f,%d,%d,%.3f,%d\r\n",
                                   (long)timestamp,SafeSymbol(m_symbol),m_magic,eventType,direction,
                                   bid,ask,spreadPoints,atrPoints,regime,volatilityState,
-                                  adverseSlippagePts,latencyMs);
+                                  adverseSlippagePts,latencyMs,benchmarkTimeMsc);
       if(m_needsLineBreak) payload="\r\n"+payload;
       if(!FileSeek(m_handle,0,SEEK_END))
         {
