@@ -1380,3 +1380,16 @@ require('"receivedAtMs":0' not in IQ200_SOURCE,
 
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
+require("CSpreadCostIntelligence g_portfolioSpreadCostStreams[]" in ea
+        and "AxInitPortfolioSpreadCostRegistry(portfolioSymbols)" in ea
+        and "AxObservePortfolioSpreadCosts();" in ea,
+        "portfolio execution calibration owns independently symbol-bound spread streams fed by unique broker ticks")
+require("AxObservePortfolioEntryFill(confirmedFill)" in ea
+        and "confirmedFill.symbol==_Symbol" in ea
+        and "AxPortfolioSpreadCostIndex(confirmedFill.symbol)>=0" in ea,
+        "confirmed entry fills train only their exact registered symbol stream; chart-only context remains isolated")
+require("AxEstimatePortfolioExecutionStress(" in ea
+        and "SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE" not in ea,
+        "portfolio stress estimation uses the candidate symbol's own execution evidence rather than chart-symbol data")
+require("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]" in ea,
+        "spread samples are admitted once per distinct broker tick, preventing timer polling from fabricating sample depth")
