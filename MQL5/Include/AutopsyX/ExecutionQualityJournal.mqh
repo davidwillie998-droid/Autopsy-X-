@@ -92,7 +92,8 @@ private:
          !IsNumericToken(fields[7],true) ||
          !IsNumericToken(fields[8],true) ||
          !IsNumericToken(fields[11],true) ||
-         !IsNumericToken(fields[12],false) ||\n          !IsNumericToken(fields[13],false))
+         !IsNumericToken(fields[12],false) ||
+          !IsNumericToken(fields[13],false))
          return(false);
 
       double bid=StringToDouble(fields[5]);
