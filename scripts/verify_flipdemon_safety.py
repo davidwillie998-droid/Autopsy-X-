@@ -1356,5 +1356,16 @@ require("concurrent event batches serialize" in TRADE_EVENT_TEST_SOURCE
         and "Promise.all([send(11), send(12)])" in TRADE_EVENT_TEST_SOURCE,
         "trade-event integration tests exercise concurrent writer serialization")
 
+require(c.count('MQL5_ROOT = ROOT / "MQL5"') == 1,
+        "static audit declares the MQL5 source root exactly once")
+require("await file.sync()" in SERVER_SOURCE
+        and "await rename(temporaryPath, TRADE_EVENT_JOURNAL_PATH)" in SERVER_SOURCE
+        and "await directory.sync()" in SERVER_SOURCE,
+        "trade-event journal flushes file contents and directory metadata before acknowledgement")
+require("pollInFlight" in DASHBOARD_SOURCE
+        and "if(!bridge.connected || bridge.pollInFlight) return;" in DASHBOARD_SOURCE
+        and "if(bridge!==activeBridge || !activeBridge.connected) return;" in DASHBOARD_SOURCE,
+        "dashboard prevents overlapping polls and ignores responses from stale bridge sessions")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
