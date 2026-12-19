@@ -18,7 +18,7 @@ class PortfolioCampaignIntentTests(unittest.TestCase):
         self.assertIn('m_journals[index].BindOrder(intentId,orderTicket)', REGISTRY)
 
     def test_intent_journal_requires_prepared_record_and_exact_broker_binding(self):
-        self.assertIn('WriteEvent(item,"PREPARE")', JOURNAL)
+        self.assertIn('WriteEvent(prepared,"PREPARE")', JOURNAL)
         self.assertIn('WriteEvent(item,"BIND")', JOURNAL)
         self.assertIn('ORDER_COMMENT', JOURNAL)
         self.assertIn('ORDER_MAGIC', JOURNAL)
