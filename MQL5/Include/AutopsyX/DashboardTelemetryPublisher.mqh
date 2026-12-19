@@ -9,6 +9,7 @@
 
 #include <AutopsyX/MultiSymbolPortfolioContext.mqh>
 #include <AutopsyX/MultiSymbolPositionStateRegistry.mqh>
+#include <AutopsyX/IQ200Telemetry.mqh>
 
 class CDashboardTelemetryPublisher
   {
@@ -89,6 +90,59 @@ private:
       rows[count]=row;
       knownSymbols[count]=normalized;
       return(true);
+     }
+
+   bool PostEvents(const string payload)
+     {
+      if(!m_ready) return(false);
+      char requestData[];
+      int byteCount=StringToCharArray(payload,requestData,0,WHOLE_ARRAY,CP_UTF8);
+      if(byteCount<=1 || ArrayResize(requestData,byteCount-1)!=byteCount-1)
+        {
+         m_lastError="TRADE_EVENT_REQUEST_ENCODING_FAILED";
+         return(false);
+        }
+      char responseData[];
+      string responseHeaders="";
+      string headers="Content-Type: application/json\r\n"+
+                     "Accept: application/json\r\n"+
+                     "x-bridge-key: "+m_bridgeKey+"\r\n";
+      ResetLastError();
+      int status=WebRequest("POST",m_baseUrl+"/ingest/events",headers,
+                            m_timeoutMs,requestData,responseData,responseHeaders);
+      if(status<200 || status>=300)
+        {
+         m_lastError=StringFormat("TRADE_EVENT_HTTP_%d_TERMINAL_ERROR_%d",
+                                  status,GetLastError());
+         return(false);
+        }
+      string response=CharArrayToString(responseData,0,WHOLE_ARRAY,CP_UTF8);
+      if(StringFind(response,"\"ok\":true")<0)
+        {
+         m_lastError="TRADE_EVENT_BRIDGE_ACK_INVALID";
+         return(false);
+        }
+      m_lastError="TRADE_EVENTS_ACKNOWLEDGED";
+      return(true);
+     }
+
+   string TerminalIdentity(void) const
+     {
+      string terminalPath=TerminalInfoString(TERMINAL_DATA_PATH);
+      uint terminalHash=2166136261;
+      for(int pathIndex=0;pathIndex<StringLen(terminalPath);pathIndex++)
+         terminalHash=(terminalHash ^ (uint)StringGetCharacter(terminalPath,pathIndex))*16777619;
+      return(StringFormat("MT5-%08X-%I64d",terminalHash,
+                          (long)AccountInfoInteger(ACCOUNT_LOGIN)));
+     }
+
+   string EventCursorKey(const string terminalId,const string journalName) const
+     {
+      string source=terminalId+"|"+journalName;
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(source);i++)
+         hash=(hash ^ (uint)StringGetCharacter(source,i))*16777619;
+      return(StringFormat("AXIQ200_ACK_%08X",hash));
      }
 
    bool Post(const string payload)
@@ -313,6 +367,52 @@ public:
          "\"positions\":"+positionsJson+"}";
       if(!Post(payload)) return(false);
       m_lastPublishMs=nowTick;
+      return(true);
+     }
+
+   // Publish only rows already flushed to the durable IQ200 CSV journal.
+   // The terminal global-variable cursor advances after a positive bridge ACK.
+   // A crash between server commit and cursor flush causes safe duplicate replay.
+   bool PublishEvents(CAxIQ200Telemetry &journal)
+     {
+      if(!m_ready || !journal.IsHealthy()) return(false);
+      string terminalId=TerminalIdentity();
+      string cursorKey=EventCursorKey(terminalId,journal.FileName());
+      ulong cursor=0;
+      if(GlobalVariableCheck(cursorKey))
+        {
+         double stored=GlobalVariableGet(cursorKey);
+         if(!MathIsValidNumber(stored) || stored<0.0 || stored>9007199254740991.0)
+           {
+            m_lastError="TRADE_EVENT_CURSOR_INVALID";
+            return(false);
+           }
+         cursor=(ulong)stored;
+        }
+      string payload="";
+      int rowsRead=0;
+      ulong nextCursor=cursor;
+      if(!journal.BuildDashboardBatch(terminalId,cursor,128,payload,rowsRead,nextCursor))
+        {
+         m_lastError="TRADE_EVENT_JOURNAL_READ_FAILED";
+         return(false);
+        }
+      if(rowsRead<=0) return(true);
+      if(!PostEvents(payload)) return(false);
+      datetime cursorWrite=GlobalVariableSet(cursorKey,(double)nextCursor);
+      if(cursorWrite==0)
+        {
+         m_lastError="TRADE_EVENT_CURSOR_PERSIST_FAILED";
+         return(false);
+        }
+      GlobalVariablesFlush();
+      if(!GlobalVariableCheck(cursorKey) ||
+         (ulong)GlobalVariableGet(cursorKey)!=nextCursor)
+        {
+         m_lastError="TRADE_EVENT_CURSOR_VERIFY_FAILED";
+         return(false);
+        }
+      m_lastError=StringFormat("TRADE_EVENTS_ACKNOWLEDGED:%d",rowsRead);
       return(true);
      }
 
