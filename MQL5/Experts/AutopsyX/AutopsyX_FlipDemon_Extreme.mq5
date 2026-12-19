@@ -2545,10 +2545,24 @@ bool AxRecordPortfolioExitCalibration(const SAxFullCloseLedgerRecord &closed)
       !MathIsValidNumber(point) || !MathIsValidNumber(timeMsc) ||
       bid<=0.0 || ask<bid || point<=0.0 || timeMsc<=0.0)
       return(false);
+   // Use the exact final broker deal, not the campaign's weighted average,
+   // which may include earlier externally reduced volume.
+   if(!HistoryDealSelect(closed.finalDealTicket) ||
+      (ulong)HistoryDealGetInteger(closed.finalDealTicket,DEAL_POSITION_ID)!=closed.positionIdentifier ||
+      HistoryDealGetString(closed.finalDealTicket,DEAL_SYMBOL)!=closed.symbol ||
+      (ulong)HistoryDealGetInteger(closed.finalDealTicket,DEAL_MAGIC)!=closed.magic ||
+      HistoryDealGetInteger(closed.finalDealTicket,DEAL_ENTRY)!=DEAL_ENTRY_OUT)
+      return(false);
+   long expectedCloseType=(closed.direction==AX_DIR_BUY)?DEAL_TYPE_SELL:DEAL_TYPE_BUY;
+   if(HistoryDealGetInteger(closed.finalDealTicket,DEAL_TYPE)!=expectedCloseType)
+      return(false);
+   double brokerClosePrice=HistoryDealGetDouble(closed.finalDealTicket,DEAL_PRICE);
+   if(!MathIsValidNumber(brokerClosePrice) || brokerClosePrice<=0.0)
+      return(false);
    double executable=(closed.direction==AX_DIR_BUY)?bid:ask;
    double adverseSlippagePts=(closed.direction==AX_DIR_BUY)
-      ?MathMax(0.0,(executable-closed.weightedClosePrice)/point)
-      :MathMax(0.0,(closed.weightedClosePrice-executable)/point);
+      ?MathMax(0.0,(executable-brokerClosePrice)/point)
+      :MathMax(0.0,(brokerClosePrice-executable)/point);
    if(!MathIsValidNumber(adverseSlippagePts) ||
       !AxObservePortfolioExitSlippage(closed.symbol,adverseSlippagePts,closed.closeTime))
       return(false);
