@@ -3809,31 +3809,51 @@ void AxApplyH4BreakoutBonus(SAxScore &score)
 //--- exercises this path meaningfully; on a live account, repeated poor fills are a real signal
 //--- that current broker/network conditions aren't fit for this strategy right now, and the EA
 //--- protects capital by killing itself rather than continuing to trade through it.
-void AxRegisterFillQuality(const double slippagePts,const int latencyMs)
+void AxRegisterFillQuality(const double slippagePts,const int latencyMs,
+                            const ulong confirmedDealTicket)
   {
    g_sumSlippagePts += slippagePts;
    g_sumLatencyMs   += latencyMs;
    g_fillCount++;
-   // This function is called only after exact broker fill confirmation.
-   g_spreadCost.ObserveFillSlippage(slippagePts,TimeCurrent());
-   if(g_executionQualityJournalReady)
+
+   // Calibration requires the exact deal's persisted dispatch-time benchmark.
+   // A post-fill quote is not an execution benchmark and must never train the
+   // stream, especially when a deal belongs to an off-chart broker symbol.
+   SAxCampaignDealFill confirmedFill;
+   bool haveBenchmark=(g_campaignDealFillJournal.IsReady() &&
+      g_campaignDealFillJournal.FindByDealTicket(confirmedDealTicket,confirmedFill) &&
+      confirmedFill.symbol==_Symbol &&
+      confirmedFill.benchmarkTimeMsc>0 &&
+      confirmedFill.benchmarkPoint>0.0 &&
+      MathIsValidNumber(confirmedFill.adverseSlippagePoints) &&
+      confirmedFill.adverseSlippagePoints>=0.0 &&
+      g_spreadCost.BoundSymbol()==confirmedFill.symbol);
+   if(haveBenchmark)
      {
-      MqlTick fillObservationTick;
-      ZeroMemory(fillObservationTick);
-      if(SymbolInfoTick(_Symbol,fillObservationTick) && g_md.Point()>0.0)
+      datetime benchmarkAt=(datetime)(confirmedFill.benchmarkTimeMsc/1000);
+      if(!g_spreadCost.ObserveFillSlippage(
+            confirmedFill.adverseSlippagePoints,benchmarkAt))
+         haveBenchmark=false;
+     }
+
+   if(haveBenchmark && g_executionQualityJournalReady)
+     {
+      double fillAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
+                           ?g_volatility.CurrentAtr()/g_md.Point():0.0;
+      if(!g_executionQualityJournal.Record(
+            (datetime)(confirmedFill.timeMsc/1000),"ENTRY",(int)g_posState.dir,
+            confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk,
+            confirmedFill.benchmarkPoint,fillAtrPoints,(int)g_regime.Regime(),
+            (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs))
         {
-         double fillAtrPoints=(g_volatilityReady)?g_volatility.CurrentAtr()/g_md.Point():0.0;
-         if(!g_executionQualityJournal.Record(TimeCurrent(),"ENTRY",(int)g_posState.dir,
-                                              fillObservationTick.bid,fillObservationTick.ask,
-                                              g_md.Point(),fillAtrPoints,(int)g_regime.Regime(),
-                                              (int)g_volatility.State(),slippagePts,latencyMs))
-           {
-            g_executionQualityJournalReady=g_executionQualityJournal.IsPersisting();
-            if(!g_executionQualityJournalReady)
-               Print("FLIPDEMON EXECUTION JOURNAL WARNING: persistence lost; telemetry disabled, trading decisions unchanged.");
-           }
+         g_executionQualityJournalReady=g_executionQualityJournal.IsPersisting();
+         if(!g_executionQualityJournalReady)
+            Print("FLIPDEMON EXECUTION JOURNAL WARNING: persistence lost; telemetry disabled, trading decisions unchanged.");
         }
      }
+   else if(confirmedDealTicket>0 && InpVerboseLogging)
+      PrintFormat("FLIPDEMON EXECUTION CALIBRATION: deal=%I64u excluded, no exact symbol-matched dispatch benchmark.",
+                  confirmedDealTicket);
 
    bool poor = !g_risk.SlippageAcceptable(slippagePts) || (latencyMs>InpMaxFillLatencyMs);
    if(poor)
@@ -5225,7 +5245,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       PrintFormat("FLIPDEMON POSITION STATE ERROR: confirmed fill ticket=%I64u has no verified durable per-position state; existing broker protection retained and new entries blocked.",
                   g_posState.ticket);
      }
-   AxRegisterFillQuality(g_posState.entrySlippagePts,fillLatencyMs);
+   AxRegisterFillQuality(g_posState.entrySlippagePts,fillLatencyMs,g_posState.entryDealId);
 
    // Reconcile the broker-confirmed fill, not the requested size or pre-trade estimate.
    // This catches market fills beyond the configured deviation and any concurrent account
