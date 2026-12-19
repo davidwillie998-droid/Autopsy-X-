@@ -10,7 +10,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MQL5_ROOT = ROOT / "MQL5"
-require(MQL5_ROOT == ROOT / "MQL5", "MQL5 source root is declared once and resolves to the repository")
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 DEFS = ROOT / "MQL5/Include/AutopsyX/Defs.mqh"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
@@ -35,6 +34,8 @@ def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
     print(f"PASS: {message}")
+
+require(MQL5_ROOT == ROOT / "MQL5", "MQL5 source root is declared once and resolves to the repository")
 
 for path in (EA, DEFS, RISK, EXEC, MULTI_EXEC, PAPER_EXEC, MULTI_RISK, RECOVERY, VIRTUAL_EXIT, PYRAMID, PYRAMID_CAMPAIGN, DISTRIBUTED, REGIME, README, HYBRID, SURVIVAL):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
