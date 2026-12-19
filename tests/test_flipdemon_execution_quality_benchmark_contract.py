@@ -40,6 +40,14 @@ class ExecutionQualityBenchmarkContractTests(unittest.TestCase):
         self.assertIn("confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk", fn)
         self.assertIn("confirmedFill.benchmarkTimeMsc", fn)
 
+    def test_portfolio_execution_calibration_is_symbol_scoped(self):
+        self.assertIn("CSpreadCostIntelligence g_portfolioSpreadCostStreams[]", self.ea)
+        self.assertIn("AxInitPortfolioSpreadCostRegistry(portfolioSymbols)", self.ea)
+        self.assertIn("AxEstimatePortfolioExecutionStress(", self.ea)
+        self.assertIn("g_portfolioSpreadCostStreams[index]", self.ea)
+        self.assertIn("quote.time_msc<=g_portfolioSpreadLastTickMsc[i]", self.ea)
+        self.assertIn("AxObservePortfolioSpreadCosts();", self.ea)
+
     def test_fill_quality_call_uses_broker_confirmed_deal_ticket(self):
         self.assertIn(
             "AxRegisterFillQuality(g_posState.entrySlippagePts,fillLatencyMs,g_posState.entryDealId);",
