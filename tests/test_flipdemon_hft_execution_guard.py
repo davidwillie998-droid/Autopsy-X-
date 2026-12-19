@@ -61,7 +61,8 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertIn("FindByDealTicket(confirmedDealTicket,confirmedFill)", self.ea)
         self.assertIn("confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk", self.ea)
         self.assertIn("confirmedFill.benchmarkTimeMsc", self.ea)
-        self.assertIn('g_executionQualityJournal.Record(TimeCurrent(),"EXIT"', self.ea)
+        self.assertIn('g_executionQualityJournal.Record((datetime)(exitBenchmarkTick.time_msc/1000),"EXIT"', self.ea)
+        self.assertIn("adverseExitSlippagePts,0,exitBenchmarkTick.time_msc", self.ea)
 
 
 if __name__ == "__main__":
