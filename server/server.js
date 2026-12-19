@@ -219,7 +219,7 @@ app.get('/state', requireBridgeKey, (req, res) => {
 // validate timestamps, provenance and category-specific requirements locally.
 app.get('/macro/:symbol', requireBridgeKey, (req, res) => {
   const symbol = String(req.params.symbol || '').toUpperCase();
-  if (!/^[A-Z0-9._-]{2,32}$/.test(symbol)) {
+  if (!/^[A-Za-z0-9._-]{2,32}$/.test(symbol)) {
     return res.status(400).json({ error: 'Invalid market symbol.' });
   }
   const record = state.macroEvidence[symbol];
@@ -256,7 +256,7 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
   for (const item of symbols) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
         typeof item.symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/.test(item.symbol) ||
-        seenSymbols.has(item.symbol) || !finiteNonNegative(item.bid) || item.bid <= 0 ||
+        seenSymbols.has(item.symbol.toUpperCase()) || !finiteNonNegative(item.bid) || item.bid <= 0 ||
         !finiteNonNegative(item.ask) || item.ask < item.bid ||
         !finiteNonNegative(item.spreadPoints) || typeof item.initialized !== 'boolean' ||
         typeof item.signalReady !== 'boolean' || typeof item.directionReady !== 'boolean' ||
