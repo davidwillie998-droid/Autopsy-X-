@@ -415,7 +415,7 @@ app.post('/ingest/events', requireBridgeKey, async (req, res) => {
     incoming.push({ ...candidate, receivedAtMs: now });
   }
   const commitBatch = async () => {
-    const unseen = incoming.filter(event => !tradeEventJournal.keys[\`\${terminalId}:\${event.sessionId}:\${event.eventId}\`]);
+    const unseen = incoming.filter(event => !tradeEventJournal.keys[terminalId + ':' + event.sessionId + ':' + event.eventId]);
     if (unseen.length === 0) {
       return { status: 200, body: { ok: true, accepted: 0, duplicates: incoming.length, total: tradeEventJournal.events.length } };
     }
@@ -427,7 +427,7 @@ app.post('/ingest/events', requireBridgeKey, async (req, res) => {
       events: [...tradeEventJournal.events, ...unseen],
       keys: { ...tradeEventJournal.keys },
     };
-    for (const event of unseen) candidate.keys[\`\${terminalId}:\${event.sessionId}:\${event.eventId}\`] = true;
+    for (const event of unseen) candidate.keys[terminalId + ':' + event.sessionId + ':' + event.eventId] = true;
     await persistTradeEventJournal(candidate);
     tradeEventJournal = candidate;
     return {
