@@ -193,14 +193,16 @@ function requireBridgeKey(req, res, next) {
   if (!BRIDGE_KEY) {
     return res.status(503).json({ error: 'Bridge authentication is not configured. Protected endpoints remain unavailable.' });
   }
-  if (req.get('x-bridge-key') !== BRIDGE_KEY) {
+  const supplied = Buffer.from(req.get('x-bridge-key') || '');
+  const expected = Buffer.from(BRIDGE_KEY);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return res.status(401).json({ error: 'Invalid or missing x-bridge-key header.' });
   }
   next();
 }
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
+  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
