@@ -72,6 +72,11 @@ private:
 
    string Header(void) const
      {
+      return(StringFormat("AXDF|2|%I64d|%I64u|%u",m_login,m_magic,m_serverHash));
+     }
+
+   string LegacyHeader(void) const
+     {
       return(StringFormat("AXDF|1|%I64d|%I64u|%u",m_login,m_magic,m_serverHash));
      }
 
@@ -197,7 +202,10 @@ public:
         }
       m_handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(m_handle==INVALID_HANDLE) { Deinit(); return(false); }
-      if(FileIsEnding(m_handle) || FileReadString(m_handle)!=Header())
+      if(FileIsEnding(m_handle))
+         { Deinit(); return(false); }
+      string fileHeader=FileReadString(m_handle);
+      if(fileHeader!=Header() && fileHeader!=LegacyHeader())
          { Deinit(); return(false); }
       long previous=0;
       while(!FileIsEnding(m_handle))
@@ -234,11 +242,22 @@ public:
       if(existing>=0)
         {
          SAxCampaignDealFill old=m_fills[existing];
-         return(old.orderTicket==fill.orderTicket &&
+         bool sameDeal=(old.orderTicket==fill.orderTicket &&
                 old.positionIdentifier==fill.positionIdentifier &&
                 old.symbol==fill.symbol && old.direction==fill.direction &&
                 old.volume==fill.volume && old.price==fill.price &&
                 old.timeMsc==fill.timeMsc && old.intentId==fill.intentId);
+         if(!sameDeal) return(false);
+         // A schema-1 fill has no dispatch-time benchmark. Preserve it as
+         // historical execution data, but never manufacture benchmark evidence
+         // during restart replay.
+         if(old.benchmarkTimeMsc==0) return(true);
+         return(old.benchmarkBid==fill.benchmarkBid && old.benchmarkAsk==fill.benchmarkAsk &&
+                old.benchmarkPoint==fill.benchmarkPoint &&
+                old.benchmarkTimeMsc==fill.benchmarkTimeMsc &&
+                old.benchmarkExecutablePrice==fill.benchmarkExecutablePrice &&
+                old.adverseSlippagePoints==fill.adverseSlippagePoints &&
+                old.favorableSlippagePoints==fill.favorableSlippagePoints);
         }
       bool benchmarkAbsent=(fill.benchmarkTimeMsc==0 &&
          fill.benchmarkBid==0.0 && fill.benchmarkAsk==0.0 &&
