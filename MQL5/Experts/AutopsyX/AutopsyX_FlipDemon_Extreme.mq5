@@ -1476,7 +1476,8 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
                                     :MathMax(0.0,(closePrice-exitBenchmarkPrice)/g_md.Point());
       if(MathIsValidNumber(adverseExitSlippagePts))
         {
-         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,\n                                             (datetime)(exitBenchmarkTick.time_msc/1000));
+         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,
+                                             (datetime)(exitBenchmarkTick.time_msc/1000));
          if(g_executionQualityJournalReady)
            {
             double exitAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
@@ -3844,7 +3845,8 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs,
             (datetime)(confirmedFill.timeMsc/1000),"ENTRY",(int)g_posState.dir,
             confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk,
             confirmedFill.benchmarkPoint,fillAtrPoints,(int)g_regime.Regime(),
-            (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs,\n             confirmedFill.benchmarkTimeMsc))
+            (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs,
+             confirmedFill.benchmarkTimeMsc))
         {
          g_executionQualityJournalReady=g_executionQualityJournal.IsPersisting();
          if(!g_executionQualityJournalReady)
