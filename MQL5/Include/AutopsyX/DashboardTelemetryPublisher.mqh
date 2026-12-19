@@ -44,6 +44,15 @@ private:
       return(value?"true":"false");
      }
 
+   uint AccountServerHash(void) const
+     {
+      string accountServer=AccountInfoString(ACCOUNT_SERVER);
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(accountServer);i++)
+         hash=(hash ^ (uint)StringGetCharacter(accountServer,i))*16777619;
+      return(hash);
+     }
+
    bool AddSymbolRow(const string symbol,CMultiSymbolPortfolioContext &portfolio,
                      string &rows[],string &knownSymbols[]) const
      {
@@ -133,8 +142,8 @@ private:
       uint terminalHash=2166136261;
       for(int pathIndex=0;pathIndex<StringLen(terminalPath);pathIndex++)
          terminalHash=(terminalHash ^ (uint)StringGetCharacter(terminalPath,pathIndex))*16777619;
-      return(StringFormat("MT5-%08X-%I64d",terminalHash,
-                          (long)AccountInfoInteger(ACCOUNT_LOGIN)));
+      return(StringFormat("MT5-%08X-%I64d-%08X",terminalHash,
+                          (long)AccountInfoInteger(ACCOUNT_LOGIN),AccountServerHash()));
      }
 
    string EventCursorKey(const string terminalId,const string journalName) const
@@ -360,8 +369,8 @@ public:
       uint terminalHash=2166136261;
       for(int pathIndex=0;pathIndex<StringLen(terminalPath);pathIndex++)
          terminalHash=(terminalHash ^ (uint)StringGetCharacter(terminalPath,pathIndex))*16777619;
-      string terminalId=StringFormat("MT5-%08X-%I64d",terminalHash,
-                                     (long)AccountInfoInteger(ACCOUNT_LOGIN));
+      string terminalId=StringFormat("MT5-%08X-%I64d-%08X",terminalHash,
+                                     (long)AccountInfoInteger(ACCOUNT_LOGIN),AccountServerHash());
       string payload="{"+
          "\"schemaVersion\":1,"+
          "\"terminalId\":\""+terminalId+"\","+
