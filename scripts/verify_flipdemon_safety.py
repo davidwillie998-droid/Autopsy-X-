@@ -1282,5 +1282,17 @@ require("new URL('../server.js', import.meta.url)" in PORTFOLIO_TELEMETRY_TEST_S
         and "async function startBridge(key)" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "stdio: ['ignore', 'pipe', 'pipe']" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
         "portfolio integration harness uses the repository's established child-server lifecycle and captures startup diagnostics")
+require('CMultiSymbolPositionStateRegistry &positionRegistry' in TELEMETRY_SOURCE
+        and 'positionRegistry.FindByIdentifier(positionIdentifier,lifecycle)' in TELEMETRY_SOURCE
+        and 'lifecycle.state.campaignId!=""' in TELEMETRY_SOURCE
+        and 'lifecycle.state.setupId!=""' in TELEMETRY_SOURCE
+        and 'g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry)' in EA_SOURCE,
+        "portfolio telemetry attaches campaign identity only from matching durable POSITION_IDENTIFIER state")
+require("typeof item.lifecycleKnown !== 'boolean'" in SERVER_SOURCE
+        and 'Unverified broker positions cannot claim campaign or setup identity.' in SERVER_SOURCE
+        and "campaignId, 'campaign-001'" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
+        "bridge validates campaign metadata and tests verified campaign identity without synthesizing unknown lifecycle state")
+require("CAMPAIGN STATE UNVERIFIED" in DASHBOARD_SOURCE,
+        "dashboard distinguishes broker positions with no verified durable campaign link")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
