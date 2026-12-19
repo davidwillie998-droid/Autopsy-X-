@@ -1,0 +1,57 @@
+name: AUTOPSY X dashboard staging gate
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches:
+      - develop
+      - claude/install-ui-ux-pro-max-ooxkv2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard-and-bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate dashboard JavaScript syntax
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+            .map(match => match[1]).filter(source => source.trim());
+          if (!scripts.length) throw new Error('No inline JavaScript blocks found');
+          scripts.forEach((source, index) => {
+            try { new Function(source); }
+            catch (error) { throw new Error('Inline script ' + (index + 1) + ': ' + error.message); }
+          });
+          console.log('Dashboard JavaScript syntax passed for ' + scripts.length + ' inline script block(s).');
+          NODE
+
+      - name: Validate dashboard structure
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const ids = [...html.matchAll(/\bid=["']([^"']+)["']/gi)].map(match => match[1]);
+          const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+          if (duplicates.length) throw new Error('Duplicate HTML IDs: ' + [...new Set(duplicates)].join(', '));
+          for (const marker of ['FLIPDEMON EXTREME', 'Decision Intelligence Command Surface', 'System Health']) {
+            if (!html.includes(marker)) throw new Error('Missing dashboard marker: ' + marker);
+          }
+          console.log('Dashboard structure passed. ' + ids.length + ' IDs inspected.');
+          NODE
+
+      - name: Validate staging blueprint separation
+        run: |
+          ruby -e 'require "yaml"; data = YAML.load_file("render.staging.yaml"); services = data.fetch("services").to_h { |item| [item.fetch("name"), item] }; abort "missing staging dashboard" unless services.key?("autopsy-x-dashboard-staging"); abort "missing staging bridge" unless services.key?("autopsy-x-bridge-staging"); abort "dashboard branch mismatch" unless services["autopsy-x-dashboard-staging"]["branch"] == "develop"; abort "bridge branch mismatch" unless services["autopsy-x-bridge-staging"]["branch"] == "flipdemon-staging"; abort "auto-deploy must wait for checks" unless services.values.all? { |item| item["autoDeployTrigger"] == "checksPass" }; abort "production service found in staging blueprint" if services.keys.any? { |name| name.include?("production") }; puts "Staging Blueprint separation passed."'
