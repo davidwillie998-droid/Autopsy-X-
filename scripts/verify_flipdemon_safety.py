@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MQL5_ROOT = ROOT / "MQL5"
-MQL5_ROOT = ROOT / "MQL5"
+require(MQL5_ROOT == ROOT / "MQL5", "MQL5 source root is declared once and resolves to the repository")
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 DEFS = ROOT / "MQL5/Include/AutopsyX/Defs.mqh"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
