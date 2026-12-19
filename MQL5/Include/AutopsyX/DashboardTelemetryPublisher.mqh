@@ -196,7 +196,10 @@ public:
          string symbol=PositionGetString(POSITION_SYMBOL);
          if(symbol=="") continue;
          if(!AddSymbolRow(symbol,portfolio,symbolRows,knownSymbols))
-            continue;
+           {
+            m_lastError="TELEMETRY_POSITION_SYMBOL_QUOTE_UNAVAILABLE:"+symbol;
+            return(false); // Never publish a snapshot that silently omits a live broker position.
+           }
          long positionTime=(long)PositionGetInteger(POSITION_TIME);
          long openedAtMs=(long)(utcNow-(terminalNow-(datetime)positionTime))*1000;
          if(openedAtMs<=0 || openedAtMs>publishedAtMs)
