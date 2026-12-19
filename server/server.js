@@ -108,7 +108,7 @@ async function persistMacroEvidence(candidate) {
 }
 
 function validateMacroEvidence(symbol, observations, now = Date.now()) {
-  if (typeof symbol !== 'string' || !/^[A-Z0-9._-]{2,32}$/i.test(symbol)) {
+  if (typeof symbol !== 'string' || !/^[A-Za-z0-9._-]{2,32}$/i.test(symbol)) {
     return 'symbol must be a valid market symbol.';
   }
   if (!Array.isArray(observations) || observations.length < 1 || observations.length > 4) {
@@ -239,11 +239,11 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
   const now = Date.now();
   const { schemaVersion, terminalId, publishedAtMs, account, symbols, positions } = payload;
   const finiteNonNegative = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-  const ticketString = value => typeof value === 'string' && /^\\d{1,24}$/.test(value);
+  const ticketString = value => typeof value === 'string' && /^\d{1,24}$/.test(value);
   if (schemaVersion !== 1 || typeof terminalId !== 'string' || terminalId.length < 1 || terminalId.length > 128 ||
       !Number.isSafeInteger(publishedAtMs) || publishedAtMs <= 0 || publishedAtMs > now + 60000 || now - publishedAtMs > 15000 ||
       !account || typeof account !== 'object' || Array.isArray(account) ||
-      typeof account.login !== 'string' || !/^\\d{1,24}$/.test(account.login) ||
+      typeof account.login !== 'string' || !/^\d{1,24}$/.test(account.login) ||
       typeof account.server !== 'string' || account.server.length < 1 || account.server.length > 128 ||
       !finiteNonNegative(account.balance) || !finiteNonNegative(account.equity) ||
       !finiteNonNegative(account.margin) || !finiteNonNegative(account.freeMargin) ||
@@ -263,13 +263,13 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
         ![-1, 0, 1].includes(item.signalDirection) || ![-1, 0, 1].includes(item.trendDirection)) {
       return res.status(400).json({ error: 'Invalid or duplicate symbol telemetry row.' });
     }
-    seenSymbols.add(item.symbol);
+    seenSymbols.add(item.symbol.toUpperCase());
   }
   const seenPositions = new Set();
   for (const item of positions) {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
         !ticketString(item.ticket) || !ticketString(item.positionIdentifier) ||
-        !ticketString(item.magic) || typeof item.symbol !== 'string' || !seenSymbols.has(item.symbol) ||
+        !ticketString(item.magic) || typeof item.symbol !== 'string' || !seenSymbols.has(item.symbol.toUpperCase()) ||
         ![0, 1].includes(item.direction) || !finiteNonNegative(item.volume) || item.volume <= 0 ||
         !finiteNonNegative(item.openPrice) || item.openPrice <= 0 ||
         !finiteNonNegative(item.currentPrice) || item.currentPrice <= 0 ||
@@ -295,7 +295,7 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
     leverage: account.leverage, type: account.type, receivedAt: now,
   };
   for (const item of symbols) {
-    state.symbols[item.symbol] = {
+    state.symbols[item.symbol.toUpperCase()] = {
       symbol: item.symbol, bid: item.bid, ask: item.ask,
       dom: null, receivedAt: now,
     };
