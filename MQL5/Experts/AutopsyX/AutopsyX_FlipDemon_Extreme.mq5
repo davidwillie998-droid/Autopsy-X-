@@ -11252,6 +11252,21 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
       fill.price=dealPrice;
       fill.timeMsc=dealTimeMsc;
       fill.intentId=intent.intentId;
+      fill.benchmarkBid=intent.benchmarkBid;
+      fill.benchmarkAsk=intent.benchmarkAsk;
+      fill.benchmarkPoint=intent.benchmarkPoint;
+      fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;
+      fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;
+      fill.adverseSlippagePoints=0.0;
+      fill.favorableSlippagePoints=0.0;
+      if(fill.benchmarkTimeMsc>0)
+        {
+         double signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+        }
       if(!g_campaignDealFillJournal.Record(fill))
         {
          error="DISTRIBUTED_RISK_EXACT_DEAL_JOURNAL_WRITE_OR_CONFLICT";
