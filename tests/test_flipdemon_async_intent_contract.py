@@ -165,16 +165,21 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertEqual(self.ea.count("fill.adverseSlippagePoints=0.0;"), 3)
 
     def test_distributed_risk_recovery_fill_carries_original_intent_benchmark(self):
-        recovery = self.ea.split("bool AxReconcileDistributedRiskIntent", 1)[-1]
-        self.assertIn("fill.benchmarkBid=intent.benchmarkBid;", recovery)
-        self.assertIn("fill.benchmarkAsk=intent.benchmarkAsk;", recovery)
-        self.assertIn("fill.benchmarkPoint=intent.benchmarkPoint;", recovery)
-        self.assertIn("fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;", recovery)
-        self.assertIn("fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;", recovery)
-        self.assertIn('(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint', recovery)
-        self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', recovery)
-        self.assertLess(recovery.index("fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;"),
-                        recovery.index("g_campaignDealFillJournal.Record(fill)"))
+        recovery_marker = self.ea.index(
+            'error="DISTRIBUTED_RISK_EXACT_DEAL_JOURNAL_WRITE_OR_CONFLICT"')
+        recovery_start = self.ea.rfind("\\nbool ", 0, recovery_marker)
+        self.assertGreaterEqual(recovery_start, 0)
+        recovery = self.ea[recovery_start:]
+        record_at = recovery.index("g_campaignDealFillJournal.Record(fill)")
+        self.assertIn("fill.benchmarkBid=intent.benchmarkBid;", recovery[:record_at])
+        self.assertIn("fill.benchmarkAsk=intent.benchmarkAsk;", recovery[:record_at])
+        self.assertIn("fill.benchmarkPoint=intent.benchmarkPoint;", recovery[:record_at])
+        self.assertIn("fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;", recovery[:record_at])
+        self.assertIn("fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;", recovery[:record_at])
+        self.assertIn('(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint', recovery[:record_at])
+        self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', recovery[:record_at])
+        self.assertLess(recovery[:record_at].index(
+            "fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;"), record_at)
 
 
 if __name__ == "__main__":
