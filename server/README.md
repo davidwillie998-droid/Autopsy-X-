@@ -54,9 +54,15 @@ slow, not broken.
 - `POST /ingest/tick` (requires `x-bridge-key`) — `{ symbol, bid, ask, dom? }`
 - `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity, margin?, freeMargin?, currency?, leverage?, type? }`
 - `POST /ingest/portfolio` (requires `x-bridge-key`) — schema-v1 atomic snapshot containing MT5 account identity/equity, configured symbol quotes and signal/trend readiness, plus broker-selected open positions keyed by decimal-string ticket and `POSITION_IDENTIFIER`. Rejects stale snapshots, duplicate symbol/position identities, invalid prices and malformed rows. Payload size is bounded at 1 MB, with no arbitrary open-position count ceiling. The server stamps receipt time; the dashboard labels terminal snapshot age and displays broker-confirmed positions.
+- `POST /ingest/events` (requires `x-bridge-key`) — accepts up to 128 schema-v1 IQ200 execution observations per batch. Idempotency key is terminal ID + event session ID + event ID. Events are committed through atomic temp-file replacement before acknowledgement; retries of the same IDs are harmless.
+- `GET /events?offset=0&limit=100` (requires `x-bridge-key`) — returns persisted event pages with stable offset pagination for dashboard replay. The endpoint is read-only and never grants execution authority.
 - `GET /macro/:symbol` (requires `x-bridge-key`) — returns only that symbol's persisted macro observations, including server receipt timestamps. Missing symbols return HTTP 404. The EA must independently validate provenance, freshness and completed-history requirements.
 - `POST /ingest/macro` (requires `x-bridge-key`) — accepts timestamped interest differential, commercial COT, quarterly shift and seasonality records. Quarterly and seasonal records require completed-period timestamps and at least eight samples. This endpoint stores observations but does not supply or verify upstream market data.
   margin?, freeMargin?, currency?, leverage?, type? }`
+
+## Durable trade-event journal
+
+The authenticated event API remains disabled unless `TRADE_EVENT_JOURNAL_PATH` points to an absolute path on verified persistent storage and `TRADE_EVENT_JOURNAL_PERSISTENCE_ACK=CONFIRMED`. `GET /health` and the EA publisher must treat an unconfigured journal as unavailable. The server validates schema, timestamps, event type, session identity, symbol, magic and decimal-string order/deal/position identifiers. Duplicate event IDs are acknowledged without adding another record. The JSON journal is atomically replaced before the API acknowledges a batch, survives process restarts when the configured disk is persistent, and fails closed at its 50,000-event capacity rather than silently deleting history. This is an event observation store, not a broker ledger and not an order authority. The EA-to-bridge event publisher and live dashboard rendering still require separate integration and terminal verification.
 
 ## MT5 telemetry publisher
 
