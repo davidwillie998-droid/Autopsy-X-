@@ -1338,8 +1338,8 @@ require("duplicates: 2" in TRADE_EVENT_TEST_SOURCE
         "trade-event integration tests cover authentication, duplicate replay, restart recovery and disabled persistence")
 
 require('id="bridgeEventTimeline"' in DASHBOARD_SOURCE
-        and "async function pollBridgeEvents()" in DASHBOARD_SOURCE
-        and "bridge.url+'/events?offset='" in DASHBOARD_SOURCE
+        and "async function pollBridgeEvents(activeBridge)" in DASHBOARD_SOURCE
+        and "activeBridge.url+'/events?offset='" in DASHBOARD_SOURCE
         and "function renderBridgeEvents(total)" in DASHBOARD_SOURCE
         and "BROKER EXECUTION EVENT JOURNAL" in DASHBOARD_SOURCE,
         "dashboard polls authenticated event pages and renders the persisted execution journal as read-only history")
