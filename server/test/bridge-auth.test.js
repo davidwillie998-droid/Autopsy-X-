@@ -175,6 +175,7 @@ test('/state returns account state only with the configured bridge key', async (
     assert.deepEqual(await response.json(), {
       symbols: {},
       account: null,
+      portfolio: null,
       macroEvidence: {},
       staleness_ms: null,
     });
