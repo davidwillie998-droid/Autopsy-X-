@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { timingSafeEqual } from 'node:crypto';
 import { isAbsolute, dirname } from 'node:path';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { openRiskLedger, RiskLedgerError } from './risk-ledger.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -107,8 +107,26 @@ async function initializeTradeEventJournal() {
 
 async function persistTradeEventJournal(candidate) {
   const temporaryPath = TRADE_EVENT_JOURNAL_PATH + '.' + process.pid + '.tmp';
-  await writeFile(temporaryPath, JSON.stringify(candidate), { encoding: 'utf8', mode: 0o600 });
+  const file = await open(temporaryPath, 'w', 0o600);
+  try {
+    await file.writeFile(JSON.stringify(candidate), { encoding: 'utf8' });
+    await file.sync();
+  } finally {
+    await file.close();
+  }
   await rename(temporaryPath, TRADE_EVENT_JOURNAL_PATH);
+
+  // Persist the directory entry as well as the file contents where the host
+  // filesystem supports directory fsync. Acknowledgement follows this step.
+  let directory;
+  try {
+    directory = await open(dirname(TRADE_EVENT_JOURNAL_PATH), 'r');
+    await directory.sync();
+  } catch (error) {
+    if (!['EINVAL', 'ENOTSUP', 'EISDIR', 'EPERM'].includes(error.code)) throw error;
+  } finally {
+    if (directory) await directory.close();
+  }
 }
 
 function validateTradeEvent(event, now = Date.now(), stored = false) {
