@@ -46,8 +46,11 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("m_lastExitSlippageAt", SPREAD)
         self.assertIn("LastEntrySlippageAt", SPREAD)
         self.assertIn("LastExitSlippageAt", SPREAD)
-        self.assertIn("ObserveFillSlippage(slippagePts,TimeCurrent())", EA)
-        self.assertIn("ObserveExitSlippage(adverseExitSlippagePts,TimeCurrent())", EA)
+        self.assertIn("ObserveFillSlippage(", EA)
+        self.assertIn("confirmedFill.adverseSlippagePoints,benchmarkAt", EA)
+        self.assertIn("FindByDealTicket(confirmedDealTicket,confirmedFill)", EA)
+        self.assertIn("ObserveExitSlippage(adverseExitSlippagePts,", EA)
+        self.assertIn("(datetime)(exitBenchmarkTick.time_msc/1000)", EA)
 
     def test_estimator_requires_independent_entry_and_exit_sample_sufficiency(self):
         self.assertIn("entryCount<minimumSamples || exitCount<minimumSamples", ESTIMATOR)
