@@ -192,7 +192,10 @@ private:
            item.benchmarkPoint<=0.0 || item.benchmarkExecutablePrice<=0.0 ||
            !MathIsValidNumber(item.benchmarkBid) || !MathIsValidNumber(item.benchmarkAsk) ||
            !MathIsValidNumber(item.benchmarkPoint) ||
-           !MathIsValidNumber(item.benchmarkExecutablePrice))) ||
+           !MathIsValidNumber(item.benchmarkExecutablePrice) ||
+           MathAbs(item.benchmarkExecutablePrice-
+              ((item.direction=="BUY")?item.benchmarkAsk:item.benchmarkBid))>
+              item.benchmarkPoint*0.5)) ||
          (item.benchmarkTimeMsc==0 &&
           (item.benchmarkBid!=0.0 || item.benchmarkAsk!=0.0 ||
            item.benchmarkPoint!=0.0 || item.benchmarkExecutablePrice!=0.0)))
