@@ -21,12 +21,12 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
 
     def test_multi_symbol_live_entry_cannot_bypass_execution_stress(self):
         portfolio = EA[EA.index("bool AxExecutePortfolioOpportunity("):]
-        stress_gate = portfolio.index("g_executionStressEstimator.EstimateCandidate(")
+        stress_gate = portfolio.index("AxEstimatePortfolioExecutionStress(")
         account_gate = portfolio.index("g_accountRisk.EvaluateMonetaryWithReservations(")
         dispatch = portfolio.index("g_multiSymbolEntryController.ExecuteAsync(")
         self.assertLess(stress_gate, account_gate)
         self.assertLess(account_gate, dispatch)
-        self.assertIn("SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE", portfolio)
+        self.assertNotIn("SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE", portfolio)
         self.assertIn("PORTFOLIO_ALL_IN_RISK_CANNOT_BE_RESIZED_WITHIN_BROKER_VOLUME_RULES", portfolio)
         self.assertIn("PORTFOLIO_ALL_IN_RISK_RESIZE_DID_NOT_CONVERGE", portfolio)
         self.assertIn("MathAbs(stopProfit)+portfolioExecutionStressMoney", portfolio)
