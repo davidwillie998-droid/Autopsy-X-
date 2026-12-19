@@ -19,6 +19,7 @@ private:
    int    m_timeoutMs;
    int    m_refreshSeconds;
    ulong  m_lastPublishMs;
+   ulong  m_lastEventPublishMs;
    bool   m_ready;
    string m_lastError;
 
@@ -181,6 +182,7 @@ public:
       m_timeoutMs=3000;
       m_refreshSeconds=5;
       m_lastPublishMs=0;
+      m_lastEventPublishMs=0;
       m_ready=false;
       m_lastError="NOT_CONFIGURED";
      }
@@ -204,6 +206,7 @@ public:
       m_timeoutMs=timeoutMs;
       m_refreshSeconds=refreshSeconds;
       m_lastPublishMs=0;
+      m_lastEventPublishMs=0;
       m_ready=true;
       m_lastError="CONFIGURED";
       return(true);
@@ -215,6 +218,7 @@ public:
       m_bridgeKey="";
       m_ready=false;
       m_lastPublishMs=0;
+      m_lastEventPublishMs=0;
       m_lastError="RELEASED";
      }
 
@@ -376,6 +380,10 @@ public:
    bool PublishEvents(CAxIQ200Telemetry &journal)
      {
       if(!m_ready || !journal.IsHealthy()) return(false);
+      ulong eventNow=GetTickCount64();
+      if(m_lastEventPublishMs>0 && eventNow>=m_lastEventPublishMs && eventNow-m_lastEventPublishMs<1000)
+         return(true);
+      m_lastEventPublishMs=eventNow;
       string terminalId=TerminalIdentity();
       string cursorKey=EventCursorKey(terminalId,journal.FileName());
       ulong cursor=0;
