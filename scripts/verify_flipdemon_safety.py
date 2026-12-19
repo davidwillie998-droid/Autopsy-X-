@@ -1303,5 +1303,38 @@ require("MQLInfoInteger(MQL_TESTER)!=0" in EA_SOURCE
 require("TELEMETRY_POSITION_OPEN_TIME_INVALID" in TELEMETRY_SOURCE
         and "Never silently omit a broker-selected open position." in TELEMETRY_SOURCE,
         "publisher refuses snapshots that cannot account for every selected open broker position")
+# The dashboard event stream tails the durable IQ200 journal. Its cursor is
+# committed only after the authenticated bridge confirms a batch; replay after
+# a crash is safe because the server deduplicates terminal/session/event IDs.
+IQ200_SOURCE_PATH = MQL5_ROOT / "Include/AutopsyX/IQ200Telemetry.mqh"
+IQ200_SOURCE = IQ200_SOURCE_PATH.read_text(encoding="utf-8")
+require("BuildDashboardBatch" in IQ200_SOURCE
+        and "SplitCsvRow" in IQ200_SOURCE
+        and "FileOpen(m_fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE)" in IQ200_SOURCE,
+        "dashboard event reader tails the existing durable IQ200 CSV without creating a second event journal")
+require("PublishEvents(CAxIQ200Telemetry &journal)" in TELEMETRY_SOURCE
+        and 'm_baseUrl+"/ingest/events"' in TELEMETRY_SOURCE
+        and "GlobalVariableSet(cursorKey,(double)nextCursor)" in TELEMETRY_SOURCE
+        and "GlobalVariablesFlush()" in TELEMETRY_SOURCE
+        and "TRADE_EVENT_BRIDGE_ACK_INVALID" in TELEMETRY_SOURCE,
+        "EA publishes persisted IQ200 batches and advances its terminal-persistent cursor only after a valid bridge acknowledgement")
+require("g_dashboardTelemetry.PublishEvents(g_iq200Telemetry)" in EA_SOURCE
+        and EA_SOURCE.index("g_dashboardTelemetry.PublishEvents(g_iq200Telemetry)")
+            > EA_SOURCE.index("g_iq200Telemetry.Flush(1024)"),
+        "EA sends only flushed durable IQ200 events from the timer, never from transaction callbacks")
+require("app.post('/ingest/events', requireBridgeKey" in SERVER_SOURCE
+        and "app.get('/events', requireBridgeKey" in SERVER_SOURCE
+        and "candidate.sessionId" in SERVER_SOURCE
+        and "candidate.eventId" in SERVER_SOURCE,
+        "event bridge authenticates ingress and replay reads and deduplicates by terminal/session/event identity")
+TRADE_EVENT_TEST = ROOT / "server/test/trade-events.test.js"
+require(TRADE_EVENT_TEST.is_file(), "trade-event ingestion integration tests exist")
+TRADE_EVENT_TEST_SOURCE = TRADE_EVENT_TEST.read_text(encoding="utf-8")
+require("duplicates: 2" in TRADE_EVENT_TEST_SOURCE
+        and "afterRestart" in TRADE_EVENT_TEST_SOURCE
+        and "response.status, 401" in TRADE_EVENT_TEST_SOURCE
+        and "response.status, 503" in TRADE_EVENT_TEST_SOURCE,
+        "trade-event integration tests cover authentication, duplicate replay, restart recovery and disabled persistence")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
