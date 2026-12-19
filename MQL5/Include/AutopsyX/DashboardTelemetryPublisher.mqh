@@ -171,6 +171,9 @@ public:
       if(m_lastPublishMs>0 && nowTick>=m_lastPublishMs &&
          nowTick-m_lastPublishMs<interval)
          return(true);
+      // Throttle failed attempts too. A bridge outage must not turn the one-second
+      // timer into a synchronous request loop.
+      m_lastPublishMs=nowTick;
 
       string symbolRows[];
       string knownSymbols[];
