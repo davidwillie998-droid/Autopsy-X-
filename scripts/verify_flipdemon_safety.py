@@ -910,7 +910,6 @@ require("NearestHighVolumeNode" in volume_profile
 
 # Repository-wide MQL5 include and indicator-handle checks. These are source
 # contracts only; MetaEditor remains the authority on compiler diagnostics.
-MQL5_ROOT = ROOT / "MQL5"
 mql_sources = list(MQL5_ROOT.rglob("*.mq5")) + list(MQL5_ROOT.rglob("*.mqh"))
 source_text = {p.resolve(): p.read_text(encoding="utf-8") for p in mql_sources}
 require(bool(mql_sources), "MQL5 source tree is present for repository-wide checks")
