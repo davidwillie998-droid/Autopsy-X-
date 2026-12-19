@@ -58,7 +58,9 @@ class HftExecutionGuardContractTests(unittest.TestCase):
         self.assertIn("g_executionLatency.IsOrderLatencyDegraded(", self.ea)
         self.assertIn("g_executionLatency.RecordTick(", self.ea)
         self.assertIn("g_executionLatency.RecordOrderCall(", self.ea)
-        self.assertIn('g_executionQualityJournal.Record(TimeCurrent(),"ENTRY"', self.ea)
+        self.assertIn("FindByDealTicket(confirmedDealTicket,confirmedFill)", self.ea)
+        self.assertIn("confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk", self.ea)
+        self.assertIn("confirmedFill.benchmarkTimeMsc", self.ea)
         self.assertIn('g_executionQualityJournal.Record(TimeCurrent(),"EXIT"', self.ea)
 
 
