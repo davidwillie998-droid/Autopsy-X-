@@ -520,6 +520,10 @@ CMarketExecutionProfile g_marketExecutionProfile;
 CMarketData          g_md;
 CMarketSnapshotRecorder g_marketSnapshotRecorder;
 CSpreadCostIntelligence g_spreadCost;
+CSpreadCostIntelligence g_portfolioSpreadCostStreams[];
+string g_portfolioSpreadCostSymbols[];
+long g_portfolioSpreadLastTickMsc[];
+int g_portfolioSpreadCostCount=0;
 CExecutionStressEstimator g_executionStressEstimator;
 CGapIntelligenceEngine g_gapIntelligence;
 CGapExecutionEngine g_gapExecution;
@@ -1483,8 +1487,9 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
                                     :MathMax(0.0,(closePrice-exitBenchmarkPrice)/g_md.Point());
       if(MathIsValidNumber(adverseExitSlippagePts))
         {
-         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,
-                                             (datetime)(exitBenchmarkTick.time_msc/1000));
+         datetime exitObservedAt=(datetime)(exitBenchmarkTick.time_msc/1000);
+         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,exitObservedAt);
+         AxObservePortfolioExitSlippage(_Symbol,adverseExitSlippagePts,exitObservedAt);
          if(g_executionQualityJournalReady)
            {
             double exitAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
@@ -3813,6 +3818,113 @@ void AxApplyH4BreakoutBonus(SAxScore &score)
      }
   }
 
+
+int AxPortfolioSpreadCostIndex(const string symbol)
+  {
+   if(symbol=="") return(-1);
+   for(int i=0;i<g_portfolioSpreadCostCount;i++)
+      if(g_portfolioSpreadCostSymbols[i]==symbol) return(i);
+   return(-1);
+  }
+
+bool AxInitPortfolioSpreadCostRegistry(const string csvSymbols)
+  {
+   g_portfolioSpreadCostCount=0;
+   ArrayResize(g_portfolioSpreadCostStreams,0);
+   ArrayResize(g_portfolioSpreadCostSymbols,0);
+   ArrayResize(g_portfolioSpreadLastTickMsc,0);
+   string tokens[];
+   ushort separator=StringGetCharacter(",",0);
+   int tokenCount=StringSplit(csvSymbols,separator,tokens);
+   if(tokenCount<=0) return(false);
+   for(int token=0;token<tokenCount;token++)
+     {
+      string symbol=tokens[token];
+      StringTrimLeft(symbol);
+      StringTrimRight(symbol);
+      if(symbol=="" || AxPortfolioSpreadCostIndex(symbol)>=0) continue;
+      if(!SymbolSelect(symbol,true)) return(false);
+      int next=g_portfolioSpreadCostCount+1;
+      if(ArrayResize(g_portfolioSpreadCostStreams,next)!=next ||
+         ArrayResize(g_portfolioSpreadCostSymbols,next)!=next ||
+         ArrayResize(g_portfolioSpreadLastTickMsc,next)!=next)
+         return(false);
+      g_portfolioSpreadCostSymbols[g_portfolioSpreadCostCount]=symbol;
+      g_portfolioSpreadLastTickMsc[g_portfolioSpreadCostCount]=0;
+      g_portfolioSpreadCostStreams[g_portfolioSpreadCostCount].Configure(
+         InpSpreadCostMinSamples,InpSpreadCostMaxCostToGross,
+         InpSpreadCostMaxSpreadToAtr);
+      if(!g_portfolioSpreadCostStreams[g_portfolioSpreadCostCount].BindSymbol(symbol))
+         return(false);
+      g_portfolioSpreadCostCount++;
+     }
+   return(g_portfolioSpreadCostCount>0);
+  }
+
+void AxObservePortfolioSpreadCosts(void)
+  {
+   for(int i=0;i<g_portfolioSpreadCostCount;i++)
+     {
+      string symbol=g_portfolioSpreadCostSymbols[i];
+      MqlTick quote;
+      double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+      if(point<=0.0 || !SymbolInfoTick(symbol,quote) ||
+         quote.bid<=0.0 || quote.ask<quote.bid || quote.time_msc<=0 ||
+         quote.time_msc<=g_portfolioSpreadLastTickMsc[i])
+         continue;
+      if(g_portfolioSpreadCostStreams[i].Observe(quote.bid,quote.ask,point))
+         g_portfolioSpreadLastTickMsc[i]=quote.time_msc;
+     }
+  }
+
+bool AxObservePortfolioEntryFill(const SAxCampaignDealFill &fill)
+  {
+   int index=AxPortfolioSpreadCostIndex(fill.symbol);
+   if(index<0 || fill.benchmarkTimeMsc<=0 ||
+      !MathIsValidNumber(fill.adverseSlippagePoints) ||
+      fill.adverseSlippagePoints<0.0 ||
+      g_portfolioSpreadCostStreams[index].BoundSymbol()!=fill.symbol)
+      return(false);
+   datetime observedAt=(datetime)(fill.benchmarkTimeMsc/1000);
+   if(!g_portfolioSpreadCostStreams[index].ObserveFillSlippage(
+         fill.adverseSlippagePoints,observedAt))
+      return(false);
+   if(fill.symbol==_Symbol)
+      g_spreadCost.ObserveFillSlippage(fill.adverseSlippagePoints,observedAt);
+   return(true);
+  }
+
+bool AxObservePortfolioExitSlippage(const string symbol,const double slippagePts,
+                                    const datetime observedAt)
+  {
+   int index=AxPortfolioSpreadCostIndex(symbol);
+   if(index<0 || observedAt<=0 ||
+      !g_portfolioSpreadCostStreams[index].ObserveExitSlippage(slippagePts,observedAt))
+      return(false);
+   if(symbol==_Symbol)
+      g_spreadCost.ObserveExitSlippage(slippagePts,observedAt);
+   return(true);
+  }
+
+bool AxEstimatePortfolioExecutionStress(const string symbol,
+                                        const ENUM_ORDER_TYPE orderType,
+                                        const double volume,
+                                        const int minimumSamples,
+                                        const int maximumSampleAgeSeconds,
+                                        SAxExecutionStressEstimate &out)
+  {
+   int index=AxPortfolioSpreadCostIndex(symbol);
+   if(index<0)
+     {
+      out.valid=false;
+      out.rejectionReason="SYMBOL_EXECUTION_CALIBRATION_NOT_REGISTERED";
+      return(false);
+     }
+   return(g_executionStressEstimator.EstimateCandidate(
+      symbol,orderType,volume,minimumSamples,maximumSampleAgeSeconds,
+      g_portfolioSpreadCostStreams[index],out));
+  }
+
 //--- tracks live execution quality (slippage + fill latency) across fills. A demo feed rarely
 //--- exercises this path meaningfully; on a live account, repeated poor fills are a real signal
 //--- that current broker/network conditions aren't fit for this strategy right now, and the EA
@@ -3830,26 +3942,24 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs,
    SAxCampaignDealFill confirmedFill;
    bool haveBenchmark=(g_campaignDealFillJournal.IsReady() &&
       g_campaignDealFillJournal.FindByDealTicket(confirmedDealTicket,confirmedFill) &&
-      confirmedFill.symbol==_Symbol &&
+      confirmedFill.symbol!="" &&
       confirmedFill.benchmarkTimeMsc>0 &&
       confirmedFill.benchmarkPoint>0.0 &&
       MathIsValidNumber(confirmedFill.adverseSlippagePoints) &&
       confirmedFill.adverseSlippagePoints>=0.0 &&
-      g_spreadCost.BoundSymbol()==confirmedFill.symbol);
+      AxPortfolioSpreadCostIndex(confirmedFill.symbol)>=0);
    if(haveBenchmark)
-     {
-      datetime benchmarkAt=(datetime)(confirmedFill.benchmarkTimeMsc/1000);
-      if(!g_spreadCost.ObserveFillSlippage(
-            confirmedFill.adverseSlippagePoints,benchmarkAt))
-         haveBenchmark=false;
-     }
+      haveBenchmark=AxObservePortfolioEntryFill(confirmedFill);
 
-   if(haveBenchmark && g_executionQualityJournalReady)
+   // Contextual journal fields below are chart-scoped. Off-chart fills train
+   // only their own symbol-bound stream, never chart regime or ATR metadata.
+   if(haveBenchmark && confirmedFill.symbol==_Symbol &&
+      g_executionQualityJournalReady)
      {
       double fillAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
                            ?g_volatility.CurrentAtr()/g_md.Point():0.0;
       if(!g_executionQualityJournal.Record(
-            (datetime)(confirmedFill.timeMsc/1000),"ENTRY",(int)g_posState.dir,
+            (datetime)(confirmedFill.timeMsc/1000),"ENTRY",(int)((confirmedFill.direction=="BUY")?AX_DIR_BUY:AX_DIR_SELL),
             confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk,
             confirmedFill.benchmarkPoint,fillAtrPoints,(int)g_regime.Regime(),
             (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs,
@@ -7299,6 +7409,11 @@ int OnInit(void)
       PrintFormat("FLIPDEMON EXECUTION CALIBRATION: chart observer could not bind to %s; new entries remain blocked by missing symbol-matched stress evidence.",_Symbol);
       return(INIT_FAILED);
      }
+   if(!AxInitPortfolioSpreadCostRegistry(portfolioSymbols))
+     {
+      Print("FLIPDEMON EXECUTION CALIBRATION: per-symbol spread registry initialization failed; portfolio execution remains locked.");
+      return(INIT_FAILED);
+     }
    g_gapIntelligence.Configure(InpGapQuoteFreshnessMs);
    g_gapJournalReady=g_gapJournal.Init(_Symbol,InpMagicNumber);
    g_gapAnalyticsReady=g_gapAnalytics.Init(g_brokerSnapshot.brokerCompany,
@@ -9543,6 +9658,7 @@ void OnTick(void)
    AxQueueUnmanagedPortfolioOrdersFromBroker();
    AxCancelUnmanagedPortfolioOrders();
    g_multiSymbolPortfolio.UpdateAll(false);
+   AxObservePortfolioSpreadCosts();
    AxProcessTick();
    g_executionLatency.RecordTick(GetMicrosecondCount()-tickStartUs);
   }
@@ -10586,8 +10702,8 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             // Require symbol-matched confirmed entry and exit slippage evidence
             // and charge its account-currency stress cost against this
             // opportunity's allocation before any reservation or order send.
-            if(symbol!=_Symbol)
-               failureReason="SYMBOL_MATCHED_EXECUTION_STRESS_CALIBRATION_UNAVAILABLE";
+            if(symbol=="")
+               failureReason="PORTFOLIO_SYMBOL_IDENTITY_INVALID";
             else
               {
                ENUM_ORDER_TYPE stressType=(direction==AX_DIR_BUY)
@@ -10599,10 +10715,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                for(int stressPass=0;stressPass<12 && failureReason=="";stressPass++)
                  {
                   SAxExecutionStressEstimate portfolioStress;
-                  if(!g_executionStressEstimator.EstimateCandidate(
+                  if(!AxEstimatePortfolioExecutionStress(
                         symbol,stressType,lots,InpSpreadCostMinSamples,
-                        InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
-                        portfolioStress))
+                        InpExecutionStressMaxSampleAgeSeconds,portfolioStress))
                     {
                      failureReason="PORTFOLIO_EXECUTION_STRESS:"+portfolioStress.rejectionReason;
                      break;
@@ -10868,10 +10983,9 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                if(failureReason=="")
                  {
                   SAxExecutionStressEstimate dispatchStress;
-                  if(!g_executionStressEstimator.EstimateCandidate(
+                  if(!AxEstimatePortfolioExecutionStress(
                         symbol,dispatchOrderType,lots,InpSpreadCostMinSamples,
-                        InpExecutionStressMaxSampleAgeSeconds,g_spreadCost,
-                        dispatchStress))
+                        InpExecutionStressMaxSampleAgeSeconds,dispatchStress))
                      failureReason="PORTFOLIO_DISPATCH_EXECUTION_STRESS_UNAVAILABLE:"+
                                    dispatchStress.rejectionReason;
                   else
@@ -11336,6 +11450,7 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   AxObservePortfolioSpreadCosts();
 
    AxUpdateOnnxShadowPortfolio();
    if(InpExecutionMode==AX_EXEC_PAPER &&
