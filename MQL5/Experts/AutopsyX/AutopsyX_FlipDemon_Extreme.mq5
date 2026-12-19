@@ -10933,7 +10933,10 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             // VWAP confluence changes only the quality share allocated from
             // already-approved survival capacity. It cannot create capacity,
             // change direction or bypass the monetary risk and broker gates.
-            if(InpRequireVWAPDirection && symbolAdvancedVwap.confluenceScore!=0)
+            bool vwapConfluenceAligned=
+               (direction==AX_DIR_BUY && symbolAdvancedVwap.confluenceScore>0) ||
+               (direction==AX_DIR_SELL && symbolAdvancedVwap.confluenceScore<0);
+            if(InpRequireVWAPDirection && vwapConfluenceAligned)
               {
                double vwapBonus=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0)*
                   AxClampD(MathAbs((double)symbolAdvancedVwap.confluenceScore)/10.0,0.0,1.0);
