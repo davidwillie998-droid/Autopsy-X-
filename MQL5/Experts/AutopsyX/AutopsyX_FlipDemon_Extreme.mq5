@@ -390,6 +390,7 @@ input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
 input int InpMacroRequestTimeoutMs = 5000;
 input bool InpEnableDashboardTelemetry = true; // Authenticated, read-only portfolio snapshots to the dashboard bridge
 input int InpDashboardTelemetryRefreshSeconds = 5; // Timer-side publish interval; never runs in OnTick
+input int InpDashboardTelemetryTimeoutMs = 1000; // Short bounded timeout; publisher runs after campaign management
 input int InpMacroEvidenceMaxAgeSeconds = 1209600; // 14 days
 input int InpMacroMinimumHistorySamples = 8;
 input double InpMacroMinimumConfidence = 50.0;
@@ -7400,7 +7401,7 @@ int OnInit(void)
    if(InpEnableDashboardTelemetry && InpMacroBridgeUrl!="" && InpMacroBridgeKey!="")
      {
       g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
-         InpMacroBridgeUrl,InpMacroBridgeKey,InpMacroRequestTimeoutMs,
+         InpMacroBridgeUrl,InpMacroBridgeKey,InpDashboardTelemetryTimeoutMs,
          InpDashboardTelemetryRefreshSeconds);
       if(!g_dashboardTelemetryReady)
          PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publisher disabled (%s).",
@@ -11332,10 +11333,7 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
-   if(g_dashboardTelemetryReady &&
-      !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio) && InpVerboseLogging)
-      PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publish failed (%s); next timer cycle will retry.",
-                  g_dashboardTelemetry.LastError());
+
    AxUpdateOnnxShadowPortfolio();
    if(InpExecutionMode==AX_EXEC_PAPER &&
       g_multiSymbolPaperExecution.IsPersisting())
@@ -11810,6 +11808,13 @@ void OnTimer(void)
             g_executionFeedback.RecordMarkout(markoutValues[markoutIndex]);
       g_iq200Telemetry.Flush(1024);
      }
+
+   // Telemetry uses synchronous WebRequest. Run only after broker campaign
+   // reconciliation, exits and entry decisions have completed for this cycle.
+   if(g_dashboardTelemetryReady &&
+      !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio) && InpVerboseLogging)
+      PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publish failed (%s); next timer cycle will retry.",
+                  g_dashboardTelemetry.LastError());
 
    if(!InpShowDashboard) return;
 
