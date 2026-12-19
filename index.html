@@ -1643,7 +1643,7 @@ async function runMode(){
   }
 }
 
-let bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null, eventOffset:0, events:[]};
+let bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
   const badge=document.getElementById('bridgeStatusBadge');
@@ -1698,7 +1698,7 @@ async function connectBridge(){
 
 function disconnectBridge(){
   if(bridge.pollHandle){ clearInterval(bridge.pollHandle); bridge.pollHandle=null; }
-  bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null, eventOffset:0, events:[]};
+  bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
   setBridgeStatus('disconnected','DISCONNECTED');
   document.getElementById('bridgeConnectForm').style.display='flex';
   document.getElementById('bridgeLivePanel').style.display='none';
@@ -1706,14 +1706,19 @@ function disconnectBridge(){
 }
 
 async function pollBridgeOnce(){
-  if(!bridge.connected) return;
+  if(!bridge.connected || bridge.pollInFlight) return;
+  const activeBridge=bridge;
+  activeBridge.pollInFlight=true;
   try{
-    const res=await fetch(bridge.url+'/state',{headers:{'x-bridge-key':bridge.key}});
+    const res=await fetch(activeBridge.url+'/state',{headers:{'x-bridge-key':activeBridge.key}});
+    if(bridge!==activeBridge || !activeBridge.connected) return;
     if(!res.ok) throw new Error('status '+res.status);
     const state=await res.json();
-    bridge.lastState=state;
+    if(bridge!==activeBridge || !activeBridge.connected) return;
+    activeBridge.lastState=state;
     renderBridgeTicker(state);
-    await pollBridgeEvents();
+    await pollBridgeEvents(activeBridge);
+    if(bridge!==activeBridge || !activeBridge.connected) return;
 
     if(state.account && typeof state.account.balance==='number'){
       const balEl=document.getElementById('sizeBalance');
@@ -1723,30 +1728,38 @@ async function pollBridgeOnce(){
       }
     }
   }catch(err){
-    setBridgeStatus('error','POLL FAILED — '+err.message);
+    if(bridge===activeBridge && activeBridge.connected)
+      setBridgeStatus('error','POLL FAILED — '+err.message);
+  }finally{
+    if(bridge===activeBridge) activeBridge.pollInFlight=false;
   }
 }
 
-async function pollBridgeEvents(){
+async function pollBridgeEvents(activeBridge){
   const panel=document.getElementById('bridgeEventTimeline');
-  if(!bridge.connected || !panel) return;
+  if(!activeBridge || !activeBridge.connected || !panel) return;
   try{
-    const url=bridge.url+'/events?offset='+encodeURIComponent(bridge.eventOffset)+'&limit=100';
-    const response=await fetch(url,{headers:{'x-bridge-key':bridge.key}});
+    const url=activeBridge.url+'/events?offset='+encodeURIComponent(activeBridge.eventOffset)+'&limit=100';
+    const response=await fetch(url,{headers:{'x-bridge-key':activeBridge.key}});
+    if(bridge!==activeBridge || !activeBridge.connected) return;
     if(response.status===503){
       panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--grey);margin-top:6px;">Persistent event storage is not configured on the bridge. Broker snapshots remain separate.</div>';
       return;
     }
     if(!response.ok) throw new Error('event feed status '+response.status);
     const page=await response.json();
-    if(!Array.isArray(page.events) || !Number.isSafeInteger(page.nextOffset)) throw new Error('invalid event page');
+    if(bridge!==activeBridge || !activeBridge.connected) return;
+    if(!Array.isArray(page.events) || !Number.isSafeInteger(page.nextOffset) ||
+       page.nextOffset!==activeBridge.eventOffset+page.events.length)
+      throw new Error('invalid event page');
     if(page.events.length){
-      bridge.events=bridge.events.concat(page.events).slice(-200);
-      bridge.eventOffset=page.nextOffset;
+      activeBridge.events=activeBridge.events.concat(page.events).slice(-200);
+      activeBridge.eventOffset=page.nextOffset;
     }
     renderBridgeEvents(page.total||0);
   }catch(err){
-    panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--oxblood-bright);margin-top:6px;">Event feed unavailable: '+esc(err.message)+'</div>';
+    if(bridge===activeBridge && activeBridge.connected)
+      panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--oxblood-bright);margin-top:6px;">Event feed unavailable: '+esc(err.message)+'</div>';
   }
 }
 
