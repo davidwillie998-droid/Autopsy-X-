@@ -82,7 +82,7 @@ The bridge's original `/state` cache is in-memory and is **not** an execution-ri
 
 ### Required deployment configuration
 
-- Run Node.js **22.13 or later**.
+- Run Node.js **26.15.1 or later**. The risk ledger uses Node's stable `node:sqlite` API (`Database`), so older Node releases are not supported.
 - Attach a persistent disk to the single bridge service instance. Set `RISK_LEDGER_PATH` to a file on that disk (for example, `/var/data/flipdemon-risk.sqlite`) and `MACRO_EVIDENCE_PATH` to a separate file on the same disk (for example, `/var/data/macro-evidence.json`).
 - Set a long, random (at least 32 characters) `RISK_COORDINATOR_KEY` in the host's secret environment settings. Do not put it in Git, dashboard JavaScript, or committed EA inputs.
 - After verifying both paths are mounted on durable storage that survives service restarts and redeploys, set `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED` and `MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED`. Without the corresponding explicit acknowledgement, each store stays disabled even if its path is absolute.
