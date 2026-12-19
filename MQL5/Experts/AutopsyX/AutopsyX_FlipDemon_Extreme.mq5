@@ -651,7 +651,7 @@ COpportunityRiskAllocator g_opportunityRiskAllocator;
 CHybridLotSizeIntelligence g_hybridLotSizer;
 CVWAPEngine           g_vwap;
 CMultiSymbolVWAPRegistry g_multiSymbolVwap; // independent closed-bar VWAP authority for every portfolio symbol
-CAdvancedVWAPIntelligence g_advancedVwap;
+CMultiSymbolAdvancedVWAPRegistry g_multiSymbolAdvancedVwap;
 SAxAdvancedVwapSnapshot g_advancedVwapSnapshot;
 bool g_advancedVwapReady=false;
 CVWAPResidualSampler  g_vwapResidualSampler;
@@ -3496,7 +3496,7 @@ void AxApplyAdvancedVWAPScoreBonus(SAxScore &score)
    int signedConfluence=g_advancedVwapSnapshot.confluenceScore;
    if(signedConfluence==0) return;
    double maxWeight=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0);
-   double bonus=maxWeight*AxClampD(MathAbs((double)signedConfluence)/7.0,0.0,1.0);
+   double bonus=maxWeight*AxClampD(MathAbs((double)signedConfluence)/10.0,0.0,1.0);
    if(bonus<=0.0) return;
 
    if(signedConfluence>0 &&
@@ -7894,12 +7894,14 @@ int OnInit(void)
                                InpVWAPDeadbandATRMult))
       PrintFormat("FLIPDEMON MULTI-SYMBOL VWAP: initialization failed (%s); VWAP-gated portfolio adds remain blocked.",
                   g_multiSymbolVwap.FailureReason());
-   g_advancedVwapReady=g_advancedVwap.Configure(_Symbol,InpRegimeTimeframe,InpHtfTimeframe,
-                                                PERIOD_H4,240,3,3,10,20,1.0);
-   if(!g_advancedVwapReady)
-      Print("AUTOPSY X ADVANCED VWAP: configuration rejected; five-engine evidence remains unavailable.");
+   g_advancedVwapReady=g_multiSymbolAdvancedVwap.Init(
+      portfolioSymbols,InpRegimeTimeframe,InpHtfTimeframe,PERIOD_H4,240,3,3,10,20,1.0);
+   if(!g_advancedVwapReady || !g_multiSymbolAdvancedVwap.Contains(_Symbol))
+      PrintFormat("AUTOPSY X ADVANCED VWAP: portfolio registry unavailable (%s); advanced VWAP score evidence remains unavailable.",
+                  g_multiSymbolAdvancedVwap.FailureReason());
    else
-      PrintFormat("AUTOPSY X ADVANCED VWAP: configured | execution=%s confirmation=%s macro=H4 | swing=3/3 | bands=1.0/2.0 stdev | crossover MVWAP(10)/EMA(20). OBSERVATIONAL ONLY.",
+      PrintFormat("AUTOPSY X ADVANCED VWAP: %d independent symbol engines configured | execution=%s confirmation=%s macro=H4 | swing anchors, MTF, weighted bands, MVWAP/EMA crossover, slope, acceptance, reclaim and extension regime.",
+                  g_multiSymbolAdvancedVwap.SymbolCount(),
                   EnumToString(InpRegimeTimeframe),EnumToString(InpHtfTimeframe));
    g_ouResearchReady=false;
    if(InpEnableSwingOUResearch)
@@ -8163,6 +8165,7 @@ void OnDeinit(const int reason)
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
    g_multiSymbolVwap.Release();
+   g_multiSymbolAdvancedVwap.Release();
    g_multiSymbolPortfolio.Release();
    g_multiSymbolPyramidEngines.Release();
    g_multiSymbolPyramidEnginesReady=false;
@@ -9107,11 +9110,15 @@ void AxProcessTick(void)
          g_lastClosedBarClose = closedBarCloseCandidate;
          g_vwapValue = g_vwap.GetVWAP(_Symbol,InpRegimeTimeframe);
          g_vwapTrend = g_vwap.ClassifyVWAPTrend(g_lastClosedBarClose,g_vwapValue,g_regime.CurrentAtr());
-         if(g_advancedVwapReady && g_advancedVwap.Update(true))
+         if(g_advancedVwapReady)
            {
-            g_advancedVwapSnapshot=g_advancedVwap.Read();
+            g_multiSymbolAdvancedVwap.UpdateAll();
+            g_advancedVwapReady=g_multiSymbolAdvancedVwap.Read(_Symbol,g_advancedVwapSnapshot);
+           }
+         if(g_advancedVwapReady)
+           {
             if(InpVerboseLogging)
-               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/7. BOUNDED SCORE EVIDENCE.",
+               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/10. BOUNDED SCORE EVIDENCE.",
                            g_advancedVwapSnapshot.dynamicSwingVwap,
                            g_advancedVwapSnapshot.swingHighAnchoredVwap,
                            g_advancedVwapSnapshot.swingLowAnchoredVwap,
