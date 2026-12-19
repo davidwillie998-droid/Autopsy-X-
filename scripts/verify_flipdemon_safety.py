@@ -1296,5 +1296,12 @@ require("CAMPAIGN STATE UNVERIFIED" in DASHBOARD_SOURCE,
         "dashboard distinguishes broker positions with no verified durable campaign link")
 require("startBridge({ bridgeKey: key })" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
         "portfolio telemetry test passes the bridge key through the established test helper contract")
+require("MQLInfoInteger(MQL_TESTER)!=0" in EA_SOURCE
+        and "MQLInfoInteger(MQL_OPTIMIZATION)!=0" in EA_SOURCE
+        and "simulated positions must never enter the live broker dashboard" in EA_SOURCE,
+        "Strategy Tester and optimization data cannot be published as live broker telemetry")
+require("TELEMETRY_POSITION_OPEN_TIME_INVALID" in TELEMETRY_SOURCE
+        and "Never silently omit a broker-selected open position." in TELEMETRY_SOURCE,
+        "publisher refuses snapshots that cannot account for every selected open broker position")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
