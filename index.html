@@ -1055,6 +1055,7 @@
 
       <div id="bridgeLivePanel" style="display:none;">
         <div class="mt5-account-grid" id="bridgeTicker"></div>
+        <div id="bridgeEventTimeline" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline);"></div>
         <div class="mt5-form" style="margin-top:16px;">
           <div class="mt5-field" style="flex-direction:row;align-items:center;gap:8px;">
             <input id="bridgeRouteAnalysis" type="checkbox" style="width:auto;" checked>
@@ -1642,7 +1643,7 @@ async function runMode(){
   }
 }
 
-let bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null};
+let bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
   const badge=document.getElementById('bridgeStatusBadge');
@@ -1697,7 +1698,7 @@ async function connectBridge(){
 
 function disconnectBridge(){
   if(bridge.pollHandle){ clearInterval(bridge.pollHandle); bridge.pollHandle=null; }
-  bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null};
+  bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null, eventOffset:0, events:[]};
   setBridgeStatus('disconnected','DISCONNECTED');
   document.getElementById('bridgeConnectForm').style.display='flex';
   document.getElementById('bridgeLivePanel').style.display='none';
@@ -1712,6 +1713,7 @@ async function pollBridgeOnce(){
     const state=await res.json();
     bridge.lastState=state;
     renderBridgeTicker(state);
+    await pollBridgeEvents();
 
     if(state.account && typeof state.account.balance==='number'){
       const balEl=document.getElementById('sizeBalance');
@@ -1723,6 +1725,54 @@ async function pollBridgeOnce(){
   }catch(err){
     setBridgeStatus('error','POLL FAILED — '+err.message);
   }
+}
+
+async function pollBridgeEvents(){
+  const panel=document.getElementById('bridgeEventTimeline');
+  if(!bridge.connected || !panel) return;
+  try{
+    const url=bridge.url+'/events?offset='+encodeURIComponent(bridge.eventOffset)+'&limit=100';
+    const response=await fetch(url,{headers:{'x-bridge-key':bridge.key}});
+    if(response.status===503){
+      panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--grey);margin-top:6px;">Persistent event storage is not configured on the bridge. Broker snapshots remain separate.</div>';
+      return;
+    }
+    if(!response.ok) throw new Error('event feed status '+response.status);
+    const page=await response.json();
+    if(!Array.isArray(page.events) || !Number.isSafeInteger(page.nextOffset)) throw new Error('invalid event page');
+    if(page.events.length){
+      bridge.events=bridge.events.concat(page.events).slice(-200);
+      bridge.eventOffset=page.nextOffset;
+    }
+    renderBridgeEvents(page.total||0);
+  }catch(err){
+    panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--oxblood-bright);margin-top:6px;">Event feed unavailable: '+esc(err.message)+'</div>';
+  }
+}
+
+function renderBridgeEvents(total){
+  const panel=document.getElementById('bridgeEventTimeline');
+  if(!panel) return;
+  const rows=bridge.events.slice(-40).reverse();
+  if(!rows.length){
+    panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--grey);margin-top:6px;">No persisted execution events received yet. This feed reports observations only, not trade instructions.</div>';
+    return;
+  }
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><div class="stat-label">BROKER EXECUTION EVENT JOURNAL</div><div style="font-size:10px;color:var(--grey);">'+esc(String(total))+' STORED</div></div>'+
+    rows.map(event=>{
+      const eventTime=Number(event.eventTimeMsc);
+      const time=Number.isFinite(eventTime)&&eventTime>0?new Date(eventTime).toLocaleString():'TIME UNAVAILABLE';
+      const identity=event.positionIdentifier&&event.positionIdentifier!=='0'?'POSITION '+event.positionIdentifier:
+        (event.dealTicket&&event.dealTicket!=='0'?'DEAL '+event.dealTicket:
+        (event.orderTicket&&event.orderTicket!=='0'?'ORDER '+event.orderTicket:'IDENTITY PENDING'));
+      const side=event.direction===1?'BUY':(event.direction===-1?'SELL':'');
+      const volume=Number(event.confirmedVolume)>0?Number(event.confirmedVolume).toFixed(2)+' LOT':'';
+      return '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-top:1px solid var(--hairline);font-family:IBM Plex Mono,monospace;font-size:10px;">'+
+        '<div><div style="color:var(--gold-bright);">'+esc(event.eventType||'UNKNOWN')+' · '+esc(event.symbol||'')+' '+side+'</div>'+
+        '<div style="color:var(--grey);margin-top:3px;">'+esc(identity)+' · '+esc(volume)+' · '+esc(event.sessionId||'')+'</div></div>'+
+        '<div style="color:var(--grey);text-align:right;">'+esc(time)+'</div></div>';
+    }).join('')+
+    '<div style="font-size:10px;color:var(--grey);margin-top:6px;">Read-only event history. Broker acknowledgements and fills are shown only when present in the persisted EA journal.</div>';
 }
 
 function renderBridgeTicker(state){
