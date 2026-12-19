@@ -168,3 +168,32 @@ test('trade-event journal stays disabled without explicit persistent-storage ack
     });
   }
 });
+
+
+test('concurrent event batches serialize without losing acknowledged records', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'flipdemon-trade-events-concurrent-'));
+  const journalPath = join(directory, 'trade-events.json');
+  let bridge;
+  try {
+    bridge = await startBridge(journalPath);
+    const send = eventId => fetch(\`\${bridge.baseUrl}/ingest/events\`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': KEY },
+      body: JSON.stringify({ terminalId: 'MT5-terminal-concurrent', events: [event(eventId)] }),
+    });
+    const responses = await Promise.all([send(11), send(12)]);
+    const bodies = await Promise.all(responses.map(response => response.json()));
+    assert.deepEqual(responses.map(response => response.status), [200, 200]);
+    assert.equal(bodies.reduce((sum, body) => sum + body.accepted, 0), 2);
+    const read = await fetch(\`\${bridge.baseUrl}/events?offset=0&limit=10\`, {
+      headers: { 'x-bridge-key': KEY },
+    });
+    const page = await read.json();
+    assert.equal(read.status, 200);
+    assert.equal(page.total, 2);
+    assert.deepEqual(page.events.map(item => item.eventId).sort((a, b) => a - b), [11, 12]);
+  } finally {
+    if (bridge) await bridge.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
