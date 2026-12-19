@@ -167,7 +167,7 @@ class AsyncIntentFoundationTests(unittest.TestCase):
     def test_distributed_risk_recovery_fill_carries_original_intent_benchmark(self):
         recovery_marker = self.ea.index(
             'error="DISTRIBUTED_RISK_EXACT_DEAL_JOURNAL_WRITE_OR_CONFLICT"')
-        recovery_start = self.ea.rfind("\\nbool ", 0, recovery_marker)
+        recovery_start = self.ea.rfind("\nbool ", 0, recovery_marker)
         self.assertGreaterEqual(recovery_start, 0)
         recovery = self.ea[recovery_start:]
         record_at = recovery.index("g_campaignDealFillJournal.Record(fill)")
