@@ -17,6 +17,8 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     envVars:
+      - key: NODE_VERSION
+        value: 26.15.1
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: BRIDGE_KEY
