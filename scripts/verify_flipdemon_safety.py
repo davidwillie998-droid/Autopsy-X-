@@ -1275,5 +1275,8 @@ require('InpDashboardTelemetryTimeoutMs = 1000' in EA_SOURCE
         and EA_SOURCE.index('g_dashboardTelemetry.Publish(g_multiSymbolPortfolio)')
             > EA_SOURCE.index('g_iq200Telemetry.Flush(1024)'),
         "synchronous dashboard publishing is short-timeout and ordered after timer-side campaign work")
+require("app.use(express.json({ limit: '1mb' }))" in SERVER_SOURCE
+        and "positions.length > 500" not in SERVER_SOURCE,
+        "portfolio telemetry has a payload-size guard without an arbitrary open-position count cap")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
