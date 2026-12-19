@@ -134,6 +134,22 @@ public:
       return(true);
      }
 
+   bool AttachExecutionBenchmark(const string symbol,const string intentId,
+                                  const double bid,const double ask,const double point,
+                                  const long timeMsc,const double executablePrice)
+     {
+      int index=FindSymbol(symbol);
+      if(!IsReady() || index<0)
+         return(false);
+      if(!m_journals[index].AttachExecutionBenchmark(
+            intentId,bid,ask,point,timeMsc,executablePrice))
+        {
+         m_failureReason=StringFormat("SYMBOL_INTENT_EXECUTION_BENCHMARK_FAILED:%s",symbol);
+         return(false);
+        }
+      return(true);
+     }
+
    bool AttachRequestId(const string symbol,const string intentId,const uint requestId)
      {
       int index=FindSymbol(symbol);
