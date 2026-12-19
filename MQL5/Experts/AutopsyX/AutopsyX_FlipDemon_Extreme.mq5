@@ -68,6 +68,7 @@
 #include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
 #include <AutopsyX/MarginGuard.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
+#include <AutopsyX/DashboardTelemetryPublisher.mqh>
 #include <AutopsyX/EntryEngine.mqh>
 #include <AutopsyX/ExecutionEligibility.mqh>
 #include <AutopsyX/TradeLifecycle.mqh>
@@ -387,6 +388,8 @@ input string InpMacroBridgeUrl = ""; // HTTPS bridge base URL; add exact host to
 input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the risk-coordinator key
 input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
 input int InpMacroRequestTimeoutMs = 5000;
+input bool InpEnableDashboardTelemetry = true; // Authenticated, read-only portfolio snapshots to the dashboard bridge
+input int InpDashboardTelemetryRefreshSeconds = 5; // Timer-side publish interval; never runs in OnTick
 input int InpMacroEvidenceMaxAgeSeconds = 1209600; // 14 days
 input int InpMacroMinimumHistorySamples = 8;
 input double InpMacroMinimumConfidence = 50.0;
@@ -612,6 +615,8 @@ CExecutionAnomalyMonitor g_executionAnomalyMonitor;
 bool g_executionQualityJournalReady=false;
 CAxIQ200Telemetry g_iq200Telemetry;
 bool g_iq200TelemetryReady=false;
+CDashboardTelemetryPublisher g_dashboardTelemetry;
+bool g_dashboardTelemetryReady=false;
 CExitEngine           g_exit;
 CSniperEngine         g_sniper;
 CPrecisionEntryEngine g_precisionEntry;
@@ -7392,6 +7397,20 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
+   if(InpEnableDashboardTelemetry && InpMacroBridgeUrl!="" && InpMacroBridgeKey!="")
+     {
+      g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
+         InpMacroBridgeUrl,InpMacroBridgeKey,InpMacroRequestTimeoutMs,
+         InpDashboardTelemetryRefreshSeconds);
+      if(!g_dashboardTelemetryReady)
+         PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publisher disabled (%s).",
+                     g_dashboardTelemetry.LastError());
+      else
+         Print("AUTOPSY X DASHBOARD TELEMETRY: authenticated read-only portfolio publisher ready. Add bridge HTTPS host to MT5 WebRequest allowlist.");
+     }
+   else if(InpEnableDashboardTelemetry)
+      Print("AUTOPSY X DASHBOARD TELEMETRY: waiting for the existing macro bridge URL and bridge key; no telemetry is sent.");
+
    if(InpMacroBridgeUrl!="" || InpMacroBridgeKey!="")
      {
       if(!g_multiSymbolMacroHolding.Configure(portfolioSymbols,InpMacroBridgeUrl,InpMacroBridgeKey,
@@ -7887,6 +7906,8 @@ void OnDeinit(const int reason)
                   g_iq200Telemetry.LastConfirmedEntryTimeMsc());
      }
    g_iq200Telemetry.Deinit();
+   g_dashboardTelemetry.Release();
+   g_dashboardTelemetryReady=false;
    g_distributedRiskCoordinator.Shutdown();
    if(!g_accountRiskCoordinator.Release())
       Print("FLIPDEMON COORDINATION ERROR: account mutex release failed during deinitialization.");
@@ -11311,6 +11332,10 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
+   if(g_dashboardTelemetryReady &&
+      !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio) && InpVerboseLogging)
+      PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publish failed (%s); next timer cycle will retry.",
+                  g_dashboardTelemetry.LastError());
    AxUpdateOnnxShadowPortfolio();
    if(InpExecutionMode==AX_EXEC_PAPER &&
       g_multiSymbolPaperExecution.IsPersisting())
