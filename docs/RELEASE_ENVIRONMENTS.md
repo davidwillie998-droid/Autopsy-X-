@@ -35,8 +35,8 @@ The staging bridge is intentionally configured without a persistent disk. Its in
 
 ## GitHub checks
 
-- `dashboard-staging.yml` runs dashboard syntax/structure checks and the bridge's Node test suite for dashboard staging pushes and relevant pull requests.
-- `flipdemon-staging.yml` runs the EA Python contract/regression suites, MQL5 source hygiene checks, static safety audit, and bridge tests on the isolated MT5 staging branch.
+- `dashboard-staging.yml` runs dashboard syntax/structure checks only. It does not run bridge code from the dashboard branch.
+- `flipdemon-staging.yml` runs the EA Python contract/regression suites, MQL5 source hygiene checks, static safety audit, and Node bridge tests from the isolated MT5 staging branch. This is the bridge version used by the staging Render Blueprint.
 - GitHub Actions checks are source-level evidence. They do not compile MQL5, exercise a broker, verify a Render deployment, or establish profitability.
 
 ## MT5 staging and production
