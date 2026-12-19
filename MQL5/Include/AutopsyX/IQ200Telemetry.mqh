@@ -208,6 +208,55 @@ private:
       return(written==expected && after==before+expected);
      }
 
+   int SplitCsvRow(const string line,string &fields[]) const
+     {
+      ArrayResize(fields,0);
+      string field="";
+      bool quoted=false;
+      for(int i=0;i<StringLen(line);i++)
+        {
+         ushort ch=StringGetCharacter(line,i);
+         if(ch==34)
+           {
+            if(quoted && i+1<StringLen(line) && StringGetCharacter(line,i+1)==34)
+              {
+               field+=ShortToString(34);
+               i++;
+              }
+            else quoted=!quoted;
+           }
+         else if(ch==44 && !quoted)
+           {
+            int count=ArraySize(fields);
+            if(ArrayResize(fields,count+1)!=count+1) return(-1);
+            fields[count]=field;
+            field="";
+           }
+         else if(ch!=13) field+=ShortToString(ch);
+        }
+      if(quoted) return(-1);
+      int count=ArraySize(fields);
+      if(ArrayResize(fields,count+1)!=count+1) return(-1);
+      fields[count]=field;
+      return(count+1);
+     }
+
+   string JsonString(const string value) const
+     {
+      string out="\\\"";
+      for(int i=0;i<StringLen(value);i++)
+        {
+         ushort ch=StringGetCharacter(value,i);
+         if(ch==34) out+="\\\\\\\"";
+         else if(ch==92) out+="\\\\\\\\";
+         else if(ch==10) out+="\\\\n";
+         else if(ch==13) out+="\\\\r";
+         else if(ch==9) out+="\\\\t";
+         else out+=ShortToString(ch);
+        }
+      return(out+"\\\"");
+     }
+
    void LatchFailure(const string reason)
      {
       m_healthy=false;
@@ -575,6 +624,98 @@ public:
    ulong PeakConfirmedEntryDealsPerSecond(void) const { return(m_peakConfirmedEntryDealsPerSecond); }
    long FirstConfirmedEntryTimeMsc(void) const { return(m_firstConfirmedEntryTimeMsc); }
    long LastConfirmedEntryTimeMsc(void) const { return(m_lastConfirmedEntryTimeMsc); }
+
+   // Read persisted CSV rows for dashboard delivery. The caller advances its
+   // durable acknowledgement cursor only after the bridge confirms the batch.
+   bool BuildDashboardBatch(const string terminalId,const ulong startRow,
+                            const int maxRows,string &payload,
+                            int &rowsRead,ulong &nextRow)
+     {
+      payload="";
+      rowsRead=0;
+      nextRow=startRow;
+      if(!m_healthy || terminalId=="" || maxRows<1 || maxRows>128)
+         return(false);
+      int reader=FileOpen(m_fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+      if(reader==INVALID_HANDLE) return(false);
+      if(FileIsEnding(reader))
+        {
+         FileClose(reader);
+         return(false);
+        }
+      string header=FileReadString(reader);
+      if(header!=Header())
+        {
+         FileClose(reader);
+         return(false);
+        }
+      ulong skipped=0;
+      while(skipped<startRow && !FileIsEnding(reader))
+        {
+         string ignored=FileReadString(reader);
+         if(ignored=="") continue;
+         skipped++;
+        }
+      if(skipped!=startRow)
+        {
+         FileClose(reader);
+         return(false);
+        }
+      string events="[";
+      while(rowsRead<maxRows && !FileIsEnding(reader))
+        {
+         string line=FileReadString(reader);
+         if(line=="") continue;
+         string f[];
+         if(SplitCsvRow(line,f)!=37)
+           {
+            FileClose(reader);
+            return(false);
+           }
+         if(f[2]=="UNKNOWN" || f[1]=="" || f[3]=="" || f[5]=="" ||
+            f[13]=="" || f[14]=="" || f[15]=="")
+           {
+            FileClose(reader);
+            return(false);
+           }
+         if(rowsRead>0) events+=",";
+         events+="{"+
+            "\"schemaVersion\":"+f[0]+","+
+            "\"eventId\":"+f[1]+","+
+            "\"eventType\":"+JsonString(f[2])+","+
+            "\"eventTimeMsc\":"+f[3]+","+
+            "\"timeSource\":"+f[4]+","+
+            "\"sessionId\":"+JsonString(f[5])+","+
+            "\"decisionId\":"+JsonString(f[6])+","+
+            "\"intentId\":"+JsonString(f[7])+","+
+            "\"campaignId\":"+JsonString(f[8])+","+
+            "\"orderTicket\":"+JsonString(f[9])+","+
+            "\"dealTicket\":"+JsonString(f[10])+","+
+            "\"positionIdentifier\":"+JsonString(f[11])+","+
+            "\"symbol\":"+JsonString(f[12])+","+
+            "\"magic\":"+JsonString(f[13])+","+
+            "\"direction\":"+f[14]+","+
+            "\"orderType\":"+f[15]+","+
+            "\"requestedVolume\":"+f[16]+","+
+            "\"confirmedVolume\":"+f[17]+","+
+            "\"requestedPrice\":"+f[18]+","+
+            "\"fillPrice\":"+f[19]+","+
+            "\"bid\":"+f[20]+","+
+            "\"ask\":"+f[21]+","+
+            "\"pointSize\":"+f[22]+","+
+            "\"tickSize\":"+f[23]+","+
+            "\"retcode\":"+f[28]+","+
+            "\"retcodeExternal\":"+f[29]+","+
+            "\"reasonCode\":"+f[30]+","+
+            "\"receivedAtMs\":0}";
+         rowsRead++;
+         nextRow++;
+        }
+      FileClose(reader);
+      events+="]";
+      payload="{\"terminalId\":"+JsonString(terminalId)+",\"events\":"+events+"}";
+      return(true);
+     }
 
    bool IsHealthy(void) const { return(m_healthy); }
    int PendingCount(void) const { return(m_count); }
