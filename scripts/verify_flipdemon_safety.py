@@ -1348,6 +1348,11 @@ require('"modelVersion\\":"+JsonString(f[32])' in IQ200_SOURCE
         and '"positionIdentifier\\":"+JsonString(f[11])' in IQ200_SOURCE,
         "IQ200 event serialization preserves exact broker identifiers and the complete execution-evidence payload")
 
+require('AX_IQ200_%s_%I64d_%08X_%I64u.csv' in IQ200_SOURCE
+        and "AccountServerHash" in TELEMETRY_SOURCE
+        and "MT5-%08X-%I64d-%08X" in TELEMETRY_SOURCE,
+        "IQ200 journals and bridge terminal identities are isolated by broker server and account login")
+
 require("let tradeEventWriteQueue = Promise.resolve()" in SERVER_SOURCE
         and "tradeEventWriteQueue.then(commitBatch, commitBatch)" in SERVER_SOURCE
         and "tradeEventWriteQueue = pendingCommit.then" in SERVER_SOURCE,
