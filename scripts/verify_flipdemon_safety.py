@@ -1262,7 +1262,7 @@ require(PORTFOLIO_TELEMETRY_TEST.is_file(), "portfolio telemetry HTTP integratio
 PORTFOLIO_TELEMETRY_TEST_SOURCE = PORTFOLIO_TELEMETRY_TEST.read_text(encoding="utf-8")
 require("18446744073709551614" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "positionIdentifier" in PORTFOLIO_TELEMETRY_TEST_SOURCE
-        and "unauthenticated.status, 401" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "portfolioDenied.status, 401" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "staleResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "duplicateResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
         "portfolio telemetry HTTP tests cover auth, stale snapshots, duplicate identifiers and full-width broker tickets")
