@@ -97,6 +97,9 @@ test('authenticated MT5 portfolio ingress preserves exact broker identifiers and
         openPrice: 2299.5, currentPrice: 2300.1,
         profit: 6.0, swap: -0.1, stopLoss: 2290, takeProfit: 2320,
         openedAtMs: now - 60000,
+        lifecycleKnown: true, campaignId: 'campaign-001', setupId: 'setup-001',
+        entryModel: 'FLIPDEMON', entryReason: 'M15_RETEST', entryConfidence: 82,
+        entryBuyScore: 91, entrySellScore: 12, initialStop: 2290, initialTarget: 2320,
       }],
     };
 
@@ -122,6 +125,8 @@ test('authenticated MT5 portfolio ingress preserves exact broker identifiers and
     const state = await stateResponse.json();
     assert.equal(state.portfolio.positions[0].ticket, payload.positions[0].ticket);
     assert.equal(state.portfolio.positions[0].positionIdentifier, payload.positions[0].positionIdentifier);
+    assert.equal(state.portfolio.positions[0].campaignId, 'campaign-001');
+    assert.equal(state.portfolio.positions[0].lifecycleKnown, true);
     assert.equal(state.portfolio.symbols[0].symbol, 'XAUUSDm');
     assert.equal(state.symbols.XAUUSDM.symbol, 'XAUUSDm');
 
