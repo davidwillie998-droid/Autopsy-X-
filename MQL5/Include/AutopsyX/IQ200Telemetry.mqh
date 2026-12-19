@@ -721,8 +721,7 @@ public:
             "\"reservedRiskAmount\":"+f[33]+","+
             "\"markoutHorizonMs\":"+f[34]+","+
             "\"markoutPoints\":"+f[35]+","+
-            "\"missingMask\":"+f[36]+","+
-            "\"receivedAtMs\":0}";
+            "\"missingMask\":"+f[36]+"}";
          rowsRead++;
          nextRow++;
         }
