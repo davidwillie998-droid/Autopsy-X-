@@ -1355,6 +1355,11 @@ require("let tradeEventWriteQueue = Promise.resolve()" in SERVER_SOURCE
 require("concurrent event batches serialize" in TRADE_EVENT_TEST_SOURCE
         and "Promise.all([send(11), send(12)])" in TRADE_EVENT_TEST_SOURCE,
         "trade-event integration tests exercise concurrent writer serialization")
+require("(long)TimeGMT()*1000" in IQ200_SOURCE
+        and "maxFutureSkewMs" in SERVER_SOURCE
+        and "2 * 60 * 60 * 1000" in TRADE_EVENT_TEST_SOURCE
+        and "timeSource: 2" in TRADE_EVENT_TEST_SOURCE,
+        "event timestamps use UTC for terminal events and tolerate bounded broker-clock offsets without trusting estimated future times")
 
 require(c.count('MQL5_ROOT = ROOT / "MQL5"') == 1,
         "static audit declares the MQL5 source root exactly once")
