@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { Database } from 'node:sqlite';
 import { isAbsolute } from 'node:path';
 
 
@@ -72,7 +72,7 @@ export function openRiskLedger(path, {
     throw new Error('Invalid risk ledger timing configuration.');
   }
 
-  const db = new DatabaseSync(path);
+  const db = new Database(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   db.exec(`
     CREATE TABLE IF NOT EXISTS risk_account_snapshots (
