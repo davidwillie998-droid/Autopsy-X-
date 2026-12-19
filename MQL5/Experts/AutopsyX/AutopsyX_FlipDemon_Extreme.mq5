@@ -1476,15 +1476,15 @@ bool AxCloseAndRecord(const ENUM_AX_EXIT_REASON reason)
                                     :MathMax(0.0,(closePrice-exitBenchmarkPrice)/g_md.Point());
       if(MathIsValidNumber(adverseExitSlippagePts))
         {
-         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,TimeCurrent());
+         g_spreadCost.ObserveExitSlippage(adverseExitSlippagePts,\n                                             (datetime)(exitBenchmarkTick.time_msc/1000));
          if(g_executionQualityJournalReady)
            {
             double exitAtrPoints=(g_volatilityReady && g_md.Point()>0.0)
                                  ?g_volatility.CurrentAtr()/g_md.Point():0.0;
-            if(!g_executionQualityJournal.Record(TimeCurrent(),"EXIT",(int)g_posState.dir,
+            if(!g_executionQualityJournal.Record((datetime)(exitBenchmarkTick.time_msc/1000),"EXIT",(int)g_posState.dir,
                                                  exitBenchmarkTick.bid,exitBenchmarkTick.ask,
                                                  g_md.Point(),exitAtrPoints,(int)g_regime.Regime(),
-                                                 (int)g_volatility.State(),adverseExitSlippagePts,0))
+                                                 (int)g_volatility.State(),adverseExitSlippagePts,0,exitBenchmarkTick.time_msc))
               {
                g_executionQualityJournalReady=g_executionQualityJournal.IsPersisting();
                if(!g_executionQualityJournalReady)
@@ -3844,7 +3844,7 @@ void AxRegisterFillQuality(const double slippagePts,const int latencyMs,
             (datetime)(confirmedFill.timeMsc/1000),"ENTRY",(int)g_posState.dir,
             confirmedFill.benchmarkBid,confirmedFill.benchmarkAsk,
             confirmedFill.benchmarkPoint,fillAtrPoints,(int)g_regime.Regime(),
-            (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs))
+            (int)g_volatility.State(),confirmedFill.adverseSlippagePoints,latencyMs,\n             confirmedFill.benchmarkTimeMsc))
         {
          g_executionQualityJournalReady=g_executionQualityJournal.IsPersisting();
          if(!g_executionQualityJournalReady)
