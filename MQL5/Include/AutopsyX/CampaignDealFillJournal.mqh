@@ -133,9 +133,11 @@ private:
          fill.adverseSlippagePoints==0.0 && fill.favorableSlippagePoints==0.0);
       double expectedExecutable=(fill.direction=="BUY")?
          fill.benchmarkAsk:fill.benchmarkBid;
-      double signedSlippage=(fill.direction=="BUY")?
-         (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
-         (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+      double signedSlippage=0.0;
+      if(fill.benchmarkPoint>0.0)
+         signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
       bool benchmarkValid=(fill.benchmarkTimeMsc>0 &&
          MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0 &&
          MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>=fill.benchmarkBid &&
@@ -273,9 +275,12 @@ public:
          fill.adverseSlippagePoints==0.0 && fill.favorableSlippagePoints==0.0);
       if(!benchmarkAbsent)
         {
+         double expectedExecutable=(fill.direction=="BUY")?
+            fill.benchmarkAsk:fill.benchmarkBid;
          if(fill.benchmarkTimeMsc<=0 || fill.benchmarkBid<=0.0 ||
             fill.benchmarkAsk<fill.benchmarkBid || fill.benchmarkPoint<=0.0 ||
             fill.benchmarkExecutablePrice<=0.0 ||
+            MathAbs(fill.benchmarkExecutablePrice-expectedExecutable)>fill.benchmarkPoint*0.5 ||
             !MathIsValidNumber(fill.benchmarkBid) ||
             !MathIsValidNumber(fill.benchmarkAsk) ||
             !MathIsValidNumber(fill.benchmarkPoint) ||
