@@ -130,12 +130,16 @@ async function persistTradeEventJournal(candidate) {
 }
 
 function validateTradeEvent(event, now = Date.now(), stored = false) {
+  // Terminal-local and broker-server clocks can legitimately differ from UTC.
+  // Their provenance is retained; allow bounded clock-zone skew, while estimated
+  // timestamps remain subject to the tighter one-minute future check.
+  const maxFutureSkewMs = event && [0, 1].includes(event.timeSource) ? 24 * 60 * 60 * 1000 : 60000;
   if (!event || typeof event !== 'object' || Array.isArray(event) ||
       event.schemaVersion !== 1 || typeof event.terminalId !== 'string' || event.terminalId.length < 1 || event.terminalId.length > 128 ||
       typeof event.sessionId !== 'string' || event.sessionId.length < 1 || event.sessionId.length > 128 ||
       !Number.isSafeInteger(event.eventId) || event.eventId <= 0 ||
       typeof event.eventType !== 'string' || !/^(DECISION|ROUTE_PLAN|ORDER_SUBMITTED|BROKER_ACK|DEAL_PARTIAL|DEAL_FILLED|ORDER_CANCEL_REQUESTED|ORDER_CANCELLED|ORDER_REJECTED|ORDER_EXPIRED|ORDER_AMBIGUOUS|POSITION_CLOSED|MARKOUT|QUEUE_OVERFLOW)$/.test(event.eventType) ||
-      !Number.isSafeInteger(event.eventTimeMsc) || event.eventTimeMsc <= 0 || event.eventTimeMsc > now + 60000 ||
+      !Number.isSafeInteger(event.eventTimeMsc) || event.eventTimeMsc <= 0 || event.eventTimeMsc > now + maxFutureSkewMs ||
       ![0, 1, 2].includes(event.timeSource) ||
       typeof event.symbol !== 'string' || (event.symbol !== '' && !/^[A-Za-z0-9._-]{2,32}$/.test(event.symbol)) ||
       typeof event.magic !== 'string' || !/^\d{1,24}$/.test(event.magic) ||
