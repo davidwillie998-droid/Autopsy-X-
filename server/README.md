@@ -52,18 +52,15 @@ slow, not broken.
   → proxies to `https://api.anthropic.com/v1/messages` and returns the raw
   response.
 - `POST /ingest/tick` (requires `x-bridge-key`) — `{ symbol, bid, ask, dom? }`
-- `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity,
+- `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity, margin?, freeMargin?, currency?, leverage?, type? }`
+- `POST /ingest/portfolio` (requires `x-bridge-key`) — schema-v1 atomic snapshot containing MT5 account identity/equity, configured symbol quotes and signal/trend readiness, plus broker-selected open positions keyed by decimal-string ticket and `POSITION_IDENTIFIER`. Rejects stale snapshots, duplicate symbol/position identities, invalid prices and malformed rows. The server stamps receipt time; the dashboard labels terminal snapshot age and displays broker-confirmed positions.
 - `GET /macro/:symbol` (requires `x-bridge-key`) — returns only that symbol's persisted macro observations, including server receipt timestamps. Missing symbols return HTTP 404. The EA must independently validate provenance, freshness and completed-history requirements.
 - `POST /ingest/macro` (requires `x-bridge-key`) — accepts timestamped interest differential, commercial COT, quarterly shift and seasonality records. Quarterly and seasonal records require completed-period timestamps and at least eight samples. This endpoint stores observations but does not supply or verify upstream market data.
   margin?, freeMargin?, currency?, leverage?, type? }`
 
-## What's not here yet
+## MT5 telemetry publisher
 
-`/ingest/tick` and `/ingest/account` exist so an MT5 Expert Advisor can push
-live prices and account state into `/state`, but no such EA
-(`AutopsyXBridge.mq5`, referenced in the page's copy) exists in this repo
-yet — that's a separate build if you want live MT5 ticks flowing through the
-chart/sizing panels instead of only the direct MetaApi connection.
+The FlipDemon EA includes `DashboardTelemetryPublisher.mqh` and publishes an authenticated, read-only portfolio snapshot from its timer. It reuses the bridge URL/key configured for macro evidence. The publisher sends account equity/margin, per-symbol bid/ask and signal/trend readiness, and broker-selected open positions with exact ticket and `POSITION_IDENTIFIER` strings. It does not submit or manage orders. Configure the bridge HTTPS host in MT5's WebRequest allowlist and set `InpEnableDashboardTelemetry=true`; the default publish interval is five seconds. The dashboard displays the last received snapshot and its age. The bridge cache remains in-memory and is cleared on service restart, so the EA must republish after reconnect. This telemetry is observational and must never be used as the execution-risk ledger or as proof of a campaign lifecycle record.
 
 If `BRIDGE_KEY` is unset, `/analyze` and `/ingest/*` fail closed with HTTP
 503 until a key is configured. An incorrect or missing request key returns
