@@ -704,9 +704,19 @@ public:
             "\"ask\":"+f[21]+","+
             "\"pointSize\":"+f[22]+","+
             "\"tickSize\":"+f[23]+","+
+            "\"atrPoints\":"+f[24]+","+
+            "\"spreadPercentile\":"+f[25]+","+
+            "\"slippagePoints\":"+f[26]+","+
+            "\"localElapsedUs\":"+f[27]+","+
             "\"retcode\":"+f[28]+","+
             "\"retcodeExternal\":"+f[29]+","+
             "\"reasonCode\":"+f[30]+","+
+            "\"featureMask\":"+f[31]+","+
+            "\"modelVersion\":"+JsonString(f[32])+","+
+            "\"reservedRiskAmount\":"+f[33]+","+
+            "\"markoutHorizonMs\":"+f[34]+","+
+            "\"markoutPoints\":"+f[35]+","+
+            "\"missingMask\":"+f[36]+","+
             "\"receivedAtMs\":0}";
          rowsRead++;
          nextRow++;
