@@ -270,13 +270,27 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
     if (!item || typeof item !== 'object' || Array.isArray(item) ||
         !ticketString(item.ticket) || !ticketString(item.positionIdentifier) ||
         !ticketString(item.magic) || typeof item.symbol !== 'string' || !seenSymbols.has(item.symbol.toUpperCase()) ||
-        ![0, 1].includes(item.direction) || !finiteNonNegative(item.volume) || item.volume <= 0 ||
+        ![0, 1].includes(item.direction) || typeof item.lifecycleKnown !== 'boolean' ||
+        !finiteNonNegative(item.volume) || item.volume <= 0 ||
         !finiteNonNegative(item.openPrice) || item.openPrice <= 0 ||
         !finiteNonNegative(item.currentPrice) || item.currentPrice <= 0 ||
         !Number.isFinite(item.profit) || !Number.isFinite(item.swap) ||
         !finiteNonNegative(item.stopLoss) || !finiteNonNegative(item.takeProfit) ||
         !Number.isSafeInteger(item.openedAtMs) || item.openedAtMs <= 0 || item.openedAtMs > publishedAtMs) {
       return res.status(400).json({ error: 'Invalid broker position telemetry row.' });
+    }
+    if (item.lifecycleKnown) {
+      if (typeof item.campaignId !== 'string' || item.campaignId.length < 1 || item.campaignId.length > 160 ||
+          typeof item.setupId !== 'string' || item.setupId.length < 1 || item.setupId.length > 160 ||
+          typeof item.entryModel !== 'string' || item.entryModel.length > 128 ||
+          typeof item.entryReason !== 'string' || item.entryReason.length > 512 ||
+          !finiteNonNegative(item.entryConfidence) || item.entryConfidence > 100 ||
+          !finiteNonNegative(item.entryBuyScore) || !finiteNonNegative(item.entrySellScore) ||
+          !finiteNonNegative(item.initialStop) || !finiteNonNegative(item.initialTarget)) {
+        return res.status(400).json({ error: 'Broker position campaign metadata is invalid or incomplete.' });
+      }
+    } else if (item.campaignId !== '' || item.setupId !== '') {
+      return res.status(400).json({ error: 'Unverified broker positions cannot claim campaign or setup identity.' });
     }
     const identity = item.positionIdentifier;
     if (seenPositions.has(identity)) return res.status(400).json({ error: 'Duplicate POSITION_IDENTIFIER in broker snapshot.' });
