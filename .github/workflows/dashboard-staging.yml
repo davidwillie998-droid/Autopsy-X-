@@ -43,7 +43,7 @@ jobs:
           node --input-type=commonjs <<'NODE'
           const fs = require('node:fs');
           const html = fs.readFileSync('index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
             .map(match => match[1]).filter(source => source.trim());
           if (!scripts.length) throw new Error('No inline JavaScript blocks found');
           scripts.forEach((source, index) => {
@@ -58,7 +58,7 @@ jobs:
           node --input-type=commonjs <<'NODE'
           const fs = require('node:fs');
           const html = fs.readFileSync('index.html', 'utf8');
-          const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/gi)].map(match => match[1]);
+          const ids = [...html.matchAll(/\bid=["']([^"']+)["']/gi)].map(match => match[1]);
           const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
           if (duplicates.length) throw new Error('Duplicate HTML IDs: ' + [...new Set(duplicates)].join(', '));
           for (const marker of ['FLIPDEMON EXTREME', 'Decision Intelligence Command Surface', 'System Health']) {
