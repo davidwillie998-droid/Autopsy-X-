@@ -435,13 +435,13 @@ app.post('/ingest/events', requireBridgeKey, async (req, res) => {
 
 app.get('/events', requireBridgeKey, (req, res) => {
   if (!tradeEventJournalReady) return res.status(503).json({ error: 'Persistent trade-event storage is not configured.' });
-  const after = req.query.after === undefined ? 0 : Number(req.query.after);
+  const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
   const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
-  if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
-    return res.status(400).json({ error: 'after must be a non-negative integer and limit must be between 1 and 500.' });
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+    return res.status(400).json({ error: 'offset must be a non-negative integer and limit must be between 1 and 500.' });
   }
-  const events = tradeEventJournal.events.filter(event => event.receivedAtMs > after).slice(0, limit);
-  return res.json({ ok: true, events, nextCursor: events.length ? events[events.length - 1].receivedAtMs : after, total: tradeEventJournal.events.length });
+  const events = tradeEventJournal.events.slice(offset, offset + limit);
+  return res.json({ ok: true, events, nextOffset: offset + events.length, total: tradeEventJournal.events.length });
 });
 
 // Push a price tick in from an EA/script: { symbol, bid, ask, dom? }
