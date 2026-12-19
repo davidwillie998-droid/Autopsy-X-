@@ -11812,7 +11812,7 @@ void OnTimer(void)
    // Telemetry uses synchronous WebRequest. Run only after broker campaign
    // reconciliation, exits and entry decisions have completed for this cycle.
    if(g_dashboardTelemetryReady &&
-      !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio) && InpVerboseLogging)
+      !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry) && InpVerboseLogging)
       PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publish failed (%s); next timer cycle will retry.",
                   g_dashboardTelemetry.LastError());
 
