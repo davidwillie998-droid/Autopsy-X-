@@ -176,7 +176,7 @@ test('concurrent event batches serialize without losing acknowledged records', a
   let bridge;
   try {
     bridge = await startBridge(journalPath);
-    const send = eventId => fetch(\`\${bridge.baseUrl}/ingest/events\`, {
+    const send = eventId => fetch(`${bridge.baseUrl}/ingest/events`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-bridge-key': KEY },
       body: JSON.stringify({ terminalId: 'MT5-terminal-concurrent', events: [event(eventId)] }),
