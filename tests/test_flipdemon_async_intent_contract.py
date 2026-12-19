@@ -153,6 +153,9 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn('f[1]=="1" && fieldCount!=13', journal)
         self.assertIn("fileHeader!=Header() && fileHeader!=LegacyHeader()", journal)
         self.assertIn("if(old.benchmarkTimeMsc==0) return(true);", journal)
+        self.assertIn("MathAbs(fill.benchmarkExecutablePrice-expectedExecutable)", journal)
+        self.assertIn("MathAbs(fill.adverseSlippagePoints-MathMax(0.0,signedSlippage))", journal)
+        self.assertEqual(len(re.findall(r'%I64[du]|%[dus]', re.search(r'string payload=StringFormat\("([^"]+)"', journal).group(1))), 17)
         self.assertIn('f[1]=="2" && fieldCount!=20', journal)
 
     def test_all_confirmed_fill_paths_copy_benchmark_from_correlated_intent(self):
