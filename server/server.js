@@ -22,6 +22,8 @@ const RISK_RESERVATION_TTL_MS = Number(process.env.RISK_RESERVATION_TTL_MS || 60
 const RISK_MAX_SNAPSHOT_AGE_MS = Number(process.env.RISK_MAX_SNAPSHOT_AGE_MS || 15000);
 const MACRO_EVIDENCE_PATH = process.env.MACRO_EVIDENCE_PATH || '';
 const MACRO_EVIDENCE_PERSISTENCE_ACK = process.env.MACRO_EVIDENCE_PERSISTENCE_ACK || '';
+const TRADE_EVENT_JOURNAL_PATH = process.env.TRADE_EVENT_JOURNAL_PATH || '';
+const TRADE_EVENT_JOURNAL_PERSISTENCE_ACK = process.env.TRADE_EVENT_JOURNAL_PERSISTENCE_ACK || '';
 
 if (!ANTHROPIC_API_KEY) {
   console.warn('WARNING: ANTHROPIC_API_KEY is not set. /analyze will return an error until it is.');
@@ -66,6 +68,79 @@ const state = {
   portfolio: null, // last authenticated EA snapshot: broker account, configured symbols and open positions
   macroEvidence: {}, // upper symbol -> timestamped, authenticated observations
 };
+
+let tradeEventJournalReady = false;
+let tradeEventJournal = { schemaVersion: 1, events: [], keys: {} };
+const TRADE_EVENT_JOURNAL_MAX_EVENTS = 50000;
+const TRADE_EVENT_BATCH_MAX = 128;
+
+async function initializeTradeEventJournal() {
+  if (!isAbsolute(TRADE_EVENT_JOURNAL_PATH) || TRADE_EVENT_JOURNAL_PERSISTENCE_ACK !== 'CONFIRMED') {
+    console.warn('FLIPDEMON trade-event journal disabled: require an absolute persistent path and TRADE_EVENT_JOURNAL_PERSISTENCE_ACK=CONFIRMED after verifying durable storage.');
+    return;
+  }
+  try {
+    await mkdir(dirname(TRADE_EVENT_JOURNAL_PATH), { recursive: true });
+    try {
+      const stored = JSON.parse(await readFile(TRADE_EVENT_JOURNAL_PATH, 'utf8'));
+      if (!stored || stored.schemaVersion !== 1 || !Array.isArray(stored.events) || stored.events.length > TRADE_EVENT_JOURNAL_MAX_EVENTS ||
+          !stored.keys || typeof stored.keys !== 'object' || Array.isArray(stored.keys)) throw new Error('Stored trade-event journal schema is invalid.');
+      const rebuilt = Object.create(null);
+      for (const event of stored.events) {
+        const key = `${event.terminalId}:${event.sessionId}:${event.eventId}`;
+        if (rebuilt[key] || !validateTradeEvent(event, Date.now(), true)) throw new Error('Stored trade-event journal contains invalid or duplicate events.');
+        rebuilt[key] = true;
+      }
+      tradeEventJournal = { schemaVersion: 1, events: stored.events, keys: rebuilt };
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await persistTradeEventJournal(tradeEventJournal);
+    }
+    tradeEventJournalReady = true;
+    console.log('FLIPDEMON persistent trade-event journal initialized.');
+  } catch (error) {
+    tradeEventJournalReady = false;
+    console.error('FLIPDEMON trade-event journal initialization failed:', error.message);
+  }
+}
+
+async function persistTradeEventJournal(candidate) {
+  const temporaryPath = TRADE_EVENT_JOURNAL_PATH + '.' + process.pid + '.tmp';
+  await writeFile(temporaryPath, JSON.stringify(candidate), { encoding: 'utf8', mode: 0o600 });
+  await rename(temporaryPath, TRADE_EVENT_JOURNAL_PATH);
+}
+
+function validateTradeEvent(event, now = Date.now(), stored = false) {
+  if (!event || typeof event !== 'object' || Array.isArray(event) ||
+      event.schemaVersion !== 1 || typeof event.terminalId !== 'string' || event.terminalId.length < 1 || event.terminalId.length > 128 ||
+      typeof event.sessionId !== 'string' || event.sessionId.length < 1 || event.sessionId.length > 128 ||
+      !Number.isSafeInteger(event.eventId) || event.eventId <= 0 ||
+      typeof event.eventType !== 'string' || !/^(DECISION|ROUTE_PLAN|ORDER_SUBMITTED|BROKER_ACK|DEAL_PARTIAL|DEAL_FILLED|ORDER_CANCEL_REQUESTED|ORDER_CANCELLED|ORDER_REJECTED|ORDER_EXPIRED|ORDER_AMBIGUOUS|POSITION_CLOSED|MARKOUT|QUEUE_OVERFLOW)$/.test(event.eventType) ||
+      !Number.isSafeInteger(event.eventTimeMsc) || event.eventTimeMsc <= 0 || event.eventTimeMsc > now + 60000 ||
+      ![0, 1, 2].includes(event.timeSource) ||
+      typeof event.symbol !== 'string' || (event.symbol !== '' && !/^[A-Za-z0-9._-]{2,32}$/.test(event.symbol)) ||
+      typeof event.magic !== 'string' || !/^\d{1,24}$/.test(event.magic) ||
+      !Number.isInteger(event.direction) || ![-1, 0, 1].includes(event.direction) ||
+      !Number.isInteger(event.orderType) ||
+      !Number.isFinite(event.requestedVolume) || event.requestedVolume < 0 ||
+      !Number.isFinite(event.confirmedVolume) || event.confirmedVolume < 0 ||
+      !Number.isFinite(event.requestedPrice) || !Number.isFinite(event.fillPrice) ||
+      !Number.isFinite(event.bid) || !Number.isFinite(event.ask) ||
+      !Number.isFinite(event.pointSize) || event.pointSize < 0 ||
+      !Number.isFinite(event.tickSize) || event.tickSize < 0 ||
+      !Number.isSafeInteger(event.retcode) || event.retcode < 0 ||
+      !Number.isSafeInteger(event.retcodeExternal) || event.retcodeExternal < 0 ||
+      !Number.isInteger(event.reasonCode) ||
+      !Number.isSafeInteger(event.receivedAtMs || now)) return false;
+  for (const field of ['decisionId', 'intentId', 'campaignId']) {
+    if (typeof event[field] !== 'string' || event[field].length > 160) return false;
+  }
+  for (const field of ['orderTicket', 'dealTicket', 'positionIdentifier']) {
+    if (typeof event[field] !== 'string' || !/^\d{1,24}$/.test(event[field])) return false;
+  }
+  if (stored && (!Number.isSafeInteger(event.receivedAtMs) || event.receivedAtMs <= 0 || event.receivedAtMs > now + 60000)) return false;
+  return true;
+}
 
 const MACRO_EVIDENCE_TYPES = new Set([
   'interest_differential',
@@ -317,6 +392,58 @@ app.post('/ingest/portfolio', requireBridgeKey, (req, res) => {
   return res.json({ ok: true, receivedAtMs: now, symbols: symbols.length, positions: positions.length });
 });
 
+// Durable, authenticated execution-event ingress. The bridge records observations only;
+// it has no trade authority. Idempotency is terminal + session + monotonically assigned event ID.
+app.post('/ingest/events', requireBridgeKey, async (req, res) => {
+  if (!tradeEventJournalReady) return res.status(503).json({ error: 'Persistent trade-event storage is not configured. Event ingestion remains disabled.' });
+  const { terminalId, events } = req.body || {};
+  if (typeof terminalId !== 'string' || terminalId.length < 1 || terminalId.length > 128 ||
+      !Array.isArray(events) || events.length < 1 || events.length > TRADE_EVENT_BATCH_MAX) {
+    return res.status(400).json({ error: 'Invalid trade-event batch envelope.' });
+  }
+  const now = Date.now();
+  const incoming = [];
+  const batchKeys = new Set();
+  for (const event of events) {
+    const candidate = { ...event, terminalId };
+    const key = `${terminalId}:${candidate.sessionId}:${candidate.eventId}`;
+    if (!validateTradeEvent(candidate, now) || batchKeys.has(key)) {
+      return res.status(400).json({ error: 'Trade-event record is invalid or duplicated within the batch.' });
+    }
+    batchKeys.add(key);
+    incoming.push({ ...candidate, receivedAtMs: now });
+  }
+  const unseen = incoming.filter(event => !tradeEventJournal.keys[`${terminalId}:${event.sessionId}:${event.eventId}`]);
+  if (unseen.length === 0) return res.json({ ok: true, accepted: 0, duplicates: incoming.length, total: tradeEventJournal.events.length });
+  if (tradeEventJournal.events.length + unseen.length > TRADE_EVENT_JOURNAL_MAX_EVENTS) {
+    return res.status(507).json({ error: 'Trade-event journal capacity reached. No events were committed; operator retention action required.' });
+  }
+  const candidate = {
+    schemaVersion: 1,
+    events: [...tradeEventJournal.events, ...unseen],
+    keys: { ...tradeEventJournal.keys },
+  };
+  for (const event of unseen) candidate.keys[`${terminalId}:${event.sessionId}:${event.eventId}`] = true;
+  try {
+    await persistTradeEventJournal(candidate);
+  } catch (error) {
+    return res.status(503).json({ error: 'Trade events could not be committed to persistent storage. Retry the same event IDs.' });
+  }
+  tradeEventJournal = candidate;
+  return res.json({ ok: true, accepted: unseen.length, duplicates: incoming.length - unseen.length, total: candidate.events.length });
+});
+
+app.get('/events', requireBridgeKey, (req, res) => {
+  if (!tradeEventJournalReady) return res.status(503).json({ error: 'Persistent trade-event storage is not configured.' });
+  const after = req.query.after === undefined ? 0 : Number(req.query.after);
+  const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+  if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+    return res.status(400).json({ error: 'after must be a non-negative integer and limit must be between 1 and 500.' });
+  }
+  const events = tradeEventJournal.events.filter(event => event.receivedAtMs > after).slice(0, limit);
+  return res.json({ ok: true, events, nextCursor: events.length ? events[events.length - 1].receivedAtMs : after, total: tradeEventJournal.events.length });
+});
+
 // Push a price tick in from an EA/script: { symbol, bid, ask, dom? }
 app.post('/ingest/tick', requireBridgeKey, (req, res) => {
   const { symbol, bid, ask, dom } = req.body || {};
@@ -452,6 +579,7 @@ app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
 });
 
 await initializeMacroEvidence();
+await initializeTradeEventJournal();
 
 app.listen(PORT, HOST, () => {
   console.log(`AUTOPSY X bridge listening on http://${HOST}:${PORT}`);
