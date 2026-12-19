@@ -1266,5 +1266,14 @@ require("18446744073709551614" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "staleResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE
         and "duplicateResponse.status, 400" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
         "portfolio telemetry HTTP tests cover auth, stale snapshots, duplicate identifiers and full-width broker tickets")
+require('seenSymbols.has(item.symbol.toUpperCase())' in SERVER_SOURCE
+        and 'seenSymbols.add(item.symbol.toUpperCase())' in SERVER_SOURCE
+        and '/^[A-Za-z0-9._-]{2,32}$/' in SERVER_SOURCE
+        and 'state.symbols[item.symbol.toUpperCase()]' in SERVER_SOURCE,
+        "telemetry validation preserves broker suffix casing while normalizing quote-cache keys")
+require('InpDashboardTelemetryTimeoutMs = 1000' in EA_SOURCE
+        and EA_SOURCE.index('g_dashboardTelemetry.Publish(g_multiSymbolPortfolio)')
+            > EA_SOURCE.index('g_iq200Telemetry.Flush(1024)'),
+        "synchronous dashboard publishing is short-timeout and ordered after timer-side campaign work")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
