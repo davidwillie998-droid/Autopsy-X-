@@ -9110,12 +9110,13 @@ void AxProcessTick(void)
          g_lastClosedBarClose = closedBarCloseCandidate;
          g_vwapValue = g_vwap.GetVWAP(_Symbol,InpRegimeTimeframe);
          g_vwapTrend = g_vwap.ClassifyVWAPTrend(g_lastClosedBarClose,g_vwapValue,g_regime.CurrentAtr());
+         bool advancedChartRead=false;
          if(g_advancedVwapReady)
            {
             g_multiSymbolAdvancedVwap.UpdateAll();
-            g_advancedVwapReady=g_multiSymbolAdvancedVwap.Read(_Symbol,g_advancedVwapSnapshot);
+            advancedChartRead=g_multiSymbolAdvancedVwap.Read(_Symbol,g_advancedVwapSnapshot);
            }
-         if(g_advancedVwapReady)
+         if(g_advancedVwapReady && advancedChartRead)
            {
             if(InpVerboseLogging)
                PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/10. BOUNDED SCORE EVIDENCE.",
@@ -9129,11 +9130,9 @@ void AxProcessTick(void)
                            g_advancedVwapSnapshot.crossoverDirection==AX_DIR_SELL ? "BEARISH" : "NONE",
                            g_advancedVwapSnapshot.confluenceScore);
            }
-         else if(g_advancedVwapReady)
+         else if(g_advancedVwapReady && InpVerboseLogging)
            {
-            g_advancedVwapSnapshot=g_advancedVwap.Read();
-            if(InpVerboseLogging)
-               Print("AUTOPSY X ADV VWAP: data unavailable or incomplete; no confluence evidence emitted.");
+            Print("AUTOPSY X ADV VWAP: chart-symbol data unavailable or incomplete; no confluence evidence emitted.");
            }
          if(g_ouResearchReady)
            {
