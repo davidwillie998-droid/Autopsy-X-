@@ -45,10 +45,7 @@ slow, not broken.
 ## Endpoints
 
 - `GET /health` — `{ ok, hasAnthropicKey }`
-- `GET /state` — `{ symbols, account, staleness_ms }`, whatever the last
-  `/ingest/*` calls pushed in. **Unauthenticated**, matching the page's
-  current unauthenticated poll — don't expose this past localhost without
-  adding auth here and to the frontend's `pollBridgeOnce()` fetch.
+- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, staleness_ms }`, whatever the last authenticated `/ingest/*` calls pushed in.
 - `POST /analyze` (requires `x-bridge-key`) — `{ system, prompt, useSearch }`
   → proxies to `https://api.anthropic.com/v1/messages` and returns the raw
   response.
@@ -64,9 +61,7 @@ live prices and account state into `/state`, but no such EA
 yet — that's a separate build if you want live MT5 ticks flowing through the
 chart/sizing panels instead of only the direct MetaApi connection.
 
-If `BRIDGE_KEY` is left unset, `/analyze` and `/ingest/*` run unauthenticated
-(a startup warning says so) — fine for local dev, never for anything reachable
-off your own machine.
+If `BRIDGE_KEY` is unset, `/state`, `/analyze`, and `/ingest/*` fail closed with HTTP 503. A missing key never enables unauthenticated access. Keep the key in the host's secret environment settings and in the MT5 terminal's protected configuration, never in browser code or Git. CORS is a browser-origin policy, not an authentication mechanism.
 
 
 ## FLIPDEMON distributed risk coordinator
