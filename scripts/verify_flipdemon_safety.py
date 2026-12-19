@@ -1294,5 +1294,7 @@ require("typeof item.lifecycleKnown !== 'boolean'" in SERVER_SOURCE
         "bridge validates campaign metadata and tests verified campaign identity without synthesizing unknown lifecycle state")
 require("CAMPAIGN STATE UNVERIFIED" in DASHBOARD_SOURCE,
         "dashboard distinguishes broker positions with no verified durable campaign link")
+require("startBridge({ bridgeKey: key })" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
+        "portfolio telemetry test passes the bridge key through the established test helper contract")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
