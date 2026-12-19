@@ -1278,5 +1278,9 @@ require('InpDashboardTelemetryTimeoutMs = 1000' in EA_SOURCE
 require("app.use(express.json({ limit: '1mb' }))" in SERVER_SOURCE
         and "positions.length > 500" not in SERVER_SOURCE,
         "portfolio telemetry has a payload-size guard without an arbitrary open-position count cap")
+require("new URL('../server.js', import.meta.url)" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "async function startBridge(key)" in PORTFOLIO_TELEMETRY_TEST_SOURCE
+        and "stdio: ['ignore', 'pipe', 'pipe']" in PORTFOLIO_TELEMETRY_TEST_SOURCE,
+        "portfolio integration harness uses the repository's established child-server lifecycle and captures startup diagnostics")
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
