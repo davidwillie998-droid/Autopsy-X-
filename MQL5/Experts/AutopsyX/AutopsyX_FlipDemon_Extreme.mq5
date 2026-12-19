@@ -9843,6 +9843,8 @@ void OnTick(void)
    AxQueueUnmanagedPortfolioOrdersFromBroker();
    AxCancelUnmanagedPortfolioOrders();
    g_multiSymbolPortfolio.UpdateAll(false);
+   if(g_advancedVwapReady)
+      g_multiSymbolAdvancedVwap.UpdateAll();
    AxObservePortfolioSpreadCosts();
    AxProcessTick();
    g_executionLatency.RecordTick(GetMicrosecondCount()-tickStartUs);
@@ -10771,6 +10773,65 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       return(false);
      }
 
+   SAxAdvancedVwapSnapshot symbolAdvancedVwap;
+   ZeroMemory(symbolAdvancedVwap);
+   if(InpRequireVWAPDirection)
+     {
+      double symbolVwap=-1.0;
+      string symbolVwapTrend="NEUTRAL";
+      datetime vwapBarTime=0;
+      int vwapMaxAge=MathMax(1,PeriodSeconds(InpRegimeTimeframe)*2);
+      datetime vwapNow=TimeCurrent();
+      if(!g_multiSymbolVwap.Read(symbol,InpRegimeTimeframe,
+                                 symbolVwap,symbolVwapTrend,vwapBarTime) ||
+         vwapBarTime<=0 || vwapNow<vwapBarTime ||
+         (vwapNow-vwapBarTime)>vwapMaxAge || symbolVwap<=0.0)
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=SYMBOL_VWAP_UNAVAILABLE_OR_STALE",
+                        symbol);
+         return(false);
+        }
+      bool baseVwapAligned=(direction==AX_DIR_BUY)?
+                           symbolVwapTrend=="BULLISH":
+                           symbolVwapTrend=="BEARISH";
+      if(!baseVwapAligned)
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=BASE_VWAP_DIRECTION_CONFLICT trend=%s",
+                        symbol,symbolVwapTrend);
+         return(false);
+        }
+      if(!g_multiSymbolAdvancedVwap.Read(symbol,symbolAdvancedVwap) ||
+         !symbolAdvancedVwap.available ||
+         symbolAdvancedVwap.barTime!=vwapBarTime ||
+         vwapNow<symbolAdvancedVwap.barTime ||
+         (vwapNow-symbolAdvancedVwap.barTime)>vwapMaxAge)
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=ADVANCED_VWAP_CONTEXT_UNAVAILABLE_OR_STALE",
+                        symbol);
+         return(false);
+        }
+      if(symbolAdvancedVwap.regime=="EXTENDED")
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=VWAP_EXTENSION_TOO_FAR distanceATR=%.3f",
+                        symbol,symbolAdvancedVwap.priceDistanceAtr);
+         return(false);
+        }
+      bool strongVwapConflict=(direction==AX_DIR_BUY)?
+         (symbolAdvancedVwap.confluenceScore<=-4):
+         (symbolAdvancedVwap.confluenceScore>=4);
+      if(strongVwapConflict)
+        {
+         if(InpVerboseLogging)
+            PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=ADVANCED_VWAP_CONFLUENCE_CONFLICT score=%d",
+                        symbol,symbolAdvancedVwap.confluenceScore);
+         return(false);
+        }
+     }
+
    if(g_accountRiskIntegrityLock || g_distributedRecoveryPending ||
       g_campaignIntentRecoveryBlocked || g_accountRiskReconciliationPending ||
       g_portfolioFillReconciliationBlocked ||
@@ -10862,11 +10923,31 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          SAxPortfolioSymbolSnapshot entrySnapshot;
          double opportunityAllocation=0.0;
          string opportunityAllocationReason="";
+         SAxScore allocationScore;
          if(!g_multiSymbolPortfolio.GetSnapshot(symbol,entrySnapshot) ||
-            !entrySnapshot.signalReady || entrySnapshot.score.action!=direction ||
-            !g_opportunityRiskAllocator.Calculate(entrySnapshot.score,
-               opportunityAllocation,opportunityAllocationReason))
-            failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
+            !entrySnapshot.signalReady || entrySnapshot.score.action!=direction)
+            failureReason="OPPORTUNITY_ALLOCATION:SYMBOL_SIGNAL_SNAPSHOT_UNAVAILABLE";
+         else
+           {
+            allocationScore=entrySnapshot.score;
+            // VWAP confluence changes only the quality share allocated from
+            // already-approved survival capacity. It cannot create capacity,
+            // change direction or bypass the monetary risk and broker gates.
+            if(InpRequireVWAPDirection && symbolAdvancedVwap.confluenceScore!=0)
+              {
+               double vwapBonus=AxClampD(InpAdvancedVWAPScoreWeight,0.0,8.0)*
+                  AxClampD(MathAbs((double)symbolAdvancedVwap.confluenceScore)/10.0,0.0,1.0);
+               if(direction==AX_DIR_BUY)
+                  allocationScore.buyScore=AxClampD(allocationScore.buyScore+vwapBonus,0.0,100.0);
+               else
+                  allocationScore.sellScore=AxClampD(allocationScore.sellScore+vwapBonus,0.0,100.0);
+               allocationScore.scoreGap=MathAbs(allocationScore.buyScore-allocationScore.sellScore);
+               allocationScore.confidence=AxClampD(allocationScore.scoreGap*1.15,0.0,100.0);
+              }
+            if(!g_opportunityRiskAllocator.Calculate(allocationScore,
+                  opportunityAllocation,opportunityAllocationReason))
+               failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
+           }
          else
            {
             opportunityBudget=remainingCapacity*opportunityAllocation;
