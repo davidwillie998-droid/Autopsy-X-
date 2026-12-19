@@ -201,13 +201,19 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22.13'
+          node-version: '26.15.1'
       - name: Install bridge dependencies
         working-directory: server
         run: npm ci
       - name: Run distributed risk ledger and HTTP integration tests
         working-directory: server
-        run: npm test
+        run: |
+          npm test 2>node-stderr.log
+          cat node-stderr.log
+          if grep -F 'ExperimentalWarning: SQLite is an experimental feature' node-stderr.log; then
+            echo 'SQLite experimental warning must not return.' >&2
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
