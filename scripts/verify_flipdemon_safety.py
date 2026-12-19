@@ -1225,5 +1225,37 @@ require("campaign.positionIdentifier==g_positionIdentifier" in chart_pyramid_gua
         and "POSITION_MAGIC)==InpMagicNumber" in chart_pyramid_guard,
         "chart pyramid preflight confirms the selected broker ticket is the exact chart campaign position")
 
+# Authenticated dashboard telemetry is an observation-only projection of broker state.
+TELEMETRY = MQL5_ROOT / "Include/AutopsyX/DashboardTelemetryPublisher.mqh"
+SERVER_SOURCE_PATH = ROOT / "server/server.js"
+DASHBOARD_SOURCE_PATH = ROOT / "index.html"
+require(TELEMETRY.is_file(), "read-only dashboard telemetry publisher exists")
+TELEMETRY_SOURCE = TELEMETRY.read_text(encoding="utf-8")
+SERVER_SOURCE = SERVER_SOURCE_PATH.read_text(encoding="utf-8")
+DASHBOARD_SOURCE = DASHBOARD_SOURCE_PATH.read_text(encoding="utf-8")
+require('#include <AutopsyX/DashboardTelemetryPublisher.mqh>' in EA_SOURCE
+        and 'CDashboardTelemetryPublisher g_dashboardTelemetry;' in EA_SOURCE
+        and 'g_dashboardTelemetry.Publish(g_multiSymbolPortfolio)' in EA_SOURCE
+        and 'g_dashboardTelemetry.Release();' in EA_SOURCE,
+        "EA initializes, timer-publishes and releases the dashboard telemetry adapter")
+require('WebRequest("POST",m_baseUrl+"/ingest/portfolio"' in TELEMETRY_SOURCE
+        and 'x-bridge-key:' in TELEMETRY_SOURCE
+        and 'StringFind(baseUrl,"https://")!=0' in TELEMETRY_SOURCE
+        and 'POSITION_IDENTIFIER' in TELEMETRY_SOURCE
+        and 'TELEMETRY_POSITION_SYMBOL_QUOTE_UNAVAILABLE' in TELEMETRY_SOURCE,
+        "publisher sends authenticated HTTPS account, symbol and exact broker-position snapshots and fails closed on incomplete position quotes")
+require('OrderSend(' not in TELEMETRY_SOURCE and 'OrderSendAsync(' not in TELEMETRY_SOURCE
+        and 'CTrade' not in TELEMETRY_SOURCE,
+        "dashboard telemetry publisher has no broker order execution capability")
+require("app.post('/ingest/portfolio', requireBridgeKey" in SERVER_SOURCE
+        and 'publishedAtMs' in SERVER_SOURCE
+        and 'Duplicate POSITION_IDENTIFIER' in SERVER_SOURCE
+        and 'state.portfolio = snapshot;' in SERVER_SOURCE,
+        "bridge authenticates and validates atomic account-wide portfolio snapshots before publishing state")
+require('state.portfolio' in DASHBOARD_SOURCE
+        and 'BROKER-CONFIRMED OPEN POSITIONS' in DASHBOARD_SOURCE
+        and 'portfolio.publishedAtMs' in DASHBOARD_SOURCE,
+        "dashboard renders broker-confirmed positions and exposes snapshot freshness")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
