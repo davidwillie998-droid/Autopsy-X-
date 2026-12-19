@@ -2490,6 +2490,76 @@ bool AxReplayPortfolioClosedCampaignOutcomes(void)
 
 // The final journal is written before the virtual-exit row is removed. Replaying
 // after a crash is idempotent because the ledger accepts only an identical row.
+
+string AxPortfolioExitBenchmarkKey(const ulong positionIdentifier,const string field)
+  {
+   if(positionIdentifier==0 || field=="") return("");
+   return(StringFormat("AXEXB_%I64d_%I64u_%I64u_%s",
+                       (long)AccountInfoInteger(ACCOUNT_LOGIN),
+                       InpMagicNumber,positionIdentifier,field));
+  }
+
+bool AxCapturePortfolioExitBenchmark(const SAxManagedPosition &live)
+  {
+   if(live.positionIdentifier==0 || live.symbol=="" ||
+      (live.direction!=AX_DIR_BUY && live.direction!=AX_DIR_SELL))
+      return(false);
+   MqlTick quote;
+   double point=SymbolInfoDouble(live.symbol,SYMBOL_POINT);
+   if(point<=0.0 || !SymbolInfoTick(live.symbol,quote) ||
+      quote.bid<=0.0 || quote.ask<quote.bid || quote.time_msc<=0)
+      return(false);
+   string bidKey=AxPortfolioExitBenchmarkKey(live.positionIdentifier,"B");
+   string askKey=AxPortfolioExitBenchmarkKey(live.positionIdentifier,"A");
+   string pointKey=AxPortfolioExitBenchmarkKey(live.positionIdentifier,"P");
+   string timeKey=AxPortfolioExitBenchmarkKey(live.positionIdentifier,"T");
+   if(bidKey=="" || askKey=="" || pointKey=="" || timeKey=="")
+      return(false);
+   if(GlobalVariableSet(bidKey,quote.bid)<=0 ||
+      GlobalVariableSet(askKey,quote.ask)<=0 ||
+      GlobalVariableSet(pointKey,point)<=0 ||
+      GlobalVariableSet(timeKey,(double)quote.time_msc)<=0)
+      return(false);
+   GlobalVariablesFlush();
+   return(true);
+  }
+
+bool AxRecordPortfolioExitCalibration(const SAxFullCloseLedgerRecord &closed)
+  {
+   if(closed.positionIdentifier==0 || closed.symbol=="" ||
+      closed.weightedClosePrice<=0.0 || closed.closeTime<=0 ||
+      (closed.direction!=AX_DIR_BUY && closed.direction!=AX_DIR_SELL))
+      return(false);
+   string bidKey=AxPortfolioExitBenchmarkKey(closed.positionIdentifier,"B");
+   string askKey=AxPortfolioExitBenchmarkKey(closed.positionIdentifier,"A");
+   string pointKey=AxPortfolioExitBenchmarkKey(closed.positionIdentifier,"P");
+   string timeKey=AxPortfolioExitBenchmarkKey(closed.positionIdentifier,"T");
+   if(!GlobalVariableCheck(bidKey) || !GlobalVariableCheck(askKey) ||
+      !GlobalVariableCheck(pointKey) || !GlobalVariableCheck(timeKey))
+      return(false);
+   double bid=GlobalVariableGet(bidKey);
+   double ask=GlobalVariableGet(askKey);
+   double point=GlobalVariableGet(pointKey);
+   double timeMsc=GlobalVariableGet(timeKey);
+   if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+      !MathIsValidNumber(point) || !MathIsValidNumber(timeMsc) ||
+      bid<=0.0 || ask<bid || point<=0.0 || timeMsc<=0.0)
+      return(false);
+   double executable=(closed.direction==AX_DIR_BUY)?bid:ask;
+   double adverseSlippagePts=(closed.direction==AX_DIR_BUY)
+      ?MathMax(0.0,(executable-closed.weightedClosePrice)/point)
+      :MathMax(0.0,(closed.weightedClosePrice-executable)/point);
+   if(!MathIsValidNumber(adverseSlippagePts) ||
+      !AxObservePortfolioExitSlippage(closed.symbol,adverseSlippagePts,closed.closeTime))
+      return(false);
+   GlobalVariableDel(bidKey);
+   GlobalVariableDel(askKey);
+   GlobalVariableDel(pointKey);
+   GlobalVariableDel(timeKey);
+   GlobalVariablesFlush();
+   return(true);
+  }
+
 bool AxFinalizeHedgingFullClose(const SAxVirtualExitRecord &saved)
   {
    SAxFullCloseLedgerRecord finalRecord;
@@ -2503,6 +2573,11 @@ bool AxFinalizeHedgingFullClose(const SAxVirtualExitRecord &saved)
       MathAbs(verified.totalClosedVolume-finalRecord.totalClosedVolume)>0.0000001 ||
       MathAbs(verified.netProfit-finalRecord.netProfit)>0.0000001)
       return(false);
+   // The benchmark was durably captured before the close request. Match it
+   // only to this broker-confirmed immutable final close record.
+   if(!AxRecordPortfolioExitCalibration(verified) && InpVerboseLogging)
+      PrintFormat("FLIPDEMON EXIT CALIBRATION: no usable exact-position benchmark for %s id=%I64u; sample excluded.",
+                  verified.symbol,verified.positionIdentifier);
    // Apply the broker-confirmed campaign outcome after verifying the immutable
    // liquidation record. Startup replay and close retries share this position key.
    if(!g_multiSymbolRiskRegistry.RegisterTradeClosedOnce(
@@ -8255,6 +8330,13 @@ bool AxCloseHedgingPositionByTicket(const SAxManagedPosition &live)
       MathAbs(actionState.actionBaselineVolume-baselineVolume)>volumeTolerance ||
       actionState.actionStartedAt<=0)
       return(false);
+
+   // Persist the executable quote before submission so a restart cannot
+   // replace the original benchmark with a later chart or callback quote.
+   bool exitBenchmarkCaptured=AxCapturePortfolioExitBenchmark(live);
+   if(!exitBenchmarkCaptured)
+      PrintFormat("FLIPDEMON EXIT CALIBRATION: benchmark capture unavailable for %s id=%I64u; close remains governed by broker and lifecycle checks.",
+                  live.symbol,live.positionIdentifier);
 
    string closeError="";
    bool outcomeUncertain=false;
