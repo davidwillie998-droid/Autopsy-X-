@@ -131,14 +131,22 @@ private:
          fill.benchmarkBid==0.0 && fill.benchmarkAsk==0.0 &&
          fill.benchmarkPoint==0.0 && fill.benchmarkExecutablePrice==0.0 &&
          fill.adverseSlippagePoints==0.0 && fill.favorableSlippagePoints==0.0);
+      double expectedExecutable=(fill.direction=="BUY")?
+         fill.benchmarkAsk:fill.benchmarkBid;
+      double signedSlippage=(fill.direction=="BUY")?
+         (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+         (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
       bool benchmarkValid=(fill.benchmarkTimeMsc>0 &&
          MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0 &&
          MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>=fill.benchmarkBid &&
          MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0 &&
          MathIsValidNumber(fill.benchmarkExecutablePrice) &&
          fill.benchmarkExecutablePrice>0.0 &&
+         MathAbs(fill.benchmarkExecutablePrice-expectedExecutable)<=fill.benchmarkPoint*0.5 &&
          MathIsValidNumber(fill.adverseSlippagePoints) && fill.adverseSlippagePoints>=0.0 &&
-         MathIsValidNumber(fill.favorableSlippagePoints) && fill.favorableSlippagePoints>=0.0);
+         MathIsValidNumber(fill.favorableSlippagePoints) && fill.favorableSlippagePoints>=0.0 &&
+         MathAbs(fill.adverseSlippagePoints-MathMax(0.0,signedSlippage))<=0.000001 &&
+         MathAbs(fill.favorableSlippagePoints-MathMax(0.0,-signedSlippage))<=0.000001);
       return(sequence>0 && (benchmarkAbsent || benchmarkValid) &&
              fill.dealTicket>0 && fill.orderTicket>0 &&
              fill.positionIdentifier>0 && Safe(fill.symbol) &&
