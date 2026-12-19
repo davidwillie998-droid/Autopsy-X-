@@ -9688,6 +9688,21 @@ bool AxPersistConfirmedNettingPyramidFills(
       fill.price=HistoryDealGetDouble(deal,DEAL_PRICE);
       fill.timeMsc=HistoryDealGetInteger(deal,DEAL_TIME_MSC);
       fill.intentId=orderIntents[orderIndex].intentId;
+      fill.benchmarkBid=orderIntents[orderIndex].benchmarkBid;
+      fill.benchmarkAsk=orderIntents[orderIndex].benchmarkAsk;
+      fill.benchmarkPoint=orderIntents[orderIndex].benchmarkPoint;
+      fill.benchmarkTimeMsc=orderIntents[orderIndex].benchmarkTimeMsc;
+      fill.benchmarkExecutablePrice=orderIntents[orderIndex].benchmarkExecutablePrice;
+      fill.adverseSlippagePoints=0.0;
+      fill.favorableSlippagePoints=0.0;
+      if(fill.benchmarkTimeMsc>0)
+        {
+         double signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+        }
       if(!g_campaignDealFillJournal.Record(fill))
          return(false);
      }
@@ -9998,6 +10013,36 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       fill.price=HistoryDealGetDouble(dealTicket,DEAL_PRICE);
       fill.timeMsc=HistoryDealGetInteger(dealTicket,DEAL_TIME_MSC);
       fill.intentId=intent.intentId;
+      fill.benchmarkBid=intent.benchmarkBid;
+      fill.benchmarkAsk=intent.benchmarkAsk;
+      fill.benchmarkPoint=intent.benchmarkPoint;
+      fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;
+      fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;
+      fill.adverseSlippagePoints=0.0;
+      fill.favorableSlippagePoints=0.0;
+      if(fill.benchmarkTimeMsc>0)
+        {
+         double signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+        }
+      fill.benchmarkBid=intent.benchmarkBid;
+      fill.benchmarkAsk=intent.benchmarkAsk;
+      fill.benchmarkPoint=intent.benchmarkPoint;
+      fill.benchmarkTimeMsc=intent.benchmarkTimeMsc;
+      fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;
+      fill.adverseSlippagePoints=0.0;
+      fill.favorableSlippagePoints=0.0;
+      if(fill.benchmarkTimeMsc>0)
+        {
+         double signedSlippage=(fill.direction=="BUY")?
+            (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
+            (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
+         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+        }
       if(fill.orderTicket!=openingOrder || fill.positionIdentifier!=positionId ||
          fill.symbol!=symbol || fill.direction!=intent.direction ||
          !g_campaignDealFillJournal.Record(fill))
