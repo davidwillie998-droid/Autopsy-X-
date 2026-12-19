@@ -1767,7 +1767,8 @@ function renderBridgeTicker(state){
     const side=p.direction===1?'BUY':'SELL';
     const pnl=Number(p.profit)||0;
     const pnlColor=pnl>=0?'var(--emerald-bright)':'var(--oxblood-bright)';
-    return `<div style="display:grid;grid-template-columns:1.2fr .8fr 1fr 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--hairline);font-size:11px;font-family:'IBM Plex Mono',monospace;"><span>${esc(p.symbol)} ${side}</span><span>${esc(p.volume)} lots</span><span>${esc(p.positionIdentifier)}</span><span style="color:${pnlColor};text-align:right;">${pnl.toFixed(2)} ${esc(portfolio.account.currency||'')}</span></div>`;
+    const campaignLabel=p.lifecycleKnown?'CAMPAIGN '+esc(p.campaignId):'CAMPAIGN STATE UNVERIFIED';
+    return `<div style="display:grid;grid-template-columns:1.2fr .8fr 1fr 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--hairline);font-size:11px;font-family:'IBM Plex Mono',monospace;"><span>${esc(p.symbol)} ${side}<small style="display:block;color:var(--grey);font-size:9px;margin-top:3px;">${campaignLabel}</small></span><span>${esc(p.volume)} lots</span><span>${esc(p.positionIdentifier)}</span><span style="color:${pnlColor};text-align:right;">${pnl.toFixed(2)} ${esc(portfolio.account.currency||'')}</span></div>`;
   }).join('')+(positions.length>20?`<div style="color:var(--grey);font-size:10px;">Showing 20 of ${positions.length} broker positions.</div>`:'');
 }
 
