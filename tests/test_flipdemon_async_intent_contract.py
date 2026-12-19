@@ -141,6 +141,22 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("intentRegistry.AttachRequestId(symbol,intentId,result.request_id)", engine)
         self.assertIn("request queued for broker processing", engine)
 
+    def test_deal_fill_ledger_persists_original_benchmark_and_directional_slippage(self):
+        journal = (ROOT / "MQL5" / "Include" / "AutopsyX" / "CampaignDealFillJournal.mqh").read_text(encoding="utf-8")
+        for field in ("benchmarkBid", "benchmarkAsk", "benchmarkPoint",
+                      "benchmarkTimeMsc", "benchmarkExecutablePrice",
+                      "adverseSlippagePoints", "favorableSlippagePoints"):
+            self.assertIn(field, journal)
+        self.assertIn('StringFormat("AXDF|2|', journal)
+        self.assertIn('(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint', self.ea)
+        self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', self.ea)
+        self.assertIn('f[1]=="1" && fieldCount!=13', journal)
+        self.assertIn('f[1]=="2" && fieldCount!=20', journal)
+
+    def test_all_confirmed_fill_paths_copy_benchmark_from_correlated_intent(self):
+        self.assertEqual(self.ea.count("fill.benchmarkExecutablePrice="), 3)
+        self.assertEqual(self.ea.count("fill.adverseSlippagePoints=0.0;"), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
