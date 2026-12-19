@@ -1144,6 +1144,20 @@ require('?f[22]:"LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE
         "ambiguous legacy pending intents remain unresolved instead of being guessed as fresh entries")
 require('item.intentKind!="LEGACY_UNCLASSIFIED") ||' in INTENT_JOURNAL_SOURCE,
         "schema v5 can append and replay legacy unclassified intent events without reclassifying them")
+EXECUTION_ENGINE = MQL5_ROOT / "Include/AutopsyX/ExecutionEngine.mqh"
+EXECUTION_ENGINE_SOURCE = EXECUTION_ENGINE.read_text(encoding="utf-8")
+require(all(field in INTENT_JOURNAL_SOURCE for field in
+            ("benchmarkBid", "benchmarkAsk", "benchmarkPoint",
+             "benchmarkTimeMsc", "benchmarkExecutablePrice"))
+        and 'eventType=="BENCHMARK"' in INTENT_JOURNAL_SOURCE
+        and "AttachExecutionBenchmark" in INTENT_JOURNAL_SOURCE,
+        "campaign intent journal persists the pre-send executable quote and timestamp")
+require("intentRegistry.AttachExecutionBenchmark(" in EXECUTION_ENGINE_SOURCE
+        and "ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT" in EXECUTION_ENGINE_SOURCE
+        and EXECUTION_ENGINE_SOURCE.index("intentRegistry.AttachExecutionBenchmark(")
+            < EXECUTION_ENGINE_SOURCE.index("OrderSendAsync(request,result)"),
+        "async broker dispatch cannot occur before durable execution benchmark persistence")
+
 require('item.intentKind=="PYRAMID_ADD"' in INTENT_JOURNAL_SOURCE
         and "item.parentPositionIdentifier==0" in INTENT_JOURNAL_SOURCE
         and "old.parentPositionIdentifier!=item.parentPositionIdentifier" in INTENT_JOURNAL_SOURCE,
