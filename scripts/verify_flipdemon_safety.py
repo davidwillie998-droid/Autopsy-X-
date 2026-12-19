@@ -1336,5 +1336,16 @@ require("duplicates: 2" in TRADE_EVENT_TEST_SOURCE
         and "response.status, 503" in TRADE_EVENT_TEST_SOURCE,
         "trade-event integration tests cover authentication, duplicate replay, restart recovery and disabled persistence")
 
+require('id="bridgeEventTimeline"' in DASHBOARD_SOURCE
+        and "async function pollBridgeEvents()" in DASHBOARD_SOURCE
+        and "bridge.url+'/events?offset='" in DASHBOARD_SOURCE
+        and "function renderBridgeEvents(total)" in DASHBOARD_SOURCE
+        and "BROKER EXECUTION EVENT JOURNAL" in DASHBOARD_SOURCE,
+        "dashboard polls authenticated event pages and renders the persisted execution journal as read-only history")
+require('"modelVersion\\":"+JsonString(f[32])' in IQ200_SOURCE
+        and '"missingMask\\":"+f[36]' in IQ200_SOURCE
+        and '"positionIdentifier\\":"+JsonString(f[11])' in IQ200_SOURCE,
+        "IQ200 event serialization preserves exact broker identifiers and the complete execution-evidence payload")
+
 print("Static safety audit passed. This is not an MQL5 compile or runtime test.")
 
