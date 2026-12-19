@@ -102,7 +102,7 @@ private:
       double adverse=StringToDouble(fields[11]);
       long stamp=StringToInteger(fields[0]);
       long latency=StringToInteger(fields[12]);
-          long benchmarkTimeMsc=StringToInteger(fields[13]);\n       long benchmarkTimeMsc=StringToInteger(fields[13]);
+          long benchmarkTimeMsc=StringToInteger(fields[13]);
       int direction=(int)StringToInteger(fields[4]);
       return(stamp>0 &&
              fields[1]==SafeSymbol(m_symbol) &&
@@ -113,7 +113,8 @@ private:
              MathIsValidNumber(spread) && MathIsValidNumber(atr) &&
              MathIsValidNumber(adverse) &&
              bid>0.0 && ask>=bid && spread>=0.0 &&
-             atr>=0.0 && adverse>=0.0 && latency>=0 &&\n             benchmarkTimeMsc>0 && benchmarkTimeMsc<=stamp*1000);
+             atr>=0.0 && adverse>=0.0 && latency>=0 &&
+             benchmarkTimeMsc>0 && benchmarkTimeMsc<=stamp*1000+999);
      }
 
    bool RecoverTail(void)
@@ -228,7 +229,8 @@ public:
    bool Record(const datetime timestamp,const string eventType,const int direction,
                const double bid,const double ask,const double point,
                const double atrPoints,const int regime,const int volatilityState,
-               const double adverseSlippagePts,const int latencyMs,\n                const long benchmarkTimeMsc)
+               const double adverseSlippagePts,const int latencyMs,
+               const long benchmarkTimeMsc)
      {
       if(!m_persistenceHealthy || m_handle==INVALID_HANDLE) return(false);
       if(timestamp<=0 || (eventType!="ENTRY" && eventType!="EXIT") ||
@@ -237,12 +239,13 @@ public:
          !MathIsValidNumber(point) || !MathIsValidNumber(atrPoints) ||
          !MathIsValidNumber(adverseSlippagePts) ||
          bid<=0.0 || ask<bid || point<=0.0 || atrPoints<0.0 ||
-         adverseSlippagePts<0.0 || latencyMs<0 ||\n          benchmarkTimeMsc<=0 || benchmarkTimeMsc>(long)timestamp*1000+999)
+         adverseSlippagePts<0.0 || latencyMs<0 ||
+         benchmarkTimeMsc<=0 || benchmarkTimeMsc>(long)timestamp*1000+999)
          return(false);
 
       double spreadPoints=(ask-bid)/point;
       if(!MathIsValidNumber(spreadPoints) || spreadPoints<0.0) return(false);
-      string payload=StringFormat("%I64d,%s,%I64u,%s,%d,%.10f,%.10f,%.3f,%.3f,%d,%d,%.3f,%d\r\n",
+      string payload=StringFormat("%I64d,%s,%I64u,%s,%d,%.10f,%.10f,%.3f,%.3f,%d,%d,%.3f,%d,%I64d\r\n",
                                   (long)timestamp,SafeSymbol(m_symbol),m_magic,eventType,direction,
                                   bid,ask,spreadPoints,atrPoints,regime,volatilityState,
                                   adverseSlippagePts,latencyMs,benchmarkTimeMsc);
