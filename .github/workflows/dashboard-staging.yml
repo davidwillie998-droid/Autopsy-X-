@@ -69,16 +69,4 @@ jobs:
 
       - name: Validate staging blueprint separation
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          import yaml
-          data = yaml.safe_load(Path("render.staging.yaml").read_text(encoding="utf-8"))
-          services = {item["name"]: item for item in data["services"]}
-          assert "autopsy-x-dashboard-staging" in services
-          assert "autopsy-x-bridge-staging" in services
-          assert services["autopsy-x-dashboard-staging"]["branch"] == "develop"
-          assert services["autopsy-x-bridge-staging"]["branch"] == "flipdemon-staging"
-          assert all(item.get("autoDeployTrigger") == "checksPass" for item in services.values())
-          assert all("production" not in item["name"] for item in services.values())
-          print("Staging Blueprint separation passed.")
-          PY
+          ruby -e 'require "yaml"; data = YAML.load_file("render.staging.yaml"); services = data.fetch("services").to_h { |item| [item.fetch("name"), item] }; abort "missing staging dashboard" unless services.key?("autopsy-x-dashboard-staging"); abort "missing staging bridge" unless services.key?("autopsy-x-bridge-staging"); abort "dashboard branch mismatch" unless services["autopsy-x-dashboard-staging"]["branch"] == "develop"; abort "bridge branch mismatch" unless services["autopsy-x-bridge-staging"]["branch"] == "flipdemon-staging"; abort "auto-deploy must wait for checks" unless services.values.all? { |item| item["autoDeployTrigger"] == "checksPass" }; abort "production service found in staging blueprint" if services.keys.any? { |name| name.include?("production") }; puts "Staging Blueprint separation passed."'
