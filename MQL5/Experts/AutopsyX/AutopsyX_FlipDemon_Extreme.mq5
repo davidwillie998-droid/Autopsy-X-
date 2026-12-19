@@ -10705,8 +10705,8 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             // Require symbol-matched confirmed entry and exit slippage evidence
             // and charge its account-currency stress cost against this
             // opportunity's allocation before any reservation or order send.
-            if(symbol=="")
-               failureReason="PORTFOLIO_SYMBOL_IDENTITY_INVALID";
+            if(!g_multiSymbolPortfolio.ContainsSymbol(symbol))
+               failureReason="PORTFOLIO_SYMBOL_NOT_REGISTERED";
             else
               {
                ENUM_ORDER_TYPE stressType=(direction==AX_DIR_BUY)
