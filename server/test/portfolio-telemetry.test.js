@@ -2,47 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { setTimeout as delay } from 'node:timers/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
 
-const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER_PATH = new URL('../server.js', import.meta.url);
 
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolveListen, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolveListen);
-  });
-  const port = server.address().port;
-  await new Promise(resolveClose => server.close(resolveClose));
+async function reservePort() {
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise((resolveClose, reject) => probe.close(error => error ? reject(error) : resolveClose()));
   return port;
 }
 
-async function waitForHealth(url, child) {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (child.exitCode !== null) throw new Error('Bridge process exited before health check.');
-    try {
-      const response = await fetch(url + '/health');
-      if (response.ok) return;
-    } catch {}
-    await delay(50);
-  }
-  throw new Error('Bridge health endpoint did not become ready.');
-}
-
-test('authenticated MT5 portfolio ingress preserves exact broker identifiers and rejects incomplete snapshots', async () => {
-  const port = await freePort();
-  const key = 'test-bridge-key-for-portfolio-ingress-123456';
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['server.js'], {
-    cwd: SERVER_DIR,
+async function startBridge(key) {
+  const port = await reservePort();
+  const child = spawn(process.execPath, [SERVER_PATH.pathname], {
     env: {
       ...process.env,
       PORT: String(port),
       HOST: '127.0.0.1',
       BRIDGE_KEY: key,
-      ALLOWED_ORIGIN: '*',
       ANTHROPIC_API_KEY: '',
       RISK_COORDINATOR_KEY: '',
       RISK_LEDGER_PATH: '',
@@ -50,10 +30,50 @@ test('authenticated MT5 portfolio ingress preserves exact broker identifiers and
       MACRO_EVIDENCE_PATH: '',
       MACRO_EVIDENCE_PERSISTENCE_ACK: '',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  let output = '';
+  child.stdout.on('data', chunk => { output += chunk.toString(); });
+  child.stderr.on('data', chunk => { output += chunk.toString(); });
+  const baseUrl = `http://127.0.0.1:${port}`;
   try {
-    await waitForHealth(baseUrl, child);
+    let ready = false;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (child.exitCode !== null) throw new Error(`Bridge exited before becoming ready.\n${output}`);
+      try {
+        const response = await fetch(baseUrl + '/health');
+        if (response.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(resolveWait => setTimeout(resolveWait, 50));
+    }
+    if (!ready) throw new Error(`Bridge did not become ready.\n${output}`);
+    return {
+      baseUrl,
+      async close() {
+        await new Promise(resolveExit => {
+          const timeout = setTimeout(() => {
+            child.kill('SIGKILL');
+            resolveExit();
+          }, 2000);
+          child.once('exit', () => {
+            clearTimeout(timeout);
+            resolveExit();
+          });
+          child.kill('SIGTERM');
+        });
+      },
+    };
+  } catch (error) {
+    child.kill('SIGKILL');
+    throw error;
+  }
+}
+
+test('authenticated MT5 portfolio ingress preserves exact broker identifiers and rejects incomplete snapshots', async () => {
+  const key = 'test-bridge-key-for-portfolio-ingress-123456';
+  const bridge = await startBridge(key);
+  const baseUrl = bridge.baseUrl;
+  try {
     const now = Date.now();
     const payload = {
       schemaVersion: 1,
@@ -125,11 +145,6 @@ test('authenticated MT5 portfolio ingress preserves exact broker identifiers and
     });
     assert.equal(duplicateResponse.status, 400);
   } finally {
-    child.kill('SIGTERM');
-    await Promise.race([
-      new Promise(resolveExit => child.once('exit', resolveExit)),
-      delay(2000),
-    ]);
-    if (child.exitCode === null) child.kill('SIGKILL');
+    await bridge.close();
   }
 });
