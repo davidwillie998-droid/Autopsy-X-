@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -118,11 +119,19 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT", engine)
         self.assertIn("quote.time_msc,request.price))", engine[benchmark:send])
 
+    def test_schema_five_serializer_has_one_format_slot_per_persisted_field(self):
+        match = re.search(r'string payload=StringFormat\("([^"]+)"', self.journal)
+        self.assertIsNotNone(match)
+        specifiers = re.findall(r'%I64[du]|%[dus]', match.group(1))
+        self.assertEqual(len(specifiers), 29)
+        self.assertIn("item.benchmarkTimeMsc", self.journal)
+
     def test_benchmark_is_single_assignment_and_side_correct(self):
         self.assertIn('double expectedExecutable=(item.direction=="BUY")?ask:bid;', self.journal)
         self.assertIn("MathAbs(executablePrice-expectedExecutable)>point*0.5", self.journal)
         self.assertIn("old.benchmarkTimeMsc!=0", self.journal)
         self.assertIn("item.benchmarkTimeMsc<=0", self.journal)
+        self.assertIn("item.benchmarkPoint*0.5", self.journal)
 
     def test_async_adapter_is_explicit_and_does_not_change_legacy_sync_mode(self):
         engine = (ROOT / "MQL5" / "Include" / "AutopsyX" / "ExecutionEngine.mqh").read_text(encoding="utf-8")
