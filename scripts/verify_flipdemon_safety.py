@@ -1366,7 +1366,7 @@ require("(long)TimeGMT()*1000" in IQ200_SOURCE
         and "timeSource: 2" in TRADE_EVENT_TEST_SOURCE,
         "event timestamps use UTC for terminal events and tolerate bounded broker-clock offsets without trusting estimated future times")
 
-require(Path(__file__).read_text(encoding="utf-8").count('MQL5_ROOT = ROOT / "MQL5"') == 1,
+require(len(re.findall(r'^MQL5_ROOT = ROOT / "MQL5"$', Path(__file__).read_text(encoding="utf-8"), re.MULTILINE)) == 1,
         "static audit declares the MQL5 source root exactly once")
 require("await file.sync()" in SERVER_SOURCE
         and "await rename(temporaryPath, TRADE_EVENT_JOURNAL_PATH)" in SERVER_SOURCE
