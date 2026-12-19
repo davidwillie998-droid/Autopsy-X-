@@ -32,6 +32,14 @@ struct SAxAdvancedVwapSnapshot
    double bandZScore;
    double movingVwap;
    double ema;
+   double vwapSlopeAtr;
+   double priceDistanceAtr;
+   int aboveVwapBars;
+   int belowVwapBars;
+   double acceptanceRatio;
+   bool bullishReclaim;
+   bool bearishRejection;
+   string regime;
    ENUM_AX_DIR crossoverDirection;
    bool bullishCross;
    bool bearishCross;
@@ -79,6 +87,14 @@ private:
       m_read.bandZScore=0.0;
       m_read.movingVwap=-1.0;
       m_read.ema=-1.0;
+      m_read.vwapSlopeAtr=0.0;
+      m_read.priceDistanceAtr=0.0;
+      m_read.aboveVwapBars=0;
+      m_read.belowVwapBars=0;
+      m_read.acceptanceRatio=0.0;
+      m_read.bullishReclaim=false;
+      m_read.bearishRejection=false;
+      m_read.regime="UNAVAILABLE";
       m_read.crossoverDirection=AX_DIR_NONE;
       m_read.bullishCross=false;
       m_read.bearishCross=false;
@@ -237,7 +253,42 @@ private:
       return(WindowVWAP(rates,0,copied));
      }
 
-   void BuildConfluence(const double closePrice) 
+   double CalculateATRFromRates(const MqlRates &rates[],const int count,
+                                const int period) const
+     {
+      if(period<2 || count<period+1 || ArraySize(rates)<count) return(-1.0);
+      double total=0.0;
+      for(int i=0;i<period;i++)
+        {
+         double previousClose=rates[i+1].close;
+         double trueRange=MathMax(rates[i].high-rates[i].low,
+                           MathMax(MathAbs(rates[i].high-previousClose),
+                                   MathAbs(rates[i].low-previousClose)));
+         if(!MathIsValidNumber(trueRange) || trueRange<=0.0) return(-1.0);
+         total+=trueRange;
+        }
+      double atr=total/(double)period;
+      return(MathIsValidNumber(atr) && atr>0.0 ? atr : -1.0);
+     }
+
+   void CalculateAcceptance(const MqlRates &rates[],const int count)
+     {
+      const int window=8;
+      if(count<m_historyBars+window-1) return;
+      int above=0,below=0;
+      for(int i=0;i<window;i++)
+        {
+         double historicalVwap=WindowVWAP(rates,i,m_historyBars);
+         if(historicalVwap<=0.0) return;
+         if(rates[i].close>historicalVwap) above++;
+         else if(rates[i].close<historicalVwap) below++;
+        }
+      m_read.aboveVwapBars=above;
+      m_read.belowVwapBars=below;
+      m_read.acceptanceRatio=(double)MathMax(above,below)/(double)window;
+     }
+
+   void BuildConfluence(const double closePrice)
      {
       int score=0;
       if(m_read.dynamicSwingVwap>0.0 && m_read.dynamicSwingDirection!=AX_DIR_NONE)
@@ -248,7 +299,20 @@ private:
          score+=(closePrice>m_read.bandVwap ? 1 : closePrice<m_read.bandVwap ? -1 : 0);
       if(m_read.crossoverDirection!=AX_DIR_NONE)
          score+=(m_read.crossoverDirection==AX_DIR_BUY ? 1 : -1)*2;
-      m_read.confluenceScore=(int)AxClampD((double)score,-7.0,7.0);
+      if(MathAbs(m_read.vwapSlopeAtr)>=0.10)
+         score+=(m_read.vwapSlopeAtr>0.0 ? 1 : -1)*2;
+      if(m_read.acceptanceRatio>=0.625)
+        {
+         if(m_read.aboveVwapBars>m_read.belowVwapBars) score++;
+         else if(m_read.belowVwapBars>m_read.aboveVwapBars) score--;
+        }
+      if(m_read.bullishReclaim) score++;
+      else if(m_read.bearishRejection) score--;
+      // Extreme extension is not rewarded as continuation evidence. It is
+      // explicitly classified so callers can avoid chasing stretched price.
+      if(MathAbs(m_read.priceDistanceAtr)>=2.5)
+         score=(int)MathRound((double)score*0.5);
+      m_read.confluenceScore=(int)AxClampD((double)score,-10.0,10.0);
      }
 
 public:
@@ -359,6 +423,30 @@ public:
         }
 
       m_read.bandVwap=m_read.mtfExecutionVwap;
+      double atr=CalculateATRFromRates(rates,copied,14);
+      if(atr>0.0)
+        {
+         m_read.priceDistanceAtr=(rates[0].close-m_read.bandVwap)/atr;
+         double olderVwap=WindowVWAP(rates,5,m_historyBars);
+         if(olderVwap>0.0)
+            m_read.vwapSlopeAtr=(m_read.bandVwap-olderVwap)/atr;
+        }
+      CalculateAcceptance(rates,copied);
+      double priorClose=rates[1].close;
+      double priorVwap=WindowVWAP(rates,1,m_historyBars);
+      if(priorVwap>0.0 && m_read.bandVwap>0.0)
+        {
+         m_read.bullishReclaim=(priorClose<=priorVwap && rates[0].close>m_read.bandVwap);
+         m_read.bearishRejection=(priorClose>=priorVwap && rates[0].close<m_read.bandVwap);
+        }
+      if(MathAbs(m_read.vwapSlopeAtr)>=0.10 &&
+         m_read.acceptanceRatio>=0.625 &&
+         MathAbs(m_read.priceDistanceAtr)<2.5)
+         m_read.regime=(m_read.vwapSlopeAtr>0.0 ? "TREND_UP" : "TREND_DOWN");
+      else if(MathAbs(m_read.priceDistanceAtr)>=2.5)
+         m_read.regime="EXTENDED";
+      else
+         m_read.regime="BALANCED";
       double deviation=0.0;
       if(CalculateBands(rates,m_historyBars,m_read.bandVwap,deviation))
         {
@@ -371,7 +459,6 @@ public:
 
       m_read.movingVwap=CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars);
       m_read.ema=CalculateEMA(rates,copied,m_emaPeriod,0);
-      double priorVwap=WindowVWAP(rates,1,m_historyBars);
       double priorMoving=CalculateMovingVWAP(rates,copied,m_movingVwapPeriod,m_historyBars,1);
       double priorEma=CalculateEMA(rates,copied,m_emaPeriod,1);
       if(m_read.movingVwap>0.0 && m_read.ema>0.0 &&
