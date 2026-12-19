@@ -11812,6 +11812,13 @@ void OnTimer(void)
       g_iq200Telemetry.Flush(1024);
      }
 
+   // Deliver only flushed, durable IQ200 rows. The publisher advances its
+   // persistent cursor after the authenticated bridge confirms the batch.
+   if(g_dashboardTelemetryReady && g_iq200TelemetryReady &&
+      !g_dashboardTelemetry.PublishEvents(g_iq200Telemetry) && InpVerboseLogging)
+      PrintFormat("AUTOPSY X TRADE EVENT TELEMETRY: delivery deferred (%s); journal rows remain available for replay.",
+                  g_dashboardTelemetry.LastError());
+
    // Telemetry uses synchronous WebRequest. Run only after broker campaign
    // reconciliation, exits and entry decisions have completed for this cycle.
    if(g_dashboardTelemetryReady &&
