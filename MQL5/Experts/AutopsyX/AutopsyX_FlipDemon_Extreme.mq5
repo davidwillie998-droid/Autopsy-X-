@@ -9119,12 +9119,18 @@ void AxProcessTick(void)
          if(g_advancedVwapReady && advancedChartRead)
            {
             if(InpVerboseLogging)
-               PrintFormat("AUTOPSY X ADV VWAP: dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d bandsZ=%.2f cross=%s confluence=%d/10. BOUNDED SCORE EVIDENCE.",
+               PrintFormat("AUTOPSY X ADV VWAP: symbol=%s regime=%s dynamic=%.10f swingHigh=%.10f swingLow=%.10f MTF=%d/%d slopeATR=%.3f distanceATR=%.3f acceptance=%.2f reclaim=%s rejection=%s bandsZ=%.2f cross=%s confluence=%d/10.",
+                           _Symbol,g_advancedVwapSnapshot.regime,
                            g_advancedVwapSnapshot.dynamicSwingVwap,
                            g_advancedVwapSnapshot.swingHighAnchoredVwap,
                            g_advancedVwapSnapshot.swingLowAnchoredVwap,
                            g_advancedVwapSnapshot.mtfBullishVotes,
                            g_advancedVwapSnapshot.mtfBearishVotes,
+                           g_advancedVwapSnapshot.vwapSlopeAtr,
+                           g_advancedVwapSnapshot.priceDistanceAtr,
+                           g_advancedVwapSnapshot.acceptanceRatio,
+                           g_advancedVwapSnapshot.bullishReclaim?"YES":"NO",
+                           g_advancedVwapSnapshot.bearishRejection?"YES":"NO",
                            g_advancedVwapSnapshot.bandZScore,
                            g_advancedVwapSnapshot.crossoverDirection==AX_DIR_BUY ? "BULLISH" :
                            g_advancedVwapSnapshot.crossoverDirection==AX_DIR_SELL ? "BEARISH" : "NONE",
