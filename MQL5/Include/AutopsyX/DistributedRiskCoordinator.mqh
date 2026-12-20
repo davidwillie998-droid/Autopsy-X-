@@ -168,6 +168,7 @@ private:
          StringLen(fields[3])==0 || StringLen(fields[3])>128 ||
          StringLen(fields[4])<8 || StringLen(fields[4])>128 ||
          StringLen(fields[9])>128 ||
+         (count==11 && (StringLen(fields[10])==0 || StringLen(fields[10])>64)) ||
          StringFind(fields[9],"|")>=0 || StringFind(fields[9],"\\r")>=0 ||
          StringFind(fields[9],"\\n")>=0)
         {
@@ -802,6 +803,8 @@ public:
      {
       reservationId="";
       if(StringLen(symbol)==0 || StringLen(symbol)>64 ||
+         StringFind(symbol,"|")>=0 || StringFind(symbol,"\r")>=0 ||
+         StringFind(symbol,"\n")>=0 ||
          StringLen(intentId)==0 || StringLen(intentId)>128 ||
          StringFind(intentId,"|")>=0 || StringFind(intentId,"\r")>=0 ||
          StringFind(intentId,"\n")>=0 ||
