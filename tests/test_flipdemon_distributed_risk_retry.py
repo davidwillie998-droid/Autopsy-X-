@@ -305,7 +305,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
         self.assertLess(method.index("g_accountRisk.Evaluate"),
                         method.index("g_distributedRiskCoordinator.Reserve"))
         self.assertIn("g_accountRisk.Scan(reserveSnapshot)", method)
-        self.assertIn("g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot,instanceId,", method)
+        self.assertIn("g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot,symbol,intentId,", method)
 
     def test_account_risk_calculator_adds_existing_and_proposed_campaign_risk(self):
         start = self.account_risk.index("bool Evaluate(")
