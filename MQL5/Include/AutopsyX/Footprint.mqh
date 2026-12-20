@@ -39,6 +39,7 @@ private:
 
    //--- currently forming bar's live grid ---
    datetime          m_curBarTime;
+   datetime          m_lastCompletedBarTime;
    double            m_levelPrice[AX_FP_MAX_LEVELS];
    double            m_levelBuy[AX_FP_MAX_LEVELS];
    double            m_levelSell[AX_FP_MAX_LEVELS];
@@ -54,7 +55,7 @@ public:
    void              Clear(void)
      {
       m_binSize=0; m_imbalanceRatio=0.70; m_stackedLevels=3;
-      m_curBarTime=0; m_levelCount=0;
+      m_curBarTime=0; m_lastCompletedBarTime=0; m_levelCount=0;
       m_histHead=-1; m_histCount=0;
      }
 
@@ -113,6 +114,7 @@ public:
    double            LastBarDeltaRatio(void)  const { return(m_histCount>0 ? m_history[m_histHead].deltaRatio  : 0.0); }
    double            LastBarDelta(void)       const { return(m_histCount>0 ? m_history[m_histHead].delta       : 0.0); }
    bool              HaveHistory(void)        const { return(m_histCount>0); }
+   datetime          LastCompletedBarTime(void) const { return(m_lastCompletedBarTime); }
 
    //--- 0..100 bias components: a fresh stacked imbalance on the last completed bar is a strong,   ---
    //--- discrete tell; otherwise fall back to a scaled reading of that bar's plain delta ratio ---

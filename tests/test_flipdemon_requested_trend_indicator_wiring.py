@@ -156,6 +156,18 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("profilePosition!=-1", PORTFOLIO_TREND)
         self.assertIn("InpVolumeProfileBars,InpVolumeProfileBinPoints,PERIOD_M15", EA)
 
+    def test_symbol_owned_orderflow_and_footprint_require_fresh_directional_evidence(self):
+        self.assertIn('#include "OrderFlow.mqh"', PORTFOLIO_TREND)
+        self.assertIn('#include "Footprint.mqh"', PORTFOLIO_TREND)
+        self.assertIn("COrderFlowEngine                  m_orderFlow;", PORTFOLIO_TREND)
+        self.assertIn("CFootprintEngine                  m_footprint;", PORTFOLIO_TREND)
+        self.assertIn("m_orderFlow.Update(m_market);", PORTFOLIO_TREND)
+        self.assertIn("m_footprint.OnTick(footprintBar", PORTFOLIO_TREND)
+        self.assertIn("m_footprint.LastCompletedBarTime()==completedFootprintBar", PORTFOLIO_TREND)
+        self.assertIn("flowBull<=flowBear", PORTFOLIO_TREND)
+        self.assertIn("footprintBull<=footprintBear", PORTFOLIO_TREND)
+        self.assertIn("InpFootprintStackedLevels,InpFootprintTimeframe", EA)
+
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)

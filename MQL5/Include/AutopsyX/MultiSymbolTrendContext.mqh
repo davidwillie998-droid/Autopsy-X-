@@ -27,6 +27,8 @@
 #include "OrderBlockEngine.mqh"
 #include "StructureEngine.mqh"
 #include "VolumeProfile.mqh"
+#include "OrderFlow.mqh"
+#include "Footprint.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
@@ -52,6 +54,12 @@ private:
    COrderBlockEngine                m_orderBlock;
    CStructureEngine                 m_orderBlockStructure;
    CVolumeProfileEngine              m_volumeProfile;
+   COrderFlowEngine                  m_orderFlow;
+   CFootprintEngine                  m_footprint;
+   bool                              m_orderFlowEnabled;
+   bool                              m_orderFlowReady;
+   bool                              m_footprintReady;
+   ENUM_TIMEFRAMES                   m_footprintTimeframe;
    bool                              m_volumeProfileEnabled;
    bool                              m_volumeProfileReady;
    datetime                          m_lastVolumeProfileRefreshBar;
@@ -110,7 +118,15 @@ public:
       m_orderBlockMaxAgeBars=0;
       m_lastOrderBlockStructureBar=0;
       m_volumeProfileEnabled=false;
+      m_orderFlowEnabled=false;
+      m_orderFlowReady=false;
+      m_footprintReady=false;
+      m_footprintTimeframe=PERIOD_M1;
       m_volumeProfileReady=false;
+      m_orderFlowReady=false;
+      m_footprintReady=false;
+      m_orderFlow.Clear();
+      m_footprint.Clear();
       m_lastVolumeProfileRefreshBar=0;
       m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
@@ -141,7 +157,12 @@ public:
              const bool enableVolumeProfile=false,
              const int volumeProfileBars=120,
              const double volumeProfileBinPoints=5.0,
-             const ENUM_TIMEFRAMES volumeProfileTimeframe=PERIOD_M15)
+             const ENUM_TIMEFRAMES volumeProfileTimeframe=PERIOD_M15,
+             const bool enableOrderFlow=false,
+             const double footprintBinPoints=3.0,
+             const double footprintImbalanceRatio=0.70,
+             const int footprintStackedLevels=3,
+             const ENUM_TIMEFRAMES footprintTimeframe=PERIOD_M1)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -200,6 +221,13 @@ public:
       m_volumeProfileEnabled=enableVolumeProfile;
       m_lastVolumeProfileRefreshBar=0;
       m_volumeProfileReady=(!m_volumeProfileEnabled || m_volumeProfile.Init(m_symbol,volumeProfileBars,volumeProfileBinPoints,m_market.Point(),volumeProfileTimeframe));
+      m_orderFlowEnabled=enableOrderFlow;
+      m_orderFlow.Clear();
+      m_footprint.Clear();
+      m_footprintTimeframe=footprintTimeframe;
+      m_footprint.Configure(footprintBinPoints,footprintImbalanceRatio,footprintStackedLevels,m_market.Point());
+      m_orderFlowReady=!m_orderFlowEnabled;
+      m_footprintReady=!m_orderFlowEnabled;
       if(m_multiTimeframeMAReady)
          m_multiTimeframeMAReady=m_multiTimeframeMA.Update();
       m_lastAdvancedTrendBar=0;
@@ -289,6 +317,20 @@ public:
         }
       if(newTick)
         {
+         if(m_orderFlowEnabled)
+           {
+            m_orderFlow.Update(m_market);
+            datetime footprintBar=iTime(m_symbol,m_footprintTimeframe,0);
+            if(footprintBar>0)
+               m_footprint.OnTick(footprintBar,m_market.CurrentMid(),m_orderFlow.LastTickBuyVol(),m_orderFlow.LastTickSellVol());
+            SAxTick newestTick;
+            m_orderFlowReady=(m_market.GetSample(0,newestTick) && m_market.Count()>=5 &&
+               newestTick.time>0 && m_orderFlow.DirectionalCoveragePct()>0.0 &&
+               m_orderFlow.ValidPersistenceBuckets()>0);
+            datetime completedFootprintBar=iTime(m_symbol,m_footprintTimeframe,1);
+            m_footprintReady=(m_footprint.HaveHistory() && completedFootprintBar>0 &&
+               m_footprint.LastCompletedBarTime()==completedFootprintBar);
+           }
          m_momentum.Update(m_market);
          m_microstructure.Update(m_symbol,m_market,m_momentum);
          if(m_liquidityReady)
@@ -327,6 +369,15 @@ public:
          else
             m_orderBlockReady=false;
         }
+      if(m_orderFlowEnabled)
+        {
+         double flowBull=m_orderFlow.BullishScoreComponent(true);
+         double flowBear=m_orderFlow.BearishScoreComponent(true);
+         double footprintBull=m_footprint.BullishScoreComponent();
+         double footprintBear=m_footprint.BearishScoreComponent();
+         if((direction==AX_DIR_BUY && (flowBull<=flowBear || footprintBull<=footprintBear)) ||
+            (direction==AX_DIR_SELL && (flowBear<=flowBull || footprintBear<=footprintBull))) return(false);
+        }
       SAxMultiTimeframeMARead mtfRead=m_multiTimeframeMA.Read();
       m_multiTimeframeMAReady=(mtfUpdated && mtfRead.available && mtfRead.methodsEvaluated>=30);
       m_w1Ready=m_w1.Update(force);
@@ -360,7 +411,8 @@ public:
          (m_premiumDiscountEnabled && !m_premiumDiscountReady) ||
          (m_fvgEnabled && !m_fvgReady) ||
          (m_orderBlockEnabled && !m_orderBlockReady) ||
-         (m_volumeProfileEnabled && !m_volumeProfileReady))
+         (m_volumeProfileEnabled && !m_volumeProfileReady) ||
+         (m_orderFlowEnabled && (!m_orderFlowReady || !m_footprintReady)))
          return(false);
       if(!m_advancedTrendReady || !m_multiTimeframeMAReady)
          return(false);
