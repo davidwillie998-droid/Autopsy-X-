@@ -678,7 +678,7 @@ public:
       double expectedExternal=0.0;
       double expectedCosts=0.0;
       long expectedSequence=1;
-      string payload=header+"\\r\\n";
+      string payload=header+"\r\n";
       for(int i=0;i<ArraySize(records);i++)
         {
          SAxCapitalLedgerRecordV2 record=records[i];
@@ -691,7 +691,7 @@ public:
          string serialized=Serialize(record);
          if(serialized=="")
             return(false);
-         payload+=serialized+"\\r\\n";
+         payload+=serialized+"\r\n";
          if(expectedSequence==9223372036854775807)
            {
             if(i+1<ArraySize(records))
@@ -794,7 +794,7 @@ public:
       uint expectedBytes=0;
       string suffix="";
       for(int i=prefixCount;i<ArraySize(records);i++)
-         suffix+=Serialize(records[i])+"\\r\\n";
+         suffix+=Serialize(records[i])+"\r\n";
       expectedBytes=(uint)StringLen(suffix);
       uint written=0;
       if(suffix!="")
