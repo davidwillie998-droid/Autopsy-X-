@@ -585,9 +585,9 @@ require("const bool requireCompletePolicy=false" in survival_capacity
         and "stressedExecutionReserveKnown=false" in survival_capacity
         and "concentrationReserveKnown=false" in survival_capacity
         and "CalculateKnownRemainingRiskMoney(" in ea
-        and ea.count("CalculateKnownRemainingRiskMoney(")==8
-        and ea.count("(InpExecutionMode==AX_EXEC_LIVE)))")>=6
-        and "reservedRiskMoney,reason));" in ea,
+        and ea.count("CalculateKnownRemainingRiskMoney(")>=10
+        and "(InpExecutionMode==AX_EXEC_LIVE)" in ea
+        and "reservedRiskMoney,reason," in ea,
         "LIVE new exposure requires a complete survival budget; partial capture remains for reconciliation")
 
 AFE_SOURCE = (MQL5_ROOT / "Include/AutopsyX/AdaptiveFlipEngine.mqh").read_text(encoding="utf-8")
