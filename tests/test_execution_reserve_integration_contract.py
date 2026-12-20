@@ -26,7 +26,7 @@ class ExecutionReserveIntegrationContractTests(unittest.TestCase):
 
     def test_final_candidate_volume_is_measured_before_complete_allowance(self):
         marker = 'failureReason="ACCOUNT_PORTFOLIO_EXECUTION_STRESS:"'
-        start = EA.index(marker)
+        start = EA.rindex(marker)
         end = EA.index('string directionText=(direction==AX_DIR_BUY)', start)
         entry = EA[start:end]
         estimate = entry.index("AxEstimateAccountPortfolioExecutionStress(")
