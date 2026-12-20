@@ -30,7 +30,7 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
     def test_missing_stress_and_concentration_remain_unknown(self):
         self.assertIn("input.stressedExecutionReserveKnown=false;", CAPACITY)
         self.assertIn("input.concentrationReserveKnown=false;", CAPACITY)
-        self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE", CAPACITY)
+        self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_EXECUTION_STRESS_UNAVAILABLE", CAPACITY)
         self.assertIn("!input.stressedExecutionReserveKnown", BUDGET)
         self.assertIn("!input.concentrationReserveKnown", BUDGET)
 
@@ -86,7 +86,7 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertIn("bool CalculateGrossCapacityMoney(", CAPACITY)
         self.assertIn("grossCapacityMoney=MathMin(input.dailyLossCapacityMoney,", CAPACITY)
         self.assertIn("snapshot.hardRiskBudgetMoney=grossCapacityMoney;", EA)
-        self.assertIn("AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError)", EA)
+        self.assertIn("AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError,true,", EA)
         self.assertIn("AxStampAdaptiveSurvivalBudget(postFillRisk,settlementError)", EA)
         self.assertIn("AxStampAdaptiveSurvivalBudget(startupRisk,coordinatorInitError)", EA)
         self.assertNotIn("existingRiskMoney>postFillRisk.hardRiskBudgetMoney", EA)
