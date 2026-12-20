@@ -103,7 +103,7 @@ public:
 
    bool IsConfigured(void) const
      {
-      return(m_login>0 && m_magic>0 && m_serverHash!=0);
+      return(m_login>0 && m_magic>0);
      }
 
    string Header(const string migrationIdentity) const
@@ -131,7 +131,7 @@ public:
    bool ValidateRecord(const SAxCapitalLedgerRecordV2 &r) const
      {
       if(!IsConfigured() || r.sequence<=0 || r.dealTicket==0 ||
-         r.timeMsc<=0 || r.symbol=="" || StringFind(r.symbol,"|")>=0)
+         r.timeMsc<=0 || StringFind(r.symbol,"|")>=0)
          return(false);
       if(!MathIsValidNumber(r.profit) || !MathIsValidNumber(r.swap) ||
          !MathIsValidNumber(r.commission) || !MathIsValidNumber(r.fee) ||
@@ -148,7 +148,7 @@ public:
                 r.swap==0.0 && r.commission==0.0 && r.fee==0.0 &&
                 r.positionIdentifier==0);
       if(r.eventType==AX_CAPITAL_V2_STANDALONE_COST)
-         return(r.profit==0.0 && r.swap==0.0 && r.externalFlow==0.0 &&
+         return(r.symbol!="" && r.profit==0.0 && r.swap==0.0 && r.externalFlow==0.0 &&
                 (r.commission!=0.0 || r.fee!=0.0));
       return(false);
      }
