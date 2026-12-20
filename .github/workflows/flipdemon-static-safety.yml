@@ -10,6 +10,7 @@ on:
     paths:
       - 'MQL5/**'
       - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
+      - 'tests/test_account_flip_capital_ledger_v2_consumers.py'
       - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - '.github/workflows/flipdemon-static-safety.yml'
       - 'tests/test_advanced_vwap_intelligence.py'
@@ -143,6 +144,7 @@ on:
       - 'docs/SHOCK_OUTCOME_RESEARCH.md'
       - 'MQL5/**'
       - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
+      - 'tests/test_account_flip_capital_ledger_v2_consumers.py'
       - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - 'server/**'
       - 'scripts/verify_flipdemon_safety.py'
