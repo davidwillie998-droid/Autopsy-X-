@@ -428,6 +428,86 @@ public:
       return(true);
      }
 
+   // Load and validate the V1 journal through a read-only file handle.
+   // The V1 source is never opened with write access and remains the recovery
+   // authority until a separately validated V2 publication is complete.
+   bool LoadLegacyV1JournalReadOnly(const string fileName,
+                                    string &migrationIdentity,
+                                    SAxCapitalLedgerRecordV2 &converted[],
+                                    double &strategyNet,
+                                    double &externalFlows) const
+     {
+      migrationIdentity="";
+      strategyNet=0.0;
+      externalFlows=0.0;
+      ArrayResize(converted,0);
+      if(!IsConfigured() || fileName=="")
+         return(false);
+
+      int handle=FileOpen(fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(handle==INVALID_HANDLE)
+         return(false);
+
+      long initialSize=FileGetInteger(handle,FILE_SIZE);
+      long initialModify=FileGetInteger(handle,FILE_MODIFY_DATE);
+      if(initialSize<=0 || FileIsEnding(handle))
+        {
+         FileClose(handle);
+         return(false);
+        }
+
+      string lines[];
+      string header=FileReadString(handle);
+      if(header=="" || !FileIsLineEnding(handle) ||
+         ArrayResize(lines,1)!=1)
+        {
+         FileClose(handle);
+         return(false);
+        }
+      lines[0]=header;
+
+      bool readValid=true;
+      while(!FileIsEnding(handle))
+        {
+         string line=FileReadString(handle);
+         if(line=="" || !FileIsLineEnding(handle))
+           {
+            readValid=false;
+            break;
+           }
+         int count=ArraySize(lines);
+         if(count==2147483647 || ArrayResize(lines,count+1)!=count+1)
+           {
+            readValid=false;
+            break;
+           }
+         lines[count]=line;
+        }
+
+      long finalPosition=FileTell(handle);
+      long finalSize=FileGetInteger(handle,FILE_SIZE);
+      long finalModify=FileGetInteger(handle,FILE_MODIFY_DATE);
+      FileClose(handle);
+      if(!readValid || finalPosition!=initialSize ||
+         finalSize!=initialSize || finalModify!=initialModify)
+         return(false);
+
+      string identity="";
+      if(!BuildLegacyV1MigrationIdentity(lines,identity))
+         return(false);
+
+      if(!ValidateLegacyV1Journal(lines,converted,strategyNet,externalFlows))
+        {
+         ArrayResize(converted,0);
+         strategyNet=0.0;
+         externalFlows=0.0;
+         return(false);
+        }
+
+      migrationIdentity=identity;
+      return(true);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
