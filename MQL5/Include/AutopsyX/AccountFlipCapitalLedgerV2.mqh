@@ -366,6 +366,189 @@ public:
       return(true);
      }
 
+   // Carry V2-only standalone costs forward when the V1 snapshot changes.
+   // Every prior generation is read and validated in full. Only standalone
+   // cost events are imported because V1 already supplies trade and external
+   // flow records for the current snapshot. Conflicting duplicate tickets
+   // quarantine startup instead of silently dropping or double-counting costs.
+   bool CarryForwardStandaloneCosts(const string migrationIdentity,
+                                    SAxCapitalLedgerRecordV2 &records[],
+                                    double &strategyNet,
+                                    double &externalFlows,
+                                    double &standaloneCosts)
+     {
+      if(!IsConfigured() || !HasMigrationLock() || migrationIdentity=="" ||
+         !MathIsValidNumber(strategyNet) ||
+         !MathIsValidNumber(externalFlows) ||
+         !MathIsValidNumber(standaloneCosts))
+         return(false);
+
+      string currentActiveName="";
+      if(!BuildActiveJournalFileName(migrationIdentity,currentActiveName))
+         return(false);
+      string pattern=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_*.active",
+                                  m_login,m_magic,m_serverHash);
+      string foundName="";
+      long search=FileFindFirst(pattern,foundName);
+      if(search==INVALID_HANDLE)
+         return(true); // No earlier active generation exists.
+
+      bool valid=true;
+      do
+        {
+         if(foundName==currentActiveName)
+            continue;
+
+         uint firstHashA=0,firstHashB=0,finalHashA=0,finalHashB=0;
+         long firstSize=0,firstModify=0,finalSize=0,finalModify=0;
+         if(!CalculateRawFileFingerprint(foundName,firstHashA,firstHashB,
+                                         firstSize,firstModify))
+           {
+            valid=false;
+            break;
+           }
+
+         int handle=FileOpen(foundName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+         if(handle==INVALID_HANDLE)
+           {
+            valid=false;
+            break;
+           }
+         bool fileValid=true;
+         if(FileIsEnding(handle))
+            fileValid=false;
+         string header="";
+         if(fileValid)
+           {
+            header=FileReadString(handle);
+            fileValid=(FileIsLineEnding(handle));
+           }
+         string fields[];
+         if(fileValid && StringSplit(header,'|',fields)!=10)
+            fileValid=false;
+         if(fileValid)
+           {
+            fileValid=(fields[0]=="AXCL" && fields[1]=="2ACTIVE" &&
+                       StringToInteger(fields[2])==m_login &&
+                       (ulong)StringToInteger(fields[3])==m_magic &&
+                       (uint)StringToInteger(fields[4])==m_serverHash &&
+                       fields[5]!="" &&
+                       StringFind(fields[5],"|")<0 &&
+                       StringFind(fields[5],"/")<0 &&
+                       StringFind(fields[5],"\\")<0);
+           }
+
+         long baseSequence=0;
+         double strategy=0.0,external=0.0,costs=0.0;
+         if(fileValid)
+           {
+            baseSequence=StringToInteger(fields[6]);
+            strategy=StringToDouble(fields[7]);
+            external=StringToDouble(fields[8]);
+            costs=StringToDouble(fields[9]);
+            fileValid=(baseSequence>=0 &&
+                       MathIsValidNumber(strategy) &&
+                       MathIsValidNumber(external) &&
+                       MathIsValidNumber(costs) &&
+                       ValidateActiveJournalHeader(header,fields[5],
+                                                    baseSequence,strategy,
+                                                    external,costs));
+           }
+         if(baseSequence==9223372036854775807)
+            fileValid=false;
+
+         long expectedSequence=baseSequence+1;
+         ulong seenTickets[];
+         while(fileValid && !FileIsEnding(handle))
+           {
+            string line=FileReadString(handle);
+            SAxCapitalLedgerRecordV2 record;
+            if(line=="" || !FileIsLineEnding(handle) ||
+               !Parse(line,record) || record.sequence!=expectedSequence)
+              {
+               fileValid=false;
+               break;
+              }
+            for(int prior=0;prior<ArraySize(seenTickets);prior++)
+               if(seenTickets[prior]==record.dealTicket)
+                 {
+                  fileValid=false;
+                  break;
+                 }
+            if(!fileValid)
+               break;
+            int seenCount=ArraySize(seenTickets);
+            if(ArrayResize(seenTickets,seenCount+1)!=seenCount+1)
+              {
+               fileValid=false;
+               break;
+              }
+            seenTickets[seenCount]=record.dealTicket;
+            if(!AdvanceTotals(record,strategy,external,costs))
+              {
+               fileValid=false;
+               break;
+              }
+
+            if(record.eventType==AX_CAPITAL_V2_STANDALONE_COST)
+              {
+               int existing=-1;
+               for(int i=0;i<ArraySize(records);i++)
+                  if(records[i].dealTicket==record.dealTicket)
+                    {
+                     existing=i;
+                     break;
+                    }
+               if(existing>=0)
+                 {
+                  if(!SameDealPayload(records[existing],record))
+                     fileValid=false;
+                 }
+               else
+                 {
+                  int count=ArraySize(records);
+                  if(count==2147483647 ||
+                     ArrayResize(records,count+1)!=count+1)
+                    {
+                     fileValid=false;
+                     break;
+                    }
+                  record.sequence=(long)count+1;
+                  if(!ValidateRecord(record) ||
+                     !AdvanceTotals(record,strategyNet,externalFlows,
+                                    standaloneCosts))
+                    {
+                     ArrayResize(records,count);
+                     fileValid=false;
+                     break;
+                    }
+                  records[count]=record;
+                 }
+              }
+            if(expectedSequence==9223372036854775807)
+               fileValid=false;
+            else
+               expectedSequence++;
+           }
+
+         long readPosition=FileTell(handle);
+         long readSize=FileGetInteger(handle,FILE_SIZE);
+         FileClose(handle);
+         bool stable=CalculateRawFileFingerprint(foundName,finalHashA,finalHashB,
+                                                  finalSize,finalModify);
+         if(!fileValid || readPosition!=readSize || !stable ||
+            firstHashA!=finalHashA || firstHashB!=finalHashB ||
+            firstSize!=finalSize || firstModify!=finalModify)
+           {
+            valid=false;
+            break;
+           }
+        }
+      while(FileFindNext(search,foundName));
+      FileFindClose(search);
+      return(valid);
+     }
+
    // baseSequence and totals are copied from the fully verified migration
    // snapshot. New active-journal records must continue at baseSequence + 1.
    string ActiveJournalHeader(const string migrationIdentity,
