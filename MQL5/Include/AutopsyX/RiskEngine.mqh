@@ -203,7 +203,9 @@ public:
             m_dailyLockout=true;
             m_lockoutReason="PERSISTENT_DAILY_BASELINE_UNAVAILABLE";
            }
-         else if(!m_dailyLockout)
+         else if(m_dailyLockout)
+            m_lockoutReason="PERSISTED_DAILY_LOSS_LOCKOUT_ACTIVE";
+         else
             m_lockoutReason="";
         }
 
