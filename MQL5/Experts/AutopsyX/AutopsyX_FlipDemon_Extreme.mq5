@@ -98,6 +98,7 @@
 #include <AutopsyX/Statistics.mqh>
 #include <AutopsyX/AdaptiveFlipEngine.mqh>
 #include <AutopsyX/AccountFlipEngine.mqh>
+#include <AutopsyX/AccountFlipCapitalLedger.mqh>
 #include <AutopsyX/AccountFlipOutcomeTracker.mqh>
 #include <AutopsyX/VWAPEngine.mqh>
 #include <AutopsyX/AdvancedVWAPIntelligence.mqh>
@@ -648,6 +649,7 @@ CHeatmapEngine        g_heatmap;
 CAdaptiveFlipEngine   g_afe;
 CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
+CAccountFlipCapitalLedger g_accountFlipCapitalLedger;
 COpportunityRiskAllocator g_opportunityRiskAllocator;
 CHybridLotSizeIntelligence g_hybridLotSizer;
 CVWAPEngine           g_vwap;
@@ -8118,6 +8120,17 @@ int OnInit(void)
    if(!g_accountFlip.Init(InpMagicNumber))
       Print("FLIPDEMON ACCOUNT GROWTH: invalid equity configuration or persistent state unavailable; new entries will fail closed.");
 
+   // Capital growth evidence is broker-history based, cash-flow separated and
+   // persisted independently from the existing entry-fill quality journal.
+   if(!g_accountFlipCapitalLedger.Init(InpMagicNumber) ||
+      !g_accountFlipCapitalLedger.ReconcileHistory(0))
+      Print("FLIPDEMON CAPITAL LEDGER: broker history or durable journal unavailable; progressive growth authority remains disabled.");
+   else
+      PrintFormat("FLIPDEMON CAPITAL LEDGER: reconciled deal records=%d realised_net=%.2f external_flows=%.2f. Floating P/L excluded.",
+                  g_accountFlipCapitalLedger.RecordCount(),
+                  g_accountFlipCapitalLedger.RealizedNet(),
+                  g_accountFlipCapitalLedger.ExternalFlows());
+
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
    if(!g_multiSymbolVwap.Init(portfolioSymbols,InpRegimeTimeframe,14,
@@ -8394,6 +8407,7 @@ void OnDeinit(const int reason)
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
    g_accountFlip.Deinit();
+   g_accountFlipCapitalLedger.Deinit();
    g_campaignDealFillJournal.Deinit();
    g_multiSymbolCampaignIntentRegistry.Deinit();
    g_multiSymbolPaperExecution.Deinit();
@@ -12782,6 +12796,11 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
      }
    else if(trans.type==TRADE_TRANSACTION_DEAL_ADD && trans.deal>0 && HistoryDealSelect(trans.deal))
      {
+      if(!g_accountFlipCapitalLedger.ObserveBrokerDeal(trans.deal))
+        {
+         g_accountRiskIntegrityLock=true;
+         PrintFormat("FLIPDEMON CAPITAL LEDGER ERROR: deal=%I64u could not be recorded; capital-growth evidence quarantined.",trans.deal);
+        }
       symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL);
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
