@@ -34,6 +34,15 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("finalSize!=initialSize", loader)
         self.assertIn("finalModify!=initialModify", loader)
 
+    def test_raw_source_bytes_are_fingerprinted_before_and_after_text_read(self):
+        self.assertIn("CalculateRawFileFingerprint(fileName,initialHashA,initialHashB", V2)
+        self.assertIn("CalculateRawFileFingerprint(fileName,finalHashA,finalHashB", V2)
+        self.assertIn("finalHashA!=initialHashA", V2)
+        self.assertIn("finalHashB!=initialHashB", V2)
+        self.assertIn("FILE_READ|FILE_BIN|FILE_SHARE_READ", V2)
+        self.assertIn("FileReadArray(handle,buffer,0,requested)", V2)
+        self.assertIn("-RAW-%u-%u", V2)
+
     def test_loaded_snapshot_must_pass_identity_and_full_journal_validation(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
