@@ -57,6 +57,22 @@ private:
       return(hash);
      }
 
+   string SerializeLegacyV1(const long sequence,const ulong ticket,
+                             const long timeMsc,const ulong magic,
+                             const string symbol,const int eventType,
+                             const long dealType,const double profit,
+                             const double swap,const double commission,
+                             const double fee,const double externalFlow) const
+     {
+      string payload=StringFormat(
+         "AXCL|1|%I64d|%I64u|%I64d|%I64u|%s|%d|%d|%s|%s|%s|%s|%s",
+         sequence,ticket,timeMsc,magic,symbol,eventType,(int)dealType,
+         StringFormat("%.17g",profit),StringFormat("%.17g",swap),
+         StringFormat("%.17g",commission),StringFormat("%.17g",fee),
+         StringFormat("%.17g",externalFlow));
+      return(payload+"|"+IntegerToString((long)HashText(payload)));
+     }
+
    bool IsTradeDeal(const long type) const
      {
       return(type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL);
@@ -184,6 +200,82 @@ public:
       if(!ValidateRecord(r))
          return(false);
       return(Serialize(r)==line);
+     }
+
+   // Validate the exact v1 identity header without opening or modifying files.
+   bool ValidateLegacyV1Header(const string header) const
+     {
+      if(!IsConfigured())
+         return(false);
+      string expected=StringFormat("AXCL|1|%I64d|%I64u|%u",
+                                   m_login,m_magic,m_serverHash);
+      return(header==expected);
+     }
+
+   // Read-only v1 record decoder. The checksum, event semantics and canonical
+   // byte representation are checked before a legacy record is accepted.
+   bool ParseLegacyV1(const string line,SAxCapitalLedgerRecordV2 &converted) const
+     {
+      string f[];
+      if(!IsConfigured() || StringSplit(line,'|',f)!=15 ||
+         f[0]!="AXCL" || f[1]!="1")
+         return(false);
+      int delimiter=StringLen(line)-1;
+      while(delimiter>=0 && StringGetCharacter(line,delimiter)!='|')
+         delimiter--;
+      if(delimiter<0 ||
+         (uint)StringToInteger(f[14])!=HashText(StringSubstr(line,0,delimiter)))
+         return(false);
+
+      long sequence=StringToInteger(f[2]);
+      ulong ticket=(ulong)StringToInteger(f[3]);
+      long timeMsc=StringToInteger(f[4]);
+      ulong recordMagic=(ulong)StringToInteger(f[5]);
+      string symbol=f[6];
+      int legacyEvent=(int)StringToInteger(f[7]);
+      long dealType=StringToInteger(f[8]);
+      double profit=StringToDouble(f[9]);
+      double swap=StringToDouble(f[10]);
+      double commission=StringToDouble(f[11]);
+      double fee=StringToDouble(f[12]);
+      double externalFlow=StringToDouble(f[13]);
+
+      if(sequence<=0 || ticket==0 || timeMsc<=0 ||
+         !MathIsValidNumber(profit) || !MathIsValidNumber(swap) ||
+         !MathIsValidNumber(commission) || !MathIsValidNumber(fee) ||
+         !MathIsValidNumber(externalFlow) || StringFind(symbol,"|")>=0)
+         return(false);
+
+      bool tradeValid=(legacyEvent==1 && recordMagic==m_magic &&
+                       IsTradeDeal(dealType) && symbol!="" &&
+                       externalFlow==0.0);
+      bool flowValid=(legacyEvent==2 && IsExternalAdjustment(dealType) &&
+                      profit==0.0 && swap==0.0 && commission==0.0 &&
+                      fee==0.0);
+      if(!tradeValid && !flowValid)
+         return(false);
+
+      if(SerializeLegacyV1(sequence,ticket,timeMsc,recordMagic,symbol,
+                           legacyEvent,dealType,profit,swap,commission,
+                           fee,externalFlow)!=line)
+         return(false);
+
+      converted.sequence=sequence;
+      converted.dealTicket=ticket;
+      converted.timeMsc=timeMsc;
+      converted.magic=recordMagic;
+      converted.positionIdentifier=0;
+      converted.symbol=symbol;
+      converted.eventType=(legacyEvent==1 ? AX_CAPITAL_V2_TRADE :
+                                            AX_CAPITAL_V2_EXTERNAL_FLOW);
+      converted.dealType=dealType;
+      converted.attributionStatus=AX_COST_ATTR_LEGACY_UNASSESSED;
+      converted.profit=profit;
+      converted.swap=swap;
+      converted.commission=commission;
+      converted.fee=fee;
+      converted.externalFlow=externalFlow;
+      return(ValidateRecord(converted));
      }
 
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
