@@ -4390,7 +4390,8 @@ bool AxStampAdaptiveSurvivalBudget(
    SAxAccountRiskSnapshot &snapshot,string &reason,
    const bool executionReserveKnown=false,
    const double executionReserveMoney=0.0,
-   const string executionReserveCurrency="")
+   const string executionReserveCurrency="",
+   const bool requireCompletePolicy=true)
   {
    if(!snapshot.exposureKnown)
      {
@@ -4401,12 +4402,13 @@ bool AxStampAdaptiveSurvivalBudget(
    double remainingNewRiskMoney=0.0;
    double reservedRiskMoney=0.0;
    int maximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
-   bool requireCompletePolicy=(InpExecutionMode==AX_EXEC_LIVE);
+   bool completePolicyRequired=(InpExecutionMode==AX_EXEC_LIVE &&
+                                 requireCompletePolicy);
    if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
-         requireCompletePolicy,maximumAge,
+         completePolicyRequired,maximumAge,
          grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
-         requireCompletePolicy,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples,
+         completePolicyRequired,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples,
          executionReserveKnown,executionReserveMoney,executionReserveCurrency))
       return(false);
    if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0 ||
@@ -4419,7 +4421,7 @@ bool AxStampAdaptiveSurvivalBudget(
    snapshot.hardRiskBudgetMoney=grossCapacityMoney;
    // LIVE remaining capacity already deducts open, pending, distributed,
    // execution and concentration claims. Do not subtract broker exposure twice.
-   if(requireCompletePolicy)
+   if(completePolicyRequired)
       snapshot.remainingRiskBudgetMoney=remainingNewRiskMoney;
    else
       snapshot.remainingRiskBudgetMoney=MathMax(0.0,
