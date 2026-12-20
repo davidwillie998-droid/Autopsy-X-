@@ -46,9 +46,9 @@ slow, not broken.
 
 - `GET /health` — `{ ok, hasAnthropicKey }`
 - `GET /state` — `{ symbols, account, staleness_ms }`, whatever the last
-  `/ingest/*` calls pushed in. **Unauthenticated**, matching the page's
-  current unauthenticated poll — don't expose this past localhost without
-  adding auth here and to the frontend's `pollBridgeOnce()` fetch.
+  `/ingest/*` calls pushed in. Requires the `x-bridge-key` header. Returns
+  HTTP 503 when `BRIDGE_KEY` is not configured and HTTP 401 for an invalid
+  or missing key. The dashboard sends the configured key on every poll.
 - `POST /analyze` (requires `x-bridge-key`) — `{ system, prompt, useSearch }`
   → proxies to `https://api.anthropic.com/v1/messages` and returns the raw
   response.
