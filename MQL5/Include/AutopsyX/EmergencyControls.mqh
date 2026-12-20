@@ -127,8 +127,6 @@ public:
      {
       if(!m_persistenceReady)
         { reasonOut="Emergency kill-latch persistence is not verified"; return(false); }
-      if(!m_persistenceReady)
-        { reasonOut="Emergency kill-latch persistence is not verified"; return(false); }
       if(m_emergencyStopActive)
         { reasonOut="Emergency stop active: "+m_emergencyStopReason; return(false); }
       if(!m_enableTrading)
@@ -161,6 +159,8 @@ public:
    // that isolated simulator, never by a broker-order adapter.
    bool              CanEnterPaperDirection(const ENUM_AX_DIR dir,string &reasonOut) const
      {
+      if(!m_persistenceReady)
+        { reasonOut="Emergency kill-latch persistence is not verified"; return(false); }
       if(m_emergencyStopActive)
         { reasonOut="Emergency stop active: "+m_emergencyStopReason; return(false); }
       if(!m_enableTrading)
