@@ -1033,6 +1033,48 @@ public:
              external==expectedExternalFlows && costs==0.0);
      }
 
+   // Restart gate: reload the current V1 journal under the migration
+   // mutex, derive its present identity, then verify only the matching V2
+   // publication. A changed V1 journal therefore cannot reuse an older marker.
+   bool VerifyCurrentV1MigrationReadOnly(
+                              const string legacyFileName,
+                              string &migrationIdentity,
+                              string &stageFileName,
+                              string &markerFileName,
+                              SAxCapitalLedgerRecordV2 &records[],
+                              double &strategyNet,
+                              double &externalFlows) const
+     {
+      migrationIdentity="";
+      stageFileName="";
+      markerFileName="";
+      strategyNet=0.0;
+      externalFlows=0.0;
+      ArrayResize(records,0);
+      if(!IsConfigured() || !HasMigrationLock() || legacyFileName=="")
+         return(false);
+
+      if(!LoadLegacyV1JournalReadOnly(legacyFileName,migrationIdentity,
+                                      records,strategyNet,externalFlows))
+         return(false);
+      if(!BuildMigrationArtifactNames(migrationIdentity,stageFileName,
+                                      markerFileName))
+         return(false);
+      if(!VerifyLegacyV2MigrationPublicationReadOnly(
+            stageFileName,markerFileName,migrationIdentity,records,
+            strategyNet,externalFlows))
+        {
+         ArrayResize(records,0);
+         migrationIdentity="";
+         stageFileName="";
+         markerFileName="";
+         strategyNet=0.0;
+         externalFlows=0.0;
+         return(false);
+        }
+      return(true);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
