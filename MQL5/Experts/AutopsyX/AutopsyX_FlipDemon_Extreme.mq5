@@ -8302,7 +8302,10 @@ int OnInit(void)
                    v2RealizedNet,g_accountFlipCapitalLedgerV2.ActiveExternalFlows());
             }
           if(!growthBound)
-             Print("FLIPDEMON ACCOUNT GROWTH: V2 cost attribution or baseline migration unavailable; growth evidence remains quarantined.");
+            {
+             g_accountFlip.InvalidateCapitalLedger();
+             Print("FLIPDEMON ACCOUNT GROWTH: V2 cost attribution or baseline migration unavailable; growth evidence quarantined.");
+            }
           PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g accounting_consumer=%s.",
                       restartMigrationIdentity,activeFileName,
                       activeSequence,v2RealizedNet,activeExternalFlows,activeStandaloneCosts,
@@ -13011,6 +13014,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                    v2RealizedNet,g_accountFlipCapitalLedgerV2.ActiveExternalFlows()))
                {
                 g_accountRiskIntegrityLock=true;
+                g_accountFlip.InvalidateCapitalLedger();
                 PrintFormat("FLIPDEMON CAPITAL LEDGER V2: deal=%I64u failed durable accounting or cost attribution; growth evidence quarantined.",
                             trans.deal);
                }
@@ -13018,6 +13022,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
           else
             {
              g_accountRiskIntegrityLock=true;
+             g_accountFlip.InvalidateCapitalLedger();
              PrintFormat("FLIPDEMON CAPITAL LEDGER V2: migration mutex unavailable for deal=%I64u; growth evidence quarantined.",
                          trans.deal);
             }
@@ -13025,6 +13030,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
        else if(g_accountFlip.GrowthEvidenceReady())
          {
           g_accountRiskIntegrityLock=true;
+          g_accountFlip.InvalidateCapitalLedger();
           Print("FLIPDEMON ACCOUNT GROWTH: V2 accounting journal unavailable; growth evidence quarantined.");
          }
 
