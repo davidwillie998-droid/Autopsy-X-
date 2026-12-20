@@ -42,6 +42,7 @@ class AccountFlipCapitalLedgerContractTests(unittest.TestCase):
         self.assertIn("m_growthCurrentRealized-m_growthBaselineRealized", engine)
         self.assertIn("m_growthCurrentExternal-m_growthBaselineExternal", engine)
         self.assertIn("bool GrowthEvidenceReady(void) const", engine)
+        self.assertNotIn("realizedNet+1.0e-8<m_growthCurrentRealized", engine)
 
     def test_main_ea_binds_and_refreshes_growth_from_capital_ledger(self):
         main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
