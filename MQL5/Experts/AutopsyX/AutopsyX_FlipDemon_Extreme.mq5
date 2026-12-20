@@ -4087,6 +4087,178 @@ bool AxEstimatePortfolioExecutionStress(const string symbol,
       g_portfolioSpreadCostStreams[index],out));
   }
 
+// Account-wide calibrated execution cost across live positions, pending
+// remainders and the proposed candidate. Unresolved distributed reservations
+// invalidate the snapshot because their symbol/volume attribution is not
+// reconstructed here. This is measured cost evidence, not budget authority.
+bool AxEstimateAccountPortfolioExecutionStress(
+   const string candidateSymbol,const ENUM_ORDER_TYPE candidateType,
+   const double candidateVolume,const int minimumSamples,
+   const int maximumSampleAgeSeconds,const bool requireReservationReconciliation,
+   double &totalStressMoney,int &valuedPositionCount,
+   int &valuedPendingOrderCount,string &accountCurrency,string &reason)
+  {
+   totalStressMoney=0.0;
+   valuedPositionCount=0;
+   valuedPendingOrderCount=0;
+   accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+   reason="UNSET";
+   if(accountCurrency=="" || candidateSymbol=="" ||
+      (candidateType!=ORDER_TYPE_BUY && candidateType!=ORDER_TYPE_SELL) ||
+      !MathIsValidNumber(candidateVolume) || candidateVolume<=0.0)
+     {
+      reason="PORTFOLIO_EXECUTION_STRESS_CANDIDATE_OR_CURRENCY_INVALID";
+      return(false);
+     }
+   if(requireReservationReconciliation)
+     {
+      double reserved=0.0,remaining=0.0;
+      int reservationCount=0;
+      string reservationError="";
+      if(!g_distributedRiskCoordinator.ReservationSnapshot(
+            reserved,remaining,reservationCount,reservationError) ||
+         !MathIsValidNumber(reserved) || reserved<0.0 ||
+         !MathIsValidNumber(remaining) || remaining<0.0 ||
+         reservationCount<0)
+        {
+         reason="PORTFOLIO_EXECUTION_STRESS_RESERVATION_SNAPSHOT_UNKNOWN:"+
+                reservationError;
+         return(false);
+        }
+      if(reservationCount>0 || reserved>0.01)
+        {
+         reason="PORTFOLIO_EXECUTION_STRESS_UNRESOLVED_RESERVATIONS";
+         return(false);
+        }
+     }
+
+   const int initialPositions=PositionsTotal();
+   const int initialOrders=OrdersTotal();
+   for(int i=0;i<initialPositions;i++)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0 || !PositionSelectByTicket(ticket))
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_SELECT_FAILED index=%d",i);
+         return(false);
+        }
+      string symbol=PositionGetString(POSITION_SYMBOL);
+      long positionType=PositionGetInteger(POSITION_TYPE);
+      double volume=PositionGetDouble(POSITION_VOLUME);
+      if(symbol=="" || !MathIsValidNumber(volume) || volume<=0.0 ||
+         (positionType!=POSITION_TYPE_BUY && positionType!=POSITION_TYPE_SELL))
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_INVALID ticket=%I64u",ticket);
+         return(false);
+        }
+      ENUM_ORDER_TYPE side=(positionType==POSITION_TYPE_BUY)
+                           ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+      SAxExecutionStressEstimate estimate;
+      if(!AxEstimatePortfolioExecutionStress(symbol,side,volume,
+             minimumSamples,maximumSampleAgeSeconds,estimate))
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_UNAVAILABLE symbol=%s reason=%s",
+                             symbol,estimate.rejectionReason);
+         return(false);
+        }
+      if(estimate.accountCurrency!=accountCurrency ||
+         !MathIsValidNumber(estimate.totalStressMoney) ||
+         estimate.totalStressMoney<0.0)
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_CURRENCY_OR_VALUE_INVALID symbol=%s",symbol);
+         return(false);
+        }
+      totalStressMoney+=estimate.totalStressMoney;
+      if(!MathIsValidNumber(totalStressMoney))
+        {
+         reason="PORTFOLIO_EXECUTION_STRESS_POSITION_AGGREGATE_OVERFLOW";
+         return(false);
+        }
+      valuedPositionCount++;
+     }
+
+   for(int i=0;i<initialOrders;i++)
+     {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0)
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_PENDING_SELECT_FAILED index=%d",i);
+         return(false);
+        }
+      ENUM_ORDER_TYPE pending=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      ENUM_ORDER_TYPE side;
+      if(pending==ORDER_TYPE_BUY_LIMIT || pending==ORDER_TYPE_BUY_STOP ||
+         pending==ORDER_TYPE_BUY_STOP_LIMIT)
+         side=ORDER_TYPE_BUY;
+      else if(pending==ORDER_TYPE_SELL_LIMIT || pending==ORDER_TYPE_SELL_STOP ||
+              pending==ORDER_TYPE_SELL_STOP_LIMIT)
+         side=ORDER_TYPE_SELL;
+      else
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_UNSUPPORTED_PENDING_TYPE ticket=%I64u",
+                             ticket);
+         return(false);
+        }
+      string symbol=OrderGetString(ORDER_SYMBOL);
+      double volume=OrderGetDouble(ORDER_VOLUME_CURRENT);
+      if(symbol=="" || !MathIsValidNumber(volume) || volume<=0.0)
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_PENDING_VOLUME_INVALID ticket=%I64u",
+                             ticket);
+         return(false);
+        }
+      SAxExecutionStressEstimate estimate;
+      if(!AxEstimatePortfolioExecutionStress(symbol,side,volume,
+             minimumSamples,maximumSampleAgeSeconds,estimate))
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_PENDING_UNAVAILABLE symbol=%s reason=%s",
+                             symbol,estimate.rejectionReason);
+         return(false);
+        }
+      if(estimate.accountCurrency!=accountCurrency ||
+         !MathIsValidNumber(estimate.totalStressMoney) ||
+         estimate.totalStressMoney<0.0)
+        {
+         reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_PENDING_CURRENCY_OR_VALUE_INVALID symbol=%s",symbol);
+         return(false);
+        }
+      totalStressMoney+=estimate.totalStressMoney;
+      if(!MathIsValidNumber(totalStressMoney))
+        {
+         reason="PORTFOLIO_EXECUTION_STRESS_PENDING_AGGREGATE_OVERFLOW";
+         return(false);
+        }
+      valuedPendingOrderCount++;
+     }
+
+   SAxExecutionStressEstimate candidateEstimate;
+   if(!AxEstimatePortfolioExecutionStress(candidateSymbol,candidateType,
+         candidateVolume,minimumSamples,maximumSampleAgeSeconds,candidateEstimate))
+     {
+      reason="PORTFOLIO_EXECUTION_STRESS_CANDIDATE_UNAVAILABLE:"+
+             candidateEstimate.rejectionReason;
+      return(false);
+     }
+   if(candidateEstimate.accountCurrency!=accountCurrency ||
+      !MathIsValidNumber(candidateEstimate.totalStressMoney) ||
+      candidateEstimate.totalStressMoney<0.0)
+     {
+      reason="PORTFOLIO_EXECUTION_STRESS_CANDIDATE_CURRENCY_OR_VALUE_INVALID";
+      return(false);
+     }
+   totalStressMoney+=candidateEstimate.totalStressMoney;
+   if(!MathIsValidNumber(totalStressMoney) ||
+      PositionsTotal()!=initialPositions || OrdersTotal()!=initialOrders ||
+      AccountInfoString(ACCOUNT_CURRENCY)!=accountCurrency)
+     {
+      totalStressMoney=0.0;
+      reason="PORTFOLIO_EXECUTION_STRESS_ACCOUNT_OR_EXPOSURE_CHANGED_DURING_CAPTURE";
+      return(false);
+     }
+   reason="";
+   return(true);
+  }
+
 //--- tracks live execution quality (slippage + fill latency) across fills. A demo feed rarely
 //--- exercises this path meaningfully; on a live account, repeated poor fills are a real signal
 //--- that current broker/network conditions aren't fit for this strategy right now, and the EA
@@ -4584,6 +4756,26 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    else if(InpVerboseLogging)
       PrintFormat("FLIPDEMON EXECUTION STRESS: empirical estimate unavailable; configured fallback remains active (%s).",
                   entryExecutionStress.rejectionReason);
+   double accountPortfolioExecutionStressMoney=0.0;
+   int executionStressPositionCount=0,executionStressPendingCount=0;
+   string executionStressCurrency="",portfolioExecutionStressReason="";
+   bool portfolioExecutionStressKnown=AxEstimateAccountPortfolioExecutionStress(
+      _Symbol,entryStressOrderType,lots,executionStressMinimumSamples,
+      InpExecutionStressMaxSampleAgeSeconds,
+      (InpExecutionMode==AX_EXEC_LIVE),
+      accountPortfolioExecutionStressMoney,executionStressPositionCount,
+      executionStressPendingCount,executionStressCurrency,
+      portfolioExecutionStressReason);
+   if(!portfolioExecutionStressKnown && InpExecutionMode==AX_EXEC_LIVE)
+     {
+      PrintFormat("FLIPDEMON PORTFOLIO EXECUTION STRESS BLOCK: %s",
+                  portfolioExecutionStressReason);
+      return(false);
+     }
+   if(portfolioExecutionStressKnown && InpVerboseLogging)
+      PrintFormat("FLIPDEMON PORTFOLIO EXECUTION STRESS: total=%.2f %s positions=%d pending_remainders=%d candidate_included=true. Measured cost only, not capacity.",
+                  accountPortfolioExecutionStressMoney,executionStressCurrency,
+                  executionStressPositionCount,executionStressPendingCount);
    g_lastApprovedRiskPercent=sizingDecision.projectedRiskPercent;
    if(InpVerboseLogging) PrintFormat("FLIPDEMON SIZING | equity=%.2f budgetMoney=%.2f rawLots=%.5f approvedLots=%.5f projectedRiskMoney=%.2f reason=%s",sizingDecision.equity,sizingDecision.riskBudgetMoney,sizingDecision.rawLots,sizingDecision.normalizedLots,sizingDecision.projectedRiskMoney,sizingDecision.rejectionReason);
    string accountTargetReason="";
