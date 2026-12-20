@@ -883,7 +883,7 @@ public:
                                   StringFormat("%.17g",expectedStrategyNet),
                                   StringFormat("%.17g",expectedExternalFlows));
       string marker=payload+"|"+IntegerToString((long)HashText(payload));
-      string persisted=marker+"\\r\\n";
+      string persisted=marker+"\r\n";
 
       if(FileIsExist(markerFileName))
         {
