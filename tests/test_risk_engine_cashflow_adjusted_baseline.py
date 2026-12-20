@@ -7,9 +7,9 @@ ea=(R/"MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text()
 class CashFlowBaselineContract(unittest.TestCase):
 
     def test_invalid_server_time_invalidates_previous_cashflow_snapshot(self):
-        start = self.ea.index("bool AxRefreshPeriodCashFlowBaselines(void)")
-        end = self.ea.index("\nint OnInit(void)", start)
-        refresh = self.ea[start:end]
+        start = ea.index("bool AxRefreshPeriodCashFlowBaselines(void)")
+        end = ea.index("\nint OnInit(void)", start)
+        refresh = ea[start:end]
         self.assertIn("if(now<=0)", refresh)
         self.assertIn("g_risk.SetPeriodCashFlows(0,0.0,0,0.0,false);", refresh)
         self.assertIn("g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);", refresh)
