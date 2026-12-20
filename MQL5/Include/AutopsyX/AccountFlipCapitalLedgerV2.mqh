@@ -1054,15 +1054,17 @@ public:
       if(!IsConfigured() || !HasMigrationLock() || legacyFileName=="")
          return(false);
 
-      if(!LoadLegacyV1JournalReadOnly(legacyFileName,migrationIdentity,
-                                      records,strategyNet,externalFlows))
-         return(false);
-      if(!BuildMigrationArtifactNames(migrationIdentity,stageFileName,
-                                      markerFileName))
-         return(false);
-      if(!VerifyLegacyV2MigrationPublicationReadOnly(
-            stageFileName,markerFileName,migrationIdentity,records,
-            strategyNet,externalFlows))
+      bool valid=LoadLegacyV1JournalReadOnly(
+                    legacyFileName,migrationIdentity,records,
+                    strategyNet,externalFlows);
+      if(valid)
+         valid=BuildMigrationArtifactNames(migrationIdentity,stageFileName,
+                                           markerFileName);
+      if(valid)
+         valid=VerifyLegacyV2MigrationPublicationReadOnly(
+                  stageFileName,markerFileName,migrationIdentity,records,
+                  strategyNet,externalFlows);
+      if(!valid)
         {
          ArrayResize(records,0);
          migrationIdentity="";
