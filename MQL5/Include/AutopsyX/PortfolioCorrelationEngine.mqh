@@ -393,6 +393,115 @@ public:
       return(true);
      }
 
+   // Converts synchronized historical joint returns into account-currency
+   // portfolio loss observations. signedExposureMoney is the account-currency
+   // P/L sensitivity to a +1.0 log return for each symbol, net of direction.
+   // The caller must include every open position, pending-order remainder and
+   // unresolved reservation exactly once. This method refuses incomplete
+   // pending coverage rather than treating unmodelled orders as zero exposure.
+   bool EvaluateMonetaryJointLosses(const string &symbols[],
+                                    const datetime &scenarioTimes[],
+                                    const double &jointReturns[],
+                                    const double &signedExposureMoney[],
+                                    const bool pendingExposureIncluded,
+                                    const int minimumSamples,
+                                    double &worstHistoricalLossMoney,
+                                    double &p95HistoricalLossMoney,
+                                    int &sampleCount,
+                                    string &reason) const
+     {
+      worstHistoricalLossMoney=0.0;
+      p95HistoricalLossMoney=0.0;
+      sampleCount=0;
+      reason="UNSET";
+      int symbolCount=ArraySize(symbols);
+      int scenarios=ArraySize(scenarioTimes);
+      if(symbolCount<1 || scenarios<minimumSamples || minimumSamples<3 ||
+         ArraySize(signedExposureMoney)!=symbolCount ||
+         ArraySize(jointReturns)!=scenarios*symbolCount)
+        {
+         reason="JOINT_MONETARY_LOSS_DIMENSIONS_OR_SAMPLE_COUNT_INVALID";
+         return(false);
+        }
+      if(!pendingExposureIncluded)
+        {
+         reason="PENDING_ORDER_AND_UNRESOLVED_EXPOSURE_COVERAGE_REQUIRED";
+         return(false);
+        }
+      for(int i=0;i<symbolCount;i++)
+        {
+         if(StringLen(symbols[i])==0 || !ValidNumber(signedExposureMoney[i]))
+           {
+            reason=StringFormat("JOINT_MONETARY_EXPOSURE_INVALID index=%d",i);
+            return(false);
+           }
+         for(int j=0;j<i;j++)
+            if(symbols[i]==symbols[j])
+              {
+               reason=StringFormat("JOINT_MONETARY_DUPLICATE_SYMBOL=%s",symbols[i]);
+               return(false);
+              }
+        }
+      double losses[];
+      if(ArrayResize(losses,scenarios)!=scenarios)
+        {
+         reason="JOINT_MONETARY_LOSS_WORKSPACE_ALLOCATION_FAILED";
+         return(false);
+        }
+      for(int scenario=0;scenario<scenarios;scenario++)
+        {
+         if(scenarioTimes[scenario]<=0 ||
+            (scenario>0 && scenarioTimes[scenario]<=scenarioTimes[scenario-1]))
+           {
+            reason="JOINT_MONETARY_SCENARIO_TIMESTAMPS_INVALID";
+            return(false);
+           }
+         double portfolioPnl=0.0;
+         for(int symbolIndex=0;symbolIndex<symbolCount;symbolIndex++)
+           {
+            double value=jointReturns[scenario*symbolCount+symbolIndex];
+            if(!ValidNumber(value))
+              {
+               reason=StringFormat("JOINT_MONETARY_RETURN_NONFINITE scenario=%d symbol=%s",
+                                   scenario,symbols[symbolIndex]);
+               return(false);
+              }
+            portfolioPnl+=signedExposureMoney[symbolIndex]*value;
+            if(!ValidNumber(portfolioPnl))
+              {
+               reason="JOINT_MONETARY_PORTFOLIO_PNL_OVERFLOW";
+               return(false);
+              }
+           }
+         losses[scenario]=MathMax(0.0,-portfolioPnl);
+         if(!ValidNumber(losses[scenario]))
+           {
+            reason="JOINT_MONETARY_LOSS_NONFINITE";
+            return(false);
+           }
+         worstHistoricalLossMoney=MathMax(worstHistoricalLossMoney,losses[scenario]);
+        }
+      // Sort ascending, then select the nearest-rank 95th percentile.
+      for(int i=1;i<scenarios;i++)
+        {
+         double key=losses[i];
+         int j=i-1;
+         while(j>=0 && losses[j]>key)
+           {
+            losses[j+1]=losses[j];
+            j--;
+           }
+         losses[j+1]=key;
+        }
+      int p95Index=(int)MathCeil(0.95*(double)scenarios)-1;
+      p95Index=(int)MathMax(0,MathMin(scenarios-1,p95Index));
+      p95HistoricalLossMoney=losses[p95Index];
+      sampleCount=scenarios;
+      reason="";
+      return(MathIsValidNumber(worstHistoricalLossMoney) &&
+             MathIsValidNumber(p95HistoricalLossMoney));
+     }
+
    bool Evaluate(const string &symbols[],const ENUM_TIMEFRAMES timeframe,
                  const int lookbackBars,const int minimumSamples,
                  double &correlationMatrix[],
