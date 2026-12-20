@@ -235,13 +235,13 @@ Only after that contract exists should the EA route the initial entry, pending-o
 - The gross active reservation total from the authenticated coordinator snapshot. It uses `totalReservedRiskMoney` only, not the server's already-netted `remainingRiskMoney`, preventing a second deduction of the same reservations.
 - A caller-supplied maximum snapshot age and a common capture timestamp.
 
-The collector deliberately leaves `stressedExecutionCapacityKnown` and `concentrationCapacityKnown` false. It returns a diagnostic partial-capture status when the measured subset is available, but that status is not an approval. `CAccountSurvivalBudget::Calculate` continues to reject the input because both missing policy capacities remain unknown. If any of the daily, weekly, drawdown, broker exposure, or reservation observations cannot be established, the collector reports failure.
+The collector now records the worst observed synchronized joint-portfolio loss as `concentrationReserveMoney` in account currency. A verified flat account with no open positions, pending orders or active reservations has no existing concentration claim; missing, stale, changing or unresolved exposure remains unknown. Historical VaR/ES diagnostics are not treated as capacity and do not populate `concentrationReserveMoney` from empirical VaR/ES diagnostics.
 
-This module is not yet called by the EA entry or pyramid paths. It does not size lots, approve orders, or bypass the existing account-risk gates. The next work is to build validated account-currency stress and concentration producers, then integrate one complete snapshot into the shared entry/pyramid approval path.
+Execution stress is a separate reserve. The capture leaves `stressedExecutionReserveKnown` false unless the caller supplies a measured value for the exact final normalized candidate volume and matching account currency. The multi-symbol fresh-entry route now measures account-wide execution stress across open positions, pending remainders and the candidate, then recalculates complete remaining survival allowance before approving candidate stop risk. It remeasures the same final volume immediately before the distributed reservation and stamps the measured reserve into that reservation snapshot.
 
-A new source-contract test file, `tests/test_adaptive_survival_capacity_contract.py`, protects the known-source mapping, single-count reservation handling, and fail-closed missing-source behaviour.
+This connection is not yet universal. Pyramid additions, the single-symbol legacy entry route, and post-fill/restart settlement snapshots still require their own lifecycle-correct execution-stress capture. A missing producer remains a hard LIVE block. The source contracts protect the reserve mapping, account-currency binding, exact-volume approval and fail-closed behavior.
 
-**Validation status:** source-level implementation and static test contracts added. No native MetaEditor compile, Python test execution, Strategy Tester run, or broker execution validation is claimed.
+**Validation status:** source changes and regression contracts are committed. GitHub Actions has exposed pre-existing stale assertions in the safety script and portfolio/pyramid contracts; those are being aligned with the current reserve and intent-attributed APIs. Native MetaEditor compilation, MT5 Strategy Tester and broker validation remain outstanding.
 
 
 ## 12. Candidate execution-stress cost estimator (2026-12-07)
