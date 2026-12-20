@@ -338,12 +338,16 @@ public:
       m_handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(m_handle==INVALID_HANDLE) return(false);
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
-      if(FileReadString(m_handle)!=Header()) { Deinit(); return(false); }
+      string journalHeader=FileReadString(m_handle);
+      if(journalHeader!=Header() || !FileIsLineEnding(m_handle))
+        { Deinit(); return(false); }
       long previous=0;
       while(!FileIsEnding(m_handle))
         {
          string line=FileReadString(m_handle);
-         if(line=="")
+         // A valid final payload without its CRLF terminator is not a
+         // complete journal record. Do not accept it as an append boundary.
+         if(line=="" || !FileIsLineEnding(m_handle))
            {
             Deinit();
             return(false);
