@@ -296,3 +296,4 @@ def test_operator_kill_latch_is_persistent_and_fail_closed():
         assert "if(!m_persistenceReady)" in body
     assert "AccountInfoInteger(ACCOUNT_LOGIN),InpMagicNumber" in ea
     assert "persistent emergency kill-latch could not be verified" in ea
+    assert 'g_emergency.TriggerEmergencyStop("Manual KILL ENGINE button")' in ea
