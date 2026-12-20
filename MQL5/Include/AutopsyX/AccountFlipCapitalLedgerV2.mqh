@@ -813,30 +813,90 @@ public:
       return(IsActiveJournalReady());
      }
 
+   // Loaded-state checks support read-only consumers between broker callbacks.
+   // Mutating operations still require the exclusive migration mutex.
+   bool IsActiveJournalLoaded(void) const
+     {
+      return(m_activeReady && m_activeHandle!=INVALID_HANDLE);
+     }
+
    bool IsActiveJournalReady(void) const
      {
-      return(m_activeReady && m_activeHandle!=INVALID_HANDLE &&
-             HasMigrationLock());
+      return(IsActiveJournalLoaded() && HasMigrationLock());
      }
 
    long ActiveJournalSequence(void) const
      {
-      return(IsActiveJournalReady()?m_activeSequence:0);
+      return(IsActiveJournalLoaded()?m_activeSequence:0);
      }
 
    double ActiveStrategyNet(void) const
      {
-      return(IsActiveJournalReady()?m_activeStrategyNet:0.0);
+      return(IsActiveJournalLoaded()?m_activeStrategyNet:0.0);
      }
 
    double ActiveExternalFlows(void) const
      {
-      return(IsActiveJournalReady()?m_activeExternalFlows:0.0);
+      return(IsActiveJournalLoaded()?m_activeExternalFlows:0.0);
      }
 
    double ActiveStandaloneCosts(void) const
      {
-      return(IsActiveJournalReady()?m_activeStandaloneCosts:0.0);
+      return(IsActiveJournalLoaded()?m_activeStandaloneCosts:0.0);
+     }
+
+   // Return a complete EA-attributed realized result. Unallocated or ambiguous
+   // standalone costs block this value rather than being silently assigned.
+   bool ActiveAccountedRealizedNet(double &realizedNet) const
+     {
+      realizedNet=0.0;
+      if(!IsActiveJournalLoaded())
+         return(false);
+      double total=m_activeStrategyNet;
+      for(int i=0;i<ArraySize(m_activeRecords);i++)
+        {
+         const SAxCapitalLedgerRecordV2 record=m_activeRecords[i];
+         if(record.eventType!=AX_CAPITAL_V2_STANDALONE_COST)
+            continue;
+         if(record.attributionStatus!=AX_COST_ATTR_CONFIRMED_EA_OWNED)
+            return(false);
+         total+=record.commission+record.fee;
+         if(!MathIsValidNumber(total))
+            return(false);
+        }
+      realizedNet=total;
+      return(true);
+     }
+
+   // Only BALANCE events represent deposits and withdrawals for period
+   // normalization. Credits, bonuses, charges, corrections, interest and tax
+   // remain separate account adjustments.
+   bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const
+     {
+      netFlows=0.0;
+      if(!IsActiveJournalLoaded() || periodStart<=0)
+         return(false);
+      long startMsc=(long)periodStart*1000;
+      for(int i=0;i<ArraySize(m_activeRecords);i++)
+        {
+         const SAxCapitalLedgerRecordV2 record=m_activeRecords[i];
+         if(record.eventType!=AX_CAPITAL_V2_EXTERNAL_FLOW ||
+            record.dealType!=DEAL_TYPE_BALANCE ||
+            record.timeMsc<startMsc)
+            continue;
+         if(!MathIsValidNumber(record.externalFlow))
+           {
+            netFlows=0.0;
+            return(false);
+           }
+         netFlows+=record.externalFlow;
+         if(!MathIsValidNumber(netFlows))
+           {
+            netFlows=0.0;
+            return(false);
+           }
+        }
+      return(true);
      }
 
    string Header(const string migrationIdentity) const
