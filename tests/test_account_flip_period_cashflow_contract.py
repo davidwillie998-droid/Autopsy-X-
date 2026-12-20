@@ -72,6 +72,30 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("m_ticketCapacity=0;", deinit)
         self.assertIn("m_ticketCount=0;", deinit)
 
+    def test_append_reserves_memory_and_index_capacity_before_journal_write(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        reserve_records = append.index("ArrayResize(m_records,n+1)")
+        reserve_index = append.index("EnsureTicketIndexCapacity(m_ticketCount+1)")
+        durable_write = append.index("FileWriteString(m_handle,line)")
+        memory_commit = append.index("m_records[n]=r;")
+        index_commit = append.index("InsertTicketSlot(m_ticketKeys,m_ticketValues,m_ticketCapacity")
+        self.assertLess(reserve_records, durable_write)
+        self.assertLess(reserve_index, durable_write)
+        self.assertLess(durable_write, memory_commit)
+        self.assertLess(durable_write, index_commit)
+        self.assertNotIn("AddTicketIndex(r.dealTicket,n)", append)
+
+    def test_append_quarantines_when_prewrite_reservation_fails(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        reservation = append.index("if(n==2147483647")
+        write = append.index("FileWriteString(m_handle,line)")
+        self.assertLess(reservation, write)
+        self.assertIn("m_ready=false;", append[reservation:write])
+
     def test_append_fails_closed_when_file_seek_fails(self):
         start = self.source.index("bool Append(")
         end = self.source.index("bool IsExternalAdjustment(", start)
