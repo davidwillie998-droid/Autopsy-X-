@@ -175,6 +175,28 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn('if(line=="")', recovery)
         self.assertIn("Deinit();", recovery)
 
+    def test_trade_and_external_flow_fields_cannot_mix(self):
+        start = self.source.index("bool Parse(")
+        end = self.source.index("bool Append(", start)
+        parser = self.source[start:end]
+        self.assertIn("r.symbol!=\"\"", parser)
+        self.assertIn("r.externalFlow==0.0", parser)
+        self.assertIn("r.profit==0.0", parser)
+        self.assertIn("r.swap==0.0", parser)
+        self.assertIn("r.commission==0.0", parser)
+        self.assertIn("r.fee==0.0", parser)
+        self.assertIn("eventValid=(eventValid && accountingFieldsValid);", parser)
+
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        self.assertIn("r.externalFlow==0.0", append)
+        self.assertIn("r.profit==0.0", append)
+        self.assertIn("r.swap==0.0", append)
+        self.assertIn("r.commission==0.0", append)
+        self.assertIn("r.fee==0.0", append)
+        self.assertIn("typeValid=(typeValid && accountingFieldsValid);", append)
+
     def test_recovery_validates_record_event_semantics(self):
         start = self.source.index("bool Parse(")
         end = self.source.index("bool Append(", start)
