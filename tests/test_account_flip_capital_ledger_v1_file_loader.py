@@ -193,6 +193,33 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("verifyPosition==persistedSize", publisher)
         self.assertIn("verifySize==persistedSize", publisher)
 
+    def test_startup_publication_verifier_requires_lock_and_both_artifacts(self):
+        start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        verifier = V2[start:end]
+        self.assertIn("!HasMigrationLock()", verifier)
+        self.assertIn("!FileIsExist(stageFileName)", verifier)
+        self.assertIn("!FileIsExist(markerFileName)", verifier)
+
+    def test_startup_publication_verifier_uses_read_only_handles(self):
+        start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        verifier = V2[start:end]
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", verifier)
+        self.assertNotIn("FILE_WRITE", verifier)
+        self.assertNotIn("FileDelete", verifier)
+        self.assertNotIn("FileMove", verifier)
+
+    def test_startup_publication_verifier_rejects_marker_or_stage_mismatch(self):
+        start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        verifier = V2[start:end]
+        self.assertIn("FileReadString(markerHandle)==expectedMarker", verifier)
+        self.assertIn("FileReadString(stageHandle)==expectedHeader", verifier)
+        self.assertIn("Serialize(decoded)!=Serialize(records[index])", verifier)
+        self.assertIn("index==ArraySize(records)", verifier)
+        self.assertIn("stagePosition==stageSize", verifier)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
