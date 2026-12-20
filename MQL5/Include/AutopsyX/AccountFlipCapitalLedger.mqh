@@ -312,6 +312,38 @@ public:
 
    double RealizedNet(void) const { return(IsReady()?m_realizedNet:0.0); }
    double ExternalFlows(void) const { return(IsReady()?m_externalFlows:0.0); }
+
+   // Only signed BALANCE deals are treated as deposits or withdrawals for
+   // period-performance normalization. Credits, bonuses, corrections, charges,
+   // interest and tax remain visible as account adjustments, but are not silently
+   // neutralized as external cash deposits.
+   bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const
+     {
+      netFlows=0.0;
+      if(!IsReady() || periodStart<=0)
+         return(false);
+      long startMsc=(long)periodStart*1000;
+      for(int i=0;i<ArraySize(m_records);i++)
+        {
+         if(m_records[i].eventType!=AX_CAPITAL_EXTERNAL_FLOW ||
+            m_records[i].dealType!=DEAL_TYPE_BALANCE ||
+            m_records[i].timeMsc<startMsc)
+            continue;
+         if(!MathIsValidNumber(m_records[i].externalFlow))
+           {
+            netFlows=0.0;
+            return(false);
+           }
+         netFlows+=m_records[i].externalFlow;
+         if(!MathIsValidNumber(netFlows))
+           {
+            netFlows=0.0;
+            return(false);
+           }
+        }
+      return(true);
+     }
+
    int RecordCount(void) const { return(ArraySize(m_records)); }
 
    void Deinit(void)
