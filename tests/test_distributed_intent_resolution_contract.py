@@ -100,6 +100,15 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertIn("concentrationSamples>=concentrationMinimumSamples", capacity)
         self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_EXECUTION_STRESS_UNAVAILABLE", capacity)
 
+    def test_flat_verified_account_has_zero_concentration_claim(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        self.assertIn("bool flatBrokerExposure=(initialExposureRead", capacity)
+        self.assertIn("exposure.positionCount==0 && exposure.pendingOrderCount==0", capacity)
+        self.assertIn("input.reservedStopRiskKnown && input.reservedStopRiskMoney<=0.01", capacity)
+        self.assertIn("concentrationMeasured=true;", capacity)
+        self.assertIn("worstConcentrationLossMoney=0.0;", capacity)
+
+
     def test_survival_capture_uses_configured_correlation_scenario_policy(self):
         ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
