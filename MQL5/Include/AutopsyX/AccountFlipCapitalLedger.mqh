@@ -216,6 +216,20 @@ private:
       return(Serialize(r,sequence)==line);
      }
 
+   bool CalculateNextTotals(const SAxCapitalLedgerRecord &r,
+                            double &nextRealized,double &nextExternal) const
+     {
+      nextRealized=m_realizedNet;
+      nextExternal=m_externalFlows;
+      if(r.eventType==AX_CAPITAL_TRADE)
+         nextRealized+=r.profit+r.swap+r.commission+r.fee;
+      else if(r.eventType==AX_CAPITAL_EXTERNAL_FLOW)
+         nextExternal+=r.externalFlow;
+      else
+         return(false);
+      return(MathIsValidNumber(nextRealized) && MathIsValidNumber(nextExternal));
+     }
+
    bool Append(const SAxCapitalLedgerRecord &r)
      {
       if(!m_ready || m_handle==INVALID_HANDLE || r.dealTicket==0 || r.timeMsc<=0)
@@ -252,6 +266,12 @@ private:
          return(identical);
         }
       if(m_sequence<0 || m_ticketCount==2147483647)
+        {
+         m_ready=false;
+         return(false);
+        }
+      double nextRealized=0.0,nextExternal=0.0;
+      if(!CalculateNextTotals(r,nextRealized,nextExternal))
         {
          m_ready=false;
          return(false);
@@ -293,10 +313,8 @@ private:
         }
       m_ticketCount++;
       m_sequence++;
-      if(r.eventType==AX_CAPITAL_TRADE)
-         m_realizedNet+=r.profit+r.swap+r.commission+r.fee;
-      else
-         m_externalFlows+=r.externalFlow;
+      m_realizedNet=nextRealized;
+      m_externalFlows=nextExternal;
       return(true);
      }
 
@@ -380,10 +398,14 @@ public:
          if(ArrayResize(m_records,n+1)!=n+1) { Deinit(); return(false); }
          m_records[n]=record;
          if(!AddTicketIndex(record.dealTicket,n)) { Deinit(); return(false); }
-         if(record.eventType==AX_CAPITAL_TRADE)
-            m_realizedNet+=record.profit+record.swap+record.commission+record.fee;
-         else
-            m_externalFlows+=record.externalFlow;
+         double nextRealized=0.0,nextExternal=0.0;
+         if(!CalculateNextTotals(record,nextRealized,nextExternal))
+           {
+            Deinit();
+            return(false);
+           }
+         m_realizedNet=nextRealized;
+         m_externalFlows=nextExternal;
          previous=sequence;
         }
       m_sequence=previous;
