@@ -119,6 +119,36 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("MathIsValidNumber(r.externalFlow)", append)
         self.assertIn("!valuesValid || !typeValid", append)
 
+    def test_recovery_rejects_incomplete_final_record_without_rewriting_journal(self):
+        start = self.source.index("bool Parse(")
+        end = self.source.index("bool Append(", start)
+        parser = self.source[start:end]
+        self.assertIn("StringSplit(line,'|',f)!=15", parser)
+        self.assertIn("HashText(StringSubstr(line,0,delimiter))", parser)
+
+        start = self.source.index("bool Init(")
+        end = self.source.index("bool IsReady(", start)
+        recovery = self.source[start:end]
+        self.assertIn("if(!Parse(line,sequence,record)", recovery)
+        self.assertIn("Deinit(); return(false);", recovery)
+        self.assertNotIn("FileDelete(", recovery)
+        self.assertNotIn("FileWriteString(", recovery)
+        self.assertNotIn("FileMove(", recovery)
+        self.assertNotIn("FileCopy(", recovery)
+
+    def test_durable_append_checks_complete_ansi_record_write_before_memory_commit(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        write = append.index("uint written=FileWriteString(m_handle,line);")
+        flush = append.index("FileFlush(m_handle);", write)
+        verify = append.index("if(written!=expected)", flush)
+        memory = append.index("m_records[n]=r;", verify)
+        self.assertLess(write, flush)
+        self.assertLess(flush, verify)
+        self.assertLess(verify, memory)
+        self.assertIn("uint expected=(uint)StringLen(line);", append)
+
     def test_recovery_rejects_corrupt_or_truncated_records(self):
         start = self.source.index("while(!FileIsEnding(m_handle))")
         end = self.source.index("m_sequence=previous;", start)
