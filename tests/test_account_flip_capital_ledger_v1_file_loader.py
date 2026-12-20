@@ -241,6 +241,38 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
     def test_v1_journal_path_accessor_is_read_only(self):
         self.assertIn("string JournalFileName(void) const { return(m_fileName); }", V1)
 
+    def test_restart_gate_reloads_current_v1_and_derives_identity_bound_artifacts(self):
+        start = V2.index("bool VerifyCurrentV1MigrationReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        gate = V2[start:end]
+        self.assertIn("HasMigrationLock()", gate)
+        self.assertIn("LoadLegacyV1JournalReadOnly", gate)
+        self.assertIn("BuildMigrationArtifactNames", gate)
+        self.assertIn("VerifyLegacyV2MigrationPublicationReadOnly", gate)
+        self.assertIn("migrationIdentity", gate)
+        self.assertIn("stageFileName", gate)
+        self.assertIn("markerFileName", gate)
+
+    def test_restart_gate_clears_candidate_outputs_when_publication_is_stale(self):
+        start = V2.index("bool VerifyCurrentV1MigrationReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        gate = V2[start:end]
+        failure = gate.index("if(!VerifyLegacyV2MigrationPublicationReadOnly")
+        cleanup = gate.index('migrationIdentity="";', failure)
+        self.assertLess(failure, cleanup)
+        self.assertIn("ArrayResize(records,0)", gate[cleanup:])
+
+    def test_ea_requires_second_current_v1_read_before_marking_migration_verified(self):
+        start = EA.index("V2 migration preflight is deliberately non-authoritative")
+        end = EA.index("g_vwap.Configure", start)
+        block = EA[start:end]
+        self.assertIn("VerifyCurrentV1MigrationReadOnly", block)
+        self.assertIn("restartMigrationIdentity==migrationIdentity", block)
+        self.assertIn("restartStageFileName==stageFileName", block)
+        self.assertIn("restartMarkerFileName==markerFileName", block)
+        self.assertLess(block.index("VerifyCurrentV1MigrationReadOnly"), block.index("migrationVerified=true"))
+        self.assertIn("V1 remains active", block)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
