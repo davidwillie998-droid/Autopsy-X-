@@ -79,6 +79,18 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertIn("CalculateKnownRemainingRiskMoney(", wrapper)
 
 
+    def test_live_distributed_snapshot_uses_complete_remaining_allowance(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = ea.index("bool AxStampAdaptiveSurvivalBudget(")
+        end = ea.index("// Resolve the opaque broker comment token", start)
+        stamp = ea[start:end]
+        self.assertIn("CalculateKnownRemainingRiskMoney(", stamp)
+        self.assertIn("requireCompletePolicy,maximumAge", stamp)
+        self.assertIn("if(requireCompletePolicy)", stamp)
+        self.assertIn("snapshot.remainingRiskBudgetMoney=remainingNewRiskMoney;", stamp)
+        self.assertNotIn("grossCapacityMoney-snapshot.existingRiskMoney", stamp.split("if(requireCompletePolicy)", 1)[1].split("return(true);", 1)[0])
+
+
     def test_execution_and_concentration_are_deducted_as_reserves_not_capacity_limits(self):
         budget = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8")
         self.assertIn("input.stressedExecutionReserveMoney+", budget)
