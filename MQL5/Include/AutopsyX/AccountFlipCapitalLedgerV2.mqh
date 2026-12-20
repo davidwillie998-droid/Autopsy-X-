@@ -659,6 +659,30 @@ public:
       return(true);
      }
 
+   // Multiple EA instances can share one account/magic journal. The mutex
+   // serializes writes, but each instance has its own memory. Re-read the active
+   // file under the lock before every live append so sequence and ticket state
+   // include records written by other charts.
+   bool RefreshActiveJournalUnderLock(void)
+     {
+      if(!IsActiveJournalReady() || m_activeIdentity=="" ||
+         m_activeBaseCount<0 || m_activeBaseCount>ArraySize(m_activeRecords))
+         return(false);
+      SAxCapitalLedgerRecordV2 baseRecords[];
+      if(ArrayResize(baseRecords,m_activeBaseCount)!=m_activeBaseCount)
+         return(false);
+      double baseStrategy=0.0,baseExternal=0.0,baseCosts=0.0;
+      for(int i=0;i<m_activeBaseCount;i++)
+        {
+         baseRecords[i]=m_activeRecords[i];
+         if(!AdvanceTotals(baseRecords[i],baseStrategy,baseExternal,baseCosts))
+            return(false);
+        }
+      string identity=m_activeIdentity;
+      return(InitializeActiveJournal(identity,baseRecords,
+                                      baseStrategy,baseExternal,baseCosts));
+     }
+
    // Normalize one broker deal into the active V2 accounting schema.
    // Deal tickets are idempotency keys; standalone commissions are attributed
    // only when linked position history proves exclusive EA ownership.
