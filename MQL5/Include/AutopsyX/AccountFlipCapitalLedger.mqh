@@ -219,8 +219,7 @@ private:
          m_ready=false;
          return(false);
         }
-      // The open-addressed ticket index provides exact duplicate lookup in
-      // expected constant time while preserving journal sequence order.
+      // Reject an existing ticket before reserving memory or touching disk.
       int existing=FindDeal(r.dealTicket);
       if(existing>=0)
         {
@@ -233,7 +232,17 @@ private:
          if(!identical) m_ready=false;
          return(identical);
         }
-      if(m_sequence<0)
+      if(m_sequence<0 || m_ticketCount==2147483647)
+        {
+         m_ready=false;
+         return(false);
+        }
+
+      // Reserve all memory before making the journal record durable. This
+      // prevents an allocation failure from occurring after a successful write.
+      int n=ArraySize(m_records);
+      if(n==2147483647 || ArrayResize(m_records,n+1)!=n+1 ||
+         !EnsureTicketIndexCapacity(m_ticketCount+1))
         {
          m_ready=false;
          return(false);
@@ -243,19 +252,27 @@ private:
          m_ready=false;
          return(false);
         }
-      string line=Serialize(r,m_sequence+1)+"\r\n";
+      string line=Serialize(r,m_sequence+1)+"\\r\\n";
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(m_handle,line);
       FileFlush(m_handle);
-      if(written!=expected) { m_ready=false; return(false); }
-      int n=ArraySize(m_records);
-      if(ArrayResize(m_records,n+1)!=n+1) { m_ready=false; return(false); }
-      m_records[n]=r;
-      if(!AddTicketIndex(r.dealTicket,n))
+      if(written!=expected)
         {
          m_ready=false;
          return(false);
         }
+
+      // Capacity and record storage are already reserved. The following
+      // in-memory commit must not allocate; any invariant failure quarantines
+      // the ledger and startup replay will validate the durable journal.
+      m_records[n]=r;
+      if(!InsertTicketSlot(m_ticketKeys,m_ticketValues,m_ticketCapacity,
+                           r.dealTicket,n))
+        {
+         m_ready=false;
+         return(false);
+        }
+      m_ticketCount++;
       m_sequence++;
       if(r.eventType==AX_CAPITAL_TRADE)
          m_realizedNet+=r.profit+r.swap+r.commission+r.fee;
