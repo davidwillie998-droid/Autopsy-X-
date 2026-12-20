@@ -4112,22 +4112,29 @@ bool AxEstimateAccountPortfolioExecutionStress(
      }
    if(requireReservationReconciliation)
      {
-      double reserved=0.0,remaining=0.0;
-      int reservationCount=0;
+      double reserved=0.0;
+      int reservationCount=0,unattributedCount=0;
+      bool allAttributed=false;
       string reservationError="";
-      if(!g_distributedRiskCoordinator.ReservationSnapshot(
-            reserved,remaining,reservationCount,reservationError) ||
+      if(!g_distributedRiskCoordinator.ReservationAttributionSnapshot(
+            reserved,reservationCount,unattributedCount,
+            allAttributed,reservationError) ||
          !MathIsValidNumber(reserved) || reserved<0.0 ||
-         !MathIsValidNumber(remaining) || remaining<0.0 ||
-         reservationCount<0)
+         reservationCount<0 || unattributedCount<0 ||
+         unattributedCount>reservationCount)
         {
-         reason="PORTFOLIO_EXECUTION_STRESS_RESERVATION_SNAPSHOT_UNKNOWN:"+
+         reason="PORTFOLIO_EXECUTION_STRESS_RESERVATION_DETAILS_UNKNOWN:"+
                 reservationError;
+         return(false);
+        }
+      if(!allAttributed || unattributedCount>0)
+        {
+         reason="PORTFOLIO_EXECUTION_STRESS_UNATTRIBUTED_RESERVATIONS";
          return(false);
         }
       if(reservationCount>0 || reserved>0.01)
         {
-         reason="PORTFOLIO_EXECUTION_STRESS_UNRESOLVED_RESERVATIONS";
+         reason="PORTFOLIO_EXECUTION_STRESS_ATTRIBUTED_RESERVATIONS_REQUIRE_BROKER_INTENT_RECONCILIATION";
          return(false);
         }
      }
