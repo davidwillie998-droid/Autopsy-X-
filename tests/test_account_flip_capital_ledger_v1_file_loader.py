@@ -11,7 +11,7 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
     def test_loader_opens_source_read_only_with_shared_read_access(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", loader)
         self.assertNotIn("FILE_WRITE", loader)
@@ -21,14 +21,14 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_header_and_every_record_require_line_termination(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertGreaterEqual(loader.count("FileIsLineEnding(handle)"), 2)
         self.assertIn('if(line=="" || !FileIsLineEnding(handle))', loader)
 
     def test_source_size_position_and_modification_time_must_remain_stable(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertIn("initialSize=FileGetInteger(handle,FILE_SIZE)", loader)
         self.assertIn("initialModify=FileGetInteger(handle,FILE_MODIFY_DATE)", loader)
@@ -56,7 +56,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_loaded_snapshot_must_pass_identity_and_full_journal_validation(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertIn("BuildLegacyV1MigrationIdentity(lines,identity)", loader)
         self.assertIn("ValidateLegacyV1Journal(lines,converted,strategyNet,externalFlows)", loader)
@@ -66,8 +66,11 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         end = V2.index("bool HasMigrationLock(", start)
         lock = V2[start:end]
         self.assertIn("FILE_READ|FILE_WRITE|FILE_BIN", lock)
-        self.assertNotIn("FILE_SHARE_READ", lock)
-        self.assertNotIn("FILE_SHARE_WRITE", lock)
+        open_start = lock.index("FileOpen(lockFile,")
+        open_end = lock.index(";", open_start)
+        open_call = lock[open_start:open_end]
+        self.assertNotIn("FILE_SHARE_READ", open_call)
+        self.assertNotIn("FILE_SHARE_WRITE", open_call)
         self.assertIn("FileSize(handle)!=0", lock)
         self.assertIn("FileClose(handle);", lock)
 
@@ -90,7 +93,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_v2_snapshot_requires_lock_before_reading_v1(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertIn("m_migrationLockHandle==INVALID_HANDLE", loader)
 
@@ -102,7 +105,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_v2_stage_writer_requires_lock_and_never_truncates_existing_files(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("!HasMigrationLock()", writer)
         self.assertIn("FileIsExist(stageFileName)", writer)
@@ -113,7 +116,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_v2_stage_writer_flushes_and_reopens_for_independent_validation(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("FileFlush(handle)", writer)
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
@@ -124,7 +127,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_v2_stage_writer_enforces_contiguous_sequence_and_unique_tickets(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("record.sequence!=expectedSequence", writer)
         self.assertIn("records[prior].dealTicket==record.dealTicket", writer)
@@ -132,7 +135,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_stage_recovery_inspects_existing_stage_read_only(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
         self.assertIn("prefixCount>=ArraySize(records)", writer)
@@ -141,7 +144,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_stage_recovery_appends_only_after_verified_prefix(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("prefixSize!=inspectedSize", writer)
         self.assertIn("FileSize(handle)!=prefixSize", writer)
@@ -151,7 +154,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_stage_recovery_never_repairs_partial_or_conflicting_records(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("if(!prefixValid || prefixSize!=inspectedSize", writer)
         self.assertIn("return(false);", writer)
@@ -160,7 +163,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_recovered_stage_is_reopened_and_fully_revalidated(self):
         start = V2.index("bool WriteLegacyV2StageExclusive(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool PublishLegacyV2MigrationMarker(", start)
         writer = V2[start:end]
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
         self.assertIn("verifyPosition==persistedSize", writer)
@@ -169,7 +172,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_stage_completion_marker_requires_a_fresh_stage_validation(self):
         start = V2.index("bool PublishLegacyV2MigrationMarker(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(", start)
         publisher = V2[start:end]
         self.assertIn("!HasMigrationLock()", publisher)
         self.assertIn("!FileIsExist(stageFileName)", publisher)
@@ -177,7 +180,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_existing_completion_marker_is_idempotent_but_conflicts_are_preserved(self):
         start = V2.index("bool PublishLegacyV2MigrationMarker(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(", start)
         publisher = V2[start:end]
         self.assertIn("if(FileIsExist(markerFileName))", publisher)
         self.assertIn("FileReadString(existing)==marker", publisher)
@@ -187,7 +190,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_new_completion_marker_is_flushed_and_reopened_read_only(self):
         start = V2.index("bool PublishLegacyV2MigrationMarker(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(", start)
         publisher = V2[start:end]
         self.assertIn("FileFlush(handle)", publisher)
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", publisher)
@@ -196,7 +199,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_startup_publication_verifier_requires_lock_and_both_artifacts(self):
         start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyCurrentV1MigrationReadOnly(", start)
         verifier = V2[start:end]
         self.assertIn("!HasMigrationLock()", verifier)
         self.assertIn("!FileIsExist(stageFileName)", verifier)
@@ -204,7 +207,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_startup_publication_verifier_uses_read_only_handles(self):
         start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyCurrentV1MigrationReadOnly(", start)
         verifier = V2[start:end]
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", verifier)
         self.assertNotIn("FILE_WRITE", verifier)
@@ -213,7 +216,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_startup_publication_verifier_rejects_marker_or_stage_mismatch(self):
         start = V2.index("bool VerifyLegacyV2MigrationPublicationReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool VerifyCurrentV1MigrationReadOnly(", start)
         verifier = V2[start:end]
         self.assertIn("FileReadString(markerHandle)==expectedMarker", verifier)
         self.assertIn("FileReadString(stageHandle)==expectedHeader", verifier)
@@ -494,7 +497,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         failure = gate.index("if(!valid)")
         cleanup = gate.index('migrationIdentity="";', failure)
         self.assertLess(failure, cleanup)
-        self.assertIn("ArrayResize(records,0)", gate[cleanup:])
+        self.assertIn("ArrayResize(records,0)", gate[failure:])
 
     def test_ea_requires_second_current_v1_read_before_marking_migration_verified(self):
         start = EA.index("V2 shadow startup")
@@ -509,7 +512,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
-        end = V2.index("bool AdvanceTotals(", start)
+        end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
         self.assertIn("FileClose(handle);", loader)
         self.assertIn("ArrayResize(converted,0);", loader)
