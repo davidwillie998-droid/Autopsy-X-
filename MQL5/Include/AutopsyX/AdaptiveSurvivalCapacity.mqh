@@ -210,17 +210,33 @@ public:
       double p95ConcentrationLossMoney=0.0;
       int concentrationSamples=0;
       string concentrationReason="";
-      if(CaptureMonetaryConcentrationStress(
+      bool flatBrokerExposure=(initialExposureRead &&
+         exposure.positionCount==0 && exposure.pendingOrderCount==0 &&
+         input.reservedStopRiskKnown && input.reservedStopRiskMoney<=0.01);
+      bool concentrationMeasured=false;
+      if(flatBrokerExposure)
+        {
+         // No existing broker exposure or active reservation means there is
+         // no portfolio concentration claim to reserve. Candidate risk is
+         // measured separately after its final volume is known.
+         concentrationMeasured=true;
+         worstConcentrationLossMoney=0.0;
+         p95ConcentrationLossMoney=0.0;
+         concentrationSamples=0;
+        }
+      else
+         concentrationMeasured=CaptureMonetaryConcentrationStress(
             accountRisk,coordinator,requireDistributedReservations,
             concentrationTimeframe,concentrationLookbackBars,
             concentrationMinimumSamples,worstConcentrationLossMoney,
             p95ConcentrationLossMoney,concentrationSamples,
-            concentrationReason) &&
+            concentrationReason);
+      if(concentrationMeasured &&
          MathIsValidNumber(worstConcentrationLossMoney) &&
          worstConcentrationLossMoney>=0.0 &&
          MathIsValidNumber(p95ConcentrationLossMoney) &&
          p95ConcentrationLossMoney>=0.0 &&
-         concentrationSamples>=concentrationMinimumSamples)
+         (flatBrokerExposure || concentrationSamples>=concentrationMinimumSamples))
         {
          input.concentrationReserveMoney=worstConcentrationLossMoney;
          input.concentrationReserveKnown=true;
