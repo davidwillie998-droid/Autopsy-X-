@@ -219,8 +219,8 @@ private:
          m_ready=false;
          return(false);
         }
-      // Reconciliation pre-validates the complete, unique ticket snapshot.
-      // Avoid a linear journal scan for every replayed deal.
+      // The open-addressed ticket index provides exact duplicate lookup in
+      // expected constant time while preserving journal sequence order.
       int existing=FindDeal(r.dealTicket);
       if(existing>=0)
         {
