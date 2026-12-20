@@ -103,6 +103,10 @@ private:
 
       uchar buffer[4096];
       long remaining=fileSize;
+      uchar previousByte=0;
+      bool hasPrevious=false;
+      bool lastPairWasCRLF=false;
+      long byteOffset=0;
       while(remaining>0)
         {
          int requested=(int)MathMin(remaining,4096);
@@ -114,13 +118,33 @@ private:
            }
          for(int i=0;i<requested;i++)
            {
-            hashA^=(uint)buffer[i];
+            uchar currentByte=buffer[i];
+            // V1 writes ANSI text with CRLF record delimiters. Reject UTF-16
+            // BOMs, NUL bytes, lone CR and lone LF before text-mode decoding.
+            if((byteOffset==0 && currentByte==0xFF) ||
+               currentByte==0x00 ||
+               (hasPrevious && previousByte==13 && currentByte!=10) ||
+               (currentByte==10 && (!hasPrevious || previousByte!=13)))
+              {
+               FileClose(handle);
+               return(false);
+              }
+            lastPairWasCRLF=(hasPrevious && previousByte==13 && currentByte==10);
+            hashA^=(uint)currentByte;
             hashA*=16777619;
-            hashB^=(uint)buffer[i];
+            hashB^=(uint)currentByte;
             hashB*=2246822519;
             hashB^=(hashB>>13);
+            previousByte=currentByte;
+            hasPrevious=true;
+            byteOffset++;
            }
          remaining-=requested;
+        }
+      if(!lastPairWasCRLF)
+        {
+         FileClose(handle);
+         return(false);
         }
       long finalPosition=FileTell(handle);
       long finalSize=FileGetInteger(handle,FILE_SIZE);
