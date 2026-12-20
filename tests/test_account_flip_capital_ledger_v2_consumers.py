@@ -103,7 +103,7 @@ class AccountFlipV2ConsumerTests(unittest.TestCase):
         end = V2.index("bool InitializeActiveJournal(", start)
         method = V2[start:end]
         self.assertIn("record.eventType==AX_CAPITAL_V2_STANDALONE_COST", method)
-        self.assertIn("SameDealPayload(m_activeRecords[existing],record)", method)
+        self.assertIn("SameDealPayload(m_activeRecords[existingActive],record)", method)
         self.assertIn("pending[count]=record", method)
         self.assertIn("AppendActiveRecord(pending[i])", method)
         self.assertIn("if(!valid)", method)
