@@ -135,3 +135,15 @@ def test_mql_source_keeps_readback_and_peer_slot_recovery_guards():
     assert "m_journalSlot=targetSlot;" in commit
     assert "DISTRIBUTED_RISK_JOURNAL_NO_VALID_COMMITTED_SLOT" in loader
     assert ".tmp" not in loader
+
+
+def test_fill_slippage_calibration_never_divides_by_invalid_benchmark_point():
+    from pathlib import Path
+    source = Path("MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(
+        encoding="utf-8"
+    )
+    assert source.count("MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0") >= 2
+    assert source.count("MathIsValidNumber(fill.price) && fill.price>0.0") >= 2
+    assert source.count("MathIsValidNumber(signedSlippage)") >= 2
+    assert source.count("(fill.price-fill.benchmarkAsk)/fill.benchmarkPoint") >= 2
+    assert source.count("(fill.benchmarkBid-fill.price)/fill.benchmarkPoint") >= 2
