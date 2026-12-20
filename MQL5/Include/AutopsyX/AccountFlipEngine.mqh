@@ -430,13 +430,9 @@ public:
       if(!m_growthBaselineReady || !MathIsValidNumber(realizedNet) ||
          !MathIsValidNumber(externalFlows))
          return(false);
-      if(realizedNet+1.0e-8<m_growthCurrentRealized &&
-         m_growthCurrentRealized-realizedNet>1.0e-6)
-        {
-         // A lower cumulative total indicates journal/history disagreement.
-         m_growthBaselineReady=false;
-         return(false);
-        }
+      // Realised cumulative P/L is not monotonic: a later losing deal can
+      // reduce the total. Journal sequence/checksum validation, not P/L direction,
+      // determines integrity.
       m_growthCurrentRealized=realizedNet;
       m_growthCurrentExternal=externalFlows;
       return(true);
