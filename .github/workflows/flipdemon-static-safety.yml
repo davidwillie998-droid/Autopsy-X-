@@ -9,6 +9,7 @@ on:
       - 'claude/autopsy-flipdemon-extreme-l4ei3d'
     paths:
       - 'MQL5/**'
+      - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
       - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - '.github/workflows/flipdemon-static-safety.yml'
       - 'tests/test_advanced_vwap_intelligence.py'
@@ -141,6 +142,7 @@ on:
       - 'tests/test_shock_outcome_report.py'
       - 'docs/SHOCK_OUTCOME_RESEARCH.md'
       - 'MQL5/**'
+      - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
       - 'tests/test_adaptive_dual_module_pyramid_contract.py'
       - 'server/**'
       - 'scripts/verify_flipdemon_safety.py'
@@ -221,6 +223,8 @@ jobs:
           python-version: '3.12'
       - name: Run full MQL5 source hygiene checks
         run: python -m unittest discover -s tests -p 'test_flipdemon_mql5_hygiene.py' -v
+      - name: Run account flip capital ledger migration and V2 shadow contracts
+        run: python -m unittest discover -s tests -p 'test_account_flip_capital_ledger_v1_file_loader.py' -v
       - name: Run macro swing holding evidence contract tests
         run: python -m unittest discover -s tests -p 'test_macro_swing_holding_contract.py' -v
       - name: Run swing holding authority regression tests
