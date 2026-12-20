@@ -238,6 +238,40 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Init(", block)
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Activate(", block)
 
+    def test_live_journal_has_a_distinct_identity_bound_filename(self):
+        start = V2.index("bool BuildActiveJournalFileName(")
+        end = V2.index("string ActiveJournalHeader(", start)
+        method = V2[start:end]
+        self.assertIn('activeFileName=prefix+".active"', method)
+        self.assertIn('StringFind(migrationIdentity,"|")', method)
+        self.assertNotIn('FileDelete', method)
+        self.assertNotIn('FileMove', method)
+
+    def test_active_header_carries_verified_snapshot_sequence_and_totals(self):
+        start = V2.index("string ActiveJournalHeader(")
+        end = V2.index("bool ValidateActiveJournalHeader(", start)
+        method = V2[start:end]
+        self.assertIn('"AXCL|2ACTIVE|', method)
+        self.assertIn('baseSequence', method)
+        self.assertIn('baseStrategyNet', method)
+        self.assertIn('baseExternalFlows', method)
+        self.assertIn('baseStandaloneCosts', method)
+        self.assertIn('baseSequence<0', method)
+        self.assertIn('MathIsValidNumber', method)
+
+    def test_active_header_validation_is_exact_and_canonical(self):
+        start = V2.index("bool ValidateActiveJournalHeader(")
+        end = V2.index("string Header(", start)
+        method = V2[start:end]
+        self.assertIn("header==expected", method)
+        self.assertIn("ActiveJournalHeader(", method)
+
+    def test_legacy_stage_and_live_journal_are_separate_artifacts(self):
+        self.assertIn('stageFileName=prefix+".stage"', V2)
+        self.assertIn('activeFileName=prefix+".active"', V2)
+        self.assertIn("The migrated stage is immutable", V2)
+        self.assertIn("New active-journal records must continue at baseSequence + 1", V2)
+
     def test_v1_journal_path_accessor_is_read_only(self):
         self.assertIn("string JournalFileName(void) const { return(m_fileName); }", V1)
 
