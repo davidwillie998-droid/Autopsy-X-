@@ -129,6 +129,43 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("records[prior].dealTicket==record.dealTicket", writer)
         self.assertIn("decoded.sequence!=(long)recordIndex+1", writer)
 
+    def test_stage_recovery_inspects_existing_stage_read_only(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
+        self.assertIn("prefixCount>=ArraySize(records)", writer)
+        self.assertIn("!FileIsLineEnding(inspect)", writer)
+        self.assertIn("Serialize(decoded)!=Serialize(records[prefixCount])", writer)
+
+    def test_stage_recovery_appends_only_after_verified_prefix(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("prefixSize!=inspectedSize", writer)
+        self.assertIn("FileSize(handle)!=prefixSize", writer)
+        self.assertIn("FileSeek(handle,0,SEEK_END)", writer)
+        self.assertIn("for(int i=prefixCount;i<ArraySize(records);i++)", writer)
+        self.assertIn("if(prefixCount==ArraySize(records))", writer)
+
+    def test_stage_recovery_never_repairs_partial_or_conflicting_records(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("if(!prefixValid || prefixSize!=inspectedSize", writer)
+        self.assertIn("return(false);", writer)
+        self.assertNotIn("FileDelete", writer)
+        self.assertNotIn("FileMove", writer)
+
+    def test_recovered_stage_is_reopened_and_fully_revalidated(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
+        self.assertIn("verifyPosition==persistedSize", writer)
+        self.assertIn("verifiedStrategy==expectedStrategyNet", writer)
+        self.assertIn("verifiedExternal==expectedExternalFlows", writer)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
