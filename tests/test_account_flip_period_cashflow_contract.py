@@ -175,6 +175,16 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn('if(line=="")', recovery)
         self.assertIn("Deinit();", recovery)
 
+    def test_parser_requires_canonical_numeric_and_field_encoding(self):
+        start = self.source.index("bool Parse(")
+        end = self.source.index("bool Append(", start)
+        parser = self.source[start:end]
+        self.assertIn("return(Serialize(r,sequence)==line);", parser)
+        self.assertIn("StringToInteger(f[2])", parser)
+        self.assertIn("StringToDouble(f[9])", parser)
+        self.assertIn("if(sequence<=0 || r.dealTicket==0 || r.timeMsc<=0 || !valuesValid", parser)
+        self.assertLess(parser.index("!eventValid"), parser.index("Serialize(r,sequence)==line"))
+
     def test_trade_and_external_flow_fields_cannot_mix(self):
         start = self.source.index("bool Parse(")
         end = self.source.index("bool Append(", start)
