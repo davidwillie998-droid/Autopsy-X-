@@ -168,6 +168,7 @@ private:
 
       SAxFootprintBar bar;
       bar.barTime     = m_curBarTime;
+      m_lastCompletedBarTime=bar.barTime;
       bar.delta       = totalDelta;
       bar.deltaRatio  = (totalVol>0) ? totalDelta/totalVol : 0.0;
       bar.totalVolume = totalVol;
