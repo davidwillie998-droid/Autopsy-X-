@@ -46,6 +46,16 @@ private:
    ulong m_magic;
    uint m_serverHash;
    int m_migrationLockHandle;
+   int m_activeHandle;
+   bool m_activeReady;
+   string m_activeFileName;
+   string m_activeIdentity;
+   long m_activeSequence;
+   int m_activeBaseCount;
+   double m_activeStrategyNet;
+   double m_activeExternalFlows;
+   double m_activeStandaloneCosts;
+   SAxCapitalLedgerRecordV2 m_activeRecords[];
 
    uint HashText(const string value) const
      {
@@ -188,10 +198,21 @@ public:
       m_magic=0;
       m_serverHash=0;
       m_migrationLockHandle=INVALID_HANDLE;
+      m_activeHandle=INVALID_HANDLE;
+      m_activeReady=false;
+      m_activeFileName="";
+      m_activeIdentity="";
+      m_activeSequence=0;
+      m_activeBaseCount=0;
+      m_activeStrategyNet=0.0;
+      m_activeExternalFlows=0.0;
+      m_activeStandaloneCosts=0.0;
+      ArrayResize(m_activeRecords,0);
      }
 
                     ~CAccountFlipCapitalLedgerV2(void)
      {
+      CloseActiveJournal();
       ReleaseMigrationLock();
      }
 
@@ -332,6 +353,275 @@ public:
                                           baseStrategyNet,baseExternalFlows,
                                           baseStandaloneCosts);
       return(expected!="" && header==expected);
+     }
+
+   bool SameDealPayload(const SAxCapitalLedgerRecordV2 &left,
+                        const SAxCapitalLedgerRecordV2 &right) const
+     {
+      return(left.dealTicket==right.dealTicket &&
+             left.timeMsc==right.timeMsc && left.magic==right.magic &&
+             left.positionIdentifier==right.positionIdentifier &&
+             left.symbol==right.symbol && left.eventType==right.eventType &&
+             left.dealType==right.dealType &&
+             left.attributionStatus==right.attributionStatus &&
+             left.profit==right.profit && left.swap==right.swap &&
+             left.commission==right.commission && left.fee==right.fee &&
+             left.externalFlow==right.externalFlow);
+     }
+
+   void CloseActiveJournal(void)
+     {
+      if(m_activeHandle!=INVALID_HANDLE)
+         FileClose(m_activeHandle);
+      m_activeHandle=INVALID_HANDLE;
+      m_activeReady=false;
+     }
+
+   // Load the immutable migration snapshot as the sequence and ticket base.
+   // Existing active records are replayed and validated before append access
+   // is granted. No partial record is truncated or repaired.
+   bool InitializeActiveJournal(const string migrationIdentity,
+                                const SAxCapitalLedgerRecordV2 &baseRecords[],
+                                const double baseStrategyNet,
+                                const double baseExternalFlows,
+                                const double baseStandaloneCosts)
+     {
+      CloseActiveJournal();
+      ArrayResize(m_activeRecords,0);
+      m_activeFileName="";
+      m_activeIdentity="";
+      m_activeSequence=0;
+      m_activeBaseCount=0;
+      m_activeStrategyNet=0.0;
+      m_activeExternalFlows=0.0;
+      m_activeStandaloneCosts=0.0;
+      if(!IsConfigured() || !HasMigrationLock() ||
+         !MathIsValidNumber(baseStrategyNet) ||
+         !MathIsValidNumber(baseExternalFlows) ||
+         !MathIsValidNumber(baseStandaloneCosts))
+         return(false);
+
+      int baseCount=ArraySize(baseRecords);
+      if(ArrayResize(m_activeRecords,baseCount)!=baseCount)
+         return(false);
+      double strategy=0.0,external=0.0,costs=0.0;
+      ulong tickets[];
+      if(ArrayResize(tickets,baseCount)!=baseCount)
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+      for(int i=0;i<baseCount;i++)
+        {
+         if(baseRecords[i].sequence!=(long)i+1 ||
+            !ValidateRecord(baseRecords[i]))
+           {
+            ArrayResize(m_activeRecords,0);
+            return(false);
+           }
+         for(int prior=0;prior<i;prior++)
+            if(tickets[prior]==baseRecords[i].dealTicket)
+              {
+               ArrayResize(m_activeRecords,0);
+               return(false);
+              }
+         tickets[i]=baseRecords[i].dealTicket;
+         m_activeRecords[i]=baseRecords[i];
+         if(!AdvanceTotals(baseRecords[i],strategy,external,costs))
+           {
+            ArrayResize(m_activeRecords,0);
+            return(false);
+           }
+        }
+      if(strategy!=baseStrategyNet || external!=baseExternalFlows ||
+         costs!=baseStandaloneCosts)
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+
+      string activeName="";
+      if(!BuildActiveJournalFileName(migrationIdentity,activeName))
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+      string expectedHeader=ActiveJournalHeader(migrationIdentity,baseCount,
+                                                strategy,external,costs);
+      if(expectedHeader=="")
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+
+      bool exists=FileIsExist(activeName);
+      if(!exists)
+        {
+         int create=FileOpen(activeName,FILE_WRITE|FILE_TXT|FILE_ANSI);
+         if(create==INVALID_HANDLE)
+           {
+            ArrayResize(m_activeRecords,0);
+            return(false);
+           }
+         string headerLine=expectedHeader+"\\r\\n";
+         uint expected=(uint)StringLen(headerLine);
+         uint written=FileWriteString(create,headerLine);
+         FileFlush(create);
+         bool created=(written==expected && FileSize(create)==(long)expected);
+         FileClose(create);
+         if(!created)
+           {
+            ArrayResize(m_activeRecords,0);
+            return(false);
+           }
+        }
+
+      int inspect=FileOpen(activeName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(inspect==INVALID_HANDLE)
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+      bool valid=(!FileIsEnding(inspect) &&
+                  FileReadString(inspect)==expectedHeader &&
+                  FileIsLineEnding(inspect));
+      while(valid && !FileIsEnding(inspect))
+        {
+         string line=FileReadString(inspect);
+         SAxCapitalLedgerRecordV2 record;
+         if(line=="" || !FileIsLineEnding(inspect) ||
+            !Parse(line,record) ||
+            record.sequence!=(long)ArraySize(m_activeRecords)+1)
+           {
+            valid=false;
+            break;
+           }
+         for(int prior=0;prior<ArraySize(m_activeRecords);prior++)
+            if(m_activeRecords[prior].dealTicket==record.dealTicket)
+              {
+               valid=false;
+               break;
+              }
+         if(!valid)
+            break;
+         int count=ArraySize(m_activeRecords);
+         if(ArrayResize(m_activeRecords,count+1)!=count+1)
+           {
+            valid=false;
+            break;
+           }
+         m_activeRecords[count]=record;
+         if(!AdvanceTotals(record,strategy,external,costs))
+           {
+            valid=false;
+            break;
+           }
+        }
+      long inspectPosition=FileTell(inspect);
+      long inspectSize=FileGetInteger(inspect,FILE_SIZE);
+      FileClose(inspect);
+      if(!valid || inspectPosition!=inspectSize)
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+
+      int append=FileOpen(activeName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(append==INVALID_HANDLE ||
+         !FileSeek(append,0,SEEK_END))
+        {
+         if(append!=INVALID_HANDLE)
+            FileClose(append);
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
+      m_activeHandle=append;
+      m_activeFileName=activeName;
+      m_activeIdentity=migrationIdentity;
+      m_activeSequence=(long)ArraySize(m_activeRecords);
+      m_activeBaseCount=baseCount;
+      m_activeStrategyNet=strategy;
+      m_activeExternalFlows=external;
+      m_activeStandaloneCosts=costs;
+      m_activeReady=true;
+      return(true);
+     }
+
+   bool AppendActiveRecord(const SAxCapitalLedgerRecordV2 &candidate)
+     {
+      if(!m_activeReady || m_activeHandle==INVALID_HANDLE ||
+         !HasMigrationLock())
+         return(false);
+      if(candidate.dealTicket==0)
+         return(false);
+      for(int i=0;i<ArraySize(m_activeRecords);i++)
+        {
+         if(m_activeRecords[i].dealTicket!=candidate.dealTicket)
+            continue;
+         return(SameDealPayload(m_activeRecords[i],candidate));
+        }
+
+      SAxCapitalLedgerRecordV2 record=candidate;
+      if(m_activeSequence==9223372036854775807)
+         return(false);
+      record.sequence=m_activeSequence+1;
+      if(!ValidateRecord(record))
+         return(false);
+      double nextStrategy=m_activeStrategyNet;
+      double nextExternal=m_activeExternalFlows;
+      double nextCosts=m_activeStandaloneCosts;
+      if(!AdvanceTotals(record,nextStrategy,nextExternal,nextCosts))
+         return(false);
+      int count=ArraySize(m_activeRecords);
+      if(ArrayResize(m_activeRecords,count+1)!=count+1)
+         return(false);
+      string serialized=Serialize(record);
+      if(serialized=="")
+        {
+         ArrayResize(m_activeRecords,count);
+         return(false);
+        }
+      string line=serialized+"\\r\\n";
+      uint expected=(uint)StringLen(line);
+      uint written=FileWriteString(m_activeHandle,line);
+      FileFlush(m_activeHandle);
+      if(written!=expected)
+        {
+         m_activeReady=false;
+         return(false);
+        }
+      m_activeRecords[count]=record;
+      m_activeSequence=record.sequence;
+      m_activeStrategyNet=nextStrategy;
+      m_activeExternalFlows=nextExternal;
+      m_activeStandaloneCosts=nextCosts;
+      return(true);
+     }
+
+   bool IsActiveJournalReady(void) const
+     {
+      return(m_activeReady && m_activeHandle!=INVALID_HANDLE &&
+             HasMigrationLock());
+     }
+
+   long ActiveJournalSequence(void) const
+     {
+      return(IsActiveJournalReady()?m_activeSequence:0);
+     }
+
+   double ActiveStrategyNet(void) const
+     {
+      return(IsActiveJournalReady()?m_activeStrategyNet:0.0);
+     }
+
+   double ActiveExternalFlows(void) const
+     {
+      return(IsActiveJournalReady()?m_activeExternalFlows:0.0);
+     }
+
+   double ActiveStandaloneCosts(void) const
+     {
+      return(IsActiveJournalReady()?m_activeStandaloneCosts:0.0);
      }
 
    string Header(const string migrationIdentity) const
