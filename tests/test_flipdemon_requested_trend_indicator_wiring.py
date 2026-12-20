@@ -99,7 +99,7 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         helper_start = EA.index("bool AxFinalDirectionalConfirmation(")
         helper_end = EA.index("\nbool ", helper_start + 1)
         helper = EA[helper_start:helper_end]
-        self.assertIn("AxRequiredIndicatorConfirmations(direction,indicatorConfirmationReason)", helper)
+        self.assertIn("symbol==_Symbol && !AxRequiredIndicatorConfirmations(direction,reason)", helper)
         indicator_start = EA.index("bool AxRequiredIndicatorConfirmations(")
         indicator_end = EA.index("\nbool ", indicator_start + 1)
         indicators = EA[indicator_start:indicator_end]
