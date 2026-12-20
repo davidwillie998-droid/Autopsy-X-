@@ -227,6 +227,34 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertLess(reconcile, preflight)
         self.assertIn("g_accountFlipCapitalLedger.IsReady()", EA[preflight:])
 
+    def test_ea_startup_initializes_and_reconciles_v2_active_shadow(self):
+        start = EA.index("V2 shadow startup")
+        end = EA.index("g_vwap.Configure", start)
+        block = EA[start:end]
+        self.assertIn("VerifyCurrentV1MigrationReadOnly", block)
+        self.assertIn("InitializeActiveJournal", block)
+        self.assertIn("ReconcileActiveHistory(0)", block)
+        self.assertIn("ReleaseMigrationLock()", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2ShadowReady=true", block)
+        self.assertIn("V1 remains authoritative", block)
+
+    def test_ea_v2_shadow_observes_deals_after_v1_append_under_shared_mutex(self):
+        start = EA.index("V1 has appended and released the shared mutex")
+        end = EA.index("symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL)", start)
+        block = EA[start:end]
+        self.assertIn("g_accountFlipCapitalLedgerV2.AcquireMigrationLock()", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal)", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
+        self.assertIn("g_accountFlipCapitalLedger.ObserveBrokerDeal(trans.deal)", EA)
+
+    def test_ea_deinit_closes_v2_active_handle_before_v1_deinit(self):
+        start = EA.index("void OnDeinit")
+        end = EA.index("void On", start + 8)
+        block = EA[start:end]
+        self.assertLess(block.index("g_accountFlipCapitalLedgerV2.CloseActiveJournal()"),
+                        block.index("g_accountFlipCapitalLedger.Deinit()"))
+        self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
+
     def test_ea_startup_preflight_keeps_v1_as_active_authority(self):
         start = EA.index("V2 migration preflight is deliberately non-authoritative")
         end = EA.index("g_vwap.Configure", start)
