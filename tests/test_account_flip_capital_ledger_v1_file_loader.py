@@ -301,6 +301,17 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertNotIn("FileDelete", method)
         self.assertNotIn("FileMove", method)
 
+    def test_active_journal_replay_checks_raw_framing_and_snapshot_stability(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool AppendActiveRecord(", start)
+        method = V2[start:end]
+        self.assertIn("CalculateRawFileFingerprint(activeName,initialHashA,initialHashB", method)
+        self.assertIn("CalculateRawFileFingerprint(activeName,finalHashA,finalHashB", method)
+        self.assertIn("initialHashA!=finalHashA", method)
+        self.assertIn("initialHashB!=finalHashB", method)
+        self.assertIn("initialSize!=finalSize", method)
+        self.assertIn("initialModify!=finalModify", method)
+
     def test_active_journal_replay_rejects_duplicate_deal_tickets(self):
         start = V2.index("bool InitializeActiveJournal(")
         end = V2.index("bool AppendActiveRecord(", start)
