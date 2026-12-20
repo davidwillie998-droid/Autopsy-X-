@@ -89,6 +89,12 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", EA)
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", EA)
 
+    def test_mtf_ma_configuration_is_persistent_and_updated_outside_optional_suite(self):
+        self.assertIn("bool g_multiTimeframeMAConfigured=false;", EA)
+        self.assertIn("g_multiTimeframeMAConfigured=g_multiTimeframeMA.Configure(", EA)
+        self.assertIn("if(InpEnableMultiTimeframeMA && g_multiTimeframeMAConfigured)\n      g_multiTimeframeMA.Update();", EA)
+        self.assertNotIn("mtfMaReady", EA)
+
     def test_enabled_directional_indicators_are_hard_confirmations_before_entry(self):
         self.assertIn("AxRequiredIndicatorConfirmations(dir,indicatorConfirmationReason)", EA)
         self.assertIn("alpha.direction!=dir || mfi.direction!=dir || slingshot.direction!=dir", EA)

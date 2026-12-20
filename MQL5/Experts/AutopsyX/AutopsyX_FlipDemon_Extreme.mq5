@@ -566,6 +566,7 @@ CChandelierExitEngine g_chandelier;
 COpenCloseCrossEngine g_openCloseCross;
 CUltimateTrendAlphaEngine g_ultimateTrendAlpha;
 CMultiTimeframeMAEngine g_multiTimeframeMA;
+bool g_multiTimeframeMAConfigured=false;
 CAdaptiveMarketRegimeEngine g_adaptiveMarketRegime;
 CExecutionFeedbackEngine g_executionFeedback;
 SAxRegimeIntelligence g_regimeIntelSnapshot;
@@ -7895,15 +7896,15 @@ int OnInit(void)
    // Snapshot export is observational. Failure to open the file must never alter execution eligibility.
    if(!g_marketSnapshotRecorder.Init(_Symbol,InpMagicNumber,InpEnableMarketSnapshots))
       Print("AUTOPSY X SNAPSHOT: recorder unavailable; strategy continues without snapshot export.");
-   bool mtfMaReady=false;
+   g_multiTimeframeMAConfigured=false;
    if(InpEnableMultiTimeframeMA)
      {
-      mtfMaReady=g_multiTimeframeMA.Configure(_Symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,
+      g_multiTimeframeMAConfigured=g_multiTimeframeMA.Configure(_Symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,
                                                InpMultiTimeframeMAPeriod,
                                                InpMultiTimeframeMAHistoryBars);
-      if(mtfMaReady) g_multiTimeframeMA.Update();
+      if(g_multiTimeframeMAConfigured) g_multiTimeframeMA.Update();
       PrintFormat("AUTOPSY X MTF MA: %s methods=SMA,EMA,DEMA,TEMA,WMA,VWMA,HMA,LSMA,ALMA,T3 timeframes=M15/H1/H4",
-                  mtfMaReady?"READY":"UNAVAILABLE");
+                  g_multiTimeframeMAConfigured?"CONFIGURED":"UNAVAILABLE");
      }
    if(InpEnableAdvancedTrendSuite)
      {
@@ -9797,7 +9798,7 @@ void AxProcessTick(void)
       g_openCloseCross.Update();
       SAxAdvancedReading openCloseRead=g_openCloseCross.Read();
       AxApplyOpenCloseCrossScoreBonus(score,openCloseRead);
-      if(InpEnableMultiTimeframeMA && mtfMaReady)
+      if(InpEnableMultiTimeframeMA && g_multiTimeframeMAConfigured)
         {
          g_multiTimeframeMA.Update();
          SAxMultiTimeframeMARead maRead=g_multiTimeframeMA.Read();
@@ -9818,6 +9819,11 @@ void AxProcessTick(void)
                      chandelierAvailable?"READY":"UNAVAILABLE",chandelierStop);
         }
      }
+   // Update the configured MTF consensus independently of the optional advanced trend suite.
+   // A failed or incomplete update leaves the read unavailable and the entry gate closed.
+   if(InpEnableMultiTimeframeMA && g_multiTimeframeMAConfigured)
+      g_multiTimeframeMA.Update();
+
    AxApplyAdvancedVWAPScoreBonus(score);
    AxApplyReflexiveBrokenPegScoreBonus(score);
    AxApplyOrderFlowBonus(score);
