@@ -513,7 +513,8 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("restartStageFileName==stageFileName", block)
         self.assertIn("restartMarkerFileName==markerFileName", block)
         self.assertLess(block.index("VerifyCurrentV1MigrationReadOnly"), block.index("InitializeActiveJournal"))
-        self.assertIn("V1 remains active", block)
+        self.assertIn("accounting_consumer=%s", block)
+        self.assertIn("MigrateCapitalLedgerBaseline", block)
 
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
