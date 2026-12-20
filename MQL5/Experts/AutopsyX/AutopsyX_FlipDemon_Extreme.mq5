@@ -8216,7 +8216,6 @@ int OnInit(void)
    // the active ledger until a separate, reviewed cutover is implemented.
    if(g_accountFlipCapitalLedger.IsReady())
      {
-      CAccountFlipCapitalLedgerV2 v2Migration;
       long migrationLogin=AccountInfoInteger(ACCOUNT_LOGIN);
       string migrationServer=AccountInfoString(ACCOUNT_SERVER);
       string migrationIdentity="";
@@ -8226,7 +8225,7 @@ int OnInit(void)
       double migratedStrategyNet=0.0;
       double migratedExternalFlows=0.0;
       bool migrationVerified=false;
-      if(v2Migration.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
+      if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
          v2Migration.AcquireMigrationLock())
         {
          if(v2Migration.LoadLegacyV1JournalReadOnly(
