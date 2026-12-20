@@ -111,11 +111,13 @@ private:
       if(existing>=0)
         {
          SAxCapitalLedgerRecord old=m_records[existing];
-         return(old.magic==r.magic && old.symbol==r.symbol &&
+         bool identical=(old.magic==r.magic && old.symbol==r.symbol &&
             old.eventType==r.eventType && old.dealType==r.dealType &&
             old.profit==r.profit && old.swap==r.swap &&
             old.commission==r.commission && old.fee==r.fee &&
             old.externalFlow==r.externalFlow && old.timeMsc==r.timeMsc);
+         if(!identical) m_ready=false;
+         return(identical);
         }
       string line=Serialize(r,m_sequence+1)+"\r\n";
       FileSeek(m_handle,0,SEEK_END);
