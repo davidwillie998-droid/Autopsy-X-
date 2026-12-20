@@ -7570,8 +7570,8 @@ bool AxRefreshPeriodCashFlowBaselines(void)
   {
    if(!g_accountFlipCapitalLedger.IsReady())
      {
-      g_risk.SetPeriodCashFlows(0,0.0,0,0.0,false);
-      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      g_risk.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
+      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
       return(false);
      }
    datetime now=TimeCurrent();
@@ -7584,12 +7584,15 @@ bool AxRefreshPeriodCashFlowBaselines(void)
    MqlDateTime dt; TimeToStruct(now,dt);
    datetime dayStart=now-(dt.hour*3600+dt.min*60+dt.sec);
    datetime weekStart=dayStart-((dt.day_of_week+6)%7)*86400;
+   datetime dayCapturedAt=g_risk.DayBaselineCapturedAt();
+   datetime weekCapturedAt=g_risk.WeekBaselineCapturedAt();
    double dayFlows=0.0,weekFlows=0.0;
-   bool ready=g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayStart,dayFlows) &&
-              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekStart,weekFlows) &&
+   bool ready=(dayCapturedAt>0 && weekCapturedAt>0) &&
+              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayCapturedAt,dayFlows) &&
+              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekCapturedAt,weekFlows) &&
               MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows);
-   g_risk.SetPeriodCashFlows(dayStart,dayFlows,weekStart,weekFlows,ready);
-   g_multiSymbolRiskRegistry.SetPeriodCashFlows(dayStart,dayFlows,weekStart,weekFlows,ready);
+   g_risk.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
+   g_multiSymbolRiskRegistry.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
    if(!ready) Print("FLIPDEMON CASH-FLOW NORMALIZATION unavailable; risk gates remain fail-closed.");
    return(ready);
   }
