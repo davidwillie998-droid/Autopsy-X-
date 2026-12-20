@@ -442,10 +442,56 @@ public:
       string externalKey=m_persistKey+"_GE";
       string realizedOffsetKey=m_persistKey+"_GV2R";
       string externalOffsetKey=m_persistKey+"_GV2E";
+      string stagedRealizedKey=m_persistKey+"_GV2TR";
+      string stagedExternalKey=m_persistKey+"_GV2TE";
+      string stagedRealizedOffsetKey=m_persistKey+"_GV2SR";
+      string stagedExternalOffsetKey=m_persistKey+"_GV2SE";
+      string migrationStateKey=m_persistKey+"_GV2S";
+
+      // Recover a previously staged multi-variable update before calculating
+      // another offset. The state marker makes interrupted migration repeatable.
+      if(GlobalVariableCheck(migrationStateKey) &&
+         GlobalVariableGet(migrationStateKey)==1.0)
+        {
+         if(!GlobalVariableCheck(stagedRealizedKey) ||
+            !GlobalVariableCheck(stagedExternalKey) ||
+            !GlobalVariableCheck(stagedRealizedOffsetKey) ||
+            !GlobalVariableCheck(stagedExternalOffsetKey))
+           {
+            m_growthBaselineReady=false;
+            return(false);
+           }
+         double stagedRealized=GlobalVariableGet(stagedRealizedKey);
+         double stagedExternal=GlobalVariableGet(stagedExternalKey);
+         double stagedRealizedOffset=GlobalVariableGet(stagedRealizedOffsetKey);
+         double stagedExternalOffset=GlobalVariableGet(stagedExternalOffsetKey);
+         if(!MathIsValidNumber(stagedRealized) ||
+            !MathIsValidNumber(stagedExternal) ||
+            !MathIsValidNumber(stagedRealizedOffset) ||
+            !MathIsValidNumber(stagedExternalOffset) ||
+            GlobalVariableSet(realizedKey,stagedRealized)==0 ||
+            GlobalVariableSet(externalKey,stagedExternal)==0 ||
+            GlobalVariableSet(realizedOffsetKey,stagedRealizedOffset)==0 ||
+            GlobalVariableSet(externalOffsetKey,stagedExternalOffset)==0 ||
+            GlobalVariableSet(migrationStateKey,2.0)==0)
+           {
+            m_growthBaselineReady=false;
+            return(false);
+           }
+         m_growthBaselineRealized=stagedRealized;
+         m_growthBaselineExternal=stagedExternal;
+         m_growthCurrentRealized=currentRealized;
+         m_growthCurrentExternal=currentExternal;
+         return(true);
+        }
+
       bool hasRealizedOffset=GlobalVariableCheck(realizedOffsetKey);
       bool hasExternalOffset=GlobalVariableCheck(externalOffsetKey);
       if(hasRealizedOffset!=hasExternalOffset)
+        {
+         m_growthBaselineReady=false;
          return(false);
+        }
       double previousRealizedOffset=hasRealizedOffset?
          GlobalVariableGet(realizedOffsetKey):0.0;
       double previousExternalOffset=hasExternalOffset?
@@ -462,12 +508,31 @@ public:
          !MathIsValidNumber(nextExternalOffset) ||
          !MathIsValidNumber(nextRealizedBaseline) ||
          !MathIsValidNumber(nextExternalBaseline))
+        {
+         m_growthBaselineReady=false;
          return(false);
+        }
+
+      // Stage every target before publishing the pending marker. Once pending
+      // is durable, a restart can finish the same exact migration idempotently.
+      if(GlobalVariableSet(stagedRealizedKey,nextRealizedBaseline)==0 ||
+         GlobalVariableSet(stagedExternalKey,nextExternalBaseline)==0 ||
+         GlobalVariableSet(stagedRealizedOffsetKey,nextRealizedOffset)==0 ||
+         GlobalVariableSet(stagedExternalOffsetKey,nextExternalOffset)==0 ||
+         GlobalVariableSet(migrationStateKey,1.0)==0)
+        {
+         m_growthBaselineReady=false;
+         return(false);
+        }
       if(GlobalVariableSet(realizedKey,nextRealizedBaseline)==0 ||
          GlobalVariableSet(externalKey,nextExternalBaseline)==0 ||
          GlobalVariableSet(realizedOffsetKey,nextRealizedOffset)==0 ||
-         GlobalVariableSet(externalOffsetKey,nextExternalOffset)==0)
+         GlobalVariableSet(externalOffsetKey,nextExternalOffset)==0 ||
+         GlobalVariableSet(migrationStateKey,2.0)==0)
+        {
+         m_growthBaselineReady=false;
          return(false);
+        }
       m_growthBaselineRealized=nextRealizedBaseline;
       m_growthBaselineExternal=nextExternalBaseline;
       m_growthCurrentRealized=currentRealized;
@@ -475,7 +540,6 @@ public:
       return(true);
      }
 
-   // Refresh only from reconciled broker history/deal events, never from equity.
    bool              RefreshCapitalLedger(const double realizedNet,const double externalFlows)
      {
       if(!m_growthBaselineReady || !MathIsValidNumber(realizedNet) ||
