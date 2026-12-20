@@ -263,6 +263,24 @@ public:
       return(m_migrationLockHandle!=INVALID_HANDLE);
      }
 
+   bool BuildMigrationArtifactNames(const string migrationIdentity,
+                                    string &stageFileName,
+                                    string &markerFileName) const
+     {
+      stageFileName="";
+      markerFileName="";
+      if(!IsConfigured() || migrationIdentity=="" ||
+         StringFind(migrationIdentity,"|")>=0 ||
+         StringFind(migrationIdentity,"/")>=0 ||
+         StringFind(migrationIdentity,"\\\\")>=0)
+         return(false);
+      string prefix=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_%s",
+                                 m_login,m_magic,m_serverHash,migrationIdentity);
+      stageFileName=prefix+".stage";
+      markerFileName=prefix+".complete";
+      return(true);
+     }
+
    string Header(const string migrationIdentity) const
      {
       if(!IsConfigured() || migrationIdentity=="")
