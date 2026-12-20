@@ -45,6 +45,7 @@ class ExecutionReserveIntegrationContractTests(unittest.TestCase):
         self.assertIn("AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError,true,", dispatch)
         self.assertIn("reservationExecutionStressMoney,reservationStressCurrency", dispatch)
         self.assertIn("g_distributedRiskCoordinator.Reserve(", dispatch)
+        self.assertIn("accountDecision.proposedRiskMoney>\n            reservationSnapshot.remainingRiskBudgetMoney+0.01", dispatch)
 
     def test_preliminary_capacity_is_not_mistaken_for_complete_live_approval(self):
         marker = 'failureReason="MONETARY_SURVIVAL_CAPACITY:"'
