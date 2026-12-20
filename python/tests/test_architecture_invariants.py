@@ -289,8 +289,8 @@ def test_operator_kill_latch_is_persistent_and_fail_closed():
     reset_start = emergency.index("bool              ResetEmergencyStop(void)")
     reset_end = emergency.index("bool              IsEmergencyStopActive", reset_start)
     reset_body = emergency[reset_start:reset_end]
-    assert "GlobalVariableDel(m_killLatchKey)" in reset_body
-    assert "GlobalVariableCheck(m_killLatchKey)" in reset_body
+    assert "FileDelete(m_killLatchKey,FILE_COMMON)" in reset_body
+    assert "FileIsExist(m_killLatchKey,FILE_COMMON)" in reset_body
     assert "m_emergencyStopActive=false" in reset_body
     for gate in ("CanEnterDirection(", "CanEnterPaperDirection("):
         start = emergency.index(gate)
@@ -314,3 +314,20 @@ def test_campaign_sequence_risk_model_requires_complete_full_sequence_inputs():
     assert "OrderSend" not in model
     assert "CTrade" not in model
     assert "martingaleMultiplier" not in model
+
+
+def test_grid_martingale_intelligence_is_bounded_and_proposal_only():
+    module = (INCLUDE_DIR / "GridMartingaleIntelligence.mqh").read_text(errors="replace")
+    assert "class CGridMartingaleIntelligence" in module
+    assert "CalculateGridSpacing(" in module
+    assert "CalculateRecoveryVolume(" in module
+    assert "GRID_SPACING_SOURCE_UNKNOWN" in module
+    assert "RECOVERY_SEQUENCE_NOT_RESERVED" in module
+    assert "RECOVERY_ANTIBLOW_VETO_OR_NOT_APPROVED" in module
+    assert "MathMax(input.volatilityDistance" in module
+    assert "MathMin(input.survivalVolumeCeiling" in module
+    assert "MathFloor(boundedVolume/input.brokerVolumeStep)" in module
+    assert "OrderSend" not in module
+    assert "OrderSendAsync" not in module
+    assert "CTrade" not in module
+    assert "martingaleMultiplier" not in module
