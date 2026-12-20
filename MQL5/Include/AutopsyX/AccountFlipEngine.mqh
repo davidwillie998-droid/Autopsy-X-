@@ -438,17 +438,35 @@ public:
          !MathIsValidNumber(currentRealized) ||
          !MathIsValidNumber(currentExternal) || m_persistKey=="")
          return(false);
-      double realizedDelta=currentRealized-previousRealized;
-      double externalDelta=currentExternal-previousExternal;
-      double nextRealizedBaseline=m_growthBaselineRealized+realizedDelta;
-      double nextExternalBaseline=m_growthBaselineExternal+externalDelta;
-      if(!MathIsValidNumber(nextRealizedBaseline) ||
-         !MathIsValidNumber(nextExternalBaseline))
-         return(false);
       string realizedKey=m_persistKey+"_GR";
       string externalKey=m_persistKey+"_GE";
+      string realizedOffsetKey=m_persistKey+"_GV2R";
+      string externalOffsetKey=m_persistKey+"_GV2E";
+      bool hasRealizedOffset=GlobalVariableCheck(realizedOffsetKey);
+      bool hasExternalOffset=GlobalVariableCheck(externalOffsetKey);
+      if(hasRealizedOffset!=hasExternalOffset)
+         return(false);
+      double previousRealizedOffset=hasRealizedOffset?
+         GlobalVariableGet(realizedOffsetKey):0.0;
+      double previousExternalOffset=hasExternalOffset?
+         GlobalVariableGet(externalOffsetKey):0.0;
+      double nextRealizedOffset=currentRealized-previousRealized;
+      double nextExternalOffset=currentExternal-previousExternal;
+      double nextRealizedBaseline=m_growthBaselineRealized+
+                                  nextRealizedOffset-previousRealizedOffset;
+      double nextExternalBaseline=m_growthBaselineExternal+
+                                  nextExternalOffset-previousExternalOffset;
+      if(!MathIsValidNumber(previousRealizedOffset) ||
+         !MathIsValidNumber(previousExternalOffset) ||
+         !MathIsValidNumber(nextRealizedOffset) ||
+         !MathIsValidNumber(nextExternalOffset) ||
+         !MathIsValidNumber(nextRealizedBaseline) ||
+         !MathIsValidNumber(nextExternalBaseline))
+         return(false);
       if(GlobalVariableSet(realizedKey,nextRealizedBaseline)==0 ||
-         GlobalVariableSet(externalKey,nextExternalBaseline)==0)
+         GlobalVariableSet(externalKey,nextExternalBaseline)==0 ||
+         GlobalVariableSet(realizedOffsetKey,nextRealizedOffset)==0 ||
+         GlobalVariableSet(externalOffsetKey,nextExternalOffset)==0)
          return(false);
       m_growthBaselineRealized=nextRealizedBaseline;
       m_growthBaselineExternal=nextExternalBaseline;
