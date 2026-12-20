@@ -569,6 +569,194 @@ public:
                                AccountInfoInteger(ACCOUNT_LOGIN));
      }
 
+   // Account-currency P/L sensitivity to a +1% log-price shock, grouped by
+   // broker symbol. Every live position and unfilled pending remainder is
+   // valued with OrderCalcProfit at the current executable midpoint. This is
+   // exposure evidence only, not a risk allowance. Distributed reservations
+   // are intentionally not inferred here; callers must reconcile them by ID.
+   bool ScanMonetarySensitivities(string &symbols[],
+                                  double &signedExposureMoney[],
+                                  int &positionCount,int &pendingOrderCount,
+                                  string &accountCurrency,double &equity,
+                                  string &reason) const
+     {
+      ArrayResize(symbols,0);
+      ArrayResize(signedExposureMoney,0);
+      positionCount=0;
+      pendingOrderCount=0;
+      accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      reason="UNSET";
+      if(accountCurrency=="" || !ValidNumber(equity) || equity<=0.0)
+        {
+         reason="MONETARY_SENSITIVITY_ACCOUNT_CURRENCY_OR_EQUITY_INVALID";
+         return(false);
+        }
+
+      // A 1% log return is a common shock unit across symbols. OrderCalcProfit
+      // supplies each instrument's broker-specific contract and deposit-currency
+      // conversion, including CFDs and synthetic instruments when supported.
+      const double shock=0.01;
+      const double shockFactor=MathExp(shock);
+      if(!ValidNumber(shockFactor) || shockFactor<=1.0)
+        {
+         reason="MONETARY_SENSITIVITY_SHOCK_FACTOR_INVALID";
+         return(false);
+        }
+
+      int initialPositions=PositionsTotal();
+      for(int i=0;i<initialPositions;i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0 || !PositionSelectByTicket(ticket))
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_POSITION_SELECT_FAILED index=%d",i);
+            return(false);
+           }
+         string symbol=PositionGetString(POSITION_SYMBOL);
+         long positionType=PositionGetInteger(POSITION_TYPE);
+         double volume=PositionGetDouble(POSITION_VOLUME);
+         if(symbol=="" || (positionType!=POSITION_TYPE_BUY &&
+                           positionType!=POSITION_TYPE_SELL) ||
+            !ValidNumber(volume) || volume<=0.0)
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_POSITION_INVALID ticket=%I64u",ticket);
+            return(false);
+           }
+         MqlTick quote;
+         if(!SymbolInfoTick(symbol,quote) || !ValidNumber(quote.bid) ||
+            !ValidNumber(quote.ask) || quote.bid<=0.0 || quote.ask<quote.bid)
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_QUOTE_INVALID symbol=%s",symbol);
+            return(false);
+           }
+         double midpoint=(quote.bid+quote.ask)*0.5;
+         double shockedPrice=midpoint*shockFactor;
+         ENUM_ORDER_TYPE orderType=(positionType==POSITION_TYPE_BUY)
+                                   ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+         double pnl=0.0;
+         ResetLastError();
+         if(!OrderCalcProfit(orderType,symbol,volume,midpoint,shockedPrice,pnl) ||
+            !ValidNumber(pnl))
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_POSITION_CONVERSION_FAILED symbol=%s error=%d",
+                                symbol,GetLastError());
+            return(false);
+           }
+         int index=-1;
+         for(int j=0;j<ArraySize(symbols);j++)
+            if(symbols[j]==symbol) { index=j; break; }
+         if(index<0)
+           {
+            int count=ArraySize(symbols);
+            if(ArrayResize(symbols,count+1)!=count+1 ||
+               ArrayResize(signedExposureMoney,count+1)!=count+1)
+              {
+               reason="MONETARY_SENSITIVITY_ARRAY_ALLOCATION_FAILED";
+               return(false);
+              }
+            index=count;
+            symbols[index]=symbol;
+            signedExposureMoney[index]=0.0;
+           }
+         signedExposureMoney[index]+=pnl;
+         if(!ValidNumber(signedExposureMoney[index]))
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_POSITION_AGGREGATE_OVERFLOW symbol=%s",symbol);
+            return(false);
+           }
+         positionCount++;
+        }
+
+      int initialOrders=OrdersTotal();
+      for(int i=0;i<initialOrders;i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_PENDING_ORDER_SELECT_FAILED index=%d",i);
+            return(false);
+           }
+         ENUM_ORDER_TYPE pendingType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+         ENUM_ORDER_TYPE orderType;
+         if(pendingType==ORDER_TYPE_BUY_LIMIT || pendingType==ORDER_TYPE_BUY_STOP ||
+            pendingType==ORDER_TYPE_BUY_STOP_LIMIT)
+            orderType=ORDER_TYPE_BUY;
+         else if(pendingType==ORDER_TYPE_SELL_LIMIT || pendingType==ORDER_TYPE_SELL_STOP ||
+                 pendingType==ORDER_TYPE_SELL_STOP_LIMIT)
+            orderType=ORDER_TYPE_SELL;
+         else
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_UNSUPPORTED_ORDER ticket=%I64u type=%s",
+                                ticket,EnumToString(pendingType));
+            return(false);
+           }
+         string symbol=OrderGetString(ORDER_SYMBOL);
+         double volume=OrderGetDouble(ORDER_VOLUME_CURRENT);
+         if(symbol=="" || !ValidNumber(volume) || volume<=0.0)
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_PENDING_VOLUME_INVALID ticket=%I64u",ticket);
+            return(false);
+           }
+         MqlTick quote;
+         if(!SymbolInfoTick(symbol,quote) || !ValidNumber(quote.bid) ||
+            !ValidNumber(quote.ask) || quote.bid<=0.0 || quote.ask<quote.bid)
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_PENDING_QUOTE_INVALID symbol=%s",symbol);
+            return(false);
+           }
+         double midpoint=(quote.bid+quote.ask)*0.5;
+         double shockedPrice=midpoint*shockFactor;
+         double pnl=0.0;
+         ResetLastError();
+         if(!OrderCalcProfit(orderType,symbol,volume,midpoint,shockedPrice,pnl) ||
+            !ValidNumber(pnl))
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_PENDING_CONVERSION_FAILED symbol=%s error=%d",
+                                symbol,GetLastError());
+            return(false);
+           }
+         int index=-1;
+         for(int j=0;j<ArraySize(symbols);j++)
+            if(symbols[j]==symbol) { index=j; break; }
+         if(index<0)
+           {
+            int count=ArraySize(symbols);
+            if(ArrayResize(symbols,count+1)!=count+1 ||
+               ArrayResize(signedExposureMoney,count+1)!=count+1)
+              {
+               reason="MONETARY_SENSITIVITY_ARRAY_ALLOCATION_FAILED";
+               return(false);
+              }
+            index=count;
+            symbols[index]=symbol;
+            signedExposureMoney[index]=0.0;
+           }
+         signedExposureMoney[index]+=pnl;
+         if(!ValidNumber(signedExposureMoney[index]))
+           {
+            reason=StringFormat("MONETARY_SENSITIVITY_PENDING_AGGREGATE_OVERFLOW symbol=%s",symbol);
+            return(false);
+           }
+         pendingOrderCount++;
+        }
+
+      // Do not publish a mixed snapshot if the broker exposure universe changed
+      // while prices and monetary sensitivities were being calculated.
+      if(PositionsTotal()!=initialPositions || OrdersTotal()!=initialOrders ||
+         AccountInfoString(ACCOUNT_CURRENCY)!=accountCurrency ||
+         MathAbs(AccountInfoDouble(ACCOUNT_EQUITY)-equity)>
+            MathMax(0.01,equity*0.000001))
+        {
+         ArrayResize(symbols,0);
+         ArrayResize(signedExposureMoney,0);
+         reason="MONETARY_SENSITIVITY_ACCOUNT_OR_EXPOSURE_CHANGED_DURING_SCAN";
+         return(false);
+        }
+      reason="";
+      return(true);
+     }
+
    // Broker-confirmed stop-risk grouped by symbol and direction. This is
    // raw exposure evidence, not a correlation model or a survival allowance.
    // Every live position and unfilled pending remainder is valued in account
