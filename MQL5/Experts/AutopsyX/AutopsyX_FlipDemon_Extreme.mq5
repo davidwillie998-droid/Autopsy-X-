@@ -4380,7 +4380,7 @@ bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &r
       g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
       (InpExecutionMode==AX_EXEC_LIVE),maximumAge,
       grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
-      (InpExecutionMode==AX_EXEC_LIVE)));
+      (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples));
   }
 
 // Attach the current gross adaptive monetary allowance to an exposure-only
@@ -4402,7 +4402,7 @@ bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reas
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
          requireCompletePolicy,maximumAge,
          grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
-         requireCompletePolicy))
+         requireCompletePolicy,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
       return(false);
    if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0 ||
       !MathIsValidNumber(remainingNewRiskMoney) || remainingNewRiskMoney<0.0 ||
@@ -4724,7 +4724,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          requireDistributedReservations,survivalSnapshotMaximumAge,
          grossSurvivalCapacityMoney,remainingNewRiskMoney,
          reservedSurvivalRiskMoney,survivalCapacityReason,
-          (InpExecutionMode==AX_EXEC_LIVE)))
+          (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
      {
       PrintFormat("FLIPDEMON MONETARY SIZING BLOCK: adaptive survival capacity unavailable (%s).",
                   survivalCapacityReason);
@@ -5337,7 +5337,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          requireDistributedReservations,survivalSnapshotMaximumAge,
          finalGrossSurvivalCapacityMoney,finalRemainingNewRiskMoney,
          finalReservedSurvivalRiskMoney,finalSurvivalCapacityReason,
-          (InpExecutionMode==AX_EXEC_LIVE)))
+          (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON FINAL MONETARY GATE BLOCK: survival snapshot unavailable (%s).",
@@ -6097,7 +6097,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,true,
          survivalSnapshotMaximumAge,grossSurvivalCapacityMoney,
          remainingNewRiskMoney,reservedSurvivalRiskMoney,survivalCapacityReason,
-          (InpExecutionMode==AX_EXEC_LIVE)))
+          (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: monetary survival capacity unavailable (%s).",
@@ -6788,7 +6788,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
             g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
             (InpExecutionMode==AX_EXEC_LIVE),capacityAge,grossCapacity,
             remainingCapacity,reservedCapacity,capacityReason,
-             (InpExecutionMode==AX_EXEC_LIVE)))
+             (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
         {
          if(InpVerboseLogging)
             PrintFormat("FLIPDEMON PORTFOLIO PYRAMID CAPACITY BLOCKED symbol=%s reason=%s",
@@ -9744,7 +9744,7 @@ void AxProcessTick(void)
                      (InpExecutionMode==AX_EXEC_LIVE),survivalSnapshotMaximumAge,
                      grossSurvivalCapacityMoney,remainingNewRiskMoney,
                      reservedSurvivalRiskMoney,pyramidRiskReason,
-                      (InpExecutionMode==AX_EXEC_LIVE));
+                      (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples);
                SAxRiskSizingDecision pyramidSizingDecision;
                double survivalAllowedLots=0.0;
                double pyramidAllocation=0.0;
@@ -11156,7 +11156,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
               g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                  requireReservations,capacityAge,grossCapacity,remainingCapacity,
                  reservedCapacity,failureReason,
-                  (InpExecutionMode==AX_EXEC_LIVE)))
+                  (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
          failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
       else
         {
@@ -12135,7 +12135,7 @@ void OnTimer(void)
                g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                requireReservations,capacityAge,grossCapacity,
                remainingCapacity,reservedCapacity,capacityReason,
-                (InpExecutionMode==AX_EXEC_LIVE)))
+                (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
            {
             if(reportPortfolioScan && InpVerboseLogging)
                PrintFormat("FLIPDEMON SYMBOL LOT PLAN BLOCKED symbol=%s reason=%s",
