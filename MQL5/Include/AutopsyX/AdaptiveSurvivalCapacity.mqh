@@ -478,7 +478,10 @@ public:
        const bool requireCompletePolicy=false,
        const ENUM_TIMEFRAMES concentrationTimeframe=PERIOD_M15,
        const int concentrationLookbackBars=64,
-       const int concentrationMinimumSamples=32) const
+       const int concentrationMinimumSamples=32,
+       const bool executionReserveKnown=false,
+       const double executionReserveMoney=0.0,
+       const string executionReserveCurrency="") const
      {
       grossCapacityMoney=0.0;
       remainingNewRiskMoney=0.0;
@@ -486,8 +489,30 @@ public:
       SAxSurvivalBudgetInput input;
       if(!CaptureKnownSources(risk,afe,accountRisk,coordinator,
                               requireDistributedReservations,maximumAgeSeconds,
-                              input,reason))
+                              concentrationTimeframe,concentrationLookbackBars,
+                              concentrationMinimumSamples,input,reason))
          return(false);
+
+      // Bind measured execution stress only when supplied for the exact
+      // final normalized candidate volume and matching account currency.
+      if(executionReserveKnown)
+        {
+         if(executionReserveCurrency=="" ||
+            executionReserveCurrency!=input.accountCurrency ||
+            !MathIsValidNumber(executionReserveMoney) ||
+            executionReserveMoney<0.0)
+           {
+            reason="EXECUTION_STRESS_RESERVE_CURRENCY_OR_VALUE_INVALID";
+            return(false);
+           }
+         input.stressedExecutionReserveMoney=executionReserveMoney;
+         input.stressedExecutionReserveKnown=true;
+        }
+      else
+        {
+         input.stressedExecutionReserveMoney=0.0;
+         input.stressedExecutionReserveKnown=false;
+        }
 
       // Broker-backed LIVE entries and pyramid additions require every
       // independently measured capacity source. Partial capture remains
