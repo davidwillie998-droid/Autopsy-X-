@@ -37,6 +37,7 @@ private:
    double            m_vah;
    double            m_val;
    bool              m_valid;
+   datetime          m_lastProfileBarTime;
    double            m_hvnPrice[AX_VP_MAX_BINS];
    double            m_lvnPrice[AX_VP_MAX_BINS];
    int               m_hvnCount;
@@ -47,12 +48,14 @@ public:
      {
       m_binCount=0; m_poc=0; m_vah=0; m_val=0; m_valid=false;
       m_hvnCount=0; m_lvnCount=0;
+      m_lastProfileBarTime=0;
       m_lookbackBars=120; m_binSize=0;
      }
 
    bool              Init(const string symbol,const int lookbackBars,const double binSizePoints,
                            const double point,ENUM_TIMEFRAMES tf=PERIOD_M1)
      {
+      if(StringLen(symbol)==0 || lookbackBars<10 || binSizePoints<=0.0 || point<=0.0 || tf<=PERIOD_CURRENT) return(false);
       m_symbol = symbol;
       m_tf     = tf;
       m_lookbackBars = MathMin(MathMax(lookbackBars,20),AX_VP_MAX_BARS);
@@ -72,8 +75,9 @@ public:
 
       MqlRates rates[];
       ArraySetAsSeries(rates,true);
-      int copied = CopyRates(m_symbol,m_tf,0,m_lookbackBars,rates);
+      int copied = CopyRates(m_symbol,m_tf,1,m_lookbackBars,rates);
       if(copied<10) return;
+      m_lastProfileBarTime=rates[0].time;
 
       m_binCount=0;
       for(int i=0;i<copied;i++)
@@ -98,6 +102,7 @@ public:
      }
 
    bool              IsValid(void) const { return(m_valid); }
+   datetime          LastProfileBarTime(void) const { return(m_lastProfileBarTime); }
    double            Poc(void)     const { return(m_poc); }
    double            Vah(void)     const { return(m_vah); }
    double            Val(void)     const { return(m_val); }

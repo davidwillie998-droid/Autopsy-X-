@@ -7806,7 +7806,9 @@ int OnInit(void)
                                    InpFvgMaxAgeBars,InpFvgMinGapAtr,
                                    InpFvgMinDisplacementBodyRatio,
                                    (InpUseOrderBlockEngine && InpOrderBlockScoreWeight>0.0),
-                                   InpFvgTimeframe,160,48,8,0.55))
+                                   InpFvgTimeframe,160,48,8,0.55,
+                                   (InpEnableVolumeProfile && InpOrderFlowScoreWeight>0.0),
+                                   InpVolumeProfileBars,InpVolumeProfileBinPoints,PERIOD_M15))
      {
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);

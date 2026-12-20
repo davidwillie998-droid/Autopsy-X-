@@ -145,6 +145,17 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("orderBlock.direction!=direction", PORTFOLIO_TREND)
         self.assertIn("(InpUseOrderBlockEngine && InpOrderBlockScoreWeight>0.0)", EA)
 
+    def test_symbol_owned_volume_profile_requires_fresh_completed_bar_and_directional_value_break(self):
+        self.assertIn('#include "VolumeProfile.mqh"', PORTFOLIO_TREND)
+        self.assertIn("CVolumeProfileEngine              m_volumeProfile;", PORTFOLIO_TREND)
+        self.assertIn("m_volumeProfile.Init(m_symbol,volumeProfileBars", PORTFOLIO_TREND)
+        self.assertIn("m_volumeProfile.Refresh();", PORTFOLIO_TREND)
+        self.assertIn("m_volumeProfile.LastProfileBarTime()==completedProfileBar", PORTFOLIO_TREND)
+        self.assertIn("m_volumeProfile.Position(profilePrice)", PORTFOLIO_TREND)
+        self.assertIn("profilePosition!=1", PORTFOLIO_TREND)
+        self.assertIn("profilePosition!=-1", PORTFOLIO_TREND)
+        self.assertIn("InpVolumeProfileBars,InpVolumeProfileBinPoints,PERIOD_M15", EA)
+
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)

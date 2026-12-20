@@ -87,7 +87,11 @@ public:
              const int orderBlockLookbackBars=160,
              const int orderBlockMaxAgeBars=48,
              const int orderBlockOriginSearchBars=8,
-             const double orderBlockMinBodyRatio=0.55)
+             const double orderBlockMinBodyRatio=0.55,
+             const bool enableVolumeProfile=false,
+             const int volumeProfileBars=120,
+             const double volumeProfileBinPoints=5.0,
+             const ENUM_TIMEFRAMES volumeProfileTimeframe=PERIOD_M15)
      {
       Release();
       string tokens[];
@@ -128,7 +132,8 @@ public:
                                               fvgMinBodyRatio,enableOrderBlock,
                                               orderBlockTimeframe,orderBlockLookbackBars,
                                               orderBlockMaxAgeBars,orderBlockOriginSearchBars,
-                                              orderBlockMinBodyRatio);
+                                              orderBlockMinBodyRatio,
+                                              enableVolumeProfile,volumeProfileBars,volumeProfileBinPoints,volumeProfileTimeframe);
          // Init can return false while history is still loading even though the
          // symbol-owned context is valid and can recover on later updates. Keep
          // those contexts. Do not retain a context whose own initialization failed:
