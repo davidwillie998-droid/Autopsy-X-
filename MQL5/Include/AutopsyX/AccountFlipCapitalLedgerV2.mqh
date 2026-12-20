@@ -1,0 +1,218 @@
+//+------------------------------------------------------------------+
+//| AccountFlipCapitalLedgerV2.mqh                                   |
+//| Strict v2 record schema and read-only validation primitives.     |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_ACCOUNTFLIPCAPITALLEDGERV2_MQH
+#define AX_ACCOUNTFLIPCAPITALLEDGERV2_MQH
+
+enum ENUM_AX_CAPITAL_EVENT_V2
+  {
+   AX_CAPITAL_V2_TRADE=1,
+   AX_CAPITAL_V2_EXTERNAL_FLOW=2,
+   AX_CAPITAL_V2_STANDALONE_COST=3
+  };
+
+enum ENUM_AX_COST_ATTRIBUTION
+  {
+   AX_COST_ATTR_LEGACY_UNASSESSED=0,
+   AX_COST_ATTR_CONFIRMED_EA_OWNED=1,
+   AX_COST_ATTR_UNALLOCATED=2,
+   AX_COST_ATTR_AMBIGUOUS=3
+  };
+
+struct SAxCapitalLedgerRecordV2
+  {
+   long sequence;
+   ulong dealTicket;
+   long timeMsc;
+   ulong magic;
+   ulong positionIdentifier;
+   string symbol;
+   ENUM_AX_CAPITAL_EVENT_V2 eventType;
+   long dealType;
+   ENUM_AX_COST_ATTRIBUTION attributionStatus;
+   double profit;
+   double swap;
+   double commission;
+   double fee;
+   double externalFlow;
+  };
+
+class CAccountFlipCapitalLedgerV2
+  {
+private:
+   long m_login;
+   ulong m_magic;
+   uint m_serverHash;
+
+   uint HashText(const string value) const
+     {
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(value);i++)
+        {
+         hash^=(uint)StringGetCharacter(value,i);
+         hash*=16777619;
+        }
+      return(hash);
+     }
+
+   bool IsTradeDeal(const long type) const
+     {
+      return(type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL);
+     }
+
+   bool IsExternalAdjustment(const long type) const
+     {
+      return(type==DEAL_TYPE_BALANCE || type==DEAL_TYPE_CREDIT ||
+             type==DEAL_TYPE_CHARGE || type==DEAL_TYPE_BONUS ||
+             type==DEAL_TYPE_CORRECTION || type==DEAL_TYPE_INTEREST ||
+             type==DEAL_TYPE_TAX);
+     }
+
+   bool IsAttributionValid(const ENUM_AX_CAPITAL_EVENT_V2 eventType,
+                           const ENUM_AX_COST_ATTRIBUTION status) const
+     {
+      if(eventType==AX_CAPITAL_V2_TRADE ||
+         eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
+         return(status==AX_COST_ATTR_LEGACY_UNASSESSED);
+      if(eventType==AX_CAPITAL_V2_STANDALONE_COST)
+         return(status==AX_COST_ATTR_CONFIRMED_EA_OWNED ||
+                status==AX_COST_ATTR_UNALLOCATED ||
+                status==AX_COST_ATTR_AMBIGUOUS);
+      return(false);
+     }
+
+public:
+                     CAccountFlipCapitalLedgerV2(void)
+     {
+      m_login=0;
+      m_magic=0;
+      m_serverHash=0;
+     }
+
+   bool Configure(const long login,const ulong magic,const string server)
+     {
+      if(login<=0 || magic==0 || server=="")
+         return(false);
+      m_login=login;
+      m_magic=magic;
+      m_serverHash=HashText(server);
+      return(true);
+     }
+
+   bool IsConfigured(void) const
+     {
+      return(m_login>0 && m_magic>0 && m_serverHash!=0);
+     }
+
+   string Header(const string migrationIdentity) const
+     {
+      if(!IsConfigured() || migrationIdentity=="")
+         return("");
+      return(StringFormat("AXCL|2|%I64d|%I64u|%u|%s",
+                          m_login,m_magic,m_serverHash,migrationIdentity));
+     }
+
+   string Serialize(const SAxCapitalLedgerRecordV2 &r) const
+     {
+      if(!IsConfigured())
+         return("");
+      string payload=StringFormat(
+         "AXCL|2|%I64d|%I64u|%I64d|%I64u|%I64u|%s|%d|%d|%d|%s|%s|%s|%s|%s",
+         r.sequence,r.dealTicket,r.timeMsc,r.magic,r.positionIdentifier,
+         r.symbol,(int)r.eventType,r.dealType,(int)r.attributionStatus,
+         StringFormat("%.17g",r.profit),StringFormat("%.17g",r.swap),
+         StringFormat("%.17g",r.commission),StringFormat("%.17g",r.fee),
+         StringFormat("%.17g",r.externalFlow));
+      return(payload+"|"+IntegerToString((long)HashText(payload)));
+     }
+
+   bool ValidateRecord(const SAxCapitalLedgerRecordV2 &r) const
+     {
+      if(!IsConfigured() || r.sequence<=0 || r.dealTicket==0 ||
+         r.timeMsc<=0 || r.symbol=="" || StringFind(r.symbol,"|")>=0)
+         return(false);
+      if(!MathIsValidNumber(r.profit) || !MathIsValidNumber(r.swap) ||
+         !MathIsValidNumber(r.commission) || !MathIsValidNumber(r.fee) ||
+         !MathIsValidNumber(r.externalFlow))
+         return(false);
+      if(!IsAttributionValid(r.eventType,r.attributionStatus))
+         return(false);
+
+      if(r.eventType==AX_CAPITAL_V2_TRADE)
+         return(r.magic==m_magic && IsTradeDeal(r.dealType) &&
+                r.externalFlow==0.0);
+      if(r.eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
+         return(IsExternalAdjustment(r.dealType) && r.profit==0.0 &&
+                r.swap==0.0 && r.commission==0.0 && r.fee==0.0 &&
+                r.positionIdentifier==0);
+      if(r.eventType==AX_CAPITAL_V2_STANDALONE_COST)
+         return(r.profit==0.0 && r.swap==0.0 && r.externalFlow==0.0 &&
+                (r.commission!=0.0 || r.fee!=0.0));
+      return(false);
+     }
+
+   bool Parse(const string line,SAxCapitalLedgerRecordV2 &r) const
+     {
+      string f[];
+      if(!IsConfigured() || StringSplit(line,'|',f)!=17 ||
+         f[0]!="AXCL" || f[1]!="2")
+         return(false);
+      int delimiter=StringLen(line)-1;
+      while(delimiter>=0 && StringGetCharacter(line,delimiter)!='|')
+         delimiter--;
+      if(delimiter<0 ||
+         (uint)StringToInteger(f[16])!=HashText(StringSubstr(line,0,delimiter)))
+         return(false);
+
+      r.sequence=StringToInteger(f[2]);
+      r.dealTicket=(ulong)StringToInteger(f[3]);
+      r.timeMsc=StringToInteger(f[4]);
+      r.magic=(ulong)StringToInteger(f[5]);
+      r.positionIdentifier=(ulong)StringToInteger(f[6]);
+      r.symbol=f[7];
+      r.eventType=(ENUM_AX_CAPITAL_EVENT_V2)StringToInteger(f[8]);
+      r.dealType=StringToInteger(f[9]);
+      r.attributionStatus=(ENUM_AX_COST_ATTRIBUTION)StringToInteger(f[10]);
+      r.profit=StringToDouble(f[11]);
+      r.swap=StringToDouble(f[12]);
+      r.commission=StringToDouble(f[13]);
+      r.fee=StringToDouble(f[14]);
+      r.externalFlow=StringToDouble(f[15]);
+
+      if(!ValidateRecord(r))
+         return(false);
+      return(Serialize(r)==line);
+     }
+
+   bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
+                      double &strategyNet,double &externalFlows,
+                      double &standaloneCosts) const
+     {
+      if(!ValidateRecord(r) || !MathIsValidNumber(strategyNet) ||
+         !MathIsValidNumber(externalFlows) ||
+         !MathIsValidNumber(standaloneCosts))
+         return(false);
+      double nextStrategy=strategyNet;
+      double nextExternal=externalFlows;
+      double nextCosts=standaloneCosts;
+      if(r.eventType==AX_CAPITAL_V2_TRADE)
+         nextStrategy+=r.profit+r.swap+r.commission+r.fee;
+      else if(r.eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
+         nextExternal+=r.externalFlow;
+      else if(r.eventType==AX_CAPITAL_V2_STANDALONE_COST)
+         nextCosts+=r.commission+r.fee;
+      else
+         return(false);
+      if(!MathIsValidNumber(nextStrategy) ||
+         !MathIsValidNumber(nextExternal) ||
+         !MathIsValidNumber(nextCosts))
+         return(false);
+      strategyNet=nextStrategy;
+      externalFlows=nextExternal;
+      standaloneCosts=nextCosts;
+      return(true);
+     }
+  };
+#endif // AX_ACCOUNTFLIPCAPITALLEDGERV2_MQH
