@@ -1,0 +1,64 @@
+"""Contracts for V2 accounting-consumer cutover and restart-safe baseline migration."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+V2 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedgerV2.mqh").read_text(encoding="utf-8-sig")
+ENGINE = (ROOT / "MQL5/Include/AutopsyX/AccountFlipEngine.mqh").read_text(encoding="utf-8-sig")
+MAIN = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+
+
+class AccountFlipV2ConsumerTests(unittest.TestCase):
+    def test_read_only_loaded_state_is_separate_from_mutation_lock(self):
+        self.assertIn("bool IsActiveJournalLoaded(void) const", V2)
+        self.assertIn("return(IsActiveJournalLoaded() && HasMigrationLock());", V2)
+
+    def test_standalone_costs_must_be_proven_ea_owned(self):
+        start = V2.index("bool ActiveAccountedRealizedNet(")
+        end = V2.index("bool NetBalanceCashFlowsSince(", start)
+        method = V2[start:end]
+        self.assertIn("record.attributionStatus!=AX_COST_ATTR_CONFIRMED_EA_OWNED", method)
+        self.assertIn("return(false);", method)
+        self.assertIn("total+=record.commission+record.fee;", method)
+
+    def test_period_cashflow_normalization_uses_balance_deals_from_v2(self):
+        start = V2.index("bool NetBalanceCashFlowsSince(")
+        end = V2.index("string Header(", start)
+        method = V2[start:end]
+        self.assertIn("record.dealType!=DEAL_TYPE_BALANCE", method)
+        self.assertIn("record.timeMsc<startMsc", method)
+        self.assertIn("MathIsValidNumber(netFlows)", method)
+        self.assertIn("IsActiveJournalLoaded()", method)
+
+    def test_growth_baseline_migration_tracks_applied_offset(self):
+        start = ENGINE.index("bool              MigrateCapitalLedgerBaseline(")
+        end = ENGINE.index("bool              RefreshCapitalLedger(", start)
+        method = ENGINE[start:end]
+        self.assertIn('m_persistKey+"_GV2R"', method)
+        self.assertIn('m_persistKey+"_GV2E"', method)
+        self.assertIn("nextRealizedOffset-previousRealizedOffset", method)
+        self.assertIn("nextExternalOffset-previousExternalOffset", method)
+
+    def test_startup_moves_growth_accounting_to_v2_after_reconciliation(self):
+        reconcile = MAIN.index("g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0)")
+        migration = MAIN.index("g_accountFlip.MigrateCapitalLedgerBaseline(", reconcile)
+        self.assertLess(reconcile, migration)
+        self.assertIn("ActiveAccountedRealizedNet(v2RealizedNet)", MAIN)
+
+    def test_live_growth_refresh_occurs_after_v2_durable_append(self):
+        callback = MAIN.index("g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal)")
+        refresh = MAIN.index("g_accountFlip.RefreshCapitalLedger(", callback)
+        self.assertLess(callback, refresh)
+        self.assertIn("ActiveAccountedRealizedNet(v2RealizedNet)", MAIN[callback:refresh+900])
+
+    def test_daily_and_weekly_cashflow_consumers_use_v2(self):
+        start = MAIN.index("bool AxRefreshPeriodCashFlowBaselines(")
+        end = MAIN.index("int OnInit(", start)
+        method = MAIN[start:end]
+        self.assertIn("g_accountFlipCapitalLedgerV2.NetBalanceCashFlowsSince(dayCapturedAt+1,dayFlows)", method)
+        self.assertIn("g_accountFlipCapitalLedgerV2.NetBalanceCashFlowsSince(weekCapturedAt+1,weekFlows)", method)
+        self.assertNotIn("g_accountFlipCapitalLedger.NetBalanceCashFlowsSince", method)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
