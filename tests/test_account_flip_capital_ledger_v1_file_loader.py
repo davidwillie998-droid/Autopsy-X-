@@ -259,6 +259,17 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn('baseSequence<0', method)
         self.assertIn('MathIsValidNumber', method)
 
+    def test_active_artifact_rejects_single_path_separators(self):
+        start = V2.index("bool BuildActiveJournalFileName(")
+        end = V2.index("string ActiveJournalHeader(", start)
+        filename = V2[start:end]
+        self.assertIn('StringFind(migrationIdentity,"\\\\")', filename)
+        header_start = V2.index("string ActiveJournalHeader(")
+        header_end = V2.index("bool ValidateActiveJournalHeader(", header_start)
+        header = V2[header_start:header_end]
+        self.assertIn('StringFind(migrationIdentity,"/")', header)
+        self.assertIn('StringFind(migrationIdentity,"\\\\")', header)
+
     def test_active_header_validation_is_exact_and_canonical(self):
         start = V2.index("bool ValidateActiveJournalHeader(")
         end = V2.index("string Header(", start)
