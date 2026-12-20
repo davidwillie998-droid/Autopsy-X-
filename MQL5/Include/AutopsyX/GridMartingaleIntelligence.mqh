@@ -7,6 +7,8 @@
 #ifndef AX_GRIDMARTINGALEINTELLIGENCE_MQH
 #define AX_GRIDMARTINGALEINTELLIGENCE_MQH
 
+#include "CampaignSequenceRiskModel.mqh"
+
 struct SAxGridSpacingInput
   {
    string symbol;
@@ -80,6 +82,36 @@ private:
 public:
                      CGridMartingaleIntelligence(void) {}
 
+   // Full sequence gate. The caller supplies a complete current policy and
+   // every proposed level. This wrapper does not create or persist a
+   // reservation; it refuses approval without explicit durable reservation
+   // evidence and an available Anti-Blow authority decision.
+   bool EvaluateReservedSequence(const bool reservationPersisted,
+                                 const bool antiBlowAuthorityReady,
+                                 const SAxCampaignSequencePolicy &policy,
+                                 const SAxCampaignSequenceLevel &levels[],
+                                 SAxCampaignSequenceDecision &decision) const
+     {
+      decision.valid=false;
+      decision.approved=false;
+      decision.rejectionReason="GRID_MARTINGALE_SEQUENCE_NOT_EVALUATED";
+
+      if(!reservationPersisted)
+        {
+         decision.rejectionReason="GRID_MARTINGALE_SEQUENCE_RESERVATION_NOT_PERSISTED";
+         return(false);
+        }
+      if(!antiBlowAuthorityReady)
+        {
+         decision.rejectionReason="GRID_MARTINGALE_ANTIBLOW_AUTHORITY_UNAVAILABLE";
+         return(false);
+        }
+
+      CCampaignSequenceRiskModel riskModel;
+      if(!riskModel.Evaluate(policy,levels,decision))
+         return(false);
+      return(decision.valid && decision.approved);
+     }
    // Distances are supplied in the symbol's price units by independently
    // validated volatility, spread, execution and structure producers.
    // The widest required distance wins. This class does not invent a
