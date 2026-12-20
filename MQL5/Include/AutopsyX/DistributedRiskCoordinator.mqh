@@ -781,6 +781,41 @@ public:
       return(true);
      }
 
+   // Read exact reservation attribution from the authenticated detail endpoint.
+   // This is diagnostic/reconciliation evidence, not proof of broker execution.
+   bool ReservationAttributionSnapshot(double &reservedRiskMoney,
+                                       int &activeReservationCount,
+                                       int &unattributedReservationCount,
+                                       bool &allReservationsAttributed,
+                                       string &error)
+     {
+      reservedRiskMoney=0.0;
+      activeReservationCount=0;
+      unattributedReservationCount=0;
+      allReservationsAttributed=false;
+      string body="{"+AccountFields()+"}",response;
+      if(!Post("/risk/reservations",body,response,error)) return(false);
+      double reserved=0.0,count=0.0,unattributed=0.0;
+      if(!JsonTrue(response,"ok") || !JsonTrue(response,"fresh") ||
+         !JsonNumber(response,"totalReservedRiskMoney",reserved) ||
+         !JsonNumber(response,"activeReservationCount",count) ||
+         !JsonNumber(response,"unattributedReservationCount",unattributed) ||
+         reserved<0.0 || count<0.0 || unattributed<0.0 ||
+         count>2147483647.0 || unattributed>count ||
+         MathFloor(count)!=count || MathFloor(unattributed)!=unattributed)
+        {
+         error="DISTRIBUTED_RISK_RESERVATION_ATTRIBUTION_SNAPSHOT_INVALID "+response;
+         return(false);
+        }
+      reservedRiskMoney=reserved;
+      activeReservationCount=(int)count;
+      unattributedReservationCount=(int)unattributed;
+      allReservationsAttributed=JsonTrue(response,"allReservationsAttributed") &&
+                               unattributedReservationCount==0;
+      error="";
+      return(true);
+     }
+
    bool Reconcile(const SAxAccountRiskSnapshot &snapshot,bool &withinCap,string &error)
      {
       withinCap=false;
