@@ -230,7 +230,13 @@ private:
       return(MathIsValidNumber(nextRealized) && MathIsValidNumber(nextExternal));
      }
 
-   bool Append(const SAxCapitalLedgerRecord &r)
+   string MigrationLockFileName(void) const
+     {
+      return(StringFormat("FlipDemon_CapitalV2_Migration_%I64d_%I64u_%u.lock",
+                          m_login,m_magic,m_serverHash));
+     }
+
+   bool AppendWhileMigrationGuardHeld(const SAxCapitalLedgerRecord &r)
      {
       if(!m_ready || m_handle==INVALID_HANDLE || r.dealTicket==0 || r.timeMsc<=0)
          return(false);
@@ -316,6 +322,29 @@ private:
       m_realizedNet=nextRealized;
       m_externalFlows=nextExternal;
       return(true);
+     }
+
+   // Serialize V1 appends against V2 migration reads. The lock file is
+   // persistent; exclusive handle ownership is the mutex state.
+   bool Append(const SAxCapitalLedgerRecord &r)
+     {
+      if(!m_ready)
+         return(false);
+      string lockFile=MigrationLockFileName();
+      if(lockFile=="")
+         return(false);
+      int guard=FileOpen(lockFile,FILE_READ|FILE_WRITE|FILE_BIN);
+      if(guard==INVALID_HANDLE)
+         return(false);
+      if(FileSize(guard)!=0)
+        {
+         FileClose(guard);
+         m_ready=false;
+         return(false);
+        }
+      bool appended=AppendWhileMigrationGuardHeld(r);
+      FileClose(guard);
+      return(appended);
      }
 
    bool IsExternalAdjustment(const long type) const
