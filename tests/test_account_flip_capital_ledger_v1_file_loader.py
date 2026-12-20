@@ -257,7 +257,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         start = V2.index("bool VerifyCurrentV1MigrationReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
         gate = V2[start:end]
-        failure = gate.index("if(!VerifyLegacyV2MigrationPublicationReadOnly")
+        failure = gate.index("if(!valid)")
         cleanup = gate.index('migrationIdentity="";', failure)
         self.assertLess(failure, cleanup)
         self.assertIn("ArrayResize(records,0)", gate[cleanup:])
