@@ -59,6 +59,32 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("BuildLegacyV1MigrationIdentity(lines,identity)", loader)
         self.assertIn("ValidateLegacyV1Journal(lines,converted,strategyNet,externalFlows)", loader)
 
+    def test_migration_mutex_uses_exclusive_handle_without_share_flags(self):
+        start = V2.index("bool AcquireMigrationLock(")
+        end = V2.index("bool HasMigrationLock(", start)
+        lock = V2[start:end]
+        self.assertIn("FILE_READ|FILE_WRITE|FILE_BIN", lock)
+        self.assertNotIn("FILE_SHARE_READ", lock)
+        self.assertNotIn("FILE_SHARE_WRITE", lock)
+        self.assertIn("FileSize(handle)!=0", lock)
+        self.assertIn("FileClose(handle);", lock)
+
+    def test_lock_is_persistent_and_release_closes_only_the_handle(self):
+        start = V2.index("string MigrationLockFileName(")
+        end = V2.index("bool HasMigrationLock(", start)
+        lock = V2[start:end]
+        self.assertIn("FlipDemon_CapitalV2_Migration_", lock)
+        self.assertIn("FileClose(m_migrationLockHandle)", lock)
+        self.assertNotIn("FileDelete", lock)
+        self.assertNotIn("FileMove", lock)
+        self.assertNotIn("FileWrite", lock)
+
+    def test_identity_cannot_change_while_migration_lock_is_held(self):
+        start = V2.index("bool Configure(")
+        end = V2.index("bool IsConfigured(", start)
+        configure = V2[start:end]
+        self.assertIn("m_migrationLockHandle!=INVALID_HANDLE", configure)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
