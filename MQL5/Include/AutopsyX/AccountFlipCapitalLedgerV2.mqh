@@ -689,7 +689,7 @@ public:
       double standaloneCosts=0.0;
       long expectedSequence=1;
       bool valid=true;
-      string payload=header+"\\r\\n";
+      string payload=header+"\r\n";
       for(int i=0;i<ArraySize(records);i++)
         {
          SAxCapitalLedgerRecordV2 record=records[i];
@@ -699,12 +699,17 @@ public:
             valid=false;
             break;
            }
-         if(i>0 && records[i-1].dealTicket==record.dealTicket)
+         for(int prior=0;prior<i;prior++)
            {
-            valid=false;
-            break;
+            if(records[prior].dealTicket==record.dealTicket)
+              {
+               valid=false;
+               break;
+              }
            }
-         payload+=Serialize(record)+"\\r\\n";
+         if(!valid)
+            break;
+         payload+=Serialize(record)+"\r\n";
          if(expectedSequence==9223372036854775807)
            {
             if(i+1<ArraySize(records))
