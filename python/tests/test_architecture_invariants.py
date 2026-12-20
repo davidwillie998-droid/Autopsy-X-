@@ -273,3 +273,26 @@ def test_live_entry_and_pyramid_paths_require_complete_survival_policy():
     for tail in strict_call_tails:
         assert tail in ea, f"Live sizing path missing complete-survival gate: {tail}"
     assert "reservedRiskMoney,reason));" in ea  # reconciliation keeps its non-entry partial snapshot path
+
+
+def test_operator_kill_latch_is_persistent_and_fail_closed():
+    emergency = (INCLUDE_DIR / "EmergencyControls.mqh").read_text(errors="replace")
+    ea = EA_FILE.read_text(errors="replace")
+    assert "GlobalVariableSet(m_killLatchKey" in emergency
+    assert "GlobalVariablesFlush();" in emergency
+    assert "GlobalVariableCheck(m_killLatchKey)" in emergency
+    assert "PERSISTED_OPERATOR_KILL_LATCH_ACTIVE" in emergency
+    assert "KILL_LATCH_IDENTITY_OR_PERSISTENCE_UNVERIFIED" in emergency
+    assert "bool              ResetEmergencyStop(void)" in emergency
+    reset_start = emergency.index("bool              ResetEmergencyStop(void)")
+    reset_end = emergency.index("bool              IsEmergencyStopActive", reset_start)
+    reset_body = emergency[reset_start:reset_end]
+    assert "GlobalVariableDel(m_killLatchKey)" in reset_body
+    assert "GlobalVariableCheck(m_killLatchKey)" in reset_body
+    assert "m_emergencyStopActive=false" in reset_body
+    for gate in ("CanEnterDirection(", "CanEnterPaperDirection("):
+        start = emergency.index(gate)
+        body = emergency[start:emergency.index("\n     }", start)]
+        assert "if(!m_persistenceReady)" in body
+    assert "AccountInfoInteger(ACCOUNT_LOGIN),InpMagicNumber" in ea
+    assert "persistent emergency kill-latch could not be verified" in ea
