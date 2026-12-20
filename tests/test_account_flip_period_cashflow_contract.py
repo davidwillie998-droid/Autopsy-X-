@@ -175,6 +175,29 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn('if(line=="")', recovery)
         self.assertIn("Deinit();", recovery)
 
+    def test_ledger_aggregate_totals_fail_closed_on_overflow(self):
+        helper_start = self.source.index("bool CalculateNextTotals(")
+        helper_end = self.source.index("bool Append(", helper_start)
+        helper = self.source[helper_start:helper_end]
+        self.assertIn("nextRealized+=r.profit+r.swap+r.commission+r.fee;", helper)
+        self.assertIn("nextExternal+=r.externalFlow;", helper)
+        self.assertIn("MathIsValidNumber(nextRealized)", helper)
+        self.assertIn("MathIsValidNumber(nextExternal)", helper)
+
+        append_start = self.source.index("bool Append(")
+        append_end = self.source.index("bool IsExternalAdjustment(", append_start)
+        append = self.source[append_start:append_end]
+        self.assertLess(append.index("CalculateNextTotals(r,nextRealized,nextExternal)"),
+                        append.index("FileWriteString(m_handle,line)"))
+        self.assertIn("m_realizedNet=nextRealized;", append)
+        self.assertIn("m_externalFlows=nextExternal;", append)
+
+        init_start = self.source.index("bool Init(")
+        init_end = self.source.index("bool IsReady(", init_start)
+        recovery = self.source[init_start:init_end]
+        self.assertIn("CalculateNextTotals(record,nextRealized,nextExternal)", recovery)
+        self.assertIn("Deinit();", recovery)
+
     def test_parser_requires_canonical_numeric_and_field_encoding(self):
         start = self.source.index("bool Parse(")
         end = self.source.index("bool Append(", start)
