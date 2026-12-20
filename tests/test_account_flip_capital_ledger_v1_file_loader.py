@@ -110,7 +110,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("!HasMigrationLock()", writer)
         self.assertIn("FileIsExist(stageFileName)", writer)
         self.assertIn("FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI", writer)
-        self.assertNotIn("FILE_WRITE|FILE_TXT", writer)
+        self.assertNotIn("FileOpen(stageFileName,FILE_WRITE|FILE_TXT|FILE_ANSI)", writer)
         self.assertNotIn("FileDelete", writer)
         self.assertNotIn("FileMove", writer)
 
