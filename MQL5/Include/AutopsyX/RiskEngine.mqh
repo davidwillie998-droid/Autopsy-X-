@@ -57,6 +57,11 @@ private:
    bool              m_dailyLockout;
    bool              m_weeklyLockout;
    bool              m_periodStateReady;
+   datetime          m_cashFlowDayStart;
+   datetime          m_cashFlowWeekStart;
+   double            m_dayCashFlows;
+   double            m_weekCashFlows;
+   bool              m_cashFlowsReady;
    string            m_lockoutReason;
 
    datetime          m_tradeTimes[AX_RISK_TRADE_BUFFER];
@@ -137,6 +142,9 @@ private:
       return(true);
      }
 
+   double AdjustedDailyBaseline(void) const { return(m_dayStartEquity+m_dayCashFlows); }
+   double AdjustedWeeklyBaseline(void) const { return(m_weekStartEquity+m_weekCashFlows); }
+
    bool              PersistPeriodLockout(const string period,const datetime start) const
      {
       if(start<=0) return(false);
@@ -157,7 +165,9 @@ public:
       m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
-      m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false; m_tradeTimeCount=0; m_killed=false;
+      m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false;
+      m_cashFlowDayStart=0; m_cashFlowWeekStart=0; m_dayCashFlows=0.0; m_weekCashFlows=0.0; m_cashFlowsReady=false;
+      m_tradeTimeCount=0; m_killed=false;
      }
 
    void              Configure(const double dailyLossLimitPercent,
@@ -179,6 +189,14 @@ public:
       m_minFreeMarginPercent      = minFreeMarginPercent;
       m_weeklyLossLimitPercent    = weeklyLossLimitPercent;
       m_maxExecutionFailures      = maxExecutionFailures;
+     }
+
+   void SetPeriodCashFlows(const datetime dayStart,const double dayFlows,const datetime weekStart,const double weekFlows,const bool ready)
+     {
+      m_cashFlowDayStart=dayStart; m_cashFlowWeekStart=weekStart;
+      m_dayCashFlows=dayFlows; m_weekCashFlows=weekFlows;
+      m_cashFlowsReady=(ready && dayStart>0 && weekStart>0 && MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows));
+      if(!m_cashFlowsReady) m_periodStateReady=false;
      }
 
    //--- call every tick: restore the same account-wide day/week baselines on every instance ---
@@ -223,7 +241,7 @@ public:
             m_lockoutReason="PERSISTED_WEEKLY_LOSS_LOCKOUT_ACTIVE";
         }
 
-      m_periodStateReady=(dayReady && weekReady &&
+      m_periodStateReady=(dayReady && weekReady && m_cashFlowsReady && m_cashFlowDayStart==dayStart && m_cashFlowWeekStart==weekStart &&
                           m_dayStartEquity>0.0 && m_weekStartEquity>0.0);
      }
 
@@ -319,9 +337,10 @@ public:
          return(true);
         }
       if(m_dailyLockout) return(true);
-      if(m_dayStartEquity<=0) return(false);
+      double adjustedBaseline=AdjustedDailyBaseline();
+       if(!MathIsValidNumber(adjustedBaseline) || adjustedBaseline<=0.0) return(true);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      double lossPct = (m_dayStartEquity-equity)/m_dayStartEquity*100.0;
+      double lossPct = (adjustedBaseline-equity)/adjustedBaseline*100.0;
       if(lossPct>=m_dailyLossLimitPercent)
         {
          m_dailyLockout=true;
@@ -348,9 +367,10 @@ public:
          return(true);
         }
       if(m_weeklyLockout) return(true);
-      if(m_weekStartEquity<=0) return(false);
+      double adjustedBaseline=AdjustedWeeklyBaseline();
+       if(!MathIsValidNumber(adjustedBaseline) || adjustedBaseline<=0.0) return(true);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      double lossPct = (m_weekStartEquity-equity)/m_weekStartEquity*100.0;
+      double lossPct = (adjustedBaseline-equity)/adjustedBaseline*100.0;
       if(lossPct>=m_weeklyLossLimitPercent)
         {
          m_weeklyLockout=true;
@@ -370,13 +390,13 @@ public:
      {
       capacityMoney=0.0;
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      if(!m_periodStateReady ||
-         !MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_dayStartEquity) || m_dayStartEquity<=0.0 ||
+      double baseline=AdjustedDailyBaseline();
+      if(!m_periodStateReady || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(baseline) || baseline<=0.0 ||
          !MathIsValidNumber(m_dailyLossLimitPercent) || m_dailyLossLimitPercent<0.0)
          return(false);
-      double totalAllowance=m_dayStartEquity*(m_dailyLossLimitPercent/100.0);
-      double lossSoFar=MathMax(0.0,m_dayStartEquity-equity);
+      double totalAllowance=baseline*(m_dailyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,baseline-equity);
       capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
       return(MathIsValidNumber(capacityMoney));
      }
@@ -385,17 +405,16 @@ public:
      {
       capacityMoney=0.0;
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      if(!m_periodStateReady ||
-         !MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_weekStartEquity) || m_weekStartEquity<=0.0 ||
+      double baseline=AdjustedWeeklyBaseline();
+      if(!m_periodStateReady || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(baseline) || baseline<=0.0 ||
          !MathIsValidNumber(m_weeklyLossLimitPercent) || m_weeklyLossLimitPercent<0.0)
          return(false);
-      double totalAllowance=m_weekStartEquity*(m_weeklyLossLimitPercent/100.0);
-      double lossSoFar=MathMax(0.0,m_weekStartEquity-equity);
+      double totalAllowance=baseline*(m_weeklyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,baseline-equity);
       capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
       return(MathIsValidNumber(capacityMoney));
      }
-
 
    //--- consecutive execution failures (order send rejected, fill never confirmed) - distinct from  ---
    //--- AFE's poor-FILL-quality tracking (slippage/latency on orders that DID fill). A string of raw ---
