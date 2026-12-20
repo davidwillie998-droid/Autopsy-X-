@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - 'claude/autopsy-flipdemon-extreme-l4ei3d'
+      - 'claude/install-ui-ux-pro-max-ooxkv2'
     paths:
       - 'MQL5/**'
       - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
@@ -19,6 +20,7 @@ on:
       - 'scripts/verify_flipdemon_safety.py'
       - 'tests/test_flipdemon_adaptive_sizing_spec.py'
       - 'tests/test_flipdemon_account_risk.py'
+      - 'tests/test_flipdemon_campaign_reconciliation.py'
       - 'tests/test_flipdemon_*.py'
       - 'tests/test_flipdemon_model_wiring_contract.py'
       - 'tests/test_onnx_shadow_contract.py'
@@ -150,6 +152,7 @@ on:
       - 'scripts/verify_flipdemon_safety.py'
       - 'tests/test_flipdemon_adaptive_sizing_spec.py'
       - 'tests/test_flipdemon_account_risk.py'
+      - 'tests/test_flipdemon_campaign_reconciliation.py'
       - 'tests/test_flipdemon_*.py'
       - 'tests/test_flipdemon_model_wiring_contract.py'
       - 'tests/test_portfolio_correlation_contract.py'
