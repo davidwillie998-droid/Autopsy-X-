@@ -119,6 +119,17 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("MathIsValidNumber(r.externalFlow)", append)
         self.assertIn("!valuesValid || !typeValid", append)
 
+    def test_recovery_requires_crlf_termination_for_header_and_every_record(self):
+        start = self.source.index("bool Init(")
+        end = self.source.index("bool IsReady(", start)
+        recovery = self.source[start:end]
+        self.assertIn("journalHeader!=Header() || !FileIsLineEnding(m_handle)", recovery)
+        self.assertIn('if(line=="" || !FileIsLineEnding(m_handle))', recovery)
+        self.assertLess(recovery.index("journalHeader!=Header()"),
+                        recovery.index("while(!FileIsEnding(m_handle))"))
+        self.assertLess(recovery.index('if(line=="" || !FileIsLineEnding(m_handle))'),
+                        recovery.index("Parse(line,sequence,record)"))
+
     def test_recovery_rejects_incomplete_final_record_without_rewriting_journal(self):
         start = self.source.index("bool Parse(")
         end = self.source.index("bool Append(", start)
