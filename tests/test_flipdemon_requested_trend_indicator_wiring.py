@@ -119,7 +119,8 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("pdH1.lastClosedBarTime!=h1Closed", PORTFOLIO_TREND)
         self.assertIn("pdH4.zone!=AX_PD_DISCOUNT || pdH1.zone!=AX_PD_DISCOUNT", PORTFOLIO_TREND)
         self.assertIn("pdH4.zone!=AX_PD_PREMIUM || pdH1.zone!=AX_PD_PREMIUM", PORTFOLIO_TREND)
-        self.assertIn("InpUsePremiumDiscountEngine))", EA)
+        self.assertIn("InpUsePremiumDiscountEngine,", EA)
+        self.assertIn("(InpUseFvgRetestEngine && InpFvgScoreWeight>0.0)", EA)
 
     def test_enabled_fvg_requires_symbol_owned_fresh_retest_before_portfolio_entry(self):
         self.assertIn('#include "FairValueGapEngine.mqh"', PORTFOLIO_TREND)
@@ -130,6 +131,19 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("fvg.direction!=direction", PORTFOLIO_TREND)
         self.assertIn("fvg.ageBars>m_fvgMaxAgeBars", PORTFOLIO_TREND)
         self.assertIn("(InpUseFvgRetestEngine && InpFvgScoreWeight>0.0)", EA)
+
+    def test_enabled_order_block_requires_symbol_owned_structure_event_and_retest(self):
+        self.assertIn('#include "OrderBlockEngine.mqh"', PORTFOLIO_TREND)
+        self.assertIn('#include "StructureEngine.mqh"', PORTFOLIO_TREND)
+        self.assertIn("COrderBlockEngine                m_orderBlock;", PORTFOLIO_TREND)
+        self.assertIn("CStructureEngine                 m_orderBlockStructure;", PORTFOLIO_TREND)
+        self.assertIn("m_orderBlockStructure.Init(m_symbol,m_orderBlockTimeframe", PORTFOLIO_TREND)
+        self.assertIn("m_orderBlockStructure.Update()", PORTFOLIO_TREND)
+        self.assertIn("m_orderBlock.Update(", PORTFOLIO_TREND)
+        self.assertIn("m_orderBlockStructure.LastEvent()", PORTFOLIO_TREND)
+        self.assertIn("!orderBlock.priceInside || !orderBlock.retested", PORTFOLIO_TREND)
+        self.assertIn("orderBlock.direction!=direction", PORTFOLIO_TREND)
+        self.assertIn("(InpUseOrderBlockEngine && InpOrderBlockScoreWeight>0.0)", EA)
 
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)

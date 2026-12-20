@@ -24,6 +24,8 @@
 #include "MultiTimeframeMAEngine.mqh"
 #include "PremiumDiscountEngine.mqh"
 #include "FairValueGapEngine.mqh"
+#include "OrderBlockEngine.mqh"
+#include "StructureEngine.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
@@ -46,6 +48,13 @@ private:
    CMultiTimeframeMAEngine         m_multiTimeframeMA;
    CPremiumDiscountEngine          m_premiumDiscount;
    CFairValueGapEngine              m_fvg;
+   COrderBlockEngine                m_orderBlock;
+   CStructureEngine                 m_orderBlockStructure;
+   bool                            m_orderBlockEnabled;
+   bool                            m_orderBlockReady;
+   ENUM_TIMEFRAMES                 m_orderBlockTimeframe;
+   int                             m_orderBlockMaxAgeBars;
+   datetime                        m_lastOrderBlockStructureBar;
    bool                            m_fvgEnabled;
    bool                            m_fvgReady;
    int                             m_fvgMaxAgeBars;
@@ -90,6 +99,11 @@ public:
       m_fvgEnabled=false;
       m_fvgReady=false;
       m_fvgMaxAgeBars=0;
+      m_orderBlockEnabled=false;
+      m_orderBlockReady=false;
+      m_orderBlockTimeframe=PERIOD_M5;
+      m_orderBlockMaxAgeBars=0;
+      m_lastOrderBlockStructureBar=0;
       m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -109,7 +123,13 @@ public:
              const int fvgLookbackBars=120,
              const int fvgMaxAgeBars=36,
              const double fvgMinGapAtr=0.05,
-             const double fvgMinBodyRatio=0.55)
+             const double fvgMinBodyRatio=0.55,
+             const bool enableOrderBlock=false,
+             const ENUM_TIMEFRAMES orderBlockTimeframe=PERIOD_M5,
+             const int orderBlockLookbackBars=160,
+             const int orderBlockMaxAgeBars=48,
+             const int orderBlockOriginSearchBars=8,
+             const double orderBlockMinBodyRatio=0.55)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -151,6 +171,20 @@ public:
       m_fvgReady=(!m_fvgEnabled || m_fvg.Init(m_symbol,fvgTimeframe,
                                                fvgLookbackBars,fvgMaxAgeBars,
                                                fvgMinGapAtr,fvgMinBodyRatio));
+      m_orderBlockEnabled=enableOrderBlock;
+      m_orderBlockTimeframe=orderBlockTimeframe;
+      m_orderBlockMaxAgeBars=orderBlockMaxAgeBars;
+      m_lastOrderBlockStructureBar=0;
+      bool structureReady=(!m_orderBlockEnabled ||
+                           m_orderBlockStructure.Init(m_symbol,m_orderBlockTimeframe,
+                                                      orderBlockLookbackBars));
+      bool orderBlockReady=(!m_orderBlockEnabled ||
+                            m_orderBlock.Init(m_symbol,m_orderBlockTimeframe,
+                                              orderBlockLookbackBars,
+                                              orderBlockMaxAgeBars,
+                                              orderBlockOriginSearchBars,
+                                              orderBlockMinBodyRatio));
+      m_orderBlockReady=(structureReady && orderBlockReady);
       if(m_multiTimeframeMAReady)
          m_multiTimeframeMAReady=m_multiTimeframeMA.Update();
       m_lastAdvancedTrendBar=0;
@@ -191,6 +225,8 @@ public:
       m_multiTimeframeMAReady=false;
       m_premiumDiscountReady=false;
       m_fvgReady=false;
+      m_orderBlockReady=false;
+      m_lastOrderBlockStructureBar=0;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
       m_momentum.Clear();
@@ -247,6 +283,22 @@ public:
          m_premiumDiscountReady=m_premiumDiscount.Update();
       if(m_fvgEnabled)
          m_fvgReady=m_fvg.Update(m_market.CurrentMid());
+      if(m_orderBlockEnabled)
+        {
+         datetime structureBar=iTime(m_symbol,m_orderBlockTimeframe,1);
+         if(structureBar>0 && structureBar!=m_lastOrderBlockStructureBar)
+           {
+            m_orderBlockStructure.Update();
+            m_lastOrderBlockStructureBar=structureBar;
+           }
+         if(m_orderBlockStructure.SnapshotValid())
+            m_orderBlockReady=m_orderBlock.Update(
+               m_market.CurrentMid(),m_orderBlockStructure.LastEvent(),
+               m_orderBlockStructure.LastEventTime(),
+               m_orderBlockStructure.IsDisplacement());
+         else
+            m_orderBlockReady=false;
+        }
       SAxMultiTimeframeMARead mtfRead=m_multiTimeframeMA.Read();
       m_multiTimeframeMAReady=(mtfUpdated && mtfRead.available && mtfRead.methodsEvaluated>=30);
       m_w1Ready=m_w1.Update(force);
@@ -278,7 +330,8 @@ public:
       if(!m_initialized || !m_w1Ready || !m_d1Ready ||
          !m_h4Ready || !m_precisionReady ||
          (m_premiumDiscountEnabled && !m_premiumDiscountReady) ||
-         (m_fvgEnabled && !m_fvgReady))
+         (m_fvgEnabled && !m_fvgReady) ||
+         (m_orderBlockEnabled && !m_orderBlockReady))
          return(false);
       if(!m_advancedTrendReady || !m_multiTimeframeMAReady)
          return(false);
@@ -315,6 +368,15 @@ public:
             !fvg.touched || !fvg.priceInside ||
             fvg.direction!=direction || fvg.ageBars<0 ||
             fvg.ageBars>m_fvgMaxAgeBars)
+            return(false);
+        }
+      if(m_orderBlockEnabled)
+        {
+         SAxOrderBlockReading orderBlock;
+         if(!m_orderBlock.Read(orderBlock) || !orderBlock.available ||
+            !orderBlock.priceInside || !orderBlock.retested ||
+            orderBlock.direction!=direction || orderBlock.ageBars<0 ||
+            orderBlock.ageBars>m_orderBlockMaxAgeBars)
             return(false);
         }
       SAxMultiTimeframeMARead mtf=m_multiTimeframeMA.Read();

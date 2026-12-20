@@ -81,7 +81,13 @@ public:
              const int fvgLookbackBars=120,
              const int fvgMaxAgeBars=36,
              const double fvgMinGapAtr=0.05,
-             const double fvgMinBodyRatio=0.55)
+             const double fvgMinBodyRatio=0.55,
+             const bool enableOrderBlock=false,
+             const ENUM_TIMEFRAMES orderBlockTimeframe=PERIOD_M5,
+             const int orderBlockLookbackBars=160,
+             const int orderBlockMaxAgeBars=48,
+             const int orderBlockOriginSearchBars=8,
+             const double orderBlockMinBodyRatio=0.55)
      {
       Release();
       string tokens[];
@@ -119,7 +125,10 @@ public:
                                               enablePremiumDiscount,enableFvg,
                                               fvgTimeframe,fvgLookbackBars,
                                               fvgMaxAgeBars,fvgMinGapAtr,
-                                              fvgMinBodyRatio);
+                                              fvgMinBodyRatio,enableOrderBlock,
+                                              orderBlockTimeframe,orderBlockLookbackBars,
+                                              orderBlockMaxAgeBars,orderBlockOriginSearchBars,
+                                              orderBlockMinBodyRatio);
          // Init can return false while history is still loading even though the
          // symbol-owned context is valid and can recover on later updates. Keep
          // those contexts. Do not retain a context whose own initialization failed:
