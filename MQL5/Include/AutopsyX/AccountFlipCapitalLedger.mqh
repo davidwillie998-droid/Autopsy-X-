@@ -452,6 +452,7 @@ public:
       if(m_handle!=INVALID_HANDLE) FileClose(m_handle);
       m_handle=INVALID_HANDLE;
       m_ready=false;
+      m_reconciling=false;
       m_sequence=0;
       m_realizedNet=0.0;
       m_externalFlows=0.0;
