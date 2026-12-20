@@ -62,10 +62,18 @@ class DistributedIntentResolutionContract(unittest.TestCase):
     def test_live_policy_does_not_treat_unknown_stress_as_zero_capacity(self):
         budget = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8")
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
-        self.assertIn("!input.stressedExecutionCapacityKnown", budget)
-        self.assertIn("!input.concentrationCapacityKnown", budget)
-        self.assertIn("input.stressedExecutionCapacityKnown=false", capacity)
-        self.assertIn("input.concentrationCapacityKnown=false", capacity)
+        self.assertIn("!input.stressedExecutionReserveKnown", budget)
+        self.assertIn("!input.concentrationReserveKnown", budget)
+        self.assertIn("input.stressedExecutionReserveKnown=false", capacity)
+        self.assertIn("input.concentrationReserveKnown=false", capacity)
+
+
+    def test_execution_and_concentration_are_deducted_as_reserves_not_capacity_limits(self):
+        budget = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8")
+        self.assertIn("input.stressedExecutionReserveMoney+", budget)
+        self.assertIn("input.concentrationReserveMoney;", budget)
+        self.assertNotIn("input.stressedExecutionReserveMoney<capacity", budget)
+        self.assertNotIn("input.concentrationReserveMoney<capacity", budget)
 
 
 if __name__ == "__main__":
