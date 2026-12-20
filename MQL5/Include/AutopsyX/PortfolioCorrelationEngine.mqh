@@ -417,6 +417,7 @@ public:
       int symbolCount=ArraySize(symbols);
       int scenarios=ArraySize(scenarioTimes);
       if(symbolCount<1 || scenarios<minimumSamples || minimumSamples<3 ||
+         symbolCount>2147483647/scenarios ||
          ArraySize(signedExposureMoney)!=symbolCount ||
          ArraySize(jointReturns)!=scenarios*symbolCount)
         {
