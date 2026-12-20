@@ -99,9 +99,12 @@ private:
       bool valuesValid=MathIsValidNumber(r.profit) && MathIsValidNumber(r.swap) &&
          MathIsValidNumber(r.commission) && MathIsValidNumber(r.fee) &&
          MathIsValidNumber(r.externalFlow);
+      bool eventValid=((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic &&
+                         IsTradeExecutionDeal(r.dealType)) ||
+                        (r.eventType==AX_CAPITAL_EXTERNAL_FLOW &&
+                         IsExternalAdjustment(r.dealType)));
       return(sequence>0 && r.dealTicket>0 && r.timeMsc>0 && valuesValid &&
-         ((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic) ||
-          (r.eventType==AX_CAPITAL_EXTERNAL_FLOW)));
+             eventValid && StringFind(r.symbol,"|")<0);
      }
 
    bool Append(const SAxCapitalLedgerRecord &r)
@@ -216,7 +219,11 @@ public:
       while(!FileIsEnding(m_handle))
         {
          string line=FileReadString(m_handle);
-         if(line=="") continue;
+         if(line=="")
+           {
+            Deinit();
+            return(false);
+           }
          long sequence=0;
          SAxCapitalLedgerRecord record;
          if(!Parse(line,sequence,record) || sequence!=previous+1 ||
