@@ -195,10 +195,17 @@ private:
       bool valuesValid=MathIsValidNumber(r.profit) && MathIsValidNumber(r.swap) &&
          MathIsValidNumber(r.commission) && MathIsValidNumber(r.fee) &&
          MathIsValidNumber(r.externalFlow);
+      // Keep strategy performance and account cash movements mutually exclusive.
+      // A checksum-valid record must not carry values from both accounting domains.
+      bool accountingFieldsValid=
+         ((r.eventType==AX_CAPITAL_TRADE && r.symbol!="" && r.externalFlow==0.0) ||
+          (r.eventType==AX_CAPITAL_EXTERNAL_FLOW && r.profit==0.0 &&
+           r.swap==0.0 && r.commission==0.0 && r.fee==0.0));
       bool eventValid=((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic &&
                          IsTradeExecutionDeal(r.dealType)) ||
                         (r.eventType==AX_CAPITAL_EXTERNAL_FLOW &&
                          IsExternalAdjustment(r.dealType)));
+      eventValid=(eventValid && accountingFieldsValid);
       return(sequence>0 && r.dealTicket>0 && r.timeMsc>0 && valuesValid &&
              eventValid && StringFind(r.symbol,"|")<0);
      }
@@ -210,10 +217,16 @@ private:
       bool valuesValid=MathIsValidNumber(r.profit) && MathIsValidNumber(r.swap) &&
          MathIsValidNumber(r.commission) && MathIsValidNumber(r.fee) &&
          MathIsValidNumber(r.externalFlow);
+      // Enforce the same accounting-domain separation before a durable write.
+      bool accountingFieldsValid=
+         ((r.eventType==AX_CAPITAL_TRADE && r.symbol!="" && r.externalFlow==0.0) ||
+          (r.eventType==AX_CAPITAL_EXTERNAL_FLOW && r.profit==0.0 &&
+           r.swap==0.0 && r.commission==0.0 && r.fee==0.0));
       bool typeValid=((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic &&
                        IsTradeExecutionDeal(r.dealType)) ||
                       (r.eventType==AX_CAPITAL_EXTERNAL_FLOW &&
                        IsExternalAdjustment(r.dealType)));
+      typeValid=(typeValid && accountingFieldsValid);
       if(!valuesValid || !typeValid || StringFind(r.symbol,"|")>=0)
         {
          m_ready=false;
