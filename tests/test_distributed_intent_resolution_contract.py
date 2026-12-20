@@ -91,6 +91,21 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertNotIn("grossCapacityMoney-snapshot.existingRiskMoney", stamp.split("if(requireCompletePolicy)", 1)[1].split("return(true);", 1)[0])
 
 
+    def test_concentration_producer_is_connected_to_survival_capture(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        self.assertIn("CaptureMonetaryConcentrationStress(", capacity)
+        self.assertIn("input.concentrationReserveMoney=worstConcentrationLossMoney;", capacity)
+        self.assertIn("input.concentrationReserveKnown=true;", capacity)
+        self.assertIn("input.concentrationReserveKnown=false;", capacity)
+        self.assertIn("concentrationSamples>=concentrationMinimumSamples", capacity)
+        self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_EXECUTION_STRESS_UNAVAILABLE", capacity)
+
+    def test_execution_stress_is_not_falsely_marked_as_known(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        self.assertIn("Execution stress stays unknown until exact final candidate volume is", capacity)
+        self.assertIn("input.stressedExecutionReserveKnown=false", capacity)
+
+
     def test_execution_and_concentration_are_deducted_as_reserves_not_capacity_limits(self):
         budget = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8")
         self.assertIn("input.stressedExecutionReserveMoney+", budget)
