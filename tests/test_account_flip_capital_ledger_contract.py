@@ -49,6 +49,19 @@ class AccountFlipCapitalLedgerContractTests(unittest.TestCase):
         self.assertIn("g_accountFlip.BindCapitalLedger(g_accountFlipCapitalLedger.RealizedNet()", main)
         self.assertIn("g_accountFlip.RefreshCapitalLedger(g_accountFlipCapitalLedger.RealizedNet()", main)
 
+    def test_progressive_growth_scales_all_existing_opportunity_routes(self):
+        main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        start = main.index("bool AxCalculateOpportunityAllocation(")
+        end = main.index("\nbool AxAdaptiveSurvivalBudgetWithinCapacity", start)
+        helper = main[start:end]
+        self.assertIn("g_accountFlip.GrowthEvidenceReady()", helper)
+        self.assertIn("g_accountFlip.RealizedGrowthNet()", helper)
+        self.assertIn("positiveGrowth/(baselineCapital+positiveGrowth)", helper)
+        self.assertIn("(1.0-allocationFraction)*growthParticipation", helper)
+        self.assertEqual(main.count("g_opportunityRiskAllocator.Calculate("), 1)
+        self.assertEqual(main.count("AxCalculateOpportunityAllocation("), 7)
+        self.assertIn("remainingNewRiskMoney*opportunityAllocationFraction", main)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
