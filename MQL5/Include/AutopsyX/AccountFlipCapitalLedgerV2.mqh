@@ -587,7 +587,7 @@ public:
          return(false);
         }
 
-      int append=FileOpen(activeName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      int append=FileOpen(activeName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
       if(append==INVALID_HANDLE ||
          !FileSeek(append,0,SEEK_END))
         {
