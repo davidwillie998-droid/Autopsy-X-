@@ -98,23 +98,22 @@ class AccountFlipV2ConsumerTests(unittest.TestCase):
         self.assertIn("record.sequence!=expectedSequence", method)
         self.assertIn("AdvanceTotals(record,strategy,external,costs)", method)
 
-    def test_v2_only_standalone_costs_survive_v1_generation_changes(self):
+    def test_v2_only_costs_are_durably_appended_to_new_generation(self):
         start = V2.index("bool CarryForwardStandaloneCosts(")
         end = V2.index("bool InitializeActiveJournal(", start)
         method = V2[start:end]
         self.assertIn("record.eventType==AX_CAPITAL_V2_STANDALONE_COST", method)
-        self.assertIn("SameDealPayload(records[existing],record)", method)
-        self.assertIn("record.sequence=(long)count+1", method)
-        self.assertIn("standaloneCosts)", method)
-        self.assertIn("return(valid)", method)
+        self.assertIn("SameDealPayload(m_activeRecords[existing],record)", method)
+        self.assertIn("pending[count]=record", method)
+        self.assertIn("AppendActiveRecord(pending[i])", method)
+        self.assertIn("if(!valid)", method)
 
-    def test_startup_carries_forward_costs_before_active_journal_initialization(self):
-        carry = MAIN.index("g_accountFlipCapitalLedgerV2.CarryForwardStandaloneCosts(")
-        initialize = MAIN.index("g_accountFlipCapitalLedgerV2.InitializeActiveJournal(", carry)
-        reconcile = MAIN.index("g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(", initialize)
-        self.assertLess(carry, initialize)
-        self.assertLess(initialize, reconcile)
-        self.assertIn("migratedStandaloneCosts", MAIN[carry:initialize])
+    def test_startup_carries_forward_costs_after_active_journal_initialization(self):
+        initialize = MAIN.index("g_accountFlipCapitalLedgerV2.InitializeActiveJournal(")
+        carry = MAIN.index("g_accountFlipCapitalLedgerV2.CarryForwardStandaloneCosts(", initialize)
+        reconcile = MAIN.index("g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(", carry)
+        self.assertLess(initialize, carry)
+        self.assertLess(carry, reconcile)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
