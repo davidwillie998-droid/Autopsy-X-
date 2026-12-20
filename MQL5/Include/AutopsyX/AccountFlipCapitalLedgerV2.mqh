@@ -346,6 +346,8 @@ public:
       double nextStrategy=0.0;
       double nextExternal=0.0;
       double standaloneCosts=0.0;
+      double legacyStrategyNet=0.0;
+      double legacyExternalFlows=0.0;
       long expectedSequence=1;
       for(int i=0;i<recordCount;i++)
         {
@@ -362,6 +364,24 @@ public:
             return(false);
            }
          if(!AdvanceTotals(record,nextStrategy,nextExternal,standaloneCosts))
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+
+         // Independently recompute V1-domain totals from the decoded legacy
+         // fields, then compare them with the V2 accounting accumulator.
+         if(record.eventType==AX_CAPITAL_V2_TRADE)
+            legacyStrategyNet+=record.profit+record.swap+record.commission+record.fee;
+         else if(record.eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
+            legacyExternalFlows+=record.externalFlow;
+         else
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         if(!MathIsValidNumber(legacyStrategyNet) ||
+            !MathIsValidNumber(legacyExternalFlows))
            {
             ArrayResize(converted,0);
             return(false);
@@ -397,8 +417,14 @@ public:
               }
            }
         }
-      strategyNet=nextStrategy;
-      externalFlows=nextExternal;
+      if(legacyStrategyNet!=nextStrategy ||
+         legacyExternalFlows!=nextExternal || standaloneCosts!=0.0)
+        {
+         ArrayResize(converted,0);
+         return(false);
+        }
+      strategyNet=legacyStrategyNet;
+      externalFlows=legacyExternalFlows;
       return(true);
      }
 
