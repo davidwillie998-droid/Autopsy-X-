@@ -7566,6 +7566,28 @@ int AxConfiguredPortfolioSymbolCount(void)
   }
 
 
+bool AxRefreshPeriodCashFlowBaselines(void)
+  {
+   if(!g_accountFlipCapitalLedger.IsReady())
+     {
+      g_risk.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      return(false);
+     }
+   datetime now=TimeCurrent(); if(now<=0) return(false);
+   MqlDateTime dt; TimeToStruct(now,dt);
+   datetime dayStart=now-(dt.hour*3600+dt.min*60+dt.sec);
+   datetime weekStart=dayStart-((dt.day_of_week+6)%7)*86400;
+   double dayFlows=0.0,weekFlows=0.0;
+   bool ready=g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayStart,dayFlows) &&
+              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekStart,weekFlows) &&
+              MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows);
+   g_risk.SetPeriodCashFlows(dayStart,dayFlows,weekStart,weekFlows,ready);
+   g_multiSymbolRiskRegistry.SetPeriodCashFlows(dayStart,dayFlows,weekStart,weekFlows,ready);
+   if(!ready) Print("FLIPDEMON CASH-FLOW NORMALIZATION unavailable; risk gates remain fail-closed.");
+   return(ready);
+  }
+
 int OnInit(void)
   {
    if(InpEnableOnnxShadowInference)
@@ -8302,6 +8324,7 @@ int OnInit(void)
         }
      }
 
+   AxRefreshPeriodCashFlowBaselines();
    g_risk.OnTickHousekeeping();
    g_multiSymbolRiskRegistry.OnTickHousekeepingAll();
    AxReconcileExistingPosition();
@@ -8926,7 +8949,9 @@ void AxProcessTick(void)
    g_spreadCost.Observe(g_md.CurrentBid(),g_md.CurrentAsk(),g_md.Point());
    // Calendar refresh is internally throttled, never queried on every tick.
    g_newsDefense.Update(false);
+   AxRefreshPeriodCashFlowBaselines();
    g_risk.OnTickHousekeeping();
+   g_multiSymbolRiskRegistry.OnTickHousekeepingAll();
    g_afe.OnTickHousekeeping();
    g_accountFlip.OnTickHousekeeping();
 
@@ -10956,6 +10981,9 @@ bool AxProcessOffChartPositionLifecycle(void)
       return(true);
 
    // Account-level shutdowns must not wait for another chart-symbol tick.
+   AxRefreshPeriodCashFlowBaselines();
+   g_risk.OnTickHousekeeping();
+   g_multiSymbolRiskRegistry.OnTickHousekeepingAll();
    // Close one exact position per timer cycle and reconcile before advancing.
    if(g_risk.IsKilled() || g_risk.DailyLossLimitBreached())
      {
