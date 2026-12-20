@@ -12811,6 +12811,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          PrintFormat("FLIPDEMON CAPITAL LEDGER ERROR: deal=%I64u could not be recorded; capital-growth evidence quarantined.",trans.deal);
         }
       else if(g_accountFlipCapitalLedger.IsReady() &&
+              g_accountFlip.GrowthEvidenceReady() &&
               !g_accountFlip.RefreshCapitalLedger(g_accountFlipCapitalLedger.RealizedNet(),
                                                    g_accountFlipCapitalLedger.ExternalFlows()))
         {
