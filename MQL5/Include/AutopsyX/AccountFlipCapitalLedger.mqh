@@ -36,6 +36,7 @@ private:
    uint m_serverHash;
    int m_handle;
    bool m_ready;
+   bool m_reconciling;
    long m_sequence;
    double m_realizedNet;
    double m_externalFlows;
@@ -139,7 +140,9 @@ private:
          m_ready=false;
          return(false);
         }
-      int existing=FindDeal(r.dealTicket);
+      // Reconciliation pre-validates the complete, unique ticket snapshot.
+      // Avoid a linear journal scan for every replayed deal.
+      int existing=(m_reconciling ? -1 : FindDeal(r.dealTicket));
       if(existing>=0)
         {
          SAxCapitalLedgerRecord old=m_records[existing];
@@ -199,6 +202,7 @@ public:
       m_serverHash=0;
       m_handle=INVALID_HANDLE;
       m_ready=false;
+      m_reconciling=false;
       m_sequence=0;
       m_realizedNet=0.0;
       m_externalFlows=0.0;
@@ -256,6 +260,7 @@ public:
         }
       m_sequence=previous;
       m_ready=true;
+      m_reconciling=false;
       return(true);
      }
 
@@ -371,21 +376,38 @@ public:
             return(false);
            }
         }
+      m_reconciling=true;
       for(int i=0;i<total;i++)
         {
          ulong ticket=tickets[i];
-         if(!HistoryDealSelect(ticket)) { m_ready=false; return(false); }
+         if(!HistoryDealSelect(ticket))
+           {
+            m_reconciling=false;
+            m_ready=false;
+            return(false);
+           }
          long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
          ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
          if(dealMagic==m_magic && IsTradeExecutionDeal(type))
            {
-            if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }
+            if(!RecordTradeDeal(ticket))
+              {
+               m_reconciling=false;
+               m_ready=false;
+               return(false);
+              }
            }
          else if(IsExternalAdjustment(type))
            {
-            if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }
+            if(!RecordExternalFlow(ticket))
+              {
+               m_reconciling=false;
+               m_ready=false;
+               return(false);
+              }
            }
         }
+      m_reconciling=false;
       return(IsReady());
      }
 
