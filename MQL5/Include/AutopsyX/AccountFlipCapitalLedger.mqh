@@ -138,7 +138,8 @@ private:
      {
       return(type==DEAL_TYPE_BALANCE || type==DEAL_TYPE_CREDIT ||
              type==DEAL_TYPE_CHARGE || type==DEAL_TYPE_BONUS ||
-             type==DEAL_TYPE_CORRECTION || type==DEAL_TYPE_INTEREST);
+             type==DEAL_TYPE_CORRECTION || type==DEAL_TYPE_INTEREST ||
+             type==DEAL_TYPE_TAX);
      }
 
 public:
@@ -216,7 +217,7 @@ public:
       ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
       long dealType=HistoryDealGetInteger(ticket,DEAL_TYPE);
       if(dealMagic!=m_magic ||
-         (dealType!=DEAL_TYPE_BUY && dealType!=DEAL_TYPE_SELL)) return(false);
+         IsExternalAdjustment(dealType)) return(false);
       SAxCapitalLedgerRecord r;
       r.dealTicket=ticket;
       r.timeMsc=HistoryDealGetInteger(ticket,DEAL_TIME_MSC);
@@ -261,15 +262,23 @@ public:
       if(!IsReady() || fromTime<0) return(false);
       datetime toTime=TimeCurrent();
       if(toTime<=fromTime || !HistorySelect(fromTime,toTime)) return(false);
+      // Snapshot ticket IDs before selecting individual deals. HistoryDealSelect
+      // changes the active selection, so do not mutate it during indexed replay.
       int total=HistoryDealsTotal();
+      ulong tickets[];
+      if(ArrayResize(tickets,total)!=total) { m_ready=false; return(false); }
       for(int i=0;i<total;i++)
         {
-         ulong ticket=HistoryDealGetTicket(i);
-         if(ticket==0) { m_ready=false; return(false); }
+         tickets[i]=HistoryDealGetTicket(i);
+         if(tickets[i]==0) { m_ready=false; return(false); }
+        }
+      for(int i=0;i<total;i++)
+        {
+         ulong ticket=tickets[i];
+         if(!HistoryDealSelect(ticket)) { m_ready=false; return(false); }
          long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
          ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
-         if(dealMagic==m_magic &&
-            (type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL))
+         if(dealMagic==m_magic && !IsExternalAdjustment(type))
            {
             if(!RecordTradeDeal(ticket)) return(false);
            }
