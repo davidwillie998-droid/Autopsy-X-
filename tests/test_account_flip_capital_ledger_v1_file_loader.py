@@ -283,6 +283,63 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("The migrated stage is immutable", V2)
         self.assertIn("New active-journal records must continue at baseSequence + 1", V2)
 
+    def test_active_journal_initialization_requires_migration_lock(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool AppendActiveRecord(", start)
+        method = V2[start:end]
+        self.assertIn("!HasMigrationLock()", method)
+        self.assertIn("BuildActiveJournalFileName", method)
+        self.assertIn("ActiveJournalHeader", method)
+
+    def test_active_journal_replays_contiguous_records_and_rejects_torn_tail(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool AppendActiveRecord(", start)
+        method = V2[start:end]
+        self.assertIn("record.sequence!=(long)ArraySize(m_activeRecords)+1", method)
+        self.assertIn("!FileIsLineEnding(inspect)", method)
+        self.assertIn("inspectPosition!=inspectSize", method)
+        self.assertNotIn("FileDelete", method)
+        self.assertNotIn("FileMove", method)
+
+    def test_active_journal_replay_rejects_duplicate_deal_tickets(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool AppendActiveRecord(", start)
+        method = V2[start:end]
+        self.assertIn("m_activeRecords[prior].dealTicket==record.dealTicket", method)
+
+    def test_active_journal_append_is_durable_before_memory_commit(self):
+        start = V2.index("bool AppendActiveRecord(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertLess(method.index("FileWriteString"), method.index("m_activeRecords[count]=record"))
+        self.assertIn("FileFlush(m_activeHandle)", method)
+        self.assertIn("written!=expected", method)
+        self.assertIn("m_activeReady=false", method)
+
+    def test_active_journal_duplicate_ticket_is_idempotent_only_for_identical_payload(self):
+        start = V2.index("bool AppendActiveRecord(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("SameDealPayload(m_activeRecords[i],candidate)", method)
+        self.assertIn("return(SameDealPayload", method)
+        self.assertIn("record.sequence=m_activeSequence+1", method)
+
+    def test_active_journal_totals_include_base_snapshot_and_replayed_tail(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("AdvanceTotals(baseRecords[i],strategy,external,costs)", method)
+        self.assertIn("AdvanceTotals(record,strategy,external,costs)", method)
+        self.assertIn("m_activeStrategyNet=strategy", method)
+        self.assertIn("m_activeExternalFlows=external", method)
+        self.assertIn("m_activeStandaloneCosts=costs", method)
+
+    def test_active_journal_handle_closes_before_migration_lock_release_on_destruction(self):
+        start = V2.index("~CAccountFlipCapitalLedgerV2(void)")
+        end = V2.index("bool Configure(", start)
+        method = V2[start:end]
+        self.assertLess(method.index("CloseActiveJournal()"), method.index("ReleaseMigrationLock()"))
+
     def test_v1_journal_path_accessor_is_read_only(self):
         self.assertIn("string JournalFileName(void) const { return(m_fileName); }", V1)
 
