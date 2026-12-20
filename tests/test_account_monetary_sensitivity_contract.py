@@ -37,13 +37,25 @@ class AccountMonetarySensitivityContract(unittest.TestCase):
         self.assertIn("MathExp(shock)", self.source)
 
 
-    def test_joint_concentration_capture_requires_zero_unresolved_reservations(self):
+    def test_joint_concentration_capture_requires_explicit_reservation_attribution_and_broker_reconciliation(self):
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        coordinator = (ROOT / "MQL5/Include/AutopsyX/DistributedRiskCoordinator.mqh").read_text(encoding="utf-8")
         self.assertIn("CaptureMonetaryConcentrationStress(", capacity)
-        self.assertIn("MONETARY_CONCENTRATION_UNRESOLVED_RESERVATIONS_REQUIRE_EXACT_SYMBOL_ATTRIBUTION", capacity)
+        self.assertIn("ReservationAttributionSnapshot(", capacity)
+        self.assertIn("MONETARY_CONCENTRATION_UNATTRIBUTED_RESERVATIONS_BLOCK_CAPTURE", capacity)
+        self.assertIn("MONETARY_CONCENTRATION_ATTRIBUTED_RESERVATIONS_STILL_REQUIRE_BROKER_INTENT_RECONCILIATION", capacity)
         self.assertIn("BuildJointReturns(", capacity)
         self.assertIn("EvaluateMonetaryJointLosses(", capacity)
         self.assertIn("MONETARY_CONCENTRATION_EXPOSURE_CHANGED_DURING_SCENARIO_BUILD", capacity)
+        self.assertIn('Post("/risk/reservations",body,response,error)', coordinator)
+        self.assertIn('"unattributedReservationCount"', coordinator)
+        self.assertIn('"allReservationsAttributed"', coordinator)
+
+    def test_execution_stress_requires_detail_endpoint_and_does_not_assume_attribution_is_fill(self):
+        expert = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        self.assertIn("ReservationAttributionSnapshot(", expert)
+        self.assertIn("PORTFOLIO_EXECUTION_STRESS_UNATTRIBUTED_RESERVATIONS", expert)
+        self.assertIn("PORTFOLIO_EXECUTION_STRESS_ATTRIBUTED_RESERVATIONS_REQUIRE_BROKER_INTENT_RECONCILIATION", expert)
 
     def test_historical_stress_is_not_assigned_as_budget_capacity(self):
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
