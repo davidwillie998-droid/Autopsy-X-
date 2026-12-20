@@ -311,10 +311,12 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         start = V2.index("bool InitializeActiveJournal(")
         end = V2.index("bool IsActiveJournalReady(", start)
         method = V2[start:end]
-        self.assertIn('expectedHeader+"\\\\r\\\\n"', method)
-        self.assertIn('serialized+"\\\\r\\\\n"', method)
-        self.assertNotIn('expectedHeader+"\\\\\\\\r\\\\\\\\n"', method)
-        self.assertNotIn('serialized+"\\\\\\\\r\\\\\\\\n"', method)
+        slash = chr(92)
+        self.assertIn('expectedHeader+"' + slash + 'r' + slash + 'n"', method)
+        self.assertIn('serialized+"' + slash + 'r' + slash + 'n"', method)
+        double_slash = slash * 2
+        self.assertNotIn('expectedHeader+"' + double_slash + 'r' + double_slash + 'n"', method)
+        self.assertNotIn('serialized+"' + double_slash + 'r' + double_slash + 'n"', method)
 
     def test_active_journal_append_is_durable_before_memory_commit(self):
         start = V2.index("bool AppendActiveRecord(")
