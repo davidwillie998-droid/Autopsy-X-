@@ -240,10 +240,11 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("ReconcileActiveHistory(0)", block)
         self.assertIn("ReleaseMigrationLock()", block)
         self.assertIn("g_accountFlipCapitalLedgerV2ShadowReady=true", block)
-        self.assertIn("V1 remains authoritative", block)
+        self.assertIn("accounting_consumer=%s", block)
+        self.assertIn("MigrateCapitalLedgerBaseline", block)
 
     def test_ea_v2_shadow_observes_deals_after_v1_append_under_shared_mutex(self):
-        start = EA.index("V1 has appended and released the shared mutex")
+        start = EA.index("V1 records the broker event first for rollback compatibility")
         end = EA.index("symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL)", start)
         block = EA[start:end]
         self.assertIn("g_accountFlipCapitalLedgerV2.AcquireMigrationLock()", block)
@@ -259,14 +260,17 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
                         block.index("g_accountFlipCapitalLedger.Deinit()"))
         self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
 
-    def test_ea_startup_preflight_keeps_v1_as_active_authority(self):
+    def test_ea_startup_moves_growth_consumers_to_verified_v2_domain(self):
         start = EA.index("V2 shadow startup")
         end = EA.index("g_vwap.Configure", start)
         block = EA[start:end]
-        self.assertIn("V1 remains active", block)
+        self.assertIn("accounting_consumer=%s", block)
+        self.assertIn("MigrateCapitalLedgerBaseline", block)
         self.assertIn("g_accountFlipCapitalLedger.JournalFileName()", block)
         self.assertIn("g_accountFlipCapitalLedgerV2.VerifyCurrentV1MigrationReadOnly", block)
         self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
+        self.assertIn("MigrateCapitalLedgerBaseline", block)
+        self.assertIn("V2 cost attribution or baseline migration unavailable", block)
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Init(", block)
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Activate(", block)
 
