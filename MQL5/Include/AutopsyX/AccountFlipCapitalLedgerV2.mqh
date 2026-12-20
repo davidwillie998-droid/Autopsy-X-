@@ -479,39 +479,45 @@ public:
 
             if(record.eventType==AX_CAPITAL_V2_STANDALONE_COST)
               {
-               int existing=-1;
+               int existingActive=-1;
                for(int i=0;i<ArraySize(m_activeRecords);i++)
                   if(m_activeRecords[i].dealTicket==record.dealTicket)
                     {
-                     existing=i;
+                     existingActive=i;
                      break;
                     }
-               for(int i=0;i<ArraySize(pending) && existing<0;i++)
-                  if(pending[i].dealTicket==record.dealTicket)
-                    {
-                     if(!SameDealPayload(pending[i],record))
-                        fileValid=false;
-                     existing=i;
-                     break;
-                    }
-               if(!fileValid)
-                  break;
-               if(existing>=0)
+               if(existingActive>=0)
                  {
-                  if(existing<ArraySize(m_activeRecords) &&
-                     !SameDealPayload(m_activeRecords[existing],record))
+                  if(!SameDealPayload(m_activeRecords[existingActive],record))
                      fileValid=false;
                  }
                else
                  {
-                  int count=ArraySize(pending);
-                  if(ArrayResize(pending,count+1)!=count+1)
+                  int existingPending=-1;
+                  for(int i=0;i<ArraySize(pending);i++)
+                     if(pending[i].dealTicket==record.dealTicket)
+                       {
+                        existingPending=i;
+                        break;
+                       }
+                  if(existingPending>=0)
                     {
-                     fileValid=false;
-                     break;
+                     if(!SameDealPayload(pending[existingPending],record))
+                        fileValid=false;
                     }
-                  pending[count]=record;
+                  else
+                    {
+                     int count=ArraySize(pending);
+                     if(ArrayResize(pending,count+1)!=count+1)
+                       {
+                        fileValid=false;
+                        break;
+                       }
+                     pending[count]=record;
+                    }
                  }
+               if(!fileValid)
+                  break;
               }
             if(expectedSequence==9223372036854775807)
                fileValid=false;
