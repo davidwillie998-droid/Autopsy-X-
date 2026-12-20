@@ -142,7 +142,7 @@ public:
 
       if(r.eventType==AX_CAPITAL_V2_TRADE)
          return(r.magic==m_magic && IsTradeDeal(r.dealType) &&
-                r.externalFlow==0.0);
+                r.symbol!="" && r.externalFlow==0.0);
       if(r.eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
          return(IsExternalAdjustment(r.dealType) && r.profit==0.0 &&
                 r.swap==0.0 && r.commission==0.0 && r.fee==0.0 &&
