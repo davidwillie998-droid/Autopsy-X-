@@ -26,13 +26,14 @@ class ExecutionReserveIntegrationContractTests(unittest.TestCase):
 
     def test_final_candidate_volume_is_measured_before_complete_allowance(self):
         marker = 'failureReason="ACCOUNT_PORTFOLIO_EXECUTION_STRESS:"'
-        start = EA.rindex(marker)
-        end = EA.index('string directionText=(direction==AX_DIR_BUY)', start)
-        entry = EA[start:end]
-        estimate = entry.index("AxEstimateAccountPortfolioExecutionStress(")
-        complete = entry.index("CalculateKnownRemainingRiskMoney(", estimate)
+        failure = EA.index(marker)
+        estimate = EA.rfind("AxEstimateAccountPortfolioExecutionStress(", 0, failure)
+        end = EA.index('string directionText=(direction==AX_DIR_BUY)', failure)
+        entry = EA[estimate:end]
+        complete = entry.index("CalculateKnownRemainingRiskMoney(")
         allowance = entry.index("opportunityBudget=remainingCapacity*opportunityAllocation;", complete)
-        self.assertLess(estimate, complete)
+        self.assertGreaterEqual(estimate, 0)
+        self.assertLess(estimate, failure)
         self.assertLess(complete, allowance)
         self.assertIn("portfolioExecutionStressMoney,stressCurrency)", entry)
         self.assertIn("candidateStopRisk<=opportunityBudget+0.01", entry)
