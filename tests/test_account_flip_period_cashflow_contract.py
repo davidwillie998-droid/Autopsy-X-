@@ -87,5 +87,48 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("netFlows=0.0;", self.source)
 
 
+    def test_startup_replays_full_available_broker_history_before_growth_binding(self):
+        main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        init = main.index("g_accountFlipCapitalLedger.Init(InpMagicNumber)")
+        replay = main.index("g_accountFlipCapitalLedger.ReconcileHistory(0)", init)
+        bind = main.index("g_accountFlip.BindCapitalLedger(", replay)
+        self.assertLess(init, replay)
+        self.assertLess(replay, bind)
+
+    def test_reconciliation_snapshots_all_tickets_before_individual_selection(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        snapshot = replay.index("for(int i=0;i<total;i++)")
+        selection = replay.index("if(!HistoryDealSelect(ticket))")
+        self.assertLess(snapshot, selection)
+        self.assertIn("tickets[i]=HistoryDealGetTicket(i);", replay)
+        self.assertIn("if(tickets[i]==0)", replay)
+
+    def test_reconciliation_covers_history_from_epoch_to_current_server_time(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        self.assertIn("datetime toTime=TimeCurrent();", replay)
+        self.assertIn("HistorySelect(fromTime,toTime)", replay)
+        main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        self.assertIn("g_accountFlipCapitalLedger.ReconcileHistory(0)", main)
+
+    def test_live_deal_callback_uses_same_idempotent_ledger_observer(self):
+        main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        callback = main.index("g_accountFlipCapitalLedger.ObserveBrokerDeal(trans.deal)")
+        self.assertIn("TRADE_TRANSACTION_DEAL_ADD", main[max(0, callback-900):callback])
+        self.assertIn("g_accountFlipCapitalLedger.IsReady()", main[callback:callback+1200])
+
+    def test_reconciliation_never_restores_readiness_after_a_replay_error(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        self.assertIn("if(!HistoryDealSelect(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertIn("if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertIn("if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertTrue(replay.rstrip().endswith("return(IsReady());\n     }"))
+
+
 if __name__ == "__main__":
     unittest.main()
