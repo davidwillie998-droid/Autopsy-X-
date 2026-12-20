@@ -30,8 +30,9 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool WriteLegacyV2StageExclusive(", start)
         loader = V2[start:end]
-        self.assertIn("initialSize=FileGetInteger(handle,FILE_SIZE)", loader)
-        self.assertIn("initialModify=FileGetInteger(handle,FILE_MODIFY_DATE)", loader)
+        self.assertIn("long initialSize=0,initialModify=0", loader)
+        self.assertIn("CalculateRawFileFingerprint(fileName,initialHashA,initialHashB", loader)
+        self.assertIn("initialModify", loader)
         self.assertIn("finalPosition=FileTell(handle)", loader)
         self.assertIn("finalSize!=initialSize", loader)
         self.assertIn("finalModify!=initialModify", loader)
