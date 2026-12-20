@@ -176,9 +176,9 @@ public:
    bool IsReady(void) const { return(m_ready); }
    string InstanceId(void) const { return(m_instanceId); }
 
-   bool Reconcile(const SAxAccountRiskSnapshot &snapshot,bool &withinCap,string &error)
+   bool Reconcile(const SAxAccountRiskSnapshot &snapshot,bool &snapshotAccepted,string &error)
      {
-      withinCap=false;
+      snapshotAccepted=false;
       string body,response;
       if(!SnapshotBody(snapshot,body,error)) return(false);
       if(!Post("/risk/reconcile",body,response,error)) return(false);
@@ -187,8 +187,8 @@ public:
          error="DISTRIBUTED_RISK_RECONCILE_REJECTED "+response;
          return(false);
         }
-      withinCap=JsonTrue(response,"withinCap");
-      return(true);
+      snapshotAccepted=JsonTrue(response,"ok");
+      return(snapshotAccepted);
      }
 
    bool Reserve(const SAxAccountRiskDecision &decision,
@@ -199,7 +199,7 @@ public:
       string snapshotBody,response;
       if(!SnapshotBody(snapshot,snapshotBody,error)) return(false);
       if(!Post("/risk/reconcile",snapshotBody,response,error)) return(false);
-      if(!JsonTrue(response,"ok") || !JsonTrue(response,"withinCap"))
+      if(!JsonTrue(response,"ok"))
         {
          error="DISTRIBUTED_RISK_PRE_RESERVATION_RECONCILE_REJECTED "+response;
          return(false);
@@ -241,9 +241,9 @@ public:
      }
 
    bool Settle(const string reservationId,const string instanceId,
-               const SAxAccountRiskSnapshot &snapshot,bool &withinCap,string &error)
+               const SAxAccountRiskSnapshot &snapshot,bool &snapshotAccepted,string &error)
      {
-      withinCap=false;
+      snapshotAccepted=false;
       string snapshotBody,response;
       if(!SnapshotBody(snapshot,snapshotBody,error)) return(false);
       string body=StringSubstr(snapshotBody,0,StringLen(snapshotBody)-1)+","+
@@ -255,7 +255,7 @@ public:
          error="DISTRIBUTED_RISK_SETTLEMENT_REJECTED "+response;
          return(false);
         }
-      withinCap=JsonTrue(response,"withinCap");
+      snapshotAccepted=true;
       return(true);
      }
   };

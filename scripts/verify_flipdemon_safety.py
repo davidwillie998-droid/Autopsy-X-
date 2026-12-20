@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 RISK = ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh"
 EXEC = ROOT / "MQL5/Include/AutopsyX/ExecutionEngine.mqh"
+EXIT = ROOT / "MQL5/Include/AutopsyX/ExitEngine.mqh"
+DEFS = ROOT / "MQL5/Include/AutopsyX/Defs.mqh"
 INTENT = ROOT / "MQL5/Include/AutopsyX/CampaignIntentJournal.mqh"
 HISTORY_RECONCILER = ROOT / "MQL5/Include/AutopsyX/CampaignHistoryReconciler.mqh"
 RECOVERY = ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh"
@@ -24,12 +26,14 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
     print(f"PASS: {message}")
 
-for path in (EA, RISK, EXEC, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
+for path in (EA, RISK, EXEC, EXIT, DEFS, INTENT, HISTORY_RECONCILER, RECOVERY, DISTRIBUTED, README):
     require(path.is_file(), f"required source exists: {path.relative_to(ROOT)}")
 
 ea = EA.read_text(encoding="utf-8")
 risk = RISK.read_text(encoding="utf-8")
 execution = EXEC.read_text(encoding="utf-8")
+exit_engine = EXIT.read_text(encoding="utf-8")
+defs = DEFS.read_text(encoding="utf-8")
 history_reconciler = HISTORY_RECONCILER.read_text(encoding="utf-8")
 intent_journal = INTENT.read_text(encoding="utf-8")
 recovery = RECOVERY.read_text(encoding="utf-8")
@@ -66,19 +70,17 @@ require("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in ea and "return(INIT_FAILED)" in 
 require("bool AxHasForeignPositionOnSymbol(string &reasonOut)" in ea
         and "if(AxHasForeignPositionOnSymbol(gateReason))" in ea,
         "entries refuse to trade against a foreign position on the same netting symbol")
-require("void AxCountAccountExposure(int &positionsOut,double &grossLotsOut)" in ea,
-        "account-wide open positions and gross lots are measured")
-require("PreTradeAllowed(accountOpenPositions,accountExposureLots" in ea
-        and not re.search(r"PreTradeAllowed\(\s*0\s*,\s*0\.0", ea),
-        "account-wide counts reach the hard pre-trade risk gate")
-require(bool(re.search(r"remainingExposureLots\s*=\s*InpMaxExposureLots\s*-\s*accountExposureLots", ea)),
-        "new order size is capped to remaining account-wide gross-lot allowance")
-require("remainingExposureLots<g_md.VolumeMin()" in ea and "lots=0.0" in ea,
-        "under-minimum remaining exposure fails closed")
-require("projectedRiskPct > g_risk.RiskPercent()+0.0001" in ea,
-        "broker minimum volume cannot silently exceed configured trade-risk budget")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,2.0)" in risk,
-        "risk engine hard-clamps risk per trade to 2 percent")
+require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
+        "no EA-imposed position-count ceiling remains")
+require("remainingExposureLots" not in ea and "InpMaxExposureLots-accountExposureLots" not in ea,
+        "no fixed EA-imposed gross-lot exposure ceiling remains")
+require("projectedRiskPct > g_risk.RiskPercent()+0.0001" not in ea
+        and "projectedRisk>riskAmount+0.01" in risk,
+        "sizing authority validates broker-normalized stop loss once inside RiskEngine, with no duplicate EA percentage veto")
+require("m_riskPercent               = (MathIsValidNumber(riskPercent) && riskPercent>0.0) ? riskPercent : 0.0;" in risk
+        and "AxClampD(riskPercent,0.05,2.0)" not in risk,
+        "risk engine has no fixed 2 percent per-entry clamp")
 
 market_data_path = ROOT / "MQL5/Include/AutopsyX/MarketData.mqh"
 require(market_data_path.is_file(), "market data volume normalization source exists")
@@ -95,11 +97,16 @@ require("DailyLossLimitBreached()" in risk and "WeeklyLossLimitBreached()" in ri
         "daily and weekly loss locks are checked in the risk engine")
 require("ConfirmPosition(symbol,dir,lots,ticketOut,fillPriceOut,actualLotsOut)" in execution,
         "market entries require broker position confirmation")
-require("retcode!=TRADE_RETCODE_DONE" in execution,
-        "stop modifications require an accepted server retcode")
-require("g_posState.modifyFailCount>=InpMaxModifyFailures" in ea
-        and "AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY)" in ea,
-        "repeated stop-management failures trigger a defensive exit")
+require("ModifyStops(" not in execution and "PositionModify(" not in execution,
+        "automatic stop-modification execution authority is deleted")
+require("g_exit.CheckBreakEven(" not in ea
+        and "g_exit.CheckTrailing(" not in ea
+        and "g_exit.CheckPartialTakeProfit(" not in ea
+        and "AxExecutePartialClose(" not in ea
+        and "AxRecordPartialClose(" not in ea
+        and "g_exec.ClosePartial(" not in execution
+        and "g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
+        "automatic partial close, break-even and trailing-stop execution are disabled")
 require("not a martingale" in readme.lower() and "never averages down" in readme.lower(),
         "documentation explicitly prohibits martingale and averaging down")
 
@@ -119,10 +126,11 @@ require("previous registry retained" in recovery
 require("written!=expected" in recovery
         and "short registry write" in recovery,
         "short writes are detected before the staged registry can replace the active file")
-require("SAxOpenSetupRecord snapshot[AX_RECOVERY_MAX_ENTRIES];" in recovery
+require("SAxOpenSetupRecord snapshot[];" in recovery
+        and "ArrayResize(snapshot,previousCount)" in recovery
         and "original registry restored in memory" in recovery
         and "staleRemovedOut=0;" in recovery,
-        "failed stale-record cleanup restores the prior in-memory registry snapshot")
+        "failed stale-record cleanup restores the dynamically sized prior registry snapshot")
 
 require("metadata does not match broker state" in recovery
         and "liveMagic==magic" in recovery
@@ -131,9 +139,10 @@ require("metadata does not match broker state" in recovery
 require("A fresh successful reconciliation is required to clear that safety latch." in ea
         and "else if(g_recoveryInitialized)" not in ea,
         "trade-exit callbacks cannot accidentally clear a startup recovery block")
-require("registry exceeds capacity" in recovery
+require("SAxOpenSetupRecord m_records[];" in recovery
+        and "ArrayResize(m_records,m_count+1)" in recovery
         and "duplicate ticket" in recovery,
-        "restart recovery rejects overflow and duplicate position tickets")
+        "restart recovery uses dynamically sized storage and rejects duplicate position tickets")
 require("bool               RecordOpenSetup(" in recovery
         and "if(RewriteFile()) return(true);" in recovery
         and "m_count=previousCount;" in recovery,
@@ -161,21 +170,19 @@ require("g_restartRecovery.RemoveOpenSetup(g_posState.ticket)" in ea
 require("Existing positions will still be managed; new entries are blocked." in ea,
         "recovery failure preserves existing-position management while blocking new entries")
 
-partial_start = ea.index("void AxExecutePartialClose(")
-partial_end = ea.index("void AxInitPositionState(", partial_start)
-partial = ea[partial_start:partial_end]
-require(partial_start >= 0 and partial_end > partial_start,
-        "partial-close execution and retry functions are present")
-require("partial close confirmed but deal history is not ready; accounting deferred." in partial
-        and "AxRecordPartialClose(volumeToClose,pClosePrice,pGross,pComm,pSwap,pTime,pLastTicket)" not in partial,
-        "partial-close history misses defer accounting instead of recording fabricated zero-PnL results")
-require("if(g_partialClosePending)" in partial
-        and "refusing another scale-out" in partial,
-        "a pending partial close blocks duplicate scale-out requests")
-require("g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in partial,
-        "partial-close accounting reconciles against actual broker remaining volume")
-require("AxRetryPendingPartialClose();" in ea,
-        "pending partial-close accounting is retried from the tick lifecycle")
+require("InpMaxOpenPositions" not in ea and "InpMaxPositionsPerSymbol" not in ea
+        and "m_maxOpenPositions" not in risk and "m_maxPositionsPerSymbol" not in risk,
+        "no EA-imposed open-position count cap remains")
+require("InpMaxHoldSeconds" not in ea and "InpMaxHoldExtensionMultiplier" not in ea
+        and "InpProjectedHoldSecondsForCost" in ea
+        and "AX_EXIT_MAX_HOLD_TIME" not in defs
+        and "AX_EXIT_BREAKEVEN_STOP" not in defs and "AX_EXIT_TRAIL_STOP" not in defs,
+        "no unconditional or timed maximum-hold exit remains; projected hold is cost-model only")
+require("InpBreakEvenTriggerPoints" not in ea and "InpTrailStartPoints" not in ea
+        and "InpEnablePartialTP" not in ea and "CheckBreakEven(" not in exit_engine
+        and "CheckTrailing(" not in exit_engine and "CheckPartialTakeProfit(" not in exit_engine
+        and "ClosePartial(" not in execution,
+        "legacy break-even, trailing-stop and partial-close code is deleted")
 
 require("HistorySelectByPosition((long)positionId)" in ea
         and "HistorySelectByPosition((long)posTicket)" not in ea,
@@ -195,22 +202,28 @@ require("rec.dealIdOut=lastDealTicket;" in ea and "rec.positionIdentifier = g_po
 require("struct SAxRiskSizingDecision" in risk
         and "rejectionReason" in risk and "projectedRiskPercent" in risk,
         "risk engine exposes an auditable sizing decision and explicit rejection reason")
-require("OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
-        and "OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk,
+require("OrderCalcProfit(orderType,symbol,1.0,entryPrice,stopPrice,oneLotProfit)" in risk
+        and "OrderCalcProfit(orderType,symbol,lots,entryPrice,stopPrice,sizedProfit)" in risk
+        and "CalculateLotSize(const string symbol" in risk,
         "one-lot and normalized-volume stop risk use broker-aware profit calculations")
-require("CalculateLotSize(g_md,intendedPrice,slPrice,dir,sizingDecision)" in ea
-        and "sizingDecision.rejectionReason" in ea,
-        "EA logs the risk engine sizing decision at the entry evaluation point")
-require("m_riskPercent               = AxClampD(riskPercent,0.05,2.0)" in risk,
-        "decision-record integration retains the absolute per-entry risk clamp")
+require("CalculateLotSize(_Symbol,g_md,intendedPrice,slPrice,dir," in ea
+        and "opportunityMultiplier,sizingDecision)" in ea
+        and "sizingDecision.opportunityMultiplier" in ea
+        and "sizingDecision.effectiveRiskPercent" in ea
+        and "riskAmount=equity*(effectiveRiskPercent/100.0)" in risk,
+        "live lot sizing scales the baseline from opportunity strength through the single RiskEngine authority")
+require("riskPercent>0.0" in risk and "AxClampD(riskPercent,0.05,2.0)" not in risk,
+        "decision-record integration accepts a validated variable per-entry risk input without a fixed ceiling")
 
 
 # Account-wide monetary risk calculator: this is a source guard, not an MQL5 compile.
 ACCOUNT_RISK = ROOT / "MQL5/Include/AutopsyX/AccountRiskCalculator.mqh"
 require(ACCOUNT_RISK.is_file(), "dedicated account-wide risk calculator exists")
 account_risk = ACCOUNT_RISK.read_text(encoding="utf-8")
-require("#define AX_ACCOUNT_RISK_HARD_CAP_PCT 2.0" in account_risk,
-        "account-wide monetary risk has an immutable 2 percent hard ceiling")
+require("AX_ACCOUNT_RISK_HARD_CAP_PCT" not in account_risk
+        and "hardRiskBudgetMoney" not in account_risk
+        and "remainingRiskBudgetMoney" not in account_risk,
+        "account-wide exposure is observed without a fixed percentage budget field")
 require("PositionsTotal()" in account_risk and "PositionGetTicket(i)" in account_risk
         and "POSITION_SL" in account_risk and "POSITION_PRICE_OPEN" in account_risk,
         "all broker-confirmed open positions and protective stops are enumerated")
@@ -225,16 +238,20 @@ require("UNPROTECTED_POSITION" in account_risk and "UNPROTECTED_PENDING_ORDER" i
 require("AMBIGUOUS_NETTING_DUPLICATE_SYMBOL" in account_risk
         and "ACCOUNT_MARGIN_MODE_RETAIL_HEDGING" in account_risk,
         "netting and hedging exposure reconciliation paths are distinguished")
-require("PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP" in account_risk
-        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" in account_risk,
-        "proposed order must pass both aggregate and configured per-entry monetary limits")
+require("PROPOSED_ORDER_EXCEEDS_ACCOUNT_WIDE_2_PERCENT_CAP" not in account_risk
+        and "AX_ACCOUNT_RISK_HARD_CAP_PCT" not in account_risk
+        and "perEntryRiskPercent" not in account_risk
+        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
+        "account exposure is observed without fixed per-entry or aggregate percentage vetoes")
 require("RISK_AUDIT_PERSISTENCE_FAILED" in account_risk
         and "WriteAudit(decision)" in account_risk,
         "new entries fail closed when the auditable decision row cannot be persisted")
 require("#include <AutopsyX/AccountRiskCalculator.mqh>" in ea
         and "CAccountRiskCalculator g_accountRisk;" in ea,
         "account risk calculator is included and instantiated by the EA")
-require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts,g_risk.RiskPercent()" in ea,
+require("g_accountRisk.Evaluate(_Symbol,dir,lots,slPrice,deviationPts," in ea
+        and "perEntryRiskPercent" not in account_risk
+        and "PROPOSED_ORDER_EXCEEDS_PER_ENTRY_RISK_LIMIT" not in account_risk,
         "final broker exposure is re-scanned immediately before market order submission with execution deviation")
 require("maxAdverseSlippagePoints*point" in account_risk
         and "tick.ask+slippageBuffer" in account_risk
@@ -245,11 +262,11 @@ require("adverseSlippagePoints" in account_risk and "worstCaseEntryPrice" in acc
         "risk audit persists the slippage allowance and worst-case entry used for approval")
 
 require("g_accountRisk.Scan(postFillRisk)" in ea
-        and "postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01" in ea,
-        "broker-confirmed post-fill exposure is rescanned and checked against the immutable account cap")
+        and "postFillRisk.existingRiskMoney>postFillRisk.hardRiskBudgetMoney+0.01" not in ea,
+        "broker-confirmed post-fill exposure is rescanned without a fixed account percentage comparison")
 require("g_accountRiskIntegrityLock=true" in ea
         and "AxCloseAndRecord(AX_EXIT_EXECUTION_QUALITY)" in ea,
-        "unknown or over-cap post-fill exposure locks new entries and triggers a defensive close attempt")
+        "unknown or unreconciled post-fill broker exposure locks new entries and triggers a defensive close attempt")
 require("g_accountRiskIntegrityLock" in ea and "cleared after a clean broker exposure rescan" in ea,
         "post-fill risk lock clears only after a clean broker-confirmed rescan")
 
@@ -257,8 +274,8 @@ require("g_accountRiskReconciliationPending=true" in ea
         and "if(g_accountRiskReconciliationPending)" in ea,
         "every broker transaction dirties the account-wide exposure snapshot for tick-time reconciliation")
 require("g_accountRisk.Scan(transactionRisk)" in ea
-        and "transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01" in ea,
-        "partial fills, pending-order changes and netting updates are reconciled from broker-confirmed account state")
+        and "transactionRisk.existingRiskMoney>transactionRisk.hardRiskBudgetMoney+0.01" not in ea,
+        "partial fills, pending-order changes and netting updates are reconciled without a fixed aggregate cap")
 
 require("PositionRisk(const ulong ticket" in account_risk
         and "PositionGetDouble(POSITION_VOLUME)" in account_risk
@@ -268,11 +285,10 @@ require("PositionRisk(const ulong ticket" in account_risk
 require("POSITION_STOP_CROSSED_OR_INVALID" in account_risk
         and "stop>=tick.bid" in account_risk and "stop<=tick.ask" in account_risk,
         "removed, crossed or invalid live stops make account exposure unknown and block new entries")
-require("g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" in ea
-        and "g_accountRiskReconciliationPending=true" in ea,
-        "stop modification requests trigger broker-state reconciliation rather than trusting requested stop values")
-require("double actualClosed=g_posState.lots-PositionGetDouble(POSITION_VOLUME)" in ea,
-        "partial-close accounting reads broker-confirmed remaining position volume")
+require("g_exec.ModifyStops(_Symbol,newSl,g_posState.initialTpPrice,modErr)" not in ea,
+        "live campaign management does not move stops through break-even or trailing logic")
+require("ClosePartial(" not in execution and "AxExecutePartialClose(" not in ea,
+        "no scale-out or partial-close execution path remains")
 
 require("class CAccountRiskCoordinator" in account_risk
         and "GlobalVariableTemp(m_lockName)" in account_risk
@@ -291,12 +307,15 @@ require('#include <AutopsyX/DistributedRiskCoordinator.mqh>' in ea
 require("WebRequest(" in distributed and "x-risk-coordinator-key:" in distributed
         and 'StringFind(m_baseUrl,"https://")!=0' in distributed,
         "distributed adapter uses authenticated HTTPS WebRequest and rejects non-HTTPS endpoints")
+require("bool Settle(" in distributed and "snapshotAccepted=true;" in distributed
+        and "withinCap" not in distributed,
+        "post-fill settlement confirms broker reconciliation without a fixed percentage-cap response")
 require("TERMINAL_DATA_PATH" in distributed and "BuildInstanceId" in distributed
         and "g_distributedRiskCoordinator.InstanceId()" in ea,
         "reservation ownership and idempotency are scoped to a terminal-specific instance identity")
 require("InpExecutionMode==AX_EXEC_LIVE" in ea
         and "g_distributedRiskCoordinator.Init" in ea
-        and "startupRisk" in ea and "startupWithinCap" in ea,
+        and "startupRisk" in ea and "startupSnapshotAccepted" in ea,
         "LIVE mode requires coordinator credentials and a clean startup broker reconciliation")
 require(ea.index("g_accountRiskCoordinator.TryAcquire()") < ea.index("g_accountRisk.Evaluate")
         and ea.index("g_accountRisk.Evaluate") < ea.index("g_distributedRiskCoordinator.Reserve")

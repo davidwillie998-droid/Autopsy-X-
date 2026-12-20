@@ -80,7 +80,7 @@ The journal must not use a fixed campaign-entry ceiling. Any bounded in-memory c
 ### Hedging
 
 - Every broker ticket is a separate open-risk and management object.
-- Each ticket needs individual stop, partial-close, trailing, retry, close, and restart recovery state.
+- Each ticket needs individual protective-stop, retry, full-close and restart-recovery state.
 - Keep hedging-account rejection in place until that complete lifecycle and its tests exist. A journal alone does not make hedging safe.
 
 ## Recovery states
@@ -109,7 +109,7 @@ Do not clear an orphan or unknown record merely because it is inconvenient. Reso
 10. A checksum failure, malformed row, truncated final row, account mismatch, or duplicate conflicting deal blocks recovery.
 11. A history-cache miss enters `PENDING_HISTORY`, not a fabricated zero-volume or zero-PnL record.
 12. Restart replay with overlapping history is idempotent and does not double count costs or fills.
-13. Account-wide stop-risk continues to use broker positions and pending-order remainder, with the 2% hard ceiling unchanged.
+13. Account-wide stop-risk continues to observe broker positions and pending-order remainder. It is reported and reconciled without a fixed percentage ceiling.
 14. Full Margin permission is recovered from durable state, not inferred solely from a broker comment.
 
 ## Integration order
@@ -118,12 +118,12 @@ Do not clear an orphan or unknown record merely because it is inconvenient. Reso
 2. Add a broker-history replay/reconciliation component and reference tests.
 3. Connect the journal to the existing `OnTradeTransaction` path and startup recovery.
 4. Make campaign state recoverable before enabling any additional entry.
-5. Replace single-position runtime management only after ticket/deal attribution, close/partial-close handling, and restart recovery are complete.
+5. Replace single-position runtime management only after ticket/deal attribution, whole-position close handling, and restart recovery are complete.
 6. Keep `ANALYSIS_ONLY` as the default. No increase to position caps, no hedging enablement, and no live activation until MetaEditor compilation and MT5 Strategy Tester evidence are recorded.
 
 ## Non-negotiable risk controls
 
-- The account-wide stop-risk ceiling remains 2%.
+- No universal 2% per-entry or account-wide stop-risk ceiling is imposed.
 - No averaging down, martingale, forced minimum-lot promotion, or stop widening.
 - Additions require positive campaign net PnL after known costs, a fresh continuation signal, intact structure, resumed momentum, and protection on every managed leg.
 - Unknown or unreconciled exposure blocks new entries and additions.
@@ -214,7 +214,7 @@ No mapping is inferred from symbol, direction, order comment, or approximate tim
 
 A definitive rejected send is recorded as `REJECT`. A timeout, connection failure, missing server retcode, or other ambiguous outcome leaves the intent in `PREPARED`. Any unresolved prepared intent blocks subsequent entries, including after restart. This deliberately favours a manual reconciliation requirement over risking a duplicate order after a crash or uncertain broker response. A prepared intent is not automatically discarded merely because no fill is visible at startup.
 
-A bound intent records broker order identity, not proof that every requested unit filled. Actual filled volume and economics continue to come only from broker deal history. The ledger does not change the 2% aggregate account risk ceiling, does not enable pyramiding, and does not alter the `ANALYSIS_ONLY` default.
+A bound intent records broker order identity, not proof that every requested unit filled. Actual filled volume and economics continue to come only from broker deal history. The ledger does not impose a fixed aggregate account-risk percentage ceiling, does not enable pyramiding, and does not alter the `ANALYSIS_ONLY` default.
 
 Python acceptance tests model prepare-before-submit, failed persistence, broker-ticket binding, idempotent binding, terminal rejection, and restart blocking for unresolved intents. They are reference tests only. MetaEditor compilation, MT5 Strategy Tester validation, partial-fill broker testing, and crash-injection tests remain outstanding.
 
