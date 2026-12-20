@@ -41,6 +41,10 @@ private:
    double m_realizedNet;
    double m_externalFlows;
    SAxCapitalLedgerRecord m_records[];
+   ulong m_ticketKeys[];
+   int m_ticketValues[];
+   int m_ticketCapacity;
+   int m_ticketCount;
 
    uint HashText(const string value) const
      {
@@ -53,10 +57,85 @@ private:
       return(hash);
      }
 
+   bool InsertTicketSlot(ulong &keys[],int &values[],const int capacity,
+                        const ulong ticket,const int recordIndex) const
+     {
+      if(capacity<=0 || ticket==0 || recordIndex<0) return(false);
+      int slot=(int)(ticket%(ulong)capacity);
+      for(int probe=0;probe<capacity;probe++)
+        {
+         if(keys[slot]==0)
+           {
+            keys[slot]=ticket;
+            values[slot]=recordIndex+1;
+            return(true);
+           }
+         if(keys[slot]==ticket) return(false);
+         slot++;
+         if(slot>=capacity) slot=0;
+        }
+      return(false);
+     }
+
+   bool EnsureTicketIndexCapacity(const int required)
+     {
+      if(required<0) return(false);
+      if(m_ticketCapacity>0 && required<=m_ticketCapacity-(m_ticketCapacity/3))
+         return(true);
+      int newCapacity=(m_ticketCapacity>0 ? m_ticketCapacity : 64);
+      while(required>newCapacity-(newCapacity/3))
+        {
+         if(newCapacity>1073741823) return(false);
+         newCapacity*=2;
+        }
+      ulong newKeys[];
+      int newValues[];
+      if(ArrayResize(newKeys,newCapacity)!=newCapacity ||
+         ArrayResize(newValues,newCapacity)!=newCapacity)
+         return(false);
+      ArrayInitialize(newKeys,0);
+      ArrayInitialize(newValues,0);
+      for(int i=0;i<m_ticketCapacity;i++)
+        {
+         if(m_ticketKeys[i]!=0)
+           {
+            int recordIndex=m_ticketValues[i]-1;
+            if(!InsertTicketSlot(newKeys,newValues,newCapacity,
+                                 m_ticketKeys[i],recordIndex))
+               return(false);
+           }
+        }
+      if(ArrayResize(m_ticketKeys,newCapacity)!=newCapacity ||
+         ArrayResize(m_ticketValues,newCapacity)!=newCapacity)
+         return(false);
+      ArrayCopy(m_ticketKeys,newKeys);
+      ArrayCopy(m_ticketValues,newValues);
+      m_ticketCapacity=newCapacity;
+      return(true);
+     }
+
+   bool AddTicketIndex(const ulong ticket,const int recordIndex)
+     {
+      if(ticket==0 || recordIndex<0 || !EnsureTicketIndexCapacity(m_ticketCount+1))
+         return(false);
+      if(!InsertTicketSlot(m_ticketKeys,m_ticketValues,m_ticketCapacity,
+                           ticket,recordIndex))
+         return(false);
+      m_ticketCount++;
+      return(true);
+     }
+
    int FindDeal(const ulong ticket) const
      {
-      for(int i=0;i<ArraySize(m_records);i++)
-         if(m_records[i].dealTicket==ticket) return(i);
+      if(ticket==0 || m_ticketCapacity<=0) return(-1);
+      int slot=(int)(ticket%(ulong)m_ticketCapacity);
+      for(int probe=0;probe<m_ticketCapacity;probe++)
+        {
+         if(m_ticketKeys[slot]==0) return(-1);
+         if(m_ticketKeys[slot]==ticket) return(m_ticketValues[slot]-1);
+         slot++;
+         if(slot>=m_ticketCapacity) slot=0;
+        }
       return(-1);
      }
 
@@ -172,6 +251,11 @@ private:
       int n=ArraySize(m_records);
       if(ArrayResize(m_records,n+1)!=n+1) { m_ready=false; return(false); }
       m_records[n]=r;
+      if(!AddTicketIndex(r.dealTicket,n))
+        {
+         m_ready=false;
+         return(false);
+        }
       m_sequence++;
       if(r.eventType==AX_CAPITAL_TRADE)
          m_realizedNet+=r.profit+r.swap+r.commission+r.fee;
@@ -207,6 +291,10 @@ public:
       m_realizedNet=0.0;
       m_externalFlows=0.0;
       ArrayResize(m_records,0);
+      ArrayResize(m_ticketKeys,0);
+      ArrayResize(m_ticketValues,0);
+      m_ticketCapacity=0;
+      m_ticketCount=0;
      }
 
    bool Init(const ulong magic)
@@ -252,6 +340,7 @@ public:
          int n=ArraySize(m_records);
          if(ArrayResize(m_records,n+1)!=n+1) { Deinit(); return(false); }
          m_records[n]=record;
+         if(!AddTicketIndex(record.dealTicket,n)) { Deinit(); return(false); }
          if(record.eventType==AX_CAPITAL_TRADE)
             m_realizedNet+=record.profit+record.swap+record.commission+record.fee;
          else
@@ -457,6 +546,10 @@ public:
       m_realizedNet=0.0;
       m_externalFlows=0.0;
       ArrayResize(m_records,0);
+      ArrayResize(m_ticketKeys,0);
+      ArrayResize(m_ticketValues,0);
+      m_ticketCapacity=0;
+      m_ticketCount=0;
      }
   };
 #endif // AX_ACCOUNTFLIPCAPITALLEDGER_MQH
