@@ -476,6 +476,14 @@ public:
            }
         }
 
+      uint initialHashA=0,initialHashB=0;
+      long initialSize=0,initialModify=0;
+      if(!CalculateRawFileFingerprint(activeName,initialHashA,initialHashB,
+                                      initialSize,initialModify))
+        {
+         ArrayResize(m_activeRecords,0);
+         return(false);
+        }
       int inspect=FileOpen(activeName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(inspect==INVALID_HANDLE)
         {
@@ -520,7 +528,13 @@ public:
       long inspectPosition=FileTell(inspect);
       long inspectSize=FileGetInteger(inspect,FILE_SIZE);
       FileClose(inspect);
-      if(!valid || inspectPosition!=inspectSize)
+      uint finalHashA=0,finalHashB=0;
+      long finalSize=0,finalModify=0;
+      bool stable=CalculateRawFileFingerprint(activeName,finalHashA,finalHashB,
+                                               finalSize,finalModify);
+      if(!valid || inspectPosition!=inspectSize || !stable ||
+         initialHashA!=finalHashA || initialHashB!=finalHashB ||
+         initialSize!=finalSize || initialModify!=finalModify)
         {
          ArrayResize(m_activeRecords,0);
          return(false);
