@@ -66,6 +66,7 @@
 #include <AutopsyX/OpportunityRiskAllocator.mqh>
 #include <AutopsyX/HybridLotSizeIntelligence.mqh>
 #include <AutopsyX/AdaptiveSurvivalCapacity.mqh>
+#include <AutopsyX/CampaignSequenceRiskModel.mqh>
 #include <AutopsyX/MarginGuard.mqh>
 #include <AutopsyX/DistributedRiskCoordinator.mqh>
 #include <AutopsyX/DashboardTelemetryPublisher.mqh>
