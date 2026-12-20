@@ -26,6 +26,15 @@ class AccountFlipCapitalLedgerV1JournalTests(unittest.TestCase):
         self.assertIn("strategyNet=nextStrategy;", V2)
         self.assertIn("externalFlows=nextExternal;", V2)
 
+    def test_v1_and_v2_totals_are_accumulated_independently_and_compared(self):
+        self.assertIn("double legacyStrategyNet=0.0;", V2)
+        self.assertIn("double legacyExternalFlows=0.0;", V2)
+        self.assertIn("legacyStrategyNet+=record.profit+record.swap+record.commission+record.fee;", V2)
+        self.assertIn("legacyExternalFlows+=record.externalFlow;", V2)
+        self.assertIn("legacyStrategyNet!=nextStrategy", V2)
+        self.assertIn("legacyExternalFlows!=nextExternal", V2)
+        self.assertIn("standaloneCosts!=0.0", V2)
+
     def test_empty_records_and_invalid_rows_fail_closed(self):
         self.assertIn('if(lines[i+1]=="")', V2)
         self.assertIn("!ParseLegacyV1(lines[i+1],record)", V2)
