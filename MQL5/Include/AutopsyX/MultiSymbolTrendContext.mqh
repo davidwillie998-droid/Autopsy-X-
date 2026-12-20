@@ -21,6 +21,7 @@
 #include "ExitEngine.mqh"
 #include "MultiSymbolRiskRegistry.mqh"
 #include "AdvancedTrendSuite.mqh"
+#include "MultiTimeframeMAEngine.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
@@ -40,6 +41,8 @@ private:
    CAlphaTrendEngine              m_alphaTrend;
    CMFIEngine                     m_mfi;
    CSlingshotEMAEngine            m_slingshot;
+   CMultiTimeframeMAEngine         m_multiTimeframeMA;
+   bool                            m_multiTimeframeMAReady;
    bool                           m_advancedTrendReady;
    datetime                       m_lastAdvancedTrendBar;
    SAxScore                      m_score;
@@ -72,6 +75,7 @@ public:
       m_regimeReady=false;
       m_liquidityReady=false;
       m_advancedTrendReady=false;
+      m_multiTimeframeMAReady=false;
       m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -118,6 +122,9 @@ public:
       bool mfiReady=m_mfi.Init(m_symbol,PERIOD_H1,14);
       bool slingshotReady=m_slingshot.Init(m_symbol,PERIOD_H1,38,62);
       m_advancedTrendReady=(alphaReady && mfiReady && slingshotReady);
+      m_multiTimeframeMAReady=m_multiTimeframeMA.Configure(m_symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,20,160);
+      if(m_multiTimeframeMAReady)
+         m_multiTimeframeMAReady=m_multiTimeframeMA.Update();
       m_lastAdvancedTrendBar=0;
       if(!m_advancedTrendReady)
          PrintFormat("FLIPDEMON MULTI-SYMBOL ADVANCED TREND UNAVAILABLE symbol=%s AlphaTrend=%s MFI=%s SlingShot=%s",
@@ -153,6 +160,7 @@ public:
       m_mfi.Deinit();
       m_slingshot.Deinit();
       m_advancedTrendReady=false;
+      m_multiTimeframeMAReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
       m_momentum.Clear();
@@ -204,6 +212,9 @@ public:
             m_liquidity.UpdateTick(m_market.CurrentBid(),m_market.CurrentAsk(),
                                    m_momentum.DisplacementPts(),m_market.Point());
         }
+      bool mtfUpdated=m_multiTimeframeMA.Update();
+      SAxMultiTimeframeMARead mtfRead=m_multiTimeframeMA.Read();
+      m_multiTimeframeMAReady=(mtfUpdated && mtfRead.available && mtfRead.methodsEvaluated>=30);
       m_w1Ready=m_w1.Update(force);
       m_d1Ready=m_d1.Update(force);
       m_h4Ready=m_h4.Update(force);
@@ -233,15 +244,24 @@ public:
       if(!m_initialized || !m_w1Ready || !m_d1Ready ||
          !m_h4Ready || !m_precisionReady)
          return(false);
-      if(!m_advancedTrendReady)
+      if(!m_advancedTrendReady || !m_multiTimeframeMAReady)
          return(false);
       SAxAdvancedReading alpha=m_alphaTrend.Read();
       SAxAdvancedReading mfi=m_mfi.Read();
       SAxAdvancedReading slingshot=m_slingshot.Read();
+      datetime advancedClosedBar=iTime(m_symbol,PERIOD_H1,1);
       if(!alpha.available || !mfi.available || !slingshot.available ||
-         slingshot.direction!=direction ||
-         (alpha.direction!=AX_DIR_NONE && alpha.direction!=direction) ||
-         (mfi.direction!=AX_DIR_NONE && mfi.direction!=direction))
+         advancedClosedBar<=0 || alpha.barTime!=advancedClosedBar ||
+         mfi.barTime!=advancedClosedBar || slingshot.barTime!=advancedClosedBar ||
+         alpha.direction!=direction || mfi.direction!=direction ||
+         slingshot.direction!=direction)
+         return(false);
+      SAxMultiTimeframeMARead mtf=m_multiTimeframeMA.Read();
+      datetime mtfClosedBar=iTime(m_symbol,PERIOD_M15,1);
+      if(!mtf.available || mtfClosedBar<=0 || mtf.barTime!=mtfClosedBar ||
+         mtf.methodsEvaluated<30 ||
+         (direction==AX_DIR_BUY && (mtf.bullishVotes<30 || mtf.bearishVotes!=0)) ||
+         (direction==AX_DIR_SELL && (mtf.bearishVotes<30 || mtf.bullishVotes!=0)))
          return(false);
       return(m_w1.AllowsDirection(direction) &&
              m_d1.AllowsDirection(direction) &&

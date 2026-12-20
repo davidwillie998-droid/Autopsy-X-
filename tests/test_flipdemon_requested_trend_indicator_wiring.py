@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
 TREND = (ROOT / "MQL5/Include/AutopsyX/AdvancedTrendSuite.mqh").read_text(encoding="utf-8-sig")
+PORTFOLIO_TREND = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8-sig")
 MTF = (ROOT / "MQL5/Include/AutopsyX/MultiTimeframeMAEngine.mqh").read_text(encoding="utf-8-sig")
 DEFS = (ROOT / "MQL5/Include/AutopsyX/Defs.mqh").read_text(encoding="utf-8-sig")
 RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
@@ -87,6 +88,21 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("g_reflexiveSnapshot.directionalAlignment", EA)
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", EA)
         self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", EA)
+
+    def test_enabled_directional_indicators_are_hard_confirmations_before_entry(self):
+        self.assertIn("AxRequiredIndicatorConfirmations(dir,indicatorConfirmationReason)", EA)
+        self.assertIn("alpha.direction!=dir || mfi.direction!=dir || slingshot.direction!=dir", EA)
+        self.assertIn("ma.methodsEvaluated<30", EA)
+        self.assertIn("ma.bullishVotes>=30 && ma.bearishVotes==0", EA)
+        self.assertIn("ma.bearishVotes>=30 && ma.bullishVotes==0", EA)
+
+    def test_portfolio_symbol_context_requires_all_advanced_and_mtf_confirmations(self):
+        self.assertIn("CMultiTimeframeMAEngine         m_multiTimeframeMA;", PORTFOLIO_TREND)
+        self.assertIn("m_multiTimeframeMA.Configure(m_symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,20,160)", PORTFOLIO_TREND)
+        self.assertIn("alpha.direction!=direction || mfi.direction!=direction", PORTFOLIO_TREND)
+        self.assertIn("mtf.methodsEvaluated<30", PORTFOLIO_TREND)
+        self.assertIn("mtf.bullishVotes<30 || mtf.bearishVotes!=0", PORTFOLIO_TREND)
+        self.assertIn("mtf.bearishVotes<30 || mtf.bullishVotes!=0", PORTFOLIO_TREND)
 
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)

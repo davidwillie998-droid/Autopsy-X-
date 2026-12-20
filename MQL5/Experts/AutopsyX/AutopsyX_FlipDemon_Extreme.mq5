@@ -4511,6 +4511,57 @@ bool AxHftExecutionCanSubmit(string &reason)
 
 // Single entry funnel shared by standard, Gap Hour, Sniper and Flip triggers.
 // Keep decision, eligibility, account-risk and broker-preflight authority centralized here.
+// Enabled directional indicators are mandatory confirmations, not score bonuses alone.
+bool AxRequiredIndicatorConfirmations(const ENUM_AX_DIR dir,string &reason)
+  {
+   reason="";
+   if(dir!=AX_DIR_BUY && dir!=AX_DIR_SELL)
+     {
+      reason="INDICATOR_CONFIRMATION_DIRECTION_INVALID";
+      return(false);
+     }
+   if(InpEnableAdvancedTrendSuite)
+     {
+      datetime closedBar=iTime(_Symbol,InpAdvancedSignalTimeframe,1);
+      SAxAdvancedReading alpha=g_alphaTrend.Read();
+      SAxAdvancedReading mfi=g_mfi.Read();
+      SAxAdvancedReading slingshot=g_slingshot.Read();
+      if(closedBar<=0 || !alpha.available || !mfi.available || !slingshot.available ||
+         alpha.barTime!=closedBar || mfi.barTime!=closedBar || slingshot.barTime!=closedBar)
+        {
+         reason="ADVANCED_TREND_INDICATOR_DATA_MISSING_OR_STALE";
+         return(false);
+        }
+      if(alpha.direction!=dir || mfi.direction!=dir || slingshot.direction!=dir)
+        {
+         reason=StringFormat("ADVANCED_TREND_INDICATOR_CONFLICT alpha=%s mfi=%s slingshot=%s requested=%s",
+            AxDirToString(alpha.direction),AxDirToString(mfi.direction),
+            AxDirToString(slingshot.direction),AxDirToString(dir));
+         return(false);
+        }
+     }
+   if(InpEnableMultiTimeframeMA)
+     {
+      datetime closedBar=iTime(_Symbol,PERIOD_M15,1);
+      SAxMultiTimeframeMARead ma=g_multiTimeframeMA.Read();
+      if(closedBar<=0 || !ma.available || ma.barTime!=closedBar || ma.methodsEvaluated<30)
+        {
+         reason="MULTI_TIMEFRAME_MA_CONFIRMATION_INCOMPLETE_OR_STALE";
+         return(false);
+        }
+      bool aligned=(dir==AX_DIR_BUY)?
+         (ma.bullishVotes>=30 && ma.bearishVotes==0):
+         (ma.bearishVotes>=30 && ma.bullishVotes==0);
+      if(!aligned)
+        {
+         reason=StringFormat("MULTI_TIMEFRAME_MA_METHOD_CONFLICT buyVotes=%d sellVotes=%d methods=%d requested=%s",
+            ma.bullishVotes,ma.bearishVotes,ma.methodsEvaluated,AxDirToString(dir));
+         return(false);
+        }
+     }
+   return(true);
+  }
+
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
                     const bool gapHourRoute=false)
   {
@@ -4610,6 +4661,13 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(InpVerboseLogging)
          PrintFormat("FLIPDEMON TREND DIRECTION BLOCK: %s is not aligned with the confirmed W1/D1/H4 trend stack.",
                      AxDirToString(dir));
+      return(false);
+     }
+   string indicatorConfirmationReason="";
+   if(!AxRequiredIndicatorConfirmations(dir,indicatorConfirmationReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON INDICATOR CONFIRMATION BLOCK: %s",indicatorConfirmationReason);
       return(false);
      }
    // The portfolio-owned context is a second, symbol-keyed authority. Require
@@ -5934,7 +5992,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       campaignSnapshot.trendAllowsBuy:campaignSnapshot.trendAllowsSell;
    bool campaignSignalAllows=(campaign.dir==AX_DIR_BUY)?
       campaignSnapshot.allowsBuy:campaignSnapshot.allowsSell;
-   if(!campaignTrendAllows || !campaignSignalAllows)
+   if(!campaignTrendAllows || !campaignSignalAllows ||
+      !g_multiSymbolPortfolio.SignalAllowsDirection(campaign.symbol,campaign.dir))
       return(false);
    double approvedLots=requestedLots;
    string gateReason="";

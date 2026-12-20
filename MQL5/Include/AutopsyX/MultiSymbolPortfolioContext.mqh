@@ -11,7 +11,7 @@
 #include "MultiSymbolRiskRegistry.mqh"
 
 // Read-only scan result. `allowsBuy`/`allowsSell` require both a local score action
-// and that symbol's own W1/D1/H4/M15 authority; trend-only permissions remain separate.
+// and that symbol's W1/D1/H4/M15, AlphaTrend/MFI/EMA38-62, and unanimous M15/H1/H4 ten-method MA authority; trend-only permissions remain separate.
 struct SAxPortfolioSymbolSnapshot
   {
    string symbol;
