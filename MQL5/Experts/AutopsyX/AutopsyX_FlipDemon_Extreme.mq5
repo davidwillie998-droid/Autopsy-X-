@@ -10249,13 +10249,23 @@ bool AxPersistConfirmedNettingPyramidFills(
       fill.benchmarkExecutablePrice=orderIntents[orderIndex].benchmarkExecutablePrice;
       fill.adverseSlippagePoints=0.0;
       fill.favorableSlippagePoints=0.0;
-      if(fill.benchmarkTimeMsc>0)
+      bool benchmarkQuoteValid=
+         (fill.direction=="BUY" &&
+          MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>0.0) ||
+         (fill.direction=="SELL" &&
+          MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0);
+      if(fill.benchmarkTimeMsc>0 && benchmarkQuoteValid &&
+         MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0 &&
+         MathIsValidNumber(fill.price) && fill.price>0.0)
         {
          double signedSlippage=(fill.direction=="BUY")?
             (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
             (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
-         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
-         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+         if(MathIsValidNumber(signedSlippage))
+           {
+            fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+            fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+           }
         }
       if(!g_campaignDealFillJournal.Record(fill))
          return(false);
@@ -10574,13 +10584,23 @@ bool AxPersistConfirmedPortfolioPosition(const ulong positionTicket)
       fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;
       fill.adverseSlippagePoints=0.0;
       fill.favorableSlippagePoints=0.0;
-      if(fill.benchmarkTimeMsc>0)
+      bool benchmarkQuoteValid=
+         (fill.direction=="BUY" &&
+          MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>0.0) ||
+         (fill.direction=="SELL" &&
+          MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0);
+      if(fill.benchmarkTimeMsc>0 && benchmarkQuoteValid &&
+         MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0 &&
+         MathIsValidNumber(fill.price) && fill.price>0.0)
         {
          double signedSlippage=(fill.direction=="BUY")?
             (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
             (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
-         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
-         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+         if(MathIsValidNumber(signedSlippage))
+           {
+            fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+            fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+           }
         }
       if(fill.orderTicket!=openingOrder || fill.positionIdentifier!=positionId ||
          fill.symbol!=symbol || fill.direction!=intent.direction ||
@@ -11878,13 +11898,23 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
       fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;
       fill.adverseSlippagePoints=0.0;
       fill.favorableSlippagePoints=0.0;
-      if(fill.benchmarkTimeMsc>0)
+      bool benchmarkQuoteValid=
+         (fill.direction=="BUY" &&
+          MathIsValidNumber(fill.benchmarkAsk) && fill.benchmarkAsk>0.0) ||
+         (fill.direction=="SELL" &&
+          MathIsValidNumber(fill.benchmarkBid) && fill.benchmarkBid>0.0);
+      if(fill.benchmarkTimeMsc>0 && benchmarkQuoteValid &&
+         MathIsValidNumber(fill.benchmarkPoint) && fill.benchmarkPoint>0.0 &&
+         MathIsValidNumber(fill.price) && fill.price>0.0)
         {
          double signedSlippage=(fill.direction=="BUY")?
             (fill.price-fill.benchmarkAsk)/fill.benchmarkPoint:
             (fill.benchmarkBid-fill.price)/fill.benchmarkPoint;
-         fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
-         fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+         if(MathIsValidNumber(signedSlippage))
+           {
+            fill.adverseSlippagePoints=MathMax(0.0,signedSlippage);
+            fill.favorableSlippagePoints=MathMax(0.0,-signedSlippage);
+           }
         }
       if(!g_campaignDealFillJournal.Record(fill))
         {
