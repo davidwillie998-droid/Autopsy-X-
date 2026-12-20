@@ -82,6 +82,54 @@ private:
       hashB^=(hashB>>13);
      }
 
+   bool CalculateRawFileFingerprint(const string fileName,
+                                     uint &hashA,uint &hashB,
+                                     long &fileSize,long &modifyDate) const
+     {
+      hashA=2166136261;
+      hashB=5381;
+      fileSize=0;
+      modifyDate=0;
+      int handle=FileOpen(fileName,FILE_READ|FILE_BIN|FILE_SHARE_READ);
+      if(handle==INVALID_HANDLE)
+         return(false);
+      fileSize=FileGetInteger(handle,FILE_SIZE);
+      modifyDate=FileGetInteger(handle,FILE_MODIFY_DATE);
+      if(fileSize<=0)
+        {
+         FileClose(handle);
+         return(false);
+        }
+
+      uchar buffer[4096];
+      long remaining=fileSize;
+      while(remaining>0)
+        {
+         int requested=(int)MathMin(remaining,4096);
+         uint received=FileReadArray(handle,buffer,0,requested);
+         if(received!=(uint)requested)
+           {
+            FileClose(handle);
+            return(false);
+           }
+         for(int i=0;i<requested;i++)
+           {
+            hashA^=(uint)buffer[i];
+            hashA*=16777619;
+            hashB^=(uint)buffer[i];
+            hashB*=2246822519;
+            hashB^=(hashB>>13);
+           }
+         remaining-=requested;
+        }
+      long finalPosition=FileTell(handle);
+      long finalSize=FileGetInteger(handle,FILE_SIZE);
+      long finalModify=FileGetInteger(handle,FILE_MODIFY_DATE);
+      FileClose(handle);
+      return(finalPosition==fileSize && finalSize==fileSize &&
+             finalModify==modifyDate);
+     }
+
    bool IsTradeDeal(const long type) const
      {
       return(type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL);
@@ -444,13 +492,16 @@ public:
       if(!IsConfigured() || fileName=="")
          return(false);
 
+      uint initialHashA=0,initialHashB=0;
+      long initialSize=0,initialModify=0;
+      if(!CalculateRawFileFingerprint(fileName,initialHashA,initialHashB,
+                                      initialSize,initialModify))
+         return(false);
+
       int handle=FileOpen(fileName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(handle==INVALID_HANDLE)
          return(false);
-
-      long initialSize=FileGetInteger(handle,FILE_SIZE);
-      long initialModify=FileGetInteger(handle,FILE_MODIFY_DATE);
-      if(initialSize<=0 || FileIsEnding(handle))
+      if(FileIsEnding(handle))
         {
          FileClose(handle);
          return(false);
@@ -492,9 +543,18 @@ public:
          finalSize!=initialSize || finalModify!=initialModify)
          return(false);
 
+      uint finalHashA=0,finalHashB=0;
+      long verifiedSize=0,verifiedModify=0;
+      if(!CalculateRawFileFingerprint(fileName,finalHashA,finalHashB,
+                                      verifiedSize,verifiedModify) ||
+         verifiedSize!=initialSize || verifiedModify!=initialModify ||
+         finalHashA!=initialHashA || finalHashB!=initialHashB)
+         return(false);
+
       string identity="";
       if(!BuildLegacyV1MigrationIdentity(lines,identity))
          return(false);
+      identity=StringFormat("%s-RAW-%u-%u",identity,initialHashA,initialHashB);
 
       if(!ValidateLegacyV1Journal(lines,converted,strategyNet,externalFlows))
         {
