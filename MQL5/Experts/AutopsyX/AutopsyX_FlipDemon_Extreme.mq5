@@ -7577,8 +7577,8 @@ bool AxRefreshPeriodCashFlowBaselines(void)
    datetime now=TimeCurrent();
    if(now<=0)
      {
-      g_risk.SetPeriodCashFlows(0,0.0,0,0.0,false);
-      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      g_risk.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
+      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
       return(false);
      }
    MqlDateTime dt; TimeToStruct(now,dt);
@@ -7588,8 +7588,8 @@ bool AxRefreshPeriodCashFlowBaselines(void)
    datetime weekCapturedAt=g_risk.WeekBaselineCapturedAt();
    double dayFlows=0.0,weekFlows=0.0;
    bool ready=(dayCapturedAt>0 && weekCapturedAt>0) &&
-              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayCapturedAt,dayFlows) &&
-              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekCapturedAt,weekFlows) &&
+              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayCapturedAt+1,dayFlows) &&
+              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekCapturedAt+1,weekFlows) &&
               MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows);
    g_risk.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
    g_multiSymbolRiskRegistry.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
