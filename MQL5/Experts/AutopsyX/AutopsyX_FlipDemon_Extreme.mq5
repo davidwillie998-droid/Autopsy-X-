@@ -4563,6 +4563,65 @@ bool AxRequiredIndicatorConfirmations(const ENUM_AX_DIR dir,string &reason)
    return(true);
   }
 
+// One symbol-keyed directional confirmation contract for every exposure-increasing route.
+// Symbol-owned trend context carries Advanced Trend, MTF MA, PD, FVG, OB, Volume Profile,
+// Order Flow and Footprint checks. VWAP is checked here as a shared hard confirmation.
+bool AxFinalDirectionalConfirmation(const string symbol,const ENUM_AX_DIR direction,string &reason)
+  {
+   reason="";
+   if(symbol=="" || (direction!=AX_DIR_BUY && direction!=AX_DIR_SELL))
+     {
+      reason="FINAL_DIRECTIONAL_CONFIRMATION_INVALID_INPUT";
+      return(false);
+     }
+   if(!g_multiSymbolPortfolio.IsInitialized() ||
+      !g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction))
+     {
+      reason="SYMBOL_OWNED_MODULE_OR_SIGNAL_CONFIRMATION_REJECTED";
+      return(false);
+     }
+   // The chart-bound indicator readers are used only for their own symbol.
+   // Off-chart symbols are validated by their independently-owned portfolio context.
+   if(symbol==_Symbol && !AxRequiredIndicatorConfirmations(direction,reason))
+      return(false);
+   if(InpRequireVWAPDirection)
+     {
+      double vwap=-1.0;
+      string vwapTrend="NEUTRAL";
+      datetime vwapBarTime=0;
+      int maxAge=MathMax(1,PeriodSeconds(InpRegimeTimeframe)*2);
+      datetime now=TimeCurrent();
+      SAxAdvancedVwapSnapshot advanced;
+      ZeroMemory(advanced);
+      if(!g_multiSymbolVwap.Read(symbol,InpRegimeTimeframe,vwap,vwapTrend,vwapBarTime) ||
+         vwapBarTime<=0 || now<vwapBarTime || (now-vwapBarTime)>maxAge || vwap<=0.0)
+        {
+         reason="SYMBOL_VWAP_UNAVAILABLE_OR_STALE";
+         return(false);
+        }
+      bool aligned=(direction==AX_DIR_BUY)?vwapTrend=="BULLISH":vwapTrend=="BEARISH";
+      if(!aligned)
+        {
+         reason="SYMBOL_VWAP_DIRECTION_CONFLICT";
+         return(false);
+        }
+      if(!g_multiSymbolAdvancedVwap.Read(symbol,advanced) || !advanced.available ||
+         advanced.barTime!=vwapBarTime || now<advanced.barTime ||
+         (now-advanced.barTime)>maxAge || advanced.regime=="EXTENDED")
+        {
+         reason="ADVANCED_VWAP_CONTEXT_UNAVAILABLE_STALE_OR_EXTENDED";
+         return(false);
+        }
+      if((direction==AX_DIR_BUY && advanced.confluenceScore<=-4) ||
+         (direction==AX_DIR_SELL && advanced.confluenceScore>=4))
+        {
+         reason="ADVANCED_VWAP_CONFLUENCE_CONFLICT";
+         return(false);
+        }
+     }
+   return(true);
+  }
+
 bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSeq,const string tag,
                     const bool gapHourRoute=false)
   {
@@ -4664,22 +4723,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                      AxDirToString(dir));
       return(false);
      }
-   string indicatorConfirmationReason="";
-   if(!AxRequiredIndicatorConfirmations(dir,indicatorConfirmationReason))
+   string finalConfirmationReason="";
+   if(!AxFinalDirectionalConfirmation(_Symbol,dir,finalConfirmationReason))
      {
       if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON INDICATOR CONFIRMATION BLOCK: %s",indicatorConfirmationReason);
-      return(false);
-     }
-   // The portfolio-owned context is a second, symbol-keyed authority. Require
-   // the chart symbol to exist in that registry and agree on direction before
-   // any shared chart-bound entry engine can submit an order.
-   if(!g_multiSymbolPortfolio.IsInitialized() ||
-      !g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir))
-     {
-      if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON PORTFOLIO SIGNAL BLOCK: %s is not approved by its own configured symbol signal, trend and confidence context.",
-                     AxDirToString(dir));
+         PrintFormat("FLIPDEMON FINAL DIRECTIONAL CONFIRMATION BLOCK: symbol=%s direction=%s reason=%s",
+                     _Symbol,AxDirToString(dir),finalConfirmationReason);
       return(false);
      }
    if(AxHasForeignPositionOnSymbol(gateReason))
@@ -5993,9 +6042,15 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       campaignSnapshot.trendAllowsBuy:campaignSnapshot.trendAllowsSell;
    bool campaignSignalAllows=(campaign.dir==AX_DIR_BUY)?
       campaignSnapshot.allowsBuy:campaignSnapshot.allowsSell;
+   string finalConfirmationReason="";
    if(!campaignTrendAllows || !campaignSignalAllows ||
-      !g_multiSymbolPortfolio.SignalAllowsDirection(campaign.symbol,campaign.dir))
+      !AxFinalDirectionalConfirmation(campaign.symbol,campaign.dir,finalConfirmationReason))
+     {
+      if(InpVerboseLogging)
+         PrintFormat("FLIPDEMON PYRAMID FINAL CONFIRMATION BLOCKED symbol=%s direction=%s reason=%s",
+                     campaign.symbol,AxDirToString(campaign.dir),finalConfirmationReason);
       return(false);
+     }
    double approvedLots=requestedLots;
    string gateReason="";
    if(!g_emergency.CanEnterDirection(campaign.dir,gateReason))
@@ -11309,11 +11364,12 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                      symbol);
       return(false);
      }
-   if(!g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction))
+   string finalConfirmationReason="";
+   if(!AxFinalDirectionalConfirmation(symbol,direction,finalConfirmationReason))
      {
       if(InpVerboseLogging)
-         PrintFormat("FLIPDEMON PORTFOLIO ENTRY BLOCKED symbol=%s reason=SYMBOL_SIGNAL_AUTHORITY_REJECTED",
-                     symbol);
+         PrintFormat("FLIPDEMON PORTFOLIO FINAL CONFIRMATION BLOCKED symbol=%s direction=%s reason=%s",
+                     symbol,AxDirToString(direction),finalConfirmationReason);
       return(false);
      }
 
