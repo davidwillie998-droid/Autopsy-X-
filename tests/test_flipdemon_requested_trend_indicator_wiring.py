@@ -110,6 +110,17 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("mtf.bullishVotes<30 || mtf.bearishVotes!=0", PORTFOLIO_TREND)
         self.assertIn("mtf.bearishVotes<30 || mtf.bullishVotes!=0", PORTFOLIO_TREND)
 
+    def test_enabled_premium_discount_is_symbol_owned_and_h4_h1_aligned(self):
+        self.assertIn('#include "PremiumDiscountEngine.mqh"', PORTFOLIO_TREND)
+        self.assertIn("CPremiumDiscountEngine          m_premiumDiscount;", PORTFOLIO_TREND)
+        self.assertIn("m_premiumDiscount.Init(m_symbol,180,2)", PORTFOLIO_TREND)
+        self.assertIn("m_premiumDiscount.Update()", PORTFOLIO_TREND)
+        self.assertIn("pdH4.lastClosedBarTime!=h4Closed", PORTFOLIO_TREND)
+        self.assertIn("pdH1.lastClosedBarTime!=h1Closed", PORTFOLIO_TREND)
+        self.assertIn("pdH4.zone!=AX_PD_DISCOUNT || pdH1.zone!=AX_PD_DISCOUNT", PORTFOLIO_TREND)
+        self.assertIn("pdH4.zone!=AX_PD_PREMIUM || pdH1.zone!=AX_PD_PREMIUM", PORTFOLIO_TREND)
+        self.assertIn("InpUsePremiumDiscountEngine))", EA)
+
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)

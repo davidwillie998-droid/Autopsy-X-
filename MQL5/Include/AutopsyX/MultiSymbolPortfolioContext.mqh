@@ -74,7 +74,8 @@ public:
              const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
-             const double precisionCloseLocation)
+             const double precisionCloseLocation,
+             const bool enablePremiumDiscount=true)
      {
       Release();
       string tokens[];
@@ -108,7 +109,8 @@ public:
                                               regimeTimeframe,minScoreToAct,minGapToAct,
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
-                                              precisionCloseLocation);
+                                              precisionCloseLocation,
+                                              enablePremiumDiscount);
          // Init can return false while history is still loading even though the
          // symbol-owned context is valid and can recover on later updates. Keep
          // those contexts. Do not retain a context whose own initialization failed:

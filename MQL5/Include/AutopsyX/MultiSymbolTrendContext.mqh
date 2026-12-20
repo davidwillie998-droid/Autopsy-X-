@@ -22,6 +22,7 @@
 #include "MultiSymbolRiskRegistry.mqh"
 #include "AdvancedTrendSuite.mqh"
 #include "MultiTimeframeMAEngine.mqh"
+#include "PremiumDiscountEngine.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
@@ -42,6 +43,9 @@ private:
    CMFIEngine                     m_mfi;
    CSlingshotEMAEngine            m_slingshot;
    CMultiTimeframeMAEngine         m_multiTimeframeMA;
+   CPremiumDiscountEngine          m_premiumDiscount;
+   bool                            m_premiumDiscountEnabled;
+   bool                            m_premiumDiscountReady;
    bool                            m_multiTimeframeMAReady;
    bool                           m_advancedTrendReady;
    datetime                       m_lastAdvancedTrendBar;
@@ -76,6 +80,8 @@ public:
       m_liquidityReady=false;
       m_advancedTrendReady=false;
       m_multiTimeframeMAReady=false;
+      m_premiumDiscountEnabled=false;
+      m_premiumDiscountReady=false;
       m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -88,7 +94,8 @@ public:
              const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
-             const double precisionCloseLocation)
+             const double precisionCloseLocation,
+             const bool enablePremiumDiscount=true)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -123,6 +130,8 @@ public:
       bool slingshotReady=m_slingshot.Init(m_symbol,PERIOD_H1,38,62);
       m_advancedTrendReady=(alphaReady && mfiReady && slingshotReady);
       m_multiTimeframeMAReady=m_multiTimeframeMA.Configure(m_symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,20,160);
+      m_premiumDiscountEnabled=enablePremiumDiscount;
+      m_premiumDiscountReady=(!m_premiumDiscountEnabled || m_premiumDiscount.Init(m_symbol,180,2));
       if(m_multiTimeframeMAReady)
          m_multiTimeframeMAReady=m_multiTimeframeMA.Update();
       m_lastAdvancedTrendBar=0;
@@ -161,6 +170,7 @@ public:
       m_slingshot.Deinit();
       m_advancedTrendReady=false;
       m_multiTimeframeMAReady=false;
+      m_premiumDiscountReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
       m_momentum.Clear();
@@ -213,6 +223,8 @@ public:
                                    m_momentum.DisplacementPts(),m_market.Point());
         }
       bool mtfUpdated=m_multiTimeframeMA.Update();
+      if(m_premiumDiscountEnabled)
+         m_premiumDiscountReady=m_premiumDiscount.Update();
       SAxMultiTimeframeMARead mtfRead=m_multiTimeframeMA.Read();
       m_multiTimeframeMAReady=(mtfUpdated && mtfRead.available && mtfRead.methodsEvaluated>=30);
       m_w1Ready=m_w1.Update(force);
@@ -242,7 +254,8 @@ public:
    bool AllowsDirection(const ENUM_AX_DIR direction) const
      {
       if(!m_initialized || !m_w1Ready || !m_d1Ready ||
-         !m_h4Ready || !m_precisionReady)
+         !m_h4Ready || !m_precisionReady ||
+         (m_premiumDiscountEnabled && !m_premiumDiscountReady))
          return(false);
       if(!m_advancedTrendReady || !m_multiTimeframeMAReady)
          return(false);
@@ -256,6 +269,22 @@ public:
          alpha.direction!=direction || mfi.direction!=direction ||
          slingshot.direction!=direction)
          return(false);
+      if(m_premiumDiscountEnabled)
+        {
+         SAxPremiumDiscountSnapshot pdH4,pdH1;
+         datetime h4Closed=iTime(m_symbol,PERIOD_H4,1);
+         datetime h1Closed=iTime(m_symbol,PERIOD_H1,1);
+         if(!m_premiumDiscount.Read(PERIOD_H4,pdH4) ||
+            !m_premiumDiscount.Read(PERIOD_H1,pdH1) ||
+            h4Closed<=0 || h1Closed<=0 ||
+            pdH4.lastClosedBarTime!=h4Closed ||
+            pdH1.lastClosedBarTime!=h1Closed ||
+            (direction==AX_DIR_BUY &&
+             (pdH4.zone!=AX_PD_DISCOUNT || pdH1.zone!=AX_PD_DISCOUNT)) ||
+            (direction==AX_DIR_SELL &&
+             (pdH4.zone!=AX_PD_PREMIUM || pdH1.zone!=AX_PD_PREMIUM)))
+            return(false);
+        }
       SAxMultiTimeframeMARead mtf=m_multiTimeframeMA.Read();
       datetime mtfClosedBar=iTime(m_symbol,PERIOD_M15,1);
       if(!mtf.available || mtfClosedBar<=0 || mtf.barTime!=mtfClosedBar ||
