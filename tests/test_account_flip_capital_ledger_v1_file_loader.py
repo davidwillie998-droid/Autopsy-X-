@@ -307,6 +307,15 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         method = V2[start:end]
         self.assertIn("m_activeRecords[prior].dealTicket==record.dealTicket", method)
 
+    def test_active_journal_writes_real_crlf_terminators(self):
+        start = V2.index("bool InitializeActiveJournal(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn('expectedHeader+"\\\\r\\\\n"', method)
+        self.assertIn('serialized+"\\\\r\\\\n"', method)
+        self.assertNotIn('expectedHeader+"\\\\\\\\r\\\\\\\\n"', method)
+        self.assertNotIn('serialized+"\\\\\\\\r\\\\\\\\n"', method)
+
     def test_active_journal_append_is_durable_before_memory_commit(self):
         start = V2.index("bool AppendActiveRecord(")
         end = V2.index("bool IsActiveJournalReady(", start)
