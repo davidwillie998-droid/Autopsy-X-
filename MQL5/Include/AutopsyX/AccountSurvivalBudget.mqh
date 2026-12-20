@@ -26,8 +26,8 @@ struct SAxSurvivalBudgetInput
    double dailyLossCapacityMoney;
    double weeklyLossCapacityMoney;
    double peakDrawdownCapacityMoney;
-   double stressedExecutionCapacityMoney;
-   double concentrationCapacityMoney;
+   double stressedExecutionReserveMoney;
+   double concentrationReserveMoney;
    // Existing broker exposure and unresolved requests are committed claims
    // against the same loss envelope and must not be counted as fresh capacity.
    double openStopRiskMoney;
@@ -68,8 +68,9 @@ private:
 public:
                      CAccountSurvivalBudget(void) {}
 
-   // The caller supplies independently measured loss capacities. This class
-   // intersects them, then deducts all open, pending and reserved exposure.
+   // The caller supplies independently measured loss capacities and monetary
+   // loss reserves. Capacity is the minimum independent loss allowance;
+   // execution and concentration losses are committed claims deducted once.
    // No capacity can be inferred from an unknown or stale account snapshot.
    bool              Calculate(const SAxSurvivalBudgetInput &input,
                                SAxSurvivalBudgetDecision &decision) const
@@ -100,8 +101,8 @@ public:
         }
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
          !input.peakDrawdownCapacityKnown ||
-         !input.stressedExecutionCapacityKnown ||
-         !input.concentrationCapacityKnown ||
+         !input.stressedExecutionReserveKnown ||
+         !input.concentrationReserveKnown ||
          !input.openStopRiskKnown || !input.pendingStopRiskKnown ||
          !input.reservedStopRiskKnown)
         {
@@ -111,8 +112,8 @@ public:
       if(!ValidMoney(input.dailyLossCapacityMoney) ||
          !ValidMoney(input.weeklyLossCapacityMoney) ||
          !ValidMoney(input.peakDrawdownCapacityMoney) ||
-         !ValidMoney(input.stressedExecutionCapacityMoney) ||
-         !ValidMoney(input.concentrationCapacityMoney) ||
+         !ValidMoney(input.stressedExecutionReserveMoney) ||
+         !ValidMoney(input.concentrationReserveMoney) ||
          !ValidMoney(input.openStopRiskMoney) ||
          !ValidMoney(input.pendingStopRiskMoney) ||
          !ValidMoney(input.reservedStopRiskMoney))
@@ -133,21 +134,12 @@ public:
          capacity=input.peakDrawdownCapacityMoney;
          decision.bindingConstraint="PEAK_DRAWDOWN_CAPACITY";
         }
-      if(input.stressedExecutionCapacityMoney<capacity)
-        {
-         capacity=input.stressedExecutionCapacityMoney;
-         decision.bindingConstraint="STRESSED_EXECUTION_CAPACITY";
-        }
-      if(input.concentrationCapacityMoney<capacity)
-        {
-         capacity=input.concentrationCapacityMoney;
-         decision.bindingConstraint="CONCENTRATION_CAPACITY";
-        }
-
       decision.grossSurvivalCapacityMoney=capacity;
       decision.committedRiskMoney=input.openStopRiskMoney+
                                   input.pendingStopRiskMoney+
-                                  input.reservedStopRiskMoney;
+                                  input.reservedStopRiskMoney+
+                                  input.stressedExecutionReserveMoney+
+                                  input.concentrationReserveMoney;
       if(!MathIsValidNumber(decision.committedRiskMoney) ||
          decision.committedRiskMoney<0.0)
         {
