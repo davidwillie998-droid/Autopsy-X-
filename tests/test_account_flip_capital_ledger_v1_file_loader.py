@@ -4,6 +4,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 V2 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedgerV2.mqh").read_text(encoding="utf-8-sig")
+V1 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedger.mqh").read_text(encoding="utf-8-sig")
 
 
 class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
@@ -78,6 +79,19 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertNotIn("FileDelete", lock)
         self.assertNotIn("FileMove", lock)
         self.assertNotIn("FileWrite", lock)
+
+    def test_v1_appends_hold_the_same_exclusive_migration_mutex(self):
+        self.assertIn("AppendWhileMigrationGuardHeld", V1)
+        self.assertIn("FlipDemon_CapitalV2_Migration_", V1)
+        self.assertIn("FILE_READ|FILE_WRITE|FILE_BIN", V1)
+        self.assertIn("FileClose(guard);", V1)
+        self.assertIn("bool appended=AppendWhileMigrationGuardHeld(r);", V1)
+
+    def test_v2_snapshot_requires_lock_before_reading_v1(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertIn("m_migrationLockHandle==INVALID_HANDLE", loader)
 
     def test_identity_cannot_change_while_migration_lock_is_held(self):
         start = V2.index("bool Configure(")
