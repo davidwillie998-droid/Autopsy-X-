@@ -463,7 +463,7 @@ public:
             ArrayResize(m_activeRecords,0);
             return(false);
            }
-         string headerLine=expectedHeader+"\\r\\n";
+         string headerLine=expectedHeader+"\r\n";
          uint expected=(uint)StringLen(headerLine);
          uint written=FileWriteString(create,headerLine);
          FileFlush(create);
@@ -581,7 +581,7 @@ public:
          ArrayResize(m_activeRecords,count);
          return(false);
         }
-      string line=serialized+"\\r\\n";
+      string line=serialized+"\r\n";
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(m_activeHandle,line);
       FileFlush(m_activeHandle);
