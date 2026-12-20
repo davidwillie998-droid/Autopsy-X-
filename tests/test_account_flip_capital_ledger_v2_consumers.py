@@ -55,6 +55,29 @@ class AccountFlipV2ConsumerTests(unittest.TestCase):
         self.assertLess(callback, refresh)
         self.assertIn("ActiveAccountedRealizedNet(v2RealizedNet)", MAIN[callback:refresh+900])
 
+    def test_multi_instance_refresh_replays_active_tail_under_mutex(self):
+        start = V2.index("bool RefreshActiveJournalUnderLock(")
+        end = V2.index("bool ObserveBrokerDeal(", start)
+        method = V2[start:end]
+        self.assertIn("IsActiveJournalReady()", method)
+        self.assertIn("m_activeBaseCount", method)
+        self.assertIn("AdvanceTotals(baseRecords[i]", method)
+        self.assertIn("InitializeActiveJournal(identity,baseRecords", method)
+
+    def test_active_file_allows_shared_write_handles_only_with_mutex_serialization(self):
+        start = V2.index("int append=FileOpen(activeName,")
+        end = V2.index(";", start)
+        open_call = V2[start:end]
+        self.assertIn("FILE_SHARE_READ", open_call)
+        self.assertIn("FILE_SHARE_WRITE", open_call)
+        callback = MAIN.index("g_accountFlipCapitalLedgerV2.AcquireMigrationLock()")
+        refresh = MAIN.index("RefreshActiveJournalUnderLock()", callback)
+        observe = MAIN.index("ObserveBrokerDeal(trans.deal)", refresh)
+        release = MAIN.index("ReleaseMigrationLock()", observe)
+        self.assertLess(callback, refresh)
+        self.assertLess(refresh, observe)
+        self.assertLess(observe, release)
+
     def test_daily_and_weekly_cashflow_consumers_use_v2(self):
         start = MAIN.index("bool AxRefreshPeriodCashFlowBaselines(")
         end = MAIN.index("int OnInit(", start)
