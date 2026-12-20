@@ -8212,8 +8212,7 @@ int OnInit(void)
                      g_accountFlip.RealizedGrowthNet(),
                      g_accountFlip.ExternalFlowChange());
      }
-
-   //     // V2 shadow startup: verify the current V1 snapshot, initialize the
+    // V2 shadow startup: verify the current V1 snapshot, initialize the
     // identity-bound active journal, then reconcile it against broker history.
     // V1 remains the sole accounting authority during this validation phase.
     g_accountFlipCapitalLedgerV2ShadowReady=false;
@@ -12979,7 +12978,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
         {
          g_accountRiskIntegrityLock=true;
          Print("FLIPDEMON ACCOUNT GROWTH: realised-P/L ledger diverged from its persistent baseline; growth evidence quarantined.");
-        }       // V1 has appended and released the shared mutex. V2 then takes the
+        }
+       // V1 has appended and released the shared mutex. V2 then takes the
        // same mutex for its shadow append, preventing competing writers.
        if(g_accountFlipCapitalLedgerV2ShadowReady &&
           g_accountFlipCapitalLedger.IsReady())
