@@ -34,6 +34,20 @@ class AccountFlipCapitalLedgerContractTests(unittest.TestCase):
         self.assertIn("m_externalFlows+=r.externalFlow;", LEDGER)
         self.assertIn("r.externalFlow=HistoryDealGetDouble(ticket,DEAL_PROFIT);", LEDGER)
 
+    def test_account_flip_engine_uses_persistent_realized_growth_baseline(self):
+        engine = (ROOT / "MQL5/Include/AutopsyX/AccountFlipEngine.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("bool BindCapitalLedger(const double realizedNet,const double externalFlows)", engine)
+        self.assertIn('m_persistKey+"_GR"', engine)
+        self.assertIn('m_persistKey+"_GE"', engine)
+        self.assertIn("m_growthCurrentRealized-m_growthBaselineRealized", engine)
+        self.assertIn("m_growthCurrentExternal-m_growthBaselineExternal", engine)
+        self.assertIn("bool GrowthEvidenceReady(void) const", engine)
+
+    def test_main_ea_binds_and_refreshes_growth_from_capital_ledger(self):
+        main = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+        self.assertIn("g_accountFlip.BindCapitalLedger(g_accountFlipCapitalLedger.RealizedNet()", main)
+        self.assertIn("g_accountFlip.RefreshCapitalLedger(g_accountFlipCapitalLedger.RealizedNet()", main)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
