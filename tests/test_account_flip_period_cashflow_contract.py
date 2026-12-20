@@ -135,9 +135,29 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         end = self.source.index("double RealizedNet(", start)
         replay = self.source[start:end]
         self.assertIn("for(int recordIndex=0;recordIndex<ArraySize(m_records);recordIndex++)", replay)
-        self.assertIn("if(tickets[ticketIndex]==m_records[recordIndex].dealTicket)", replay)
-        self.assertIn("if(!found)", replay)
+        self.assertIn("ContainsSortedTicket(tickets,m_records[recordIndex].dealTicket)", replay)
+        self.assertIn("if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))", replay)
         self.assertIn("m_ready=false;", replay)
+
+    def test_reconciliation_sorts_only_snapshot_and_rejects_duplicate_history_tickets(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        self.assertIn("if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))", replay)
+        self.assertIn("if(tickets[ticketIndex]==tickets[ticketIndex-1])", replay)
+        self.assertIn("m_records[recordIndex].dealTicket", replay)
+        self.assertNotIn("ArraySort(m_records", replay)
+
+    def test_sorted_ticket_lookup_uses_unsigned_binary_search(self):
+        start = self.source.index("bool ContainsSortedTicket(")
+        end = self.source.index("string Header(", start)
+        lookup = self.source[start:end]
+        self.assertIn("int low=0;", lookup)
+        self.assertIn("int high=ArraySize(tickets)-1;", lookup)
+        self.assertIn("int middle=low+(high-low)/2;", lookup)
+        self.assertIn("tickets[middle]==ticket", lookup)
+        self.assertIn("tickets[middle]<ticket", lookup)
+        self.assertIn("return(false);", lookup)
 
 
 
