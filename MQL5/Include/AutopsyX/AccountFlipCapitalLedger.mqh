@@ -4,7 +4,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_ACCOUNTFLIPCAPITALLEDGER_MQH
-#define AX_ACCOUNTF LIPCAPITALLEDGER_MQH
+#define AX_ACCOUNTFLIPCAPITALLEDGER_MQH
 
 enum ENUM_AX_CAPITAL_EVENT
   {
