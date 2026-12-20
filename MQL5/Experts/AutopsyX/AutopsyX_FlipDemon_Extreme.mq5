@@ -8304,6 +8304,7 @@ int OnInit(void)
           if(!growthBound)
             {
              g_accountFlip.InvalidateCapitalLedger();
+             g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON ACCOUNT GROWTH: V2 cost attribution or baseline migration unavailable; growth evidence quarantined.");
             }
           PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g accounting_consumer=%s.",
@@ -13004,8 +13005,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          {
           if(g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
             {
-             bool v2DealRecorded=
-                g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal);
+             bool v2JournalRefreshed=
+                g_accountFlipCapitalLedgerV2.RefreshActiveJournalUnderLock();
+             bool v2DealRecorded=(v2JournalRefreshed &&
+                g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal));
              g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
              double v2RealizedNet=0.0;
              if(!v2DealRecorded ||
