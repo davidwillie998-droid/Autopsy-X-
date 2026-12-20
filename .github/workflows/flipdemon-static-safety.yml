@@ -223,8 +223,10 @@ jobs:
           python-version: '3.12'
       - name: Run full MQL5 source hygiene checks
         run: python -m unittest discover -s tests -p 'test_flipdemon_mql5_hygiene.py' -v
-      - name: Run account flip capital ledger migration and V2 shadow contracts
-        run: python -m unittest discover -s tests -p 'test_account_flip_capital_ledger_v1_file_loader.py' -v
+      - name: Run account flip capital ledger migration and V2 accounting consumer contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_account_flip_capital_ledger_v1_file_loader.py' -v
+          python -m unittest discover -s tests -p 'test_account_flip_capital_ledger_v2_consumers.py' -v
       - name: Run macro swing holding evidence contract tests
         run: python -m unittest discover -s tests -p 'test_macro_swing_holding_contract.py' -v
       - name: Run swing holding authority regression tests
