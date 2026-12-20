@@ -1,0 +1,55 @@
+"""Read-only V1 journal file-loader contracts."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+V2 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedgerV2.mqh").read_text(encoding="utf-8-sig")
+
+
+class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
+    def test_loader_opens_source_read_only_with_shared_read_access(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", loader)
+        self.assertNotIn("FILE_WRITE", loader)
+        self.assertNotIn("FileWrite", loader)
+        self.assertNotIn("FileDelete", loader)
+        self.assertNotIn("FileMove", loader)
+
+    def test_header_and_every_record_require_line_termination(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertGreaterEqual(loader.count("FileIsLineEnding(handle)"), 2)
+        self.assertIn('if(line=="" || !FileIsLineEnding(handle))', loader)
+
+    def test_source_size_position_and_modification_time_must_remain_stable(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertIn("initialSize=FileGetInteger(handle,FILE_SIZE)", loader)
+        self.assertIn("initialModify=FileGetInteger(handle,FILE_MODIFY_DATE)", loader)
+        self.assertIn("finalPosition=FileTell(handle)", loader)
+        self.assertIn("finalSize!=initialSize", loader)
+        self.assertIn("finalModify!=initialModify", loader)
+
+    def test_loaded_snapshot_must_pass_identity_and_full_journal_validation(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertIn("BuildLegacyV1MigrationIdentity(lines,identity)", loader)
+        self.assertIn("ValidateLegacyV1Journal(lines,converted,strategyNet,externalFlows)", loader)
+
+    def test_failure_clears_outputs_and_closes_file_handle(self):
+        start = V2.index("bool LoadLegacyV1JournalReadOnly(")
+        end = V2.index("bool AdvanceTotals(", start)
+        loader = V2[start:end]
+        self.assertIn("FileClose(handle);", loader)
+        self.assertIn("ArrayResize(converted,0);", loader)
+        self.assertIn("strategyNet=0.0;", loader)
+        self.assertIn("externalFlows=0.0;", loader)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
