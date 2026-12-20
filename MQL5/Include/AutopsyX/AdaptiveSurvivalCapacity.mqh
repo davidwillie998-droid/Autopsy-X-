@@ -25,16 +25,16 @@ private:
       input.dailyCapacityKnown=false;
       input.weeklyCapacityKnown=false;
       input.peakDrawdownCapacityKnown=false;
-      input.stressedExecutionCapacityKnown=false;
-      input.concentrationCapacityKnown=false;
+      input.stressedExecutionReserveKnown=false;
+      input.concentrationReserveKnown=false;
       input.openStopRiskKnown=false;
       input.pendingStopRiskKnown=false;
       input.reservedStopRiskKnown=false;
       input.dailyLossCapacityMoney=0.0;
       input.weeklyLossCapacityMoney=0.0;
       input.peakDrawdownCapacityMoney=0.0;
-      input.stressedExecutionCapacityMoney=0.0;
-      input.concentrationCapacityMoney=0.0;
+      input.stressedExecutionReserveMoney=0.0;
+      input.concentrationReserveMoney=0.0;
       input.openStopRiskMoney=0.0;
       input.pendingStopRiskMoney=0.0;
       input.reservedStopRiskMoney=0.0;
@@ -199,10 +199,8 @@ public:
 
       input.equity=finalEquity;
       input.capturedAt=finalCaptured;
-      // No source currently produces a calibrated monetary stress reserve or
-      // a policy-backed monetary concentration allowance. Keep both unknown.
-      input.stressedExecutionCapacityKnown=false;
-      input.concentrationCapacityKnown=false;
+      // Measured execution and concentration reserves are not yet wired into
+      // this capture path. Keep both unknown, never substitute zero.
 
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
          !input.peakDrawdownCapacityKnown || !input.openStopRiskKnown ||
