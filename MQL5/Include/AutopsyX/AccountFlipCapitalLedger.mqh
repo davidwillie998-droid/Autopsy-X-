@@ -327,6 +327,27 @@ public:
          tickets[i]=HistoryDealGetTicket(i);
          if(tickets[i]==0) { m_ready=false; return(false); }
         }
+      // The journal is a durable local record of every deal previously
+      // observed. If broker history no longer contains any journal ticket,
+      // the selected history window cannot prove completeness. Quarantine
+      // rather than silently accepting a truncated broker-history response.
+      for(int recordIndex=0;recordIndex<ArraySize(m_records);recordIndex++)
+        {
+         bool found=false;
+         for(int ticketIndex=0;ticketIndex<total;ticketIndex++)
+           {
+            if(tickets[ticketIndex]==m_records[recordIndex].dealTicket)
+              {
+               found=true;
+               break;
+              }
+           }
+         if(!found)
+           {
+            m_ready=false;
+            return(false);
+           }
+        }
       for(int i=0;i<total;i++)
         {
          ulong ticket=tickets[i];
