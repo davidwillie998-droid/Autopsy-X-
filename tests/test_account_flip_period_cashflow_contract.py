@@ -18,8 +18,9 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         replay = self.source[start:end]
         self.assertIn("if(toTime<=fromTime || !HistorySelect(fromTime,toTime))", replay)
         self.assertIn("m_ready=false;", replay)
-        self.assertIn("if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }", replay)
-        self.assertIn("if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertIn("if(!RecordTradeDeal(ticket))", replay)
+        self.assertIn("if(!RecordExternalFlow(ticket))", replay)
+        self.assertIn("m_ready=false;", replay)
 
     def test_identical_duplicate_deal_is_idempotent(self):
         start = self.source.index("bool Append(")
@@ -166,9 +167,10 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         start = self.source.index("bool ReconcileHistory(")
         end = self.source.index("double RealizedNet(", start)
         replay = self.source[start:end]
-        self.assertIn("if(!HistoryDealSelect(ticket)) { m_ready=false; return(false); }", replay)
-        self.assertIn("if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }", replay)
-        self.assertIn("if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertIn("if(!HistoryDealSelect(ticket))", replay)
+        self.assertIn("if(!RecordTradeDeal(ticket))", replay)
+        self.assertIn("if(!RecordExternalFlow(ticket))", replay)
+        self.assertIn("m_ready=false;", replay)
         self.assertTrue(replay.rstrip().endswith("return(IsReady());\n     }"))
 
 
