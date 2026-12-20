@@ -256,7 +256,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
 
     def test_ea_startup_preflight_keeps_v1_as_active_authority(self):
-        start = EA.index("V2 migration preflight is deliberately non-authoritative")
+        start = EA.index("V2 shadow startup")
         end = EA.index("g_vwap.Configure", start)
         block = EA[start:end]
         self.assertIn("V1 remains active", block)
@@ -497,7 +497,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("ArrayResize(records,0)", gate[cleanup:])
 
     def test_ea_requires_second_current_v1_read_before_marking_migration_verified(self):
-        start = EA.index("V2 migration preflight is deliberately non-authoritative")
+        start = EA.index("V2 shadow startup")
         end = EA.index("g_vwap.Configure", start)
         block = EA[start:end]
         self.assertIn("VerifyCurrentV1MigrationReadOnly", block)
