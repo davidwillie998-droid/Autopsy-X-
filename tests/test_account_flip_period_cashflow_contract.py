@@ -159,6 +159,27 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("tickets[middle]<ticket", lookup)
         self.assertIn("return(false);", lookup)
 
+    def test_reconciliation_skips_redundant_linear_duplicate_lookup_after_preflight(self):
+        append_start = self.source.index("bool Append(")
+        append_end = self.source.index("bool IsExternalAdjustment(", append_start)
+        append = self.source[append_start:append_end]
+        self.assertIn("int existing=(m_reconciling ? -1 : FindDeal(r.dealTicket));", append)
+
+        replay_start = self.source.index("bool ReconcileHistory(")
+        replay_end = self.source.index("double RealizedNet(", replay_start)
+        replay = self.source[replay_start:replay_end]
+        self.assertLess(replay.index("ContainsSortedTicket(tickets,m_records[recordIndex].dealTicket)"),
+                        replay.index("m_reconciling=true;"))
+        self.assertIn("m_reconciling=false;", replay)
+        self.assertIn("if(!HistoryDealSelect(ticket))", replay)
+
+    def test_reconciliation_mode_is_reset_on_deinit(self):
+        start = self.source.index("void Deinit(void)")
+        end = self.source.index("};", start)
+        deinit = self.source[start:end]
+        self.assertIn("m_reconciling=false;", deinit)
+
+
 
 
 if __name__ == "__main__":
