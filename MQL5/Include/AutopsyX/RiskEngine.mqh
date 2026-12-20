@@ -59,6 +59,8 @@ private:
    bool              m_periodStateReady;
    datetime          m_cashFlowDayStart;
    datetime          m_cashFlowWeekStart;
+   datetime          m_dayBaselineCapturedAt;
+   datetime          m_weekBaselineCapturedAt;
    double            m_dayCashFlows;
    double            m_weekCashFlows;
    bool              m_cashFlowsReady;
@@ -118,14 +120,16 @@ private:
      }
 
    bool              LoadOrCreatePeriodState(const string period,const datetime start,
-                                              double &baseline,bool &locked) const
+                                              double &baseline,bool &locked,datetime &capturedAt) const
      {
       baseline=0.0;
       locked=false;
+      capturedAt=0;
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
       if(start<=0 || !MathIsValidNumber(equity) || equity<=0.0)
          return(false);
       string baselineKey=PeriodStateKey(period,start,"EQ");
+      string captureKey=PeriodStateKey(period,start,"TS");
       string lockKey=PeriodStateKey(period,start,"LK");
       if(GlobalVariableCheck(baselineKey))
          baseline=GlobalVariableGet(baselineKey);
@@ -134,7 +138,11 @@ private:
          if(GlobalVariableSet(baselineKey,equity)==0)
             return(false);
          baseline=GlobalVariableGet(baselineKey);
+         if(GlobalVariableSet(captureKey,(double)TimeCurrent())==0) return(false);
         }
+      if(!GlobalVariableCheck(captureKey)) return(false);
+      capturedAt=(datetime)GlobalVariableGet(captureKey);
+      if(capturedAt<=0 || capturedAt<start) return(false);
       if(!MathIsValidNumber(baseline) || baseline<=0.0)
          return(false);
       if(GlobalVariableCheck(lockKey))
@@ -166,7 +174,8 @@ public:
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
       m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false;
-      m_cashFlowDayStart=0; m_cashFlowWeekStart=0; m_dayCashFlows=0.0; m_weekCashFlows=0.0; m_cashFlowsReady=false;
+      m_cashFlowDayStart=0; m_cashFlowWeekStart=0; m_dayBaselineCapturedAt=0; m_weekBaselineCapturedAt=0;
+      m_dayCashFlows=0.0; m_weekCashFlows=0.0; m_cashFlowsReady=false;
       m_tradeTimeCount=0; m_killed=false;
      }
 
@@ -191,11 +200,17 @@ public:
       m_maxExecutionFailures      = maxExecutionFailures;
      }
 
-   void SetPeriodCashFlows(const datetime dayStart,const double dayFlows,const datetime weekStart,const double weekFlows,const bool ready)
+   datetime DayBaselineCapturedAt(void) const { return(m_dayBaselineCapturedAt); }
+   datetime WeekBaselineCapturedAt(void) const { return(m_weekBaselineCapturedAt); }
+
+   void SetPeriodCashFlows(const datetime dayPeriodStart,const datetime dayCapturedAt,const double dayFlows,
+                           const datetime weekPeriodStart,const datetime weekCapturedAt,const double weekFlows,const bool ready)
      {
-      m_cashFlowDayStart=dayStart; m_cashFlowWeekStart=weekStart;
+      m_cashFlowDayStart=dayPeriodStart; m_cashFlowWeekStart=weekPeriodStart;
+      m_dayBaselineCapturedAt=dayCapturedAt; m_weekBaselineCapturedAt=weekCapturedAt;
       m_dayCashFlows=dayFlows; m_weekCashFlows=weekFlows;
-      m_cashFlowsReady=(ready && dayStart>0 && weekStart>0 && MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows));
+      m_cashFlowsReady=(ready && dayPeriodStart>0 && weekPeriodStart>0 && dayCapturedAt>0 && weekCapturedAt>0 &&
+                        MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows));
       if(!m_cashFlowsReady) m_periodStateReady=false;
      }
 
@@ -214,7 +229,7 @@ public:
          m_dayStartTime=dayStart;
          m_consecutiveLosses=0;
          m_flipsToday=0;
-         dayReady=LoadOrCreatePeriodState("D",dayStart,m_dayStartEquity,m_dailyLockout);
+         dayReady=LoadOrCreatePeriodState("D",dayStart,m_dayStartEquity,m_dailyLockout,m_dayBaselineCapturedAt);
          if(!dayReady)
            {
             m_dayStartEquity=0.0;
@@ -230,7 +245,7 @@ public:
       if(weekStart!=m_weekStartTime || m_weekStartEquity<=0.0)
         {
          m_weekStartTime=weekStart;
-         weekReady=LoadOrCreatePeriodState("W",weekStart,m_weekStartEquity,m_weeklyLockout);
+         weekReady=LoadOrCreatePeriodState("W",weekStart,m_weekStartEquity,m_weeklyLockout,m_weekBaselineCapturedAt);
          if(!weekReady)
            {
             m_weekStartEquity=0.0;
@@ -241,7 +256,7 @@ public:
             m_lockoutReason="PERSISTED_WEEKLY_LOSS_LOCKOUT_ACTIVE";
         }
 
-      m_periodStateReady=(dayReady && weekReady && m_cashFlowsReady && m_cashFlowDayStart==dayStart && m_cashFlowWeekStart==weekStart &&
+      m_periodStateReady=(dayReady && weekReady && m_cashFlowsReady && m_cashFlowDayStart==dayStart && m_cashFlowWeekStart==weekStart && m_dayBaselineCapturedAt>0 && m_weekBaselineCapturedAt>0 &&
                           m_dayStartEquity>0.0 && m_weekStartEquity>0.0);
      }
 
