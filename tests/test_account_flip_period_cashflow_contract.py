@@ -11,6 +11,16 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = LEDGER.read_text(encoding="utf-8-sig")
 
+
+    def test_history_reconciliation_failure_invalidates_ledger(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        self.assertIn("if(toTime<=fromTime || !HistorySelect(fromTime,toTime))", replay)
+        self.assertIn("m_ready=false;", replay)
+        self.assertIn("if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }", replay)
+        self.assertIn("if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }", replay)
+
     def test_period_flow_api_requires_ready_ledger_and_valid_start(self):
         self.assertIn("bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const", self.source)
         self.assertIn("if(!IsReady() || periodStart<=0)", self.source)
