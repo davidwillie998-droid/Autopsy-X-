@@ -424,6 +424,39 @@ public:
       return(true);
      }
 
+   // Move the existing persisted V1 baseline into the V2 accounting domain.
+   // The current V1-to-V2 delta is applied to the baseline so historical standalone
+   // costs do not appear as a new loss on the day of migration.
+   bool              MigrateCapitalLedgerBaseline(const double previousRealized,
+                                                    const double previousExternal,
+                                                    const double currentRealized,
+                                                    const double currentExternal)
+     {
+      if(!m_growthBaselineReady ||
+         !MathIsValidNumber(previousRealized) ||
+         !MathIsValidNumber(previousExternal) ||
+         !MathIsValidNumber(currentRealized) ||
+         !MathIsValidNumber(currentExternal) || m_persistKey=="")
+         return(false);
+      double realizedDelta=currentRealized-previousRealized;
+      double externalDelta=currentExternal-previousExternal;
+      double nextRealizedBaseline=m_growthBaselineRealized+realizedDelta;
+      double nextExternalBaseline=m_growthBaselineExternal+externalDelta;
+      if(!MathIsValidNumber(nextRealizedBaseline) ||
+         !MathIsValidNumber(nextExternalBaseline))
+         return(false);
+      string realizedKey=m_persistKey+"_GR";
+      string externalKey=m_persistKey+"_GE";
+      if(GlobalVariableSet(realizedKey,nextRealizedBaseline)==0 ||
+         GlobalVariableSet(externalKey,nextExternalBaseline)==0)
+         return(false);
+      m_growthBaselineRealized=nextRealizedBaseline;
+      m_growthBaselineExternal=nextExternalBaseline;
+      m_growthCurrentRealized=currentRealized;
+      m_growthCurrentExternal=currentExternal;
+      return(true);
+     }
+
    // Refresh only from reconciled broker history/deal events, never from equity.
    bool              RefreshCapitalLedger(const double realizedNet,const double externalFlows)
      {
