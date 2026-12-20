@@ -99,6 +99,36 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         configure = V2[start:end]
         self.assertIn("m_migrationLockHandle!=INVALID_HANDLE", configure)
 
+    def test_v2_stage_writer_requires_lock_and_never_truncates_existing_files(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("!HasMigrationLock()", writer)
+        self.assertIn("FileIsExist(stageFileName)", writer)
+        self.assertIn("FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI", writer)
+        self.assertNotIn("FILE_WRITE|FILE_TXT", writer)
+        self.assertNotIn("FileDelete", writer)
+        self.assertNotIn("FileMove", writer)
+
+    def test_v2_stage_writer_flushes_and_reopens_for_independent_validation(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("FileFlush(handle)", writer)
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", writer)
+        self.assertIn("Parse(line,decoded)", writer)
+        self.assertIn("Serialize(decoded)!=Serialize(records[recordIndex])", writer)
+        self.assertIn("verifiedStrategy==expectedStrategyNet", writer)
+        self.assertIn("verifiedExternal==expectedExternalFlows", writer)
+
+    def test_v2_stage_writer_enforces_contiguous_sequence_and_unique_tickets(self):
+        start = V2.index("bool WriteLegacyV2StageExclusive(")
+        end = V2.index("bool AdvanceTotals(", start)
+        writer = V2[start:end]
+        self.assertIn("record.sequence!=expectedSequence", writer)
+        self.assertIn("records[prior].dealTicket==record.dealTicket", writer)
+        self.assertIn("decoded.sequence!=(long)recordIndex+1", writer)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
