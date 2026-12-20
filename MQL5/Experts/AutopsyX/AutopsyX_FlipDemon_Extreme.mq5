@@ -8053,7 +8053,12 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
-   g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort);
+   if(!g_emergency.Configure(InpExecutionMode,InpEnableTrading,InpEnableLong,InpEnableShort,
+                              (long)AccountInfoInteger(ACCOUNT_LOGIN),InpMagicNumber))
+     {
+      Print("FLIPDEMON INIT FAILED: persistent emergency kill-latch could not be verified; execution remains blocked.");
+      return(INIT_FAILED);
+     }
 
       g_entryEngine.Configure(InpMinConfidenceToEnter);
    g_executionEligibility.Configure(1.2,0.0);
