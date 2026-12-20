@@ -445,6 +445,8 @@ public:
       return(true);
      }
 
+   string JournalFileName(void) const { return(m_fileName); }
+
    bool IsReady(void) const { return(m_ready && m_handle!=INVALID_HANDLE); }
 
    // Records only deals belonging to this EA. BUY/SELL deal profit and all
