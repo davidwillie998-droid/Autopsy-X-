@@ -8222,8 +8222,14 @@ int OnInit(void)
       string stageFileName="";
       string markerFileName="";
       SAxCapitalLedgerRecordV2 migratedRecords[];
+      SAxCapitalLedgerRecordV2 restartVerifiedRecords[];
+      string restartMigrationIdentity="";
+      string restartStageFileName="";
+      string restartMarkerFileName="";
       double migratedStrategyNet=0.0;
       double migratedExternalFlows=0.0;
+      double restartStrategyNet=0.0;
+      double restartExternalFlows=0.0;
       bool migrationVerified=false;
       if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
          g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
@@ -8240,9 +8246,15 @@ int OnInit(void)
             g_accountFlipCapitalLedgerV2.PublishLegacyV2MigrationMarker(
                stageFileName,markerFileName,migrationIdentity,migratedRecords,
                migratedStrategyNet,migratedExternalFlows) &&
-            g_accountFlipCapitalLedgerV2.VerifyLegacyV2MigrationPublicationReadOnly(
-               stageFileName,markerFileName,migrationIdentity,migratedRecords,
-               migratedStrategyNet,migratedExternalFlows))
+            g_accountFlipCapitalLedgerV2.VerifyCurrentV1MigrationReadOnly(
+               g_accountFlipCapitalLedger.JournalFileName(),
+               restartMigrationIdentity,restartStageFileName,restartMarkerFileName,
+               restartVerifiedRecords,restartStrategyNet,restartExternalFlows) &&
+            restartMigrationIdentity==migrationIdentity &&
+            restartStageFileName==stageFileName &&
+            restartMarkerFileName==markerFileName &&
+            restartStrategyNet==migratedStrategyNet &&
+            restartExternalFlows==migratedExternalFlows)
             migrationVerified=true;
          g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
         }
