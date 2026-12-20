@@ -278,6 +278,84 @@ public:
       return(ValidateRecord(converted));
      }
 
+   // Validate an entire in-memory V1 journal snapshot. lines[0] is the
+   // header; subsequent elements are complete CRLF-terminated records with
+   // terminators removed by the caller. This routine performs no file I/O.
+   bool ValidateLegacyV1Journal(const string &lines[],
+                                SAxCapitalLedgerRecordV2 &converted[],
+                                double &strategyNet,
+                                double &externalFlows) const
+     {
+      strategyNet=0.0;
+      externalFlows=0.0;
+      ArrayResize(converted,0);
+      int lineCount=ArraySize(lines);
+      if(!IsConfigured() || lineCount<1 ||
+         !ValidateLegacyV1Header(lines[0]))
+         return(false);
+
+      int recordCount=lineCount-1;
+      if(ArrayResize(converted,recordCount)!=recordCount)
+         return(false);
+      ulong tickets[];
+      if(ArrayResize(tickets,recordCount)!=recordCount)
+         return(false);
+
+      double nextStrategy=0.0;
+      double nextExternal=0.0;
+      double standaloneCosts=0.0;
+      long expectedSequence=1;
+      for(int i=0;i<recordCount;i++)
+        {
+         if(lines[i+1]=="")
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         SAxCapitalLedgerRecordV2 record;
+         if(!ParseLegacyV1(lines[i+1],record) ||
+            record.sequence!=expectedSequence)
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         if(!AdvanceTotals(record,nextStrategy,nextExternal,standaloneCosts))
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         converted[i]=record;
+         tickets[i]=record.dealTicket;
+         if(expectedSequence==2147483647 && i+1<recordCount)
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         expectedSequence++;
+        }
+
+      // Ticket uniqueness is checked independently of sequence ordering.
+      if(recordCount>1)
+        {
+         if(!ArraySort(tickets))
+           {
+            ArrayResize(converted,0);
+            return(false);
+           }
+         for(int i=1;i<recordCount;i++)
+           {
+            if(tickets[i]==tickets[i-1])
+              {
+               ArrayResize(converted,0);
+               return(false);
+              }
+           }
+        }
+      strategyNet=nextStrategy;
+      externalFlows=nextExternal;
+      return(true);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
