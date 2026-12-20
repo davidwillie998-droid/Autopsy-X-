@@ -106,7 +106,20 @@ private:
 
    bool Append(const SAxCapitalLedgerRecord &r)
      {
-      if(!m_ready || r.dealTicket==0 || r.timeMsc<=0) return(false);
+      if(!m_ready || m_handle==INVALID_HANDLE || r.dealTicket==0 || r.timeMsc<=0)
+         return(false);
+      bool valuesValid=MathIsValidNumber(r.profit) && MathIsValidNumber(r.swap) &&
+         MathIsValidNumber(r.commission) && MathIsValidNumber(r.fee) &&
+         MathIsValidNumber(r.externalFlow);
+      bool typeValid=((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic &&
+                       IsTradeExecutionDeal(r.dealType)) ||
+                      (r.eventType==AX_CAPITAL_EXTERNAL_FLOW &&
+                       IsExternalAdjustment(r.dealType)));
+      if(!valuesValid || !typeValid || StringFind(r.symbol,"|")>=0)
+        {
+         m_ready=false;
+         return(false);
+        }
       int existing=FindDeal(r.dealTicket);
       if(existing>=0)
         {
@@ -119,8 +132,17 @@ private:
          if(!identical) m_ready=false;
          return(identical);
         }
+      if(m_sequence<0)
+        {
+         m_ready=false;
+         return(false);
+        }
+      if(!FileSeek(m_handle,0,SEEK_END))
+        {
+         m_ready=false;
+         return(false);
+        }
       string line=Serialize(r,m_sequence+1)+"\r\n";
-      FileSeek(m_handle,0,SEEK_END);
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(m_handle,line);
       FileFlush(m_handle);
