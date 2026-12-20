@@ -45,6 +45,7 @@ private:
    long m_login;
    ulong m_magic;
    uint m_serverHash;
+   int m_migrationLockHandle;
 
    uint HashText(const string value) const
      {
@@ -186,6 +187,7 @@ public:
       m_login=0;
       m_magic=0;
       m_serverHash=0;
+      m_migrationLockHandle=INVALID_HANDLE;
      }
 
    bool Configure(const long login,const ulong magic,const string server)
@@ -201,6 +203,58 @@ public:
    bool IsConfigured(void) const
      {
       return(m_login>0 && m_magic>0);
+     }
+
+   // A persistent zero-content file acts as a named mutex. The exclusive
+   // MQL file handle is the lock; the file itself is intentionally retained
+   // so a process crash cannot leave a stale logical lock behind.
+   string MigrationLockFileName(void) const
+     {
+      if(!IsConfigured())
+         return("");
+      return(StringFormat("FlipDemon_CapitalV2_Migration_%I64d_%I64u_%u.lock",
+                          m_login,m_magic,m_serverHash));
+     }
+
+   bool AcquireMigrationLock(void)
+     {
+      if(!IsConfigured())
+         return(false);
+      if(m_migrationLockHandle!=INVALID_HANDLE)
+         return(true);
+
+      string lockFile=MigrationLockFileName();
+      if(lockFile=="")
+         return(false);
+
+      ResetLastError();
+      // No FILE_SHARE_READ or FILE_SHARE_WRITE: another migration process
+      // cannot acquire the same lock while this handle remains open.
+      int handle=FileOpen(lockFile,FILE_READ|FILE_WRITE|FILE_BIN);
+      if(handle==INVALID_HANDLE)
+         return(false);
+
+      // READ|WRITE must preserve an existing file. Reject unexpected content
+      // instead of truncating or silently repurposing an artifact.
+      if(FileSize(handle)!=0)
+        {
+         FileClose(handle);
+         return(false);
+        }
+      m_migrationLockHandle=handle;
+      return(true);
+     }
+
+   void ReleaseMigrationLock(void)
+     {
+      if(m_migrationLockHandle!=INVALID_HANDLE)
+         FileClose(m_migrationLockHandle);
+      m_migrationLockHandle=INVALID_HANDLE;
+     }
+
+   bool HasMigrationLock(void) const
+     {
+      return(m_migrationLockHandle!=INVALID_HANDLE);
      }
 
    string Header(const string migrationIdentity) const
