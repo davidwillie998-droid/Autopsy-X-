@@ -7800,7 +7800,11 @@ int OnInit(void)
                                    InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
                                    InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
                                    InpPrecisionCloseLocation,
-                                   InpUsePremiumDiscountEngine))
+                                   InpUsePremiumDiscountEngine,
+                                   (InpUseFvgRetestEngine && InpFvgScoreWeight>0.0),
+                                   InpFvgTimeframe,InpFvgLookbackBars,
+                                   InpFvgMaxAgeBars,InpFvgMinGapAtr,
+                                   InpFvgMinDisplacementBodyRatio))
      {
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);

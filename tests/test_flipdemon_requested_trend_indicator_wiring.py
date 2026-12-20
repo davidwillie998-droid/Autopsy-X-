@@ -121,6 +121,16 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("pdH4.zone!=AX_PD_PREMIUM || pdH1.zone!=AX_PD_PREMIUM", PORTFOLIO_TREND)
         self.assertIn("InpUsePremiumDiscountEngine))", EA)
 
+    def test_enabled_fvg_requires_symbol_owned_fresh_retest_before_portfolio_entry(self):
+        self.assertIn('#include "FairValueGapEngine.mqh"', PORTFOLIO_TREND)
+        self.assertIn("CFairValueGapEngine              m_fvg;", PORTFOLIO_TREND)
+        self.assertIn("m_fvg.Init(m_symbol,fvgTimeframe", PORTFOLIO_TREND)
+        self.assertIn("m_fvg.Update(m_market.CurrentMid())", PORTFOLIO_TREND)
+        self.assertIn("!fvg.touched || !fvg.priceInside", PORTFOLIO_TREND)
+        self.assertIn("fvg.direction!=direction", PORTFOLIO_TREND)
+        self.assertIn("fvg.ageBars>m_fvgMaxAgeBars", PORTFOLIO_TREND)
+        self.assertIn("(InpUseFvgRetestEngine && InpFvgScoreWeight>0.0)", EA)
+
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)

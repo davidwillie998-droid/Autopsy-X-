@@ -23,6 +23,7 @@
 #include "AdvancedTrendSuite.mqh"
 #include "MultiTimeframeMAEngine.mqh"
 #include "PremiumDiscountEngine.mqh"
+#include "FairValueGapEngine.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 
 class CMultiSymbolTrendContext
@@ -44,6 +45,10 @@ private:
    CSlingshotEMAEngine            m_slingshot;
    CMultiTimeframeMAEngine         m_multiTimeframeMA;
    CPremiumDiscountEngine          m_premiumDiscount;
+   CFairValueGapEngine              m_fvg;
+   bool                            m_fvgEnabled;
+   bool                            m_fvgReady;
+   int                             m_fvgMaxAgeBars;
    bool                            m_premiumDiscountEnabled;
    bool                            m_premiumDiscountReady;
    bool                            m_multiTimeframeMAReady;
@@ -82,6 +87,9 @@ public:
       m_multiTimeframeMAReady=false;
       m_premiumDiscountEnabled=false;
       m_premiumDiscountReady=false;
+      m_fvgEnabled=false;
+      m_fvgReady=false;
+      m_fvgMaxAgeBars=0;
       m_lastAdvancedTrendBar=0;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -95,7 +103,13 @@ public:
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
              const double precisionCloseLocation,
-             const bool enablePremiumDiscount=true)
+             const bool enablePremiumDiscount=true,
+             const bool enableFvg=false,
+             const ENUM_TIMEFRAMES fvgTimeframe=PERIOD_M5,
+             const int fvgLookbackBars=120,
+             const int fvgMaxAgeBars=36,
+             const double fvgMinGapAtr=0.05,
+             const double fvgMinBodyRatio=0.55)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -132,6 +146,11 @@ public:
       m_multiTimeframeMAReady=m_multiTimeframeMA.Configure(m_symbol,PERIOD_M15,PERIOD_H1,PERIOD_H4,20,160);
       m_premiumDiscountEnabled=enablePremiumDiscount;
       m_premiumDiscountReady=(!m_premiumDiscountEnabled || m_premiumDiscount.Init(m_symbol,180,2));
+      m_fvgEnabled=enableFvg;
+      m_fvgMaxAgeBars=fvgMaxAgeBars;
+      m_fvgReady=(!m_fvgEnabled || m_fvg.Init(m_symbol,fvgTimeframe,
+                                               fvgLookbackBars,fvgMaxAgeBars,
+                                               fvgMinGapAtr,fvgMinBodyRatio));
       if(m_multiTimeframeMAReady)
          m_multiTimeframeMAReady=m_multiTimeframeMA.Update();
       m_lastAdvancedTrendBar=0;
@@ -171,6 +190,7 @@ public:
       m_advancedTrendReady=false;
       m_multiTimeframeMAReady=false;
       m_premiumDiscountReady=false;
+      m_fvgReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
       m_momentum.Clear();
@@ -225,6 +245,8 @@ public:
       bool mtfUpdated=m_multiTimeframeMA.Update();
       if(m_premiumDiscountEnabled)
          m_premiumDiscountReady=m_premiumDiscount.Update();
+      if(m_fvgEnabled)
+         m_fvgReady=m_fvg.Update(m_market.CurrentMid());
       SAxMultiTimeframeMARead mtfRead=m_multiTimeframeMA.Read();
       m_multiTimeframeMAReady=(mtfUpdated && mtfRead.available && mtfRead.methodsEvaluated>=30);
       m_w1Ready=m_w1.Update(force);
@@ -255,7 +277,8 @@ public:
      {
       if(!m_initialized || !m_w1Ready || !m_d1Ready ||
          !m_h4Ready || !m_precisionReady ||
-         (m_premiumDiscountEnabled && !m_premiumDiscountReady))
+         (m_premiumDiscountEnabled && !m_premiumDiscountReady) ||
+         (m_fvgEnabled && !m_fvgReady))
          return(false);
       if(!m_advancedTrendReady || !m_multiTimeframeMAReady)
          return(false);
@@ -283,6 +306,15 @@ public:
              (pdH4.zone!=AX_PD_DISCOUNT || pdH1.zone!=AX_PD_DISCOUNT)) ||
             (direction==AX_DIR_SELL &&
              (pdH4.zone!=AX_PD_PREMIUM || pdH1.zone!=AX_PD_PREMIUM)))
+            return(false);
+        }
+      if(m_fvgEnabled)
+        {
+         SAxFvgReading fvg;
+         if(!m_fvg.Read(direction,fvg) || !fvg.available ||
+            !fvg.touched || !fvg.priceInside ||
+            fvg.direction!=direction || fvg.ageBars<0 ||
+            fvg.ageBars>m_fvgMaxAgeBars)
             return(false);
         }
       SAxMultiTimeframeMARead mtf=m_multiTimeframeMA.Read();
