@@ -5391,7 +5391,8 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       if(!g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
          !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError) ||
          !g_distributedRiskCoordinator.Reserve(accountRiskDecision,reservationSnapshot,
-                                                distributedInstanceId,distributedReservationId,
+                                                _Symbol,lifecycleSetupId,distributedInstanceId,
+                                                distributedReservationId,
                                                 reservationError))
         {
          if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(_Symbol,lifecycleSetupId))
@@ -6232,8 +6233,8 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       string reserveError="";
       if(!g_accountRisk.Scan(reserveSnapshot) || !reserveSnapshot.exposureKnown ||
          !AxStampAdaptiveSurvivalBudget(reserveSnapshot,reserveError) ||
-         !g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot,instanceId,
-                                                reservationId,reserveError))
+         !g_distributedRiskCoordinator.Reserve(riskDecision,reserveSnapshot,symbol,intentId,
+                                                instanceId,reservationId,reserveError))
         {
          g_accountRiskIntegrityLock=true;
          // Reserve failed before any broker request. Close this order intent;
@@ -11301,7 +11302,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       if(!g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
          !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError) ||
          !g_distributedRiskCoordinator.Reserve(accountDecision,reservationSnapshot,
-                                                instanceId,reservationId,reservationError))
+                                                symbol,intentId,instanceId,reservationId,reservationError))
         {
          failureReason="DISTRIBUTED_RISK_RESERVATION_FAILED:"+reservationError;
          // No broker request has been sent. Retire the prepared intent even if
