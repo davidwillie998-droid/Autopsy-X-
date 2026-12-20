@@ -18,7 +18,7 @@ EXPECTED_LIVE_INCLUDES = {
     "AccountFlipEngine", "AccountFlipOutcomeTracker", "AccountRiskCalculator",
     "AdaptiveFlipEngine", "AdaptiveSurvivalCapacity", "AdvancedSessionORBEngine",
     "AdvancedTrendSuite", "AdvancedVWAPIntelligence", "AntiChop", "BrokenPegDetector",
-    "BrokerCompatibility", "CampaignDealFillJournal", "CompositeDirection",
+    "BrokerCompatibility", "CampaignDealFillJournal", "CampaignSequenceRiskModel", "CompositeDirection",
     "ContinuationIntelligence", "D1InstitutionalLevels", "DailyExtremeProjectionEngine",
     "Dashboard", "Defs", "DistributedRiskCoordinator", "EmergencyControls",
     "EntryEngine", "EvidenceArbitrationEngine", "ExecutionAnomalyMonitor",
@@ -299,3 +299,18 @@ def test_operator_kill_latch_is_persistent_and_fail_closed():
     assert "AccountInfoInteger(ACCOUNT_LOGIN),InpMagicNumber" in ea
     assert "persistent emergency kill-latch could not be verified" in ea
     assert 'g_emergency.TriggerEmergencyStop("Manual KILL ENGINE button")' in ea
+
+
+def test_campaign_sequence_risk_model_requires_complete_full_sequence_inputs():
+    model = (INCLUDE_DIR / "CampaignSequenceRiskModel.mqh").read_text(errors="replace")
+    assert "struct SAxCampaignSequenceLevel" in model
+    assert "struct SAxCampaignSequencePolicy" in model
+    assert "class CCampaignSequenceRiskModel" in model
+    assert "ArraySize(levels)>policy.maximumApprovedDepth" in model
+    assert "CAMPAIGN_SEQUENCE_INPUT_UNKNOWN" in model
+    assert "CAMPAIGN_SEQUENCE_EXCEEDS_ANTIBLOW_RISK_CAPACITY" in model
+    assert "CAMPAIGN_SEQUENCE_EXCEEDS_EXPOSURE_CEILING" in model
+    assert "CAMPAIGN_SEQUENCE_EXCEEDS_STRESSED_MARGIN_CAPACITY" in model
+    assert "OrderSend" not in model
+    assert "CTrade" not in model
+    assert "martingaleMultiplier" not in model
