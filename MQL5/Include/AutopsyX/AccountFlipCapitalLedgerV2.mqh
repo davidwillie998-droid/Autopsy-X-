@@ -272,7 +272,7 @@ public:
       if(!IsConfigured() || migrationIdentity=="" ||
          StringFind(migrationIdentity,"|")>=0 ||
          StringFind(migrationIdentity,"/")>=0 ||
-         StringFind(migrationIdentity,"\\\\")>=0)
+         StringFind(migrationIdentity,"\\")>=0)
          return(false);
       string prefix=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_%s",
                                  m_login,m_magic,m_serverHash,migrationIdentity);
@@ -290,7 +290,7 @@ public:
       if(!IsConfigured() || migrationIdentity=="" ||
          StringFind(migrationIdentity,"|")>=0 ||
          StringFind(migrationIdentity,"/")>=0 ||
-         StringFind(migrationIdentity,"\\\\")>=0)
+         StringFind(migrationIdentity,"\\")>=0)
          return(false);
       string prefix=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_%s",
                                  m_login,m_magic,m_serverHash,migrationIdentity);
@@ -308,6 +308,8 @@ public:
      {
       if(!IsConfigured() || migrationIdentity=="" || baseSequence<0 ||
          StringFind(migrationIdentity,"|")>=0 ||
+         StringFind(migrationIdentity,"/")>=0 ||
+         StringFind(migrationIdentity,"\\")>=0 ||
          !MathIsValidNumber(baseStrategyNet) ||
          !MathIsValidNumber(baseExternalFlows) ||
          !MathIsValidNumber(baseStandaloneCosts))
