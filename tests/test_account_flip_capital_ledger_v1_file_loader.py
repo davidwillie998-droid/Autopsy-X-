@@ -405,6 +405,14 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("HistorySelect(fromTime,TimeCurrent())", method)
         self.assertIn("HistoryDealsTotal()", method)
 
+    def test_v2_reconciliation_does_not_reclassify_existing_legacy_records(self):
+        start = V2.index("bool ReconcileActiveHistory(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("FindActiveRecordIndex(brokerTickets[k])>=0", method)
+        self.assertIn("continue;", method)
+        self.assertIn("position ID zero", V2)
+
     def test_v2_reconciliation_verifies_every_journal_record_before_ingestion(self):
         start = V2.index("bool ReconcileActiveHistory(")
         end = V2.index("bool IsActiveJournalReady(", start)
