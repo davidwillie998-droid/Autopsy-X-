@@ -166,6 +166,33 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("verifiedStrategy==expectedStrategyNet", writer)
         self.assertIn("verifiedExternal==expectedExternalFlows", writer)
 
+    def test_stage_completion_marker_requires_a_fresh_stage_validation(self):
+        start = V2.index("bool PublishLegacyV2MigrationMarker(")
+        end = V2.index("bool AdvanceTotals(", start)
+        publisher = V2[start:end]
+        self.assertIn("!HasMigrationLock()", publisher)
+        self.assertIn("!FileIsExist(stageFileName)", publisher)
+        self.assertIn("WriteLegacyV2StageExclusive(stageFileName", publisher)
+
+    def test_existing_completion_marker_is_idempotent_but_conflicts_are_preserved(self):
+        start = V2.index("bool PublishLegacyV2MigrationMarker(")
+        end = V2.index("bool AdvanceTotals(", start)
+        publisher = V2[start:end]
+        self.assertIn("if(FileIsExist(markerFileName))", publisher)
+        self.assertIn("FileReadString(existing)==marker", publisher)
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", publisher)
+        self.assertNotIn("FileDelete", publisher)
+        self.assertNotIn("FileMove", publisher)
+
+    def test_new_completion_marker_is_flushed_and_reopened_read_only(self):
+        start = V2.index("bool PublishLegacyV2MigrationMarker(")
+        end = V2.index("bool AdvanceTotals(", start)
+        publisher = V2[start:end]
+        self.assertIn("FileFlush(handle)", publisher)
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ", publisher)
+        self.assertIn("verifyPosition==persistedSize", publisher)
+        self.assertIn("verifySize==persistedSize", publisher)
+
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
