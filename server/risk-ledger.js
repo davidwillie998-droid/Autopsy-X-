@@ -89,6 +89,10 @@ export function openRiskLedger(path, {
       UNIQUE (account_key, idempotency_key)
     );
   `);
+  const reservationColumns = db.prepare('PRAGMA table_info(risk_reservations)').all();
+  if (!reservationColumns.some(column => column.name === 'symbol')) db.exec("ALTER TABLE risk_reservations ADD COLUMN symbol TEXT NOT NULL DEFAULT ''");
+  if (!reservationColumns.some(column => column.name === 'intent_id')) db.exec("ALTER TABLE risk_reservations ADD COLUMN intent_id TEXT NOT NULL DEFAULT ''");
+
   const snapshotColumns = db.prepare('PRAGMA table_info(risk_account_snapshots)').all();
   if (snapshotColumns.some(column => column.name === 'max_stop_risk_percent')) {
     db.exec('PRAGMA foreign_keys = OFF');
@@ -225,10 +229,24 @@ export function openRiskLedger(path, {
       // Expired-but-unresolved reservations remain active by design. Expiry
       // blocks new requests; it never silently releases committed risk.
       const totals = db.prepare(`
-        SELECT COALESCE(SUM(risk_money),0) AS total, COUNT(*) AS count
+        SELECT COALESCE(SUM(risk_money),0) AS total, COUNT(*) AS count,
+          SUM(CASE WHEN symbol='' OR intent_id='' THEN 1 ELSE 0 END) AS unattributed
         FROM risk_reservations WHERE account_key=? AND status='active'
       `).get(identity.accountKey);
+      const activeReservations = db.prepare(`
+        SELECT reservation_id, instance_id, idempotency_key, intent_id, symbol,
+          risk_money, status, expires_at_ms, created_at_ms, updated_at_ms
+        FROM risk_reservations WHERE account_key=? AND status='active'
+        ORDER BY created_at_ms ASC, reservation_id ASC
+      `).all(identity.accountKey).map(row => ({
+        reservationId: row.reservation_id, instanceId: row.instance_id,
+        idempotencyKey: row.idempotency_key, intentId: row.intent_id || null,
+        symbol: row.symbol || null, riskMoney: Number(row.risk_money), status: row.status,
+        expiresAtMs: Number(row.expires_at_ms), createdAtMs: Number(row.created_at_ms),
+        updatedAtMs: Number(row.updated_at_ms),
+      }));
       const totalReservedRiskMoney = Number(totals.total);
+      const unattributedReservationCount = Number(totals.unattributed || 0);
       const brokerRiskMoney = Number(snapshot.broker_risk_money);
       const survivalBudgetMoney = Number(snapshot.hard_cap_money);
       const remainingRiskMoney = Math.max(0, survivalBudgetMoney -
@@ -246,6 +264,9 @@ export function openRiskLedger(path, {
         survivalBudgetMoney,
         totalReservedRiskMoney,
         activeReservationCount: Number(totals.count),
+        unattributedReservationCount,
+        allReservationsAttributed: unattributedReservationCount === 0,
+        activeReservations,
         remainingRiskMoney,
         fresh: true,
       };
@@ -258,6 +279,11 @@ export function openRiskLedger(path, {
     const instanceId = String(input?.instanceId ?? '').trim();
     const idempotencyKey = String(input?.idempotencyKey ?? '').trim();
     const riskMoney = finiteNumber(input?.riskMoney, 'riskMoney', { min: 0, exclusive: true });
+    const symbol = String(input?.symbol ?? '').trim();
+    const intentId = String(input?.intentId ?? '').trim();
+    if ((symbol && (!intentId || symbol.length > 64)) || (intentId && (!symbol || intentId.length > 128))) {
+      fail(400, 'INVALID_RESERVATION_ATTRIBUTION', 'symbol and intentId must be supplied together within their length limits.');
+    }
     if (!instanceId || instanceId.length > 128 ||
         !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
       fail(400, 'INVALID_RESERVATION_IDENTITY', 'instanceId and a unique idempotencyKey are required.');
@@ -274,9 +300,15 @@ export function openRiskLedger(path, {
         .get(identity.accountKey, idempotencyKey);
       if (prior) {
         if (prior.instance_id !== instanceId ||
-            Math.abs(prior.risk_money - riskMoney) >= 0.000001) {
+            Math.abs(prior.risk_money - riskMoney) >= 0.000001 ||
+            (symbol && prior.symbol && prior.symbol !== symbol) ||
+            (intentId && prior.intent_id && prior.intent_id !== intentId)) {
           fail(409, 'IDEMPOTENCY_KEY_CONFLICT',
-            'This idempotency key is already bound to a different terminal instance or risk amount.');
+            'This idempotency key is already bound to a different terminal instance, risk amount, symbol or intent.');
+        }
+        if (symbol && intentId && (!prior.symbol || !prior.intent_id)) {
+          db.prepare(`UPDATE risk_reservations SET symbol=?,intent_id=?,updated_at_ms=? WHERE reservation_id=? AND status='active'`)
+            .run(symbol, intentId, now, prior.reservation_id);
         }
         // Expiry prevents new keys from being admitted, but it does not destroy
         // an unresolved reservation. The owner must recover the same identity,
@@ -307,9 +339,9 @@ export function openRiskLedger(path, {
       const reservationId = randomUUID();
       const expiresAtMs = now + reservationTtlMs;
       db.prepare(`INSERT INTO risk_reservations
-        (reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms)
-        VALUES (?,?,?,?,?,'active',?,?,?)`).run(reservationId, identity.accountKey,
-          instanceId, idempotencyKey, riskMoney, expiresAtMs, now, now);
+        (reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms,symbol,intent_id)
+        VALUES (?,?,?,?,?,'active',?,?,?,?,?)`).run(reservationId, identity.accountKey,
+          instanceId, idempotencyKey, riskMoney, expiresAtMs, now, now, symbol, intentId);
       return { ok: true, duplicate: false, reservationId, expiresAtMs,
         reservedRiskMoney: riskMoney, totalReservedRiskMoney: pending + riskMoney,
         brokerRiskMoney: snapshot.broker_risk_money, survivalBudgetMoney: snapshot.hard_cap_money,
