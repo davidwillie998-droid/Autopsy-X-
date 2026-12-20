@@ -22,7 +22,7 @@ class ExecutionReserveIntegrationContractTests(unittest.TestCase):
     def test_account_wide_execution_cost_is_reserved_once(self):
         self.assertIn("input.stressedExecutionReserveMoney+", BUDGET)
         self.assertIn("input.concentrationReserveMoney;", BUDGET)
-        self.assertEqual(BUDGET.count("input.stressedExecutionReserveMoney"), 3)
+        self.assertEqual(BUDGET.count("input.stressedExecutionReserveMoney"), 2)
 
     def test_final_candidate_volume_is_measured_before_complete_allowance(self):
         marker = 'failureReason="ACCOUNT_PORTFOLIO_EXECUTION_STRESS:"'
