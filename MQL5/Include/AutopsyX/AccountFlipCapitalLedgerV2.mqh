@@ -192,7 +192,8 @@ public:
 
    bool Configure(const long login,const ulong magic,const string server)
      {
-      if(login<=0 || magic==0 || server=="")
+      if(m_migrationLockHandle!=INVALID_HANDLE ||
+         login<=0 || magic==0 || server=="")
          return(false);
       m_login=login;
       m_magic=magic;
