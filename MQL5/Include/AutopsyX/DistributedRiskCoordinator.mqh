@@ -789,10 +789,15 @@ public:
 
    bool Reserve(const SAxAccountRiskDecision &decision,
                 const SAxAccountRiskSnapshot &snapshot,
+                const string symbol,const string intentId,
                 const string instanceId,string &reservationId,string &error)
      {
       reservationId="";
-      if(StringLen(instanceId)==0 || StringLen(instanceId)>128 ||
+      if(StringLen(symbol)==0 || StringLen(symbol)>64 ||
+         StringLen(intentId)==0 || StringLen(intentId)>128 ||
+         StringFind(intentId,"|")>=0 || StringFind(intentId,"\r")>=0 ||
+         StringFind(intentId,"\n")>=0 ||
+         StringLen(instanceId)==0 || StringLen(instanceId)>128 ||
          !MathIsValidNumber(decision.proposedRiskMoney) ||
          decision.proposedRiskMoney<=0.0)
         {
@@ -822,13 +827,15 @@ public:
       string body="{"+AccountFields()+","+
                   "\"instanceId\":\""+JsonEscape(instanceId)+"\","+
                   "\"idempotencyKey\":\""+idempotencyKey+"\","+
+                  "\"symbol\":\""+JsonEscape(symbol)+"\",
+                  "\"intentId\":\""+JsonEscape(intentId)+"\",
                   "\"riskMoney\":"+DoubleToString(decision.proposedRiskMoney,8)+"}";
       m_pendingInstance=instanceId;
       m_pendingKey=idempotencyKey;
       m_pendingRiskMoney=decision.proposedRiskMoney;
       m_pendingBaselineRisk=snapshot.existingRiskMoney;
       m_pendingReservationId="";
-      m_pendingIntentId="";
+      m_pendingIntentId=intentId;
       m_journalPending=true;
       if(!SavePendingJournal())
         {
