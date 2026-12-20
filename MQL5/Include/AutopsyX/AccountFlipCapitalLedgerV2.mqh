@@ -727,6 +727,75 @@ public:
       return(AppendActiveRecord(record));
      }
 
+   bool VerifyActiveRecordAgainstBroker(const SAxCapitalLedgerRecordV2 &record) const
+     {
+      if(record.dealTicket==0 || !HistoryDealSelect(record.dealTicket))
+         return(false);
+      long brokerTime=HistoryDealGetInteger(record.dealTicket,DEAL_TIME_MSC);
+      ulong brokerMagic=(ulong)HistoryDealGetInteger(record.dealTicket,DEAL_MAGIC);
+      ulong brokerPosition=(ulong)HistoryDealGetInteger(record.dealTicket,DEAL_POSITION_ID);
+      long brokerType=HistoryDealGetInteger(record.dealTicket,DEAL_TYPE);
+      string brokerSymbol=HistoryDealGetString(record.dealTicket,DEAL_SYMBOL);
+      if(brokerTime!=record.timeMsc || brokerMagic!=record.magic ||
+         brokerType!=record.dealType || brokerSymbol!=record.symbol)
+         return(false);
+      if(record.positionIdentifier!=0 &&
+         brokerPosition!=record.positionIdentifier)
+         return(false);
+
+      double brokerProfit=HistoryDealGetDouble(record.dealTicket,DEAL_PROFIT);
+      double brokerSwap=HistoryDealGetDouble(record.dealTicket,DEAL_SWAP);
+      double brokerCommission=HistoryDealGetDouble(record.dealTicket,DEAL_COMMISSION);
+      double brokerFee=HistoryDealGetDouble(record.dealTicket,DEAL_FEE);
+      if(record.eventType==AX_CAPITAL_V2_TRADE)
+         return(record.profit==brokerProfit && record.swap==brokerSwap &&
+                record.commission==brokerCommission && record.fee==brokerFee &&
+                record.externalFlow==0.0);
+      if(record.eventType==AX_CAPITAL_V2_EXTERNAL_FLOW)
+         return(record.externalFlow==brokerProfit && record.profit==0.0 &&
+                record.swap==0.0 && record.commission==0.0 &&
+                record.fee==0.0);
+      if(record.eventType==AX_CAPITAL_V2_STANDALONE_COST)
+         return(record.profit==0.0 && record.swap==0.0 &&
+                record.commission==brokerProfit+brokerCommission &&
+                record.fee==brokerFee && record.externalFlow==0.0);
+      return(false);
+     }
+
+   // Reconcile the complete broker history snapshot against every durable
+   // active record, then ingest eligible missing deals from the same snapshot.
+   // Any missing or changed journaled deal quarantines reconciliation.
+   bool ReconcileActiveHistory(const datetime fromTime=0)
+     {
+      if(!IsActiveJournalReady() || fromTime<0 ||
+         !HistorySelect(fromTime,TimeCurrent()))
+         return(false);
+
+      int brokerCount=HistoryDealsTotal();
+      ulong brokerTickets[];
+      if(ArrayResize(brokerTickets,brokerCount)!=brokerCount)
+         return(false);
+      for(int i=0;i<brokerCount;i++)
+        {
+         brokerTickets[i]=HistoryDealGetTicket(i);
+         if(brokerTickets[i]==0)
+            return(false);
+        }
+
+      int journalCount=ArraySize(m_activeRecords);
+      for(int j=0;j<journalCount;j++)
+         if(!VerifyActiveRecordAgainstBroker(m_activeRecords[j]))
+            return(false);
+
+      // HistoryDealSelect and HistorySelectByPosition change the terminal's
+      // current history selection. The ticket snapshot above remains stable.
+      for(int k=0;k<brokerCount;k++)
+         if(!ObserveBrokerDeal(brokerTickets[k]))
+            return(false);
+
+      return(IsActiveJournalReady());
+     }
+
    bool IsActiveJournalReady(void) const
      {
       return(m_activeReady && m_activeHandle!=INVALID_HANDLE &&
