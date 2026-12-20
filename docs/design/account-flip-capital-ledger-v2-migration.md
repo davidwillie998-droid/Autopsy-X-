@@ -83,3 +83,22 @@ If both final and stage exist, validate both independently. Never select one bas
 ## Activation gate
 
 Do not switch the live ledger to v2 until the migration implementation passes the complete recovery test matrix, the v1 fixture corpus is preserved, MQL5 source hygiene passes, and a native MetaEditor compile is performed. Broker-side commission attribution requires separate broker-history validation. Until then, v1 remains the only active ledger format and unsupported standalone costs remain visibly unallocated.
+
+
+## Active-journal generation continuity
+
+The migration identity changes whenever the v1 journal changes. It is therefore a generation identity, not the durable identity of the account ledger. A new active journal must never start from the latest v1 snapshot and discard V2-only events from an earlier active generation.
+
+The active-journal startup protocol is:
+
+1. Validate the current v1 snapshot and its immutable migration artifacts.
+2. Initialize the active journal for that exact v1 generation.
+3. While holding the account/magic/server migration mutex, enumerate every prior active journal for the same account identity, excluding the current active file.
+4. Validate each prior journal's account header, generation identity, base sequence and totals, complete sequence continuity, record checksums, unique deal tickets, aggregate totals, complete file termination and stable before/after raw fingerprint.
+5. Collect standalone-cost records from every prior generation. Compare repeated tickets by their complete deal payload. Identical repeats are idempotent; conflicting repeats fail closed.
+6. Only after all prior generations validate, append the collected standalone costs to the current active journal using its normal durable append path. This makes carried costs part of the current generation's persisted tail, not an in-memory base.
+7. Reconcile broker history and expose V2 accounting to the growth engine only after the active journal and carried lineage are verified.
+
+Do not import old trade or external-flow records from prior generations. The current v1 snapshot remains the canonical source for those event classes. Standalone costs are V2-only and must be carried forward as durable records. Do not delete prior active generations as part of migration. A partial carry-forward append is safe to retry because ticket identity is idempotent; a conflicting ticket or corrupt prior generation quarantines V2 accounting.
+
+The lineage tests must cover at least three successive v1 generations, multiple standalone costs per generation, duplicate identical costs across generations, conflicting duplicate payloads, a partial carry-forward append followed by restart, a corrupt prior journal, and preservation of costs after older generations are no longer the newest active file.
