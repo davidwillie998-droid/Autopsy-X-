@@ -21,6 +21,14 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }", replay)
         self.assertIn("if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }", replay)
 
+    def test_identical_duplicate_deal_is_idempotent(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        self.assertIn("if(existing>=0)", append)
+        self.assertIn("if(!identical) m_ready=false;", append)
+        self.assertIn("return(identical);", append)
+
     def test_period_flow_api_requires_ready_ledger_and_valid_start(self):
         self.assertIn("bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const", self.source)
         self.assertIn("if(!IsReady() || periodStart<=0)", self.source)
