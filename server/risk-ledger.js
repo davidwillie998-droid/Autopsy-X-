@@ -113,10 +113,11 @@ export function openRiskLedger(path, {
           instance_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, risk_money REAL NOT NULL CHECK (risk_money > 0),
           status TEXT NOT NULL CHECK (status IN ('active','released','settled','expired')),
           expires_at_ms INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL,
+          symbol TEXT NOT NULL DEFAULT '', intent_id TEXT NOT NULL DEFAULT '',
           UNIQUE (account_key, idempotency_key)
         );
         INSERT INTO risk_reservations_v2
-          SELECT reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms
+          SELECT reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms,symbol,intent_id
           FROM risk_reservations;
         DROP TABLE risk_reservations;
         DROP TABLE risk_account_snapshots;
