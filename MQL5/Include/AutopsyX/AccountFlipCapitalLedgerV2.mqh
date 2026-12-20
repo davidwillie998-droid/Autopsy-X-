@@ -281,6 +281,57 @@ public:
       return(true);
      }
 
+   // The migrated stage is immutable. Live accounting starts in a separate
+   // journal whose header binds it to the exact verified migration snapshot.
+   bool BuildActiveJournalFileName(const string migrationIdentity,
+                                   string &activeFileName) const
+     {
+      activeFileName="";
+      if(!IsConfigured() || migrationIdentity=="" ||
+         StringFind(migrationIdentity,"|")>=0 ||
+         StringFind(migrationIdentity,"/")>=0 ||
+         StringFind(migrationIdentity,"\\\\")>=0)
+         return(false);
+      string prefix=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_%s",
+                                 m_login,m_magic,m_serverHash,migrationIdentity);
+      activeFileName=prefix+".active";
+      return(true);
+     }
+
+   // baseSequence and totals are copied from the fully verified migration
+   // snapshot. New active-journal records must continue at baseSequence + 1.
+   string ActiveJournalHeader(const string migrationIdentity,
+                              const long baseSequence,
+                              const double baseStrategyNet,
+                              const double baseExternalFlows,
+                              const double baseStandaloneCosts) const
+     {
+      if(!IsConfigured() || migrationIdentity=="" || baseSequence<0 ||
+         StringFind(migrationIdentity,"|")>=0 ||
+         !MathIsValidNumber(baseStrategyNet) ||
+         !MathIsValidNumber(baseExternalFlows) ||
+         !MathIsValidNumber(baseStandaloneCosts))
+         return("");
+      return(StringFormat("AXCL|2ACTIVE|%I64d|%I64u|%u|%s|%I64d|%s|%s|%s",
+                          m_login,m_magic,m_serverHash,migrationIdentity,
+                          baseSequence,StringFormat("%.17g",baseStrategyNet),
+                          StringFormat("%.17g",baseExternalFlows),
+                          StringFormat("%.17g",baseStandaloneCosts)));
+     }
+
+   bool ValidateActiveJournalHeader(const string header,
+                                    const string migrationIdentity,
+                                    const long baseSequence,
+                                    const double baseStrategyNet,
+                                    const double baseExternalFlows,
+                                    const double baseStandaloneCosts) const
+     {
+      string expected=ActiveJournalHeader(migrationIdentity,baseSequence,
+                                          baseStrategyNet,baseExternalFlows,
+                                          baseStandaloneCosts);
+      return(expected!="" && header==expected);
+     }
+
    string Header(const string migrationIdentity) const
      {
       if(!IsConfigured() || migrationIdentity=="")
