@@ -561,6 +561,13 @@ public:
      {
       return(m_growthBaselineReady ? m_growthCurrentExternal-m_growthBaselineExternal : 0.0);
      }
+   void              InvalidateCapitalLedger(void)
+     {
+      m_growthBaselineReady=false;
+      m_growthCurrentRealized=0.0;
+      m_growthCurrentExternal=0.0;
+     }
+
    bool              GrowthEvidenceReady(void) const { return(m_growthBaselineReady); }
 
    double            StartingEquity(void) const { return(m_startingEquity); }
