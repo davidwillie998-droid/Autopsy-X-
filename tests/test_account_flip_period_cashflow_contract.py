@@ -180,14 +180,14 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         replay = self.source[start:end]
         self.assertIn("for(int recordIndex=0;recordIndex<ArraySize(m_records);recordIndex++)", replay)
         self.assertIn("ContainsSortedTicket(tickets,m_records[recordIndex].dealTicket)", replay)
-        self.assertIn("if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))", replay)
+        self.assertIn("if(!ArraySort(tickets))", replay)
         self.assertIn("m_ready=false;", replay)
 
     def test_reconciliation_sorts_only_snapshot_and_rejects_duplicate_history_tickets(self):
         start = self.source.index("bool ReconcileHistory(")
         end = self.source.index("double RealizedNet(", start)
         replay = self.source[start:end]
-        self.assertIn("if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))", replay)
+        self.assertIn("if(!ArraySort(tickets))", replay)
         self.assertIn("if(tickets[ticketIndex]==tickets[ticketIndex-1])", replay)
         self.assertIn("m_records[recordIndex].dealTicket", replay)
         self.assertNotIn("ArraySort(m_records", replay)
