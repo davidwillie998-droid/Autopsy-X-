@@ -191,6 +191,53 @@ private:
       return(false);
      }
 
+   bool IsCommissionDeal(const long type) const
+     {
+      return(type==DEAL_TYPE_COMMISSION ||
+             type==DEAL_TYPE_COMMISSION_DAILY ||
+             type==DEAL_TYPE_COMMISSION_MONTHLY ||
+             type==DEAL_TYPE_COMMISSION_AGENT_DAILY ||
+             type==DEAL_TYPE_COMMISSION_AGENT_MONTHLY);
+     }
+
+   // Only exclusive EA position histories qualify a standalone charge as
+   // EA-owned. Mixed/manual/netting histories remain ambiguous.
+   ENUM_AX_COST_ATTRIBUTION ClassifyPositionCost(const ulong positionIdentifier,
+                                                  string &symbol) const
+     {
+      if(positionIdentifier==0 ||
+         positionIdentifier>9223372036854775807)
+         return(AX_COST_ATTR_UNALLOCATED);
+      if(!HistorySelectByPosition((long)positionIdentifier))
+         return(AX_COST_ATTR_AMBIGUOUS);
+      bool foundEA=false;
+      bool foundOther=false;
+      int total=HistoryDealsTotal();
+      for(int i=0;i<total;i++)
+        {
+         ulong historyTicket=HistoryDealGetTicket(i);
+         if(historyTicket==0)
+            return(AX_COST_ATTR_AMBIGUOUS);
+         long historyType=HistoryDealGetInteger(historyTicket,DEAL_TYPE);
+         if(!IsTradeDeal(historyType))
+            continue;
+         ulong historyMagic=(ulong)HistoryDealGetInteger(historyTicket,DEAL_MAGIC);
+         if(historyMagic==m_magic)
+           {
+            foundEA=true;
+            if(symbol=="")
+               symbol=HistoryDealGetString(historyTicket,DEAL_SYMBOL);
+           }
+         else
+            foundOther=true;
+        }
+      if(foundEA && !foundOther)
+         return(AX_COST_ATTR_CONFIRMED_EA_OWNED);
+      if(foundEA && foundOther)
+         return(AX_COST_ATTR_AMBIGUOUS);
+      return(AX_COST_ATTR_UNALLOCATED);
+     }
+
 public:
                      CAccountFlipCapitalLedgerV2(void)
      {
@@ -612,6 +659,74 @@ public:
       return(true);
      }
 
+   // Normalize one broker deal into the active V2 accounting schema.
+   // Deal tickets are idempotency keys; standalone commissions are attributed
+   // only when linked position history proves exclusive EA ownership.
+   bool ObserveBrokerDeal(const ulong ticket)
+     {
+      if(!IsActiveJournalReady() || ticket==0 || !HistoryDealSelect(ticket))
+         return(false);
+      long dealType=HistoryDealGetInteger(ticket,DEAL_TYPE);
+      long timeMsc=HistoryDealGetInteger(ticket,DEAL_TIME_MSC);
+      ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
+      ulong positionId=(ulong)HistoryDealGetInteger(ticket,DEAL_POSITION_ID);
+      string symbol=HistoryDealGetString(ticket,DEAL_SYMBOL);
+      if(timeMsc<=0)
+         return(false);
+
+      SAxCapitalLedgerRecordV2 record;
+      record.dealTicket=ticket;
+      record.timeMsc=timeMsc;
+      record.magic=dealMagic;
+      record.positionIdentifier=positionId;
+      record.symbol=symbol;
+      record.dealType=dealType;
+      record.profit=0.0;
+      record.swap=0.0;
+      record.commission=0.0;
+      record.fee=0.0;
+      record.externalFlow=0.0;
+      record.attributionStatus=AX_COST_ATTR_LEGACY_UNASSESSED;
+
+      if(IsExternalAdjustment(dealType))
+        {
+         record.eventType=AX_CAPITAL_V2_EXTERNAL_FLOW;
+         record.externalFlow=HistoryDealGetDouble(ticket,DEAL_PROFIT);
+         if(HistoryDealGetDouble(ticket,DEAL_COMMISSION)!=0.0 ||
+            HistoryDealGetDouble(ticket,DEAL_FEE)!=0.0)
+            return(false);
+         record.positionIdentifier=0;
+         return(AppendActiveRecord(record));
+        }
+      if(IsTradeDeal(dealType))
+        {
+         if(dealMagic!=m_magic)
+            return(true);
+         record.eventType=AX_CAPITAL_V2_TRADE;
+         record.profit=HistoryDealGetDouble(ticket,DEAL_PROFIT);
+         record.swap=HistoryDealGetDouble(ticket,DEAL_SWAP);
+         record.commission=HistoryDealGetDouble(ticket,DEAL_COMMISSION);
+         record.fee=HistoryDealGetDouble(ticket,DEAL_FEE);
+         return(AppendActiveRecord(record));
+        }
+      if(!IsCommissionDeal(dealType))
+         return(true);
+
+      double commission=HistoryDealGetDouble(ticket,DEAL_PROFIT)+
+                        HistoryDealGetDouble(ticket,DEAL_COMMISSION);
+      double fee=HistoryDealGetDouble(ticket,DEAL_FEE);
+      if(!MathIsValidNumber(commission) || !MathIsValidNumber(fee))
+         return(false);
+      if(commission==0.0 && fee==0.0)
+         return(true);
+      record.eventType=AX_CAPITAL_V2_STANDALONE_COST;
+      record.commission=commission;
+      record.fee=fee;
+      record.attributionStatus=ClassifyPositionCost(positionId,symbol);
+      record.symbol=symbol;
+      return(AppendActiveRecord(record));
+     }
+
    bool IsActiveJournalReady(void) const
      {
       return(m_activeReady && m_activeHandle!=INVALID_HANDLE &&
@@ -680,7 +795,7 @@ public:
                 r.swap==0.0 && r.commission==0.0 && r.fee==0.0 &&
                 r.positionIdentifier==0);
       if(r.eventType==AX_CAPITAL_V2_STANDALONE_COST)
-         return(r.symbol!="" && r.profit==0.0 && r.swap==0.0 && r.externalFlow==0.0 &&
+         return(r.profit==0.0 && r.swap==0.0 && r.externalFlow==0.0 &&
                 (r.commission!=0.0 || r.fee!=0.0));
       return(false);
      }
