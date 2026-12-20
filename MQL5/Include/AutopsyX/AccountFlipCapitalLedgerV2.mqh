@@ -326,7 +326,7 @@ public:
            }
          converted[i]=record;
          tickets[i]=record.dealTicket;
-         if(expectedSequence==2147483647 && i+1<recordCount)
+         if(expectedSequence==9223372036854775807 && i+1<recordCount)
            {
             ArrayResize(converted,0);
             return(false);
