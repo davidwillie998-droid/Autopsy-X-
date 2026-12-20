@@ -198,6 +198,15 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("CalculateNextTotals(record,nextRealized,nextExternal)", recovery)
         self.assertIn("Deinit();", recovery)
 
+    def test_journal_serializes_financial_doubles_with_roundtrip_precision(self):
+        start = self.source.index("string Serialize(")
+        end = self.source.index("bool Parse(", start)
+        serializer = self.source[start:end]
+        for field in ("profit", "swap", "commission", "fee", "externalFlow"):
+            self.assertIn('StringFormat("%.17g",r.' + field + ')', serializer)
+        self.assertNotIn("DoubleToString(r.profit,8)", serializer)
+        self.assertNotIn("DoubleToString(r.externalFlow,8)", serializer)
+
     def test_parser_requires_canonical_numeric_and_field_encoding(self):
         start = self.source.index("bool Parse(")
         end = self.source.index("bool Append(", start)
