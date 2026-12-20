@@ -335,7 +335,10 @@ private:
          return(false);
       int guard=FileOpen(lockFile,FILE_READ|FILE_WRITE|FILE_BIN);
       if(guard==INVALID_HANDLE)
+        {
+         m_ready=false;
          return(false);
+        }
       if(FileSize(guard)!=0)
         {
          FileClose(guard);
