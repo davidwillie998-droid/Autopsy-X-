@@ -168,6 +168,15 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertIn("footprintBull<=footprintBear", PORTFOLIO_TREND)
         self.assertIn("InpFootprintStackedLevels,InpFootprintTimeframe", EA)
 
+    def test_all_exposure_routes_use_shared_symbol_directional_confirmation(self):
+        self.assertIn("bool AxFinalDirectionalConfirmation(const string symbol", EA)
+        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", EA)
+        self.assertIn("g_multiSymbolVwap.Read(symbol,InpRegimeTimeframe", EA)
+        self.assertIn("g_multiSymbolAdvancedVwap.Read(symbol,advanced)", EA)
+        self.assertIn("AxFinalDirectionalConfirmation(_Symbol,dir,finalConfirmationReason)", EA)
+        self.assertIn("AxFinalDirectionalConfirmation(symbol,direction,finalConfirmationReason)", EA)
+        self.assertIn("AxFinalDirectionalConfirmation(campaign.symbol,campaign.dir,finalConfirmationReason)", EA)
+
     def test_chandelier_is_observational_and_not_a_campaign_exit(self):
         self.assertIn("g_chandelier.Stop(", EA)
         self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
