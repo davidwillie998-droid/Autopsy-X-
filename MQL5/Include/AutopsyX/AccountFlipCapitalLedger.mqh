@@ -1,0 +1,299 @@
+//+------------------------------------------------------------------+
+//| AccountFlipCapitalLedger.mqh                                     |
+//| Cash-flow-separated, broker-confirmed realised capital journal.  |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_ACCOUNTFLIPCAPITALLEDGER_MQH
+#define AX_ACCOUNTF LIPCAPITALLEDGER_MQH
+
+enum ENUM_AX_CAPITAL_EVENT
+  {
+   AX_CAPITAL_TRADE=1,
+   AX_CAPITAL_EXTERNAL_FLOW=2
+  };
+
+struct SAxCapitalLedgerRecord
+  {
+   ulong dealTicket;
+   long timeMsc;
+   ulong magic;
+   string symbol;
+   ENUM_AX_CAPITAL_EVENT eventType;
+   long dealType;
+   double profit;
+   double swap;
+   double commission;
+   double fee;
+   double externalFlow;
+  };
+
+class CAccountFlipCapitalLedger
+  {
+private:
+   string m_fileName;
+   long m_login;
+   ulong m_magic;
+   uint m_serverHash;
+   int m_handle;
+   bool m_ready;
+   long m_sequence;
+   double m_realizedNet;
+   double m_externalFlows;
+   SAxCapitalLedgerRecord m_records[];
+
+   uint HashText(const string value) const
+     {
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(value);i++)
+        {
+         hash^=(uint)StringGetCharacter(value,i);
+         hash*=16777619;
+        }
+      return(hash);
+     }
+
+   int FindDeal(const ulong ticket) const
+     {
+      for(int i=0;i<ArraySize(m_records);i++)
+         if(m_records[i].dealTicket==ticket) return(i);
+      return(-1);
+     }
+
+   string Header(void) const
+     {
+      return(StringFormat("AXCL|1|%I64d|%I64u|%u",m_login,m_magic,m_serverHash));
+     }
+
+   string Serialize(const SAxCapitalLedgerRecord &r,const long sequence) const
+     {
+      string payload=StringFormat("AXCL|1|%I64d|%I64u|%I64d|%I64u|%s|%d|%d|%s|%s|%s|%s|%s",
+         sequence,r.dealTicket,r.timeMsc,r.magic,r.symbol,(int)r.eventType,
+         (int)r.dealType,DoubleToString(r.profit,8),DoubleToString(r.swap,8),
+         DoubleToString(r.commission,8),DoubleToString(r.fee,8),
+         DoubleToString(r.externalFlow,8));
+      return(payload+"|"+IntegerToString((long)HashText(payload)));
+     }
+
+   bool Parse(const string line,long &sequence,SAxCapitalLedgerRecord &r) const
+     {
+      string f[];
+      if(StringSplit(line,'|',f)!=15 || f[0]!="AXCL" || f[1]!="1")
+         return(false);
+      int delimiter=StringLen(line)-1;
+      while(delimiter>=0 && StringGetCharacter(line,delimiter)!='|') delimiter--;
+      if(delimiter<0 ||
+         (uint)StringToInteger(f[14])!=HashText(StringSubstr(line,0,delimiter)))
+         return(false);
+      sequence=StringToInteger(f[2]);
+      r.dealTicket=(ulong)StringToInteger(f[3]);
+      r.timeMsc=StringToInteger(f[4]);
+      r.magic=(ulong)StringToInteger(f[5]);
+      r.symbol=f[6];
+      r.eventType=(ENUM_AX_CAPITAL_EVENT)StringToInteger(f[7]);
+      r.dealType=StringToInteger(f[8]);
+      r.profit=StringToDouble(f[9]);
+      r.swap=StringToDouble(f[10]);
+      r.commission=StringToDouble(f[11]);
+      r.fee=StringToDouble(f[12]);
+      r.externalFlow=StringToDouble(f[13]);
+      bool valuesValid=MathIsValidNumber(r.profit) && MathIsValidNumber(r.swap) &&
+         MathIsValidNumber(r.commission) && MathIsValidNumber(r.fee) &&
+         MathIsValidNumber(r.externalFlow);
+      return(sequence>0 && r.dealTicket>0 && r.timeMsc>0 && valuesValid &&
+         ((r.eventType==AX_CAPITAL_TRADE && r.magic==m_magic) ||
+          (r.eventType==AX_CAPITAL_EXTERNAL_FLOW)));
+     }
+
+   bool Append(const SAxCapitalLedgerRecord &r)
+     {
+      if(!m_ready || r.dealTicket==0 || r.timeMsc<=0) return(false);
+      int existing=FindDeal(r.dealTicket);
+      if(existing>=0)
+        {
+         SAxCapitalLedgerRecord old=m_records[existing];
+         return(old.magic==r.magic && old.symbol==r.symbol &&
+            old.eventType==r.eventType && old.dealType==r.dealType &&
+            old.profit==r.profit && old.swap==r.swap &&
+            old.commission==r.commission && old.fee==r.fee &&
+            old.externalFlow==r.externalFlow && old.timeMsc==r.timeMsc);
+        }
+      string line=Serialize(r,m_sequence+1)+"\r\n";
+      FileSeek(m_handle,0,SEEK_END);
+      uint expected=(uint)StringLen(line);
+      uint written=FileWriteString(m_handle,line);
+      FileFlush(m_handle);
+      if(written!=expected) { m_ready=false; return(false); }
+      int n=ArraySize(m_records);
+      if(ArrayResize(m_records,n+1)!=n+1) { m_ready=false; return(false); }
+      m_records[n]=r;
+      m_sequence++;
+      if(r.eventType==AX_CAPITAL_TRADE)
+         m_realizedNet+=r.profit+r.swap+r.commission+r.fee;
+      else
+         m_externalFlows+=r.externalFlow;
+      return(true);
+     }
+
+   bool IsExternalAdjustment(const long type) const
+     {
+      return(type==DEAL_TYPE_BALANCE || type==DEAL_TYPE_CREDIT ||
+             type==DEAL_TYPE_CHARGE || type==DEAL_TYPE_BONUS ||
+             type==DEAL_TYPE_CORRECTION || type==DEAL_TYPE_INTEREST);
+     }
+
+public:
+                     CAccountFlipCapitalLedger(void)
+     {
+      m_fileName="";
+      m_login=0;
+      m_magic=0;
+      m_serverHash=0;
+      m_handle=INVALID_HANDLE;
+      m_ready=false;
+      m_sequence=0;
+      m_realizedNet=0.0;
+      m_externalFlows=0.0;
+      ArrayResize(m_records,0);
+     }
+
+   bool Init(const ulong magic)
+     {
+      Deinit();
+      if(magic==0) return(false);
+      m_login=AccountInfoInteger(ACCOUNT_LOGIN);
+      string server=AccountInfoString(ACCOUNT_SERVER);
+      if(m_login<=0 || server=="") return(false);
+      m_magic=magic;
+      m_serverHash=HashText(server);
+      m_fileName=StringFormat("FlipDemon_Capital_%I64d_%I64u_%u.log",
+                              m_login,m_magic,m_serverHash);
+      if(!FileIsExist(m_fileName))
+        {
+         int create=FileOpen(m_fileName,FILE_WRITE|FILE_TXT|FILE_ANSI);
+         if(create==INVALID_HANDLE) return(false);
+         string header=Header()+"\r\n";
+         uint expected=(uint)StringLen(header);
+         uint written=FileWriteString(create,header);
+         FileFlush(create);
+         FileClose(create);
+         if(written!=expected) return(false);
+        }
+      m_handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(m_handle==INVALID_HANDLE) return(false);
+      if(FileIsEnding(m_handle)) { Deinit(); return(false); }
+      if(FileReadString(m_handle)!=Header()) { Deinit(); return(false); }
+      long previous=0;
+      while(!FileIsEnding(m_handle))
+        {
+         string line=FileReadString(m_handle);
+         if(line=="") continue;
+         long sequence=0;
+         SAxCapitalLedgerRecord record;
+         if(!Parse(line,sequence,record) || sequence!=previous+1 ||
+            FindDeal(record.dealTicket)>=0)
+           { Deinit(); return(false); }
+         int n=ArraySize(m_records);
+         if(ArrayResize(m_records,n+1)!=n+1) { Deinit(); return(false); }
+         m_records[n]=record;
+         if(record.eventType==AX_CAPITAL_TRADE)
+            m_realizedNet+=record.profit+record.swap+record.commission+record.fee;
+         else
+            m_externalFlows+=record.externalFlow;
+         previous=sequence;
+        }
+      m_sequence=previous;
+      m_ready=true;
+      return(true);
+     }
+
+   bool IsReady(void) const { return(m_ready && m_handle!=INVALID_HANDLE); }
+
+   // Records only deals belonging to this EA. BUY/SELL deal profit and all
+   // attached costs are realised P/L; floating position P/L is never read.
+   bool RecordTradeDeal(const ulong ticket)
+     {
+      if(!IsReady() || ticket==0 || !HistoryDealSelect(ticket)) return(false);
+      ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
+      long dealType=HistoryDealGetInteger(ticket,DEAL_TYPE);
+      if(dealMagic!=m_magic ||
+         (dealType!=DEAL_TYPE_BUY && dealType!=DEAL_TYPE_SELL)) return(false);
+      SAxCapitalLedgerRecord r;
+      r.dealTicket=ticket;
+      r.timeMsc=HistoryDealGetInteger(ticket,DEAL_TIME_MSC);
+      r.magic=dealMagic;
+      r.symbol=HistoryDealGetString(ticket,DEAL_SYMBOL);
+      r.eventType=AX_CAPITAL_TRADE;
+      r.dealType=dealType;
+      r.profit=HistoryDealGetDouble(ticket,DEAL_PROFIT);
+      r.swap=HistoryDealGetDouble(ticket,DEAL_SWAP);
+      r.commission=HistoryDealGetDouble(ticket,DEAL_COMMISSION);
+      r.fee=HistoryDealGetDouble(ticket,DEAL_FEE);
+      r.externalFlow=0.0;
+      return(Append(r));
+     }
+
+   // Cash deposits, withdrawals and broker balance adjustments are kept
+   // separate from strategy performance, irrespective of their magic tag.
+   bool RecordExternalFlow(const ulong ticket)
+     {
+      if(!IsReady() || ticket==0 || !HistoryDealSelect(ticket)) return(false);
+      long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
+      if(!IsExternalAdjustment(type)) return(false);
+      SAxCapitalLedgerRecord r;
+      r.dealTicket=ticket;
+      r.timeMsc=HistoryDealGetInteger(ticket,DEAL_TIME_MSC);
+      r.magic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
+      r.symbol=HistoryDealGetString(ticket,DEAL_SYMBOL);
+      r.eventType=AX_CAPITAL_EXTERNAL_FLOW;
+      r.dealType=type;
+      r.profit=0.0;
+      r.swap=0.0;
+      r.commission=0.0;
+      r.fee=0.0;
+      r.externalFlow=HistoryDealGetDouble(ticket,DEAL_PROFIT);
+      return(Append(r));
+     }
+
+   // Full broker-history replay is idempotent by immutable deal ticket.
+   // Failure leaves the ledger unavailable so growth authority must fail closed.
+   bool ReconcileHistory(const datetime fromTime)
+     {
+      if(!IsReady() || fromTime<0) return(false);
+      datetime toTime=TimeCurrent();
+      if(toTime<=fromTime || !HistorySelect(fromTime,toTime)) return(false);
+      int total=HistoryDealsTotal();
+      for(int i=0;i<total;i++)
+        {
+         ulong ticket=HistoryDealGetTicket(i);
+         if(ticket==0) { m_ready=false; return(false); }
+         long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
+         ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
+         if(dealMagic==m_magic &&
+            (type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL))
+           {
+            if(!RecordTradeDeal(ticket)) return(false);
+           }
+         else if(IsExternalAdjustment(type))
+           {
+            if(!RecordExternalFlow(ticket)) return(false);
+           }
+        }
+      return(IsReady());
+     }
+
+   double RealizedNet(void) const { return(IsReady()?m_realizedNet:0.0); }
+   double ExternalFlows(void) const { return(IsReady()?m_externalFlows:0.0); }
+   int RecordCount(void) const { return(ArraySize(m_records)); }
+
+   void Deinit(void)
+     {
+      if(m_handle!=INVALID_HANDLE) FileClose(m_handle);
+      m_handle=INVALID_HANDLE;
+      m_ready=false;
+      m_sequence=0;
+      m_realizedNet=0.0;
+      m_externalFlows=0.0;
+      ArrayResize(m_records,0);
+     }
+  };
+#endif // AX_ACCOUNTFLIPCAPITALLEDGER_MQH
