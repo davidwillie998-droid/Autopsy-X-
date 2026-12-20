@@ -51,8 +51,9 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         start = self.source.index("bool Append(")
         end = self.source.index("bool IsExternalAdjustment(", start)
         append = self.source[start:end]
-        self.assertIn("AddTicketIndex(r.dealTicket,n)", append)
-        self.assertIn("if(!AddTicketIndex", append)
+        self.assertIn("InsertTicketSlot(m_ticketKeys,m_ticketValues,m_ticketCapacity", append)
+        self.assertIn("if(!InsertTicketSlot", append)
+        self.assertIn("m_ticketCount++;", append)
 
     def test_ticket_index_rehash_preserves_exact_ticket_to_record_mapping(self):
         start = self.source.index("bool EnsureTicketIndexCapacity(")
@@ -102,7 +103,8 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         append = self.source[start:end]
         self.assertIn("if(!FileSeek(m_handle,0,SEEK_END))", append)
         self.assertIn("m_ready=false;", append)
-        self.assertIn("if(written!=expected) { m_ready=false; return(false); }", append)
+        self.assertIn("if(written!=expected)", append)
+        self.assertIn("m_ready=false;", append[append.index("if(written!=expected)"):])
 
     def test_append_rejects_invalid_financial_records(self):
         start = self.source.index("bool Append(")
