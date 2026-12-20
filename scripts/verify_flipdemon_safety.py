@@ -166,8 +166,8 @@ require("MathMin" not in survival
         and "dailyLossCapacityMoney" in survival
         and "weeklyLossCapacityMoney" in survival
         and "peakDrawdownCapacityMoney" in survival
-        and "stressedExecutionCapacityMoney" in survival
-        and "concentrationCapacityMoney" in survival,
+        and "stressedExecutionReserveMoney" in survival
+        and "concentrationReserveMoney" in survival,
         "survival capacity is the live intersection of independent monetary loss envelopes, not a fixed risk percentage")
 require("openStopRiskMoney" in survival and "pendingStopRiskMoney" in survival
         and "reservedStopRiskMoney" in survival
