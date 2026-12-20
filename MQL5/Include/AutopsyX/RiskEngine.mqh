@@ -61,6 +61,8 @@ private:
    datetime          m_cashFlowWeekStart;
    datetime          m_dayBaselineCapturedAt;
    datetime          m_weekBaselineCapturedAt;
+   datetime          m_cashFlowDayCapturedAt;
+   datetime          m_cashFlowWeekCapturedAt;
    double            m_dayCashFlows;
    double            m_weekCashFlows;
    bool              m_cashFlowsReady;
@@ -175,6 +177,7 @@ public:
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
       m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false;
       m_cashFlowDayStart=0; m_cashFlowWeekStart=0; m_dayBaselineCapturedAt=0; m_weekBaselineCapturedAt=0;
+      m_cashFlowDayCapturedAt=0; m_cashFlowWeekCapturedAt=0;
       m_dayCashFlows=0.0; m_weekCashFlows=0.0; m_cashFlowsReady=false;
       m_tradeTimeCount=0; m_killed=false;
      }
@@ -207,7 +210,7 @@ public:
                            const datetime weekPeriodStart,const datetime weekCapturedAt,const double weekFlows,const bool ready)
      {
       m_cashFlowDayStart=dayPeriodStart; m_cashFlowWeekStart=weekPeriodStart;
-      m_dayBaselineCapturedAt=dayCapturedAt; m_weekBaselineCapturedAt=weekCapturedAt;
+      m_cashFlowDayCapturedAt=dayCapturedAt; m_cashFlowWeekCapturedAt=weekCapturedAt;
       m_dayCashFlows=dayFlows; m_weekCashFlows=weekFlows;
       m_cashFlowsReady=(ready && dayPeriodStart>0 && weekPeriodStart>0 && dayCapturedAt>0 && weekCapturedAt>0 &&
                         MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows));
@@ -257,6 +260,8 @@ public:
         }
 
       m_periodStateReady=(dayReady && weekReady && m_cashFlowsReady && m_cashFlowDayStart==dayStart && m_cashFlowWeekStart==weekStart && m_dayBaselineCapturedAt>0 && m_weekBaselineCapturedAt>0 &&
+                          m_cashFlowDayCapturedAt==m_dayBaselineCapturedAt &&
+                          m_cashFlowWeekCapturedAt==m_weekBaselineCapturedAt &&
                           m_dayStartEquity>0.0 && m_weekStartEquity>0.0);
      }
 
