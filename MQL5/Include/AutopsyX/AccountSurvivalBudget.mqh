@@ -16,8 +16,8 @@ struct SAxSurvivalBudgetInput
    bool     dailyCapacityKnown;
    bool     weeklyCapacityKnown;
    bool     peakDrawdownCapacityKnown;
-   bool     stressedExecutionCapacityKnown;
-   bool     concentrationCapacityKnown;
+   bool     stressedExecutionReserveKnown;
+   bool     concentrationReserveKnown;
    bool     openStopRiskKnown;
    bool     pendingStopRiskKnown;
    bool     reservedStopRiskKnown;
