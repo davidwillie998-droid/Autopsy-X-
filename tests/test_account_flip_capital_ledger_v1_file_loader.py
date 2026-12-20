@@ -261,7 +261,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         block = EA[start:end]
         self.assertIn("V1 remains active", block)
         self.assertIn("g_accountFlipCapitalLedger.JournalFileName()", block)
-        self.assertIn("g_accountFlipCapitalLedgerV2.VerifyLegacyV2MigrationPublicationReadOnly", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2.VerifyCurrentV1MigrationReadOnly", block)
         self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Init(", block)
         self.assertNotIn("g_accountFlipCapitalLedgerV2.Activate(", block)
