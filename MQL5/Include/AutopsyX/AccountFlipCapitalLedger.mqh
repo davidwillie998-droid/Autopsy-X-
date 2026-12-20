@@ -206,8 +206,14 @@ private:
                         (r.eventType==AX_CAPITAL_EXTERNAL_FLOW &&
                          IsExternalAdjustment(r.dealType)));
       eventValid=(eventValid && accountingFieldsValid);
-      return(sequence>0 && r.dealTicket>0 && r.timeMsc>0 && valuesValid &&
-             eventValid && StringFind(r.symbol,"|")<0);
+      if(sequence<=0 || r.dealTicket==0 || r.timeMsc<=0 || !valuesValid ||
+         !eventValid || StringFind(r.symbol,"|")>=0)
+         return(false);
+
+      // Require one canonical representation for every persisted field.
+      // StringToInteger/StringToDouble can otherwise accept malformed prefixes
+      // and silently normalize them into apparently valid numeric values.
+      return(Serialize(r,sequence)==line);
      }
 
    bool Append(const SAxCapitalLedgerRecord &r)
