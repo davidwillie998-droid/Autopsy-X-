@@ -326,12 +326,16 @@ public:
            }
          converted[i]=record;
          tickets[i]=record.dealTicket;
-         if(expectedSequence==9223372036854775807 && i+1<recordCount)
+         if(expectedSequence==9223372036854775807)
            {
-            ArrayResize(converted,0);
-            return(false);
+            if(i+1<recordCount)
+              {
+               ArrayResize(converted,0);
+               return(false);
+              }
            }
-         expectedSequence++;
+         else
+            expectedSequence++;
         }
 
       // Ticket uniqueness is checked independently of sequence ordering.
