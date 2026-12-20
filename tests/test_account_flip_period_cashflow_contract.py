@@ -29,6 +29,22 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("if(!identical) m_ready=false;", append)
         self.assertIn("return(identical);", append)
 
+    def test_append_fails_closed_when_file_seek_fails(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        self.assertIn("if(!FileSeek(m_handle,0,SEEK_END))", append)
+        self.assertIn("m_ready=false;", append)
+        self.assertIn("if(written!=expected) { m_ready=false; return(false); }", append)
+
+    def test_append_rejects_invalid_financial_records(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        self.assertIn("MathIsValidNumber(r.profit)", append)
+        self.assertIn("MathIsValidNumber(r.externalFlow)", append)
+        self.assertIn("!valuesValid || !typeValid", append)
+
     def test_period_flow_api_requires_ready_ledger_and_valid_start(self):
         self.assertIn("bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const", self.source)
         self.assertIn("if(!IsReady() || periodStart<=0)", self.source)
