@@ -59,6 +59,22 @@ private:
       return(-1);
      }
 
+   bool ContainsSortedTicket(const ulong &tickets[],const ulong ticket) const
+     {
+      int low=0;
+      int high=ArraySize(tickets)-1;
+      while(low<=high)
+        {
+         int middle=low+(high-low)/2;
+         if(tickets[middle]==ticket) return(true);
+         if(tickets[middle]<ticket)
+            low=middle+1;
+         else
+            high=middle-1;
+        }
+      return(false);
+     }
+
    string Header(void) const
      {
       return(StringFormat("AXCL|1|%I64d|%I64u|%u",m_login,m_magic,m_serverHash));
@@ -327,22 +343,29 @@ public:
          tickets[i]=HistoryDealGetTicket(i);
          if(tickets[i]==0) { m_ready=false; return(false); }
         }
-      // The journal is a durable local record of every deal previously
-      // observed. If broker history no longer contains any journal ticket,
-      // the selected history window cannot prove completeness. Quarantine
-      // rather than silently accepting a truncated broker-history response.
+      // Sort only the disposable history-ticket snapshot. The durable
+      // journal remains in append/sequence order for replay and accounting.
+      // Binary lookup reduces the completeness audit from O(records*history)
+      // to O(history log history + records log history).
+      if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))
+        {
+         m_ready=false;
+         return(false);
+        }
+      for(int ticketIndex=1;ticketIndex<total;ticketIndex++)
+        {
+         if(tickets[ticketIndex]==tickets[ticketIndex-1])
+           {
+            m_ready=false;
+            return(false);
+           }
+        }
+      // Every previously journaled deal must still exist in the selected
+      // broker history window. A missing ticket means history completeness
+      // cannot be established, so growth authority remains quarantined.
       for(int recordIndex=0;recordIndex<ArraySize(m_records);recordIndex++)
         {
-         bool found=false;
-         for(int ticketIndex=0;ticketIndex<total;ticketIndex++)
-           {
-            if(tickets[ticketIndex]==m_records[recordIndex].dealTicket)
-              {
-               found=true;
-               break;
-              }
-           }
-         if(!found)
+         if(!ContainsSortedTicket(tickets,m_records[recordIndex].dealTicket))
            {
             m_ready=false;
             return(false);
