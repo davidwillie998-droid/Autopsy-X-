@@ -8126,10 +8126,19 @@ int OnInit(void)
       !g_accountFlipCapitalLedger.ReconcileHistory(0))
       Print("FLIPDEMON CAPITAL LEDGER: broker history or durable journal unavailable; progressive growth authority remains disabled.");
    else
+     {
       PrintFormat("FLIPDEMON CAPITAL LEDGER: reconciled deal records=%d realised_net=%.2f external_flows=%.2f. Floating P/L excluded.",
                   g_accountFlipCapitalLedger.RecordCount(),
                   g_accountFlipCapitalLedger.RealizedNet(),
                   g_accountFlipCapitalLedger.ExternalFlows());
+      if(!g_accountFlip.BindCapitalLedger(g_accountFlipCapitalLedger.RealizedNet(),
+                                          g_accountFlipCapitalLedger.ExternalFlows()))
+         Print("FLIPDEMON ACCOUNT GROWTH: realised-P/L baseline unavailable or inconsistent; progressive growth evidence quarantined.");
+      else
+         PrintFormat("FLIPDEMON ACCOUNT GROWTH: baseline bound. realised_growth=%.2f external_flow_change=%.2f. Cash flows are excluded from trading performance.",
+                     g_accountFlip.RealizedGrowthNet(),
+                     g_accountFlip.ExternalFlowChange());
+     }
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
@@ -12800,6 +12809,13 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
         {
          g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON CAPITAL LEDGER ERROR: deal=%I64u could not be recorded; capital-growth evidence quarantined.",trans.deal);
+        }
+      else if(g_accountFlipCapitalLedger.IsReady() &&
+              !g_accountFlip.RefreshCapitalLedger(g_accountFlipCapitalLedger.RealizedNet(),
+                                                   g_accountFlipCapitalLedger.ExternalFlows()))
+        {
+         g_accountRiskIntegrityLock=true;
+         Print("FLIPDEMON ACCOUNT GROWTH: realised-P/L ledger diverged from its persistent baseline; growth evidence quarantined.");
         }
       symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL);
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
