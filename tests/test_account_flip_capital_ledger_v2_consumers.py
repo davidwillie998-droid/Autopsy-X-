@@ -38,12 +38,16 @@ class AccountFlipV2ConsumerTests(unittest.TestCase):
         self.assertIn('m_persistKey+"_GV2E"', method)
         self.assertIn("nextRealizedOffset-previousRealizedOffset", method)
         self.assertIn("nextExternalOffset-previousExternalOffset", method)
+        self.assertIn('m_persistKey+"_GV2S"', method)
+        self.assertIn("GlobalVariableGet(migrationStateKey)==1.0", method)
+        self.assertIn("GlobalVariableSet(migrationStateKey,2.0)", method)
 
     def test_startup_moves_growth_accounting_to_v2_after_reconciliation(self):
         reconcile = MAIN.index("g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0)")
         migration = MAIN.index("g_accountFlip.MigrateCapitalLedgerBaseline(", reconcile)
         self.assertLess(reconcile, migration)
         self.assertIn("ActiveAccountedRealizedNet(v2RealizedNet)", MAIN)
+        self.assertIn("g_accountFlip.InvalidateCapitalLedger();", MAIN)
 
     def test_live_growth_refresh_occurs_after_v2_durable_append(self):
         callback = MAIN.index("g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal)")
