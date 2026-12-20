@@ -38,7 +38,7 @@ class PortfolioScenarioValuationContractTests(unittest.TestCase):
         self.assertIn("empiricalVaR95Money", MODEL)
         self.assertIn("empiricalExpectedShortfall95Money", MODEL)
         self.assertIn("concentrationReserveMoney", BUDGET)
-        self.assertIn("do not populate concentrationReserveMoney from empirical VaR/ES diagnostics", DOCS)
+        self.assertIn("do not populate `concentrationReserveMoney` from empirical VaR/ES diagnostics", DOCS)
         self.assertIn("concentrationReserveKnown=false", (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8-sig"))
 
     def test_no_trade_authority_or_arbitrary_percentage_is_added(self):
