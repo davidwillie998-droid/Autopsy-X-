@@ -252,7 +252,7 @@ private:
          m_ready=false;
          return(false);
         }
-      string line=Serialize(r,m_sequence+1)+"\\r\\n";
+      string line=Serialize(r,m_sequence+1)+"\r\n";
       uint expected=(uint)StringLen(line);
       uint written=FileWriteString(m_handle,line);
       FileFlush(m_handle);
