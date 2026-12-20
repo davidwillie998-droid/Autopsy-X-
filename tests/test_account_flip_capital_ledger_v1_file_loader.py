@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 V2 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedgerV2.mqh").read_text(encoding="utf-8-sig")
 V1 = (ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedger.mqh").read_text(encoding="utf-8-sig")
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
 
 
 class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
@@ -219,6 +220,26 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("Serialize(decoded)!=Serialize(records[index])", verifier)
         self.assertIn("index==ArraySize(records)", verifier)
         self.assertIn("stagePosition==stageSize", verifier)
+
+    def test_ea_startup_runs_v2_preflight_only_after_v1_reconciliation(self):
+        reconcile = EA.index("!g_accountFlipCapitalLedger.ReconcileHistory(0)")
+        preflight = EA.index("V2 migration preflight is deliberately non-authoritative")
+        self.assertLess(reconcile, preflight)
+        self.assertIn("g_accountFlipCapitalLedger.IsReady()", EA[preflight:])
+
+    def test_ea_startup_preflight_keeps_v1_as_active_authority(self):
+        start = EA.index("V2 migration preflight is deliberately non-authoritative")
+        end = EA.index("g_vwap.Configure", start)
+        block = EA[start:end]
+        self.assertIn("V1 remains active", block)
+        self.assertIn("g_accountFlipCapitalLedger.JournalFileName()", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2.VerifyLegacyV2MigrationPublicationReadOnly", block)
+        self.assertIn("g_accountFlipCapitalLedgerV2.ReleaseMigrationLock()", block)
+        self.assertNotIn("g_accountFlipCapitalLedgerV2.Init(", block)
+        self.assertNotIn("g_accountFlipCapitalLedgerV2.Activate(", block)
+
+    def test_v1_journal_path_accessor_is_read_only(self):
+        self.assertIn("string JournalFileName(void) const { return(m_fileName); }", V1)
 
     def test_failure_clears_outputs_and_closes_file_handle(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
