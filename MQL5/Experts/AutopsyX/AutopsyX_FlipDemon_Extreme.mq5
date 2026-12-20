@@ -4394,15 +4394,31 @@ bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reas
       return(false);
      }
    double grossCapacityMoney=0.0;
+   double remainingNewRiskMoney=0.0;
+   double reservedRiskMoney=0.0;
    int maximumAge=(int)MathMax(1,InpExecutionStressMaxSampleAgeSeconds);
-   if(!g_adaptiveSurvivalCapacity.CalculateGrossCapacityMoney(
+   bool requireCompletePolicy=(InpExecutionMode==AX_EXEC_LIVE);
+   if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
-         (InpExecutionMode==AX_EXEC_LIVE),maximumAge,
-         grossCapacityMoney,reason))
+         requireCompletePolicy,maximumAge,
+         grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
+         requireCompletePolicy))
       return(false);
+   if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0 ||
+      !MathIsValidNumber(remainingNewRiskMoney) || remainingNewRiskMoney<0.0 ||
+      !MathIsValidNumber(snapshot.existingRiskMoney) || snapshot.existingRiskMoney<0.0)
+     {
+      reason="ADAPTIVE_SURVIVAL_BUDGET_STAMP_INVALID_MONETARY_VALUE";
+      return(false);
+     }
    snapshot.hardRiskBudgetMoney=grossCapacityMoney;
-   snapshot.remainingRiskBudgetMoney=MathMax(0.0,
-      grossCapacityMoney-snapshot.existingRiskMoney);
+   // LIVE remaining capacity already deducts open, pending, distributed,
+   // execution and concentration claims. Do not subtract broker exposure twice.
+   if(requireCompletePolicy)
+      snapshot.remainingRiskBudgetMoney=remainingNewRiskMoney;
+   else
+      snapshot.remainingRiskBudgetMoney=MathMax(0.0,
+         grossCapacityMoney-snapshot.existingRiskMoney);
    return(true);
   }
 
