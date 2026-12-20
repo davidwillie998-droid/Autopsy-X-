@@ -28,11 +28,11 @@ class AdaptiveSurvivalCapacityContractTests(unittest.TestCase):
         self.assertNotIn("input.reservedStopRiskMoney=remaining;", CAPACITY)
 
     def test_missing_stress_and_concentration_remain_unknown(self):
-        self.assertIn("input.stressedExecutionCapacityKnown=false;", CAPACITY)
-        self.assertIn("input.concentrationCapacityKnown=false;", CAPACITY)
+        self.assertIn("input.stressedExecutionReserveKnown=false;", CAPACITY)
+        self.assertIn("input.concentrationReserveKnown=false;", CAPACITY)
         self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE", CAPACITY)
-        self.assertIn("!input.stressedExecutionCapacityKnown", BUDGET)
-        self.assertIn("!input.concentrationCapacityKnown", BUDGET)
+        self.assertIn("!input.stressedExecutionReserveKnown", BUDGET)
+        self.assertIn("!input.concentrationReserveKnown", BUDGET)
 
     def test_snapshot_revalidates_account_and_policy_state_after_collection(self):
         self.assertIn('string finalCurrency=AccountInfoString(ACCOUNT_CURRENCY);', CAPACITY)
