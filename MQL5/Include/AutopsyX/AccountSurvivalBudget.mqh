@@ -134,6 +134,9 @@ public:
          capacity=input.peakDrawdownCapacityMoney;
          decision.bindingConstraint="PEAK_DRAWDOWN_CAPACITY";
         }
+      // The independent daily, weekly and peak envelopes intersect here.
+      // Monetary execution and concentration reserves are deducted below,
+      // not misrepresented as alternative capacity ceilings.
       decision.grossSurvivalCapacityMoney=capacity;
       decision.committedRiskMoney=input.openStopRiskMoney+
                                   input.pendingStopRiskMoney+
