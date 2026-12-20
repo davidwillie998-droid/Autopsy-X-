@@ -142,6 +142,11 @@ private:
              type==DEAL_TYPE_TAX);
      }
 
+   bool IsTradeExecutionDeal(const long type) const
+     {
+      return(type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL);
+     }
+
 public:
                      CAccountFlipCapitalLedger(void)
      {
@@ -216,8 +221,8 @@ public:
       if(!IsReady() || ticket==0 || !HistoryDealSelect(ticket)) return(false);
       ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
       long dealType=HistoryDealGetInteger(ticket,DEAL_TYPE);
-      if(dealMagic!=m_magic ||
-         IsExternalAdjustment(dealType)) return(false);
+      if(dealMagic!=m_magic || !IsTradeExecutionDeal(dealType))
+         return(false);
       SAxCapitalLedgerRecord r;
       r.dealTicket=ticket;
       r.timeMsc=HistoryDealGetInteger(ticket,DEAL_TIME_MSC);
@@ -262,6 +267,9 @@ public:
       if(!IsReady() || ticket==0 || !HistoryDealSelect(ticket)) return(false);
       long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
       if(IsExternalAdjustment(type)) return(RecordExternalFlow(ticket));
+      // Commission-only, interest-like and other non-execution deal types
+      // cannot be attributed safely to this strategy by magic alone.
+      if(!IsTradeExecutionDeal(type)) return(true);
       ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
       if(dealMagic!=m_magic) return(true);
       return(RecordTradeDeal(ticket));
@@ -290,7 +298,7 @@ public:
          if(!HistoryDealSelect(ticket)) { m_ready=false; return(false); }
          long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
          ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
-         if(dealMagic==m_magic && !IsExternalAdjustment(type))
+         if(dealMagic==m_magic && IsTradeExecutionDeal(type))
            {
             if(!RecordTradeDeal(ticket)) return(false);
            }
