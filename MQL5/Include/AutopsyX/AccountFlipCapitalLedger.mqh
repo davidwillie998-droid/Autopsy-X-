@@ -36,7 +36,6 @@ private:
    uint m_serverHash;
    int m_handle;
    bool m_ready;
-   bool m_reconciling;
    long m_sequence;
    double m_realizedNet;
    double m_externalFlows;
@@ -222,7 +221,7 @@ private:
         }
       // Reconciliation pre-validates the complete, unique ticket snapshot.
       // Avoid a linear journal scan for every replayed deal.
-      int existing=(m_reconciling ? -1 : FindDeal(r.dealTicket));
+      int existing=FindDeal(r.dealTicket);
       if(existing>=0)
         {
          SAxCapitalLedgerRecord old=m_records[existing];
@@ -287,7 +286,6 @@ public:
       m_serverHash=0;
       m_handle=INVALID_HANDLE;
       m_ready=false;
-      m_reconciling=false;
       m_sequence=0;
       m_realizedNet=0.0;
       m_externalFlows=0.0;
@@ -350,7 +348,6 @@ public:
         }
       m_sequence=previous;
       m_ready=true;
-      m_reconciling=false;
       return(true);
      }
 
@@ -466,13 +463,11 @@ public:
             return(false);
            }
         }
-      m_reconciling=true;
       for(int i=0;i<total;i++)
         {
          ulong ticket=tickets[i];
          if(!HistoryDealSelect(ticket))
            {
-            m_reconciling=false;
             m_ready=false;
             return(false);
            }
@@ -482,7 +477,6 @@ public:
            {
             if(!RecordTradeDeal(ticket))
               {
-               m_reconciling=false;
                m_ready=false;
                return(false);
               }
@@ -491,13 +485,11 @@ public:
            {
             if(!RecordExternalFlow(ticket))
               {
-               m_reconciling=false;
                m_ready=false;
                return(false);
               }
            }
         }
-      m_reconciling=false;
       return(IsReady());
      }
 
@@ -542,7 +534,6 @@ public:
       if(m_handle!=INVALID_HANDLE) FileClose(m_handle);
       m_handle=INVALID_HANDLE;
       m_ready=false;
-      m_reconciling=false;
       m_sequence=0;
       m_realizedNet=0.0;
       m_externalFlows=0.0;
