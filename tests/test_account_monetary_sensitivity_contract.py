@@ -36,6 +36,21 @@ class AccountMonetarySensitivityContract(unittest.TestCase):
         self.assertIn("const double shock=0.01;", self.source)
         self.assertIn("MathExp(shock)", self.source)
 
+
+    def test_joint_concentration_capture_requires_zero_unresolved_reservations(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        self.assertIn("CaptureMonetaryConcentrationStress(", capacity)
+        self.assertIn("MONETARY_CONCENTRATION_UNRESOLVED_RESERVATIONS_REQUIRE_EXACT_SYMBOL_ATTRIBUTION", capacity)
+        self.assertIn("BuildJointReturns(", capacity)
+        self.assertIn("EvaluateMonetaryJointLosses(", capacity)
+        self.assertIn("MONETARY_CONCENTRATION_EXPOSURE_CHANGED_DURING_SCENARIO_BUILD", capacity)
+
+    def test_historical_stress_is_not_assigned_as_budget_capacity(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        method = capacity.split("bool CaptureMonetaryConcentrationStress(", 1)[1].split("bool CalculateGrossCapacityMoney(", 1)[0]
+        self.assertNotIn("concentrationCapacityMoney=", method)
+        self.assertIn("does not turn them into an available risk allowance", method)
+
     def test_reference_aggregation_nets_long_and_short_and_uses_pending_remainder(self):
         # Illustrative broker P/L sensitivities, not a broker quote or trading result.
         # The producer aggregates every signed OrderCalcProfit result by symbol.
