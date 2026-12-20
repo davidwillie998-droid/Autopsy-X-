@@ -4373,6 +4373,45 @@ bool AxHasForeignPositionOnSymbol(string &reasonOut)
 // Fresh local monetary survival check used by post-fill, restart and
 // reconciliation paths. Scan() is exposure-only and must never be compared
 // with a percentage or zero-valued policy budget.
+// Progressive Account Flip allocation. Verified realised gains increase the
+// share of independently approved remaining capacity assigned to a qualified
+// opportunity. This never expands gross survival capacity or bypasses risk gates.
+bool AxCalculateOpportunityAllocation(const SAxScore &score,
+                                      double &allocationFraction,
+                                      string &reason)
+  {
+   allocationFraction=0.0;
+   if(!g_opportunityRiskAllocator.Calculate(score,allocationFraction,reason))
+      return(false);
+   if(!g_accountFlip.GrowthEvidenceReady())
+     {
+      reason="BASE_OPPORTUNITY_ALLOCATION_ONLY_GROWTH_EVIDENCE_UNAVAILABLE";
+      return(true);
+     }
+   double realizedGrowth=g_accountFlip.RealizedGrowthNet();
+   double baselineCapital=g_accountFlip.StartingEquity();
+   if(!MathIsValidNumber(realizedGrowth) ||
+      !MathIsValidNumber(baselineCapital) || baselineCapital<=0.0)
+     {
+      reason="BASE_OPPORTUNITY_ALLOCATION_ONLY_GROWTH_METRICS_INVALID";
+      return(true);
+     }
+   double positiveGrowth=MathMax(0.0,realizedGrowth);
+   double growthParticipation=positiveGrowth/(baselineCapital+positiveGrowth);
+   if(!MathIsValidNumber(growthParticipation) ||
+      growthParticipation<0.0 || growthParticipation>1.0)
+     {
+      reason="PROGRESSIVE_GROWTH_PARTICIPATION_INVALID";
+      allocationFraction=0.0;
+      return(false);
+     }
+   allocationFraction=allocationFraction+
+                      (1.0-allocationFraction)*growthParticipation;
+   allocationFraction=AxClampD(allocationFraction,0.0,1.0);
+   reason="PROGRESSIVE_REALIZED_GROWTH_ALLOCATION";
+   return(allocationFraction>0.0);
+  }
+
 bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &reason)
   {
    grossCapacityMoney=0.0;
@@ -4742,7 +4781,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
    double opportunityAllocationFraction=0.0;
    string opportunityAllocationReason="";
-   if(!g_opportunityRiskAllocator.Calculate(score,opportunityAllocationFraction,
+   if(!AxCalculateOpportunityAllocation(score,opportunityAllocationFraction,
                                              opportunityAllocationReason))
      {
       PrintFormat("FLIPDEMON OPPORTUNITY ALLOCATION BLOCK: %s",
@@ -6119,7 +6158,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
    double pyramidAllocation=0.0;
    string pyramidAllocationReason="";
    if(lockedCampaignSnapshot.score.action!=campaign.dir ||
-      !g_opportunityRiskAllocator.Calculate(lockedCampaignSnapshot.score,
+      !AxCalculateOpportunityAllocation(lockedCampaignSnapshot.score,
                                              pyramidAllocation,pyramidAllocationReason))
      {
       if(!g_accountRiskCoordinator.Release()) g_accountRiskIntegrityLock=true;
@@ -6813,7 +6852,7 @@ bool AxEvaluatePortfolioPyramidCampaigns(void)
       string pyramidAllocationReason="";
       if(!g_multiSymbolPortfolio.GetSnapshot(group.symbol,pyramidSnapshot) ||
          !pyramidSnapshot.signalReady || pyramidSnapshot.score.action!=group.direction ||
-         !g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
+         !AxCalculateOpportunityAllocation(pyramidSnapshot.score,
                                                 pyramidAllocation,pyramidAllocationReason))
          continue;
       double pyramidRiskBudget=remainingCapacity*pyramidAllocation;
@@ -9788,7 +9827,7 @@ void AxProcessTick(void)
                SAxPortfolioSymbolSnapshot pyramidSnapshot;
                bool opportunityReady=(g_multiSymbolPortfolio.GetSnapshot(campaign.symbol,pyramidSnapshot) &&
                   pyramidSnapshot.signalReady && pyramidSnapshot.score.action==campaign.dir &&
-                  g_opportunityRiskAllocator.Calculate(pyramidSnapshot.score,
+                  AxCalculateOpportunityAllocation(pyramidSnapshot.score,
                      pyramidAllocation,pyramidAllocationReason));
                double pyramidRiskBudget=remainingNewRiskMoney*pyramidAllocation;
                bool symbolSizingReady=false;
@@ -11223,7 +11262,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                allocationScore.scoreGap=MathAbs(allocationScore.buyScore-allocationScore.sellScore);
                allocationScore.confidence=AxClampD(allocationScore.scoreGap*1.15,0.0,100.0);
               }
-            if(!g_opportunityRiskAllocator.Calculate(allocationScore,
+            if(!AxCalculateOpportunityAllocation(allocationScore,
                   opportunityAllocation,opportunityAllocationReason))
                failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
            }
@@ -12242,7 +12281,7 @@ void OnTimer(void)
 
          double opportunityAllocation=0.0;
          string opportunityAllocationReason="";
-         if(!g_opportunityRiskAllocator.Calculate(selectedOpportunity.score,
+         if(!AxCalculateOpportunityAllocation(selectedOpportunity.score,
                opportunityAllocation,opportunityAllocationReason))
            {
             if(reportPortfolioScan && InpVerboseLogging)
