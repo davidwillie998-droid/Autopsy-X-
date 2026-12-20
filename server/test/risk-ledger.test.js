@@ -180,6 +180,56 @@ test('rejects partial reservation attribution metadata', () => {
   } finally { f.close(); }
 });
 
+test('preserves old active reservations during the monetary-policy schema migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ax-risk-ledger-attribution-migration-'));
+  const path = join(dir, 'risk.sqlite');
+  const now = 1_800_000_000_000;
+  const legacy = new DatabaseSync(path);
+  legacy.exec(`
+    CREATE TABLE risk_account_snapshots (
+      account_key TEXT PRIMARY KEY, login TEXT NOT NULL, server TEXT NOT NULL,
+      equity REAL NOT NULL CHECK (equity > 0),
+      broker_risk_money REAL NOT NULL CHECK (broker_risk_money >= 0),
+      hard_cap_money REAL NOT NULL CHECK (hard_cap_money >= 0),
+      max_stop_risk_percent REAL NOT NULL DEFAULT 10.0,
+      snapshot_at_ms INTEGER NOT NULL, snapshot_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL
+    );
+    CREATE TABLE risk_reservations (
+      reservation_id TEXT PRIMARY KEY, account_key TEXT NOT NULL REFERENCES risk_account_snapshots(account_key),
+      instance_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, risk_money REAL NOT NULL,
+      status TEXT NOT NULL, expires_at_ms INTEGER NOT NULL, created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL, UNIQUE (account_key, idempotency_key)
+    );
+  `);
+  legacy.prepare(`INSERT INTO risk_account_snapshots
+    (account_key,login,server,equity,broker_risk_money,hard_cap_money,max_stop_risk_percent,snapshot_at_ms,snapshot_id,updated_at_ms)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
+      '12345678@broker-live','12345678','Broker-Live',10000,0,1000,10,now,'legacy-snapshot',now);
+  legacy.prepare(`INSERT INTO risk_reservations
+    (reservation_id,account_key,instance_id,idempotency_key,risk_money,status,expires_at_ms,created_at_ms,updated_at_ms)
+    VALUES (?,?,?,?,?,'active',?,?,?)`).run(
+      'legacy-reservation-id','12345678@broker-live','terminal-old','legacy-reservation-key',35,
+      now + 60000,now - 1000,now - 1000);
+  legacy.close();
+
+  const ledger = openRiskLedger(path, { clock: () => now });
+  try {
+    const snapshot = ledger.reservationSnapshot({
+      login: '12345678', server: 'Broker-Live',
+    });
+    assert.equal(snapshot.activeReservationCount, 1);
+    assert.equal(snapshot.totalReservedRiskMoney, 35);
+    assert.equal(snapshot.allReservationsAttributed, false);
+    assert.equal(snapshot.unattributedReservationCount, 1);
+    assert.equal(snapshot.activeReservations[0].reservationId, 'legacy-reservation-id');
+    assert.equal(snapshot.activeReservations[0].symbol, null);
+    assert.equal(snapshot.activeReservations[0].intentId, null);
+  } finally {
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('requires a fresh broker snapshot before any reservation', () => {
   const f = fixture();
   try {
