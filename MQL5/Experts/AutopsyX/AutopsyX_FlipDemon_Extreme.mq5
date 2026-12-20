@@ -11196,7 +11196,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                   opportunityAllocation,opportunityAllocationReason))
                failureReason="OPPORTUNITY_ALLOCATION:"+opportunityAllocationReason;
            }
-         else
+         if(failureReason=="")
            {
             opportunityBudget=remainingCapacity*opportunityAllocation;
             if(!MathIsValidNumber(opportunityBudget) || opportunityBudget<=0.0 ||
