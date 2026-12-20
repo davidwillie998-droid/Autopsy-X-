@@ -11161,7 +11161,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
               g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
                  requireReservations,capacityAge,grossCapacity,remainingCapacity,
                  reservedCapacity,failureReason,
-                  (InpExecutionMode==AX_EXEC_LIVE),InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
+                  false,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
          failureReason="MONETARY_SURVIVAL_CAPACITY:"+failureReason;
       else
         {
@@ -11228,15 +11228,44 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                // If broker normalization stops reducing volume, fail closed.
                for(int stressPass=0;stressPass<12 && failureReason=="";stressPass++)
                  {
-                  SAxExecutionStressEstimate portfolioStress;
-                  if(!AxEstimatePortfolioExecutionStress(
+                  int stressPositions=0,stressPending=0;
+                  string stressCurrency="",stressReason="";
+                  if(!AxEstimateAccountPortfolioExecutionStress(
                         symbol,stressType,lots,InpSpreadCostMinSamples,
-                        InpExecutionStressMaxSampleAgeSeconds,portfolioStress))
+                        InpExecutionStressMaxSampleAgeSeconds,requireReservations,
+                        portfolioExecutionStressMoney,stressPositions,
+                        stressPending,stressCurrency,stressReason))
                     {
-                     failureReason="PORTFOLIO_EXECUTION_STRESS:"+portfolioStress.rejectionReason;
+                     failureReason="ACCOUNT_PORTFOLIO_EXECUTION_STRESS:"+stressReason;
                      break;
                     }
-                  portfolioExecutionStressMoney=portfolioStress.totalStressMoney;
+
+                  // The complete survival allowance now includes the measured
+                  // account-wide execution reserve for this exact candidate
+                  // volume. Candidate stop risk is tested against what remains.
+                  double completeGross=0.0,completeRemaining=0.0,completeReserved=0.0;
+                  string completeReason="";
+                  if(!g_adaptiveSurvivalCapacity.CalculateKnownRemainingRiskMoney(
+                        g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
+                        requireReservations,capacityAge,completeGross,
+                        completeRemaining,completeReserved,completeReason,true,
+                        InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,
+                        InpPortfolioCorrelationMinimumSamples,true,
+                        portfolioExecutionStressMoney,stressCurrency))
+                    {
+                     failureReason="COMPLETE_SURVIVAL_WITH_EXECUTION_RESERVE:"+completeReason;
+                     break;
+                    }
+                  grossCapacity=completeGross;
+                  remainingCapacity=completeRemaining;
+                  reservedCapacity=completeReserved;
+                  opportunityBudget=remainingCapacity*opportunityAllocation;
+                  if(!MathIsValidNumber(opportunityBudget) || opportunityBudget<=0.0)
+                    {
+                     failureReason="NO_REMAINING_SURVIVAL_ALLOWANCE_AFTER_EXECUTION_RESERVE";
+                     break;
+                    }
+
                   double stopProfit=0.0;
                   MqlTick stressQuote;
                   double executable=(SymbolInfoTick(symbol,stressQuote) &&
@@ -11249,31 +11278,26 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                      failureReason="PORTFOLIO_STOP_RISK_REVALUATION_FAILED";
                      break;
                     }
-                  double allInOpportunityRisk=MathAbs(stopProfit)+portfolioExecutionStressMoney;
-                  if(!MathIsValidNumber(allInOpportunityRisk) ||
-                     !MathIsValidNumber(portfolioExecutionStressMoney) ||
-                     portfolioExecutionStressMoney<0.0)
+                  double candidateStopRisk=MathAbs(stopProfit);
+                  if(!MathIsValidNumber(candidateStopRisk))
                     {
-                     failureReason="PORTFOLIO_ALL_IN_EXECUTION_RISK_INVALID";
+                     failureReason="PORTFOLIO_CANDIDATE_STOP_RISK_INVALID";
                      break;
                     }
-                  if(allInOpportunityRisk<=opportunityBudget+0.01)
+                  if(candidateStopRisk<=opportunityBudget+0.01)
                     {
                      stressApproved=true;
                      break;
                     }
-                  double remainingStopAllowance=opportunityBudget-portfolioExecutionStressMoney;
                   double previousLots=lots,adjustedLots=0.0;
                   SAxRiskSizingDecision adjustedSizing;
-                  if(!MathIsValidNumber(remainingStopAllowance) ||
-                     remainingStopAllowance<=0.0 ||
-                     !g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
+                  if(!g_multiSymbolPortfolio.CalculateLotSizeFromMoney(
                         g_multiSymbolRiskRegistry,symbol,entryPrice,stopLoss,direction,
-                        remainingStopAllowance,adjustedSizing,adjustedLots) ||
+                        opportunityBudget,adjustedSizing,adjustedLots) ||
                      !MathIsValidNumber(adjustedLots) || adjustedLots<=0.0 ||
                      adjustedLots>=previousLots)
                     {
-                     failureReason="PORTFOLIO_ALL_IN_RISK_CANNOT_BE_RESIZED_WITHIN_BROKER_VOLUME_RULES";
+                     failureReason="PORTFOLIO_STOP_RISK_CANNOT_BE_RESIZED_WITHIN_COMPLETE_ALLOWANCE";
                      break;
                     }
                   lots=adjustedLots;
