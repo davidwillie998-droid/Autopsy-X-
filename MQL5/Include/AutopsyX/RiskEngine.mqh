@@ -219,6 +219,8 @@ public:
             m_weeklyLockout=true;
             m_lockoutReason="PERSISTENT_WEEKLY_BASELINE_UNAVAILABLE";
            }
+         else if(m_weeklyLockout)
+            m_lockoutReason="PERSISTED_WEEKLY_LOSS_LOCKOUT_ACTIVE";
         }
 
       m_periodStateReady=(dayReady && weekReady &&
