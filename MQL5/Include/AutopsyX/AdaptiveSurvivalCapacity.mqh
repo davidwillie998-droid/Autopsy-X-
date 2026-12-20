@@ -243,22 +243,29 @@ public:
 
       if(requireDistributedReservations)
         {
-         double reserved=0.0,remaining=0.0;
-         int reservationCount=0;
+         double reserved=0.0;
+         int reservationCount=0,unattributedCount=0;
+         bool allAttributed=false;
          string reservationError="";
-         if(!coordinator.ReservationSnapshot(reserved,remaining,
-                                              reservationCount,reservationError) ||
+         if(!coordinator.ReservationAttributionSnapshot(
+               reserved,reservationCount,unattributedCount,
+               allAttributed,reservationError) ||
             !MathIsValidNumber(reserved) || reserved<0.0 ||
-            !MathIsValidNumber(remaining) || remaining<0.0 ||
-            reservationCount<0)
+            reservationCount<0 || unattributedCount<0 ||
+            unattributedCount>reservationCount)
            {
-            reason="MONETARY_CONCENTRATION_RESERVATION_SNAPSHOT_UNKNOWN:"+
+            reason="MONETARY_CONCENTRATION_RESERVATION_DETAILS_UNKNOWN:"+
                    reservationError;
+            return(false);
+           }
+         if(!allAttributed || unattributedCount>0)
+           {
+            reason="MONETARY_CONCENTRATION_UNATTRIBUTED_RESERVATIONS_BLOCK_CAPTURE";
             return(false);
            }
          if(reservationCount!=0 || reserved>0.01)
            {
-            reason="MONETARY_CONCENTRATION_UNRESOLVED_RESERVATIONS_REQUIRE_EXACT_SYMBOL_ATTRIBUTION";
+            reason="MONETARY_CONCENTRATION_ATTRIBUTED_RESERVATIONS_STILL_REQUIRE_BROKER_INTENT_RECONCILIATION";
             return(false);
            }
         }
@@ -334,16 +341,18 @@ public:
 
       if(requireDistributedReservations)
         {
-         double finalReserved=0.0,finalRemaining=0.0;
-         int finalReservationCount=0;
+         double finalReserved=0.0;
+         int finalReservationCount=0,finalUnattributedCount=0;
+         bool finalAllAttributed=false;
          string finalReservationError="";
-         if(!coordinator.ReservationSnapshot(finalReserved,finalRemaining,
-                                             finalReservationCount,finalReservationError) ||
+         if(!coordinator.ReservationAttributionSnapshot(
+               finalReserved,finalReservationCount,finalUnattributedCount,
+               finalAllAttributed,finalReservationError) ||
             !MathIsValidNumber(finalReserved) || finalReserved<0.0 ||
-            !MathIsValidNumber(finalRemaining) || finalRemaining<0.0 ||
-            finalReservationCount!=0 || finalReserved>0.01)
+            finalReservationCount!=0 || finalUnattributedCount!=0 ||
+            !finalAllAttributed || finalReserved>0.01)
            {
-            reason="MONETARY_CONCENTRATION_RESERVATIONS_CHANGED_DURING_CAPTURE:"+
+            reason="MONETARY_CONCENTRATION_RESERVATION_DETAILS_CHANGED_DURING_CAPTURE:"+
                    finalReservationError;
             return(false);
            }
