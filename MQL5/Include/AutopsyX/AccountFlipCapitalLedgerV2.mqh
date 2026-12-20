@@ -190,6 +190,11 @@ public:
       m_migrationLockHandle=INVALID_HANDLE;
      }
 
+                    ~CAccountFlipCapitalLedgerV2(void)
+     {
+      ReleaseMigrationLock();
+     }
+
    bool Configure(const long login,const ulong magic,const string server)
      {
       if(m_migrationLockHandle!=INVALID_HANDLE ||
@@ -568,7 +573,8 @@ public:
       strategyNet=0.0;
       externalFlows=0.0;
       ArrayResize(converted,0);
-      if(!IsConfigured() || fileName=="")
+      if(!IsConfigured() || fileName=="" ||
+         m_migrationLockHandle==INVALID_HANDLE)
          return(false);
 
       uint initialHashA=0,initialHashB=0;
