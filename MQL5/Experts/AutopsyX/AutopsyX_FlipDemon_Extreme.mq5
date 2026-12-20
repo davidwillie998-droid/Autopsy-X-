@@ -8232,6 +8232,7 @@ int OnInit(void)
        string activeFileName="";
        double migratedStrategyNet=0.0;
        double migratedExternalFlows=0.0;
+       double migratedStandaloneCosts=0.0;
        double restartStrategyNet=0.0;
        double restartExternalFlows=0.0;
        bool activeShadowReady=false;
@@ -8265,9 +8266,12 @@ int OnInit(void)
              restartStrategyNet==migratedStrategyNet &&
              restartExternalFlows==migratedExternalFlows;
           if(migrationSnapshotVerified &&
+             g_accountFlipCapitalLedgerV2.CarryForwardStandaloneCosts(
+                restartMigrationIdentity,restartVerifiedRecords,
+                restartStrategyNet,restartExternalFlows,migratedStandaloneCosts) &&
              g_accountFlipCapitalLedgerV2.InitializeActiveJournal(
                 restartMigrationIdentity,restartVerifiedRecords,
-                restartStrategyNet,restartExternalFlows,0.0) &&
+                restartStrategyNet,restartExternalFlows,migratedStandaloneCosts) &&
              g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0) &&
              g_accountFlipCapitalLedgerV2.BuildActiveJournalFileName(
                 restartMigrationIdentity,activeFileName))
