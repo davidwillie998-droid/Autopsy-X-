@@ -397,6 +397,39 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         validator = V2[start:end]
         self.assertNotIn('r.symbol!=""', validator)
 
+    def test_v2_reconciliation_requires_active_journal_and_broker_history(self):
+        start = V2.index("bool ReconcileActiveHistory(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("IsActiveJournalReady()", method)
+        self.assertIn("HistorySelect(fromTime,TimeCurrent())", method)
+        self.assertIn("HistoryDealsTotal()", method)
+
+    def test_v2_reconciliation_verifies_every_journal_record_before_ingestion(self):
+        start = V2.index("bool ReconcileActiveHistory(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("VerifyActiveRecordAgainstBroker(m_activeRecords[j])", method)
+        self.assertIn("ObserveBrokerDeal(brokerTickets[k])", method)
+
+    def test_v2_broker_verification_compares_identity_and_financial_payload(self):
+        start = V2.index("bool VerifyActiveRecordAgainstBroker(")
+        end = V2.index("bool ReconcileActiveHistory(", start)
+        method = V2[start:end]
+        for token in ["DEAL_TIME_MSC", "DEAL_MAGIC", "DEAL_POSITION_ID",
+                      "DEAL_TYPE", "DEAL_SYMBOL", "DEAL_PROFIT",
+                      "DEAL_SWAP", "DEAL_COMMISSION", "DEAL_FEE"]:
+            self.assertIn(token, method)
+        self.assertIn("brokerProfit+brokerCommission", method)
+
+    def test_v2_reconciliation_fails_closed_on_missing_or_changed_broker_deal(self):
+        start = V2.index("bool VerifyActiveRecordAgainstBroker(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        block = V2[start:end]
+        self.assertIn("if(record.dealTicket==0 || !HistoryDealSelect(record.dealTicket))", block)
+        self.assertIn("if(!VerifyActiveRecordAgainstBroker(m_activeRecords[j]))", block)
+        self.assertIn("return(false);", block)
+
     def test_active_journal_handle_closes_before_migration_lock_release_on_destruction(self):
         start = V2.index("~CAccountFlipCapitalLedgerV2(void)")
         end = V2.index("bool Configure(", start)
