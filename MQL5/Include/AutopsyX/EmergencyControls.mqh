@@ -27,6 +27,25 @@ private:
    string                  m_emergencyStopReason;
    string                  m_killLatchKey;
    bool                    m_persistenceReady;
+   long                    m_accountLogin;
+   ulong                   m_magic;
+
+   bool              ValidatePersistedKillLatch(void) const
+     {
+      int handle=FileOpen(m_killLatchKey,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ);
+      if(handle==INVALID_HANDLE)
+         return(false);
+      string line=FileReadString(handle);
+      FileClose(handle);
+      string fields[];
+      if(StringSplit(line,'|',fields)!=4 || fields[0]!="AXKILL1")
+         return(false);
+      if(StringToInteger(fields[1])!=m_accountLogin ||
+         (ulong)StringToInteger(fields[2])!=m_magic ||
+         StringToInteger(fields[3])<=0)
+         return(false);
+      return(true);
+     }
 
 public:
                      CEmergencyControls(void)
@@ -35,6 +54,7 @@ public:
       m_enableTrading=true; m_enableLong=true; m_enableShort=true;
       m_emergencyStopActive=false; m_emergencyStopReason="";
       m_killLatchKey=""; m_persistenceReady=false;
+      m_accountLogin=0; m_magic=0;
      }
 
    //--- read once at OnInit - this EA never switches execution mode mid-session on its own          ---
@@ -54,11 +74,12 @@ public:
       m_emergencyStopReason="KILL_LATCH_IDENTITY_OR_PERSISTENCE_UNVERIFIED";
       if(accountLogin<=0 || magic==0)
          return(false);
-      m_killLatchKey=StringFormat("AX.KILL.%I64d.%I64u",accountLogin,magic);
-      if(GlobalVariableCheck(m_killLatchKey))
+      m_accountLogin=accountLogin;
+      m_magic=magic;
+      m_killLatchKey=StringFormat("AUTOPSY_X_KILL_%I64d_%I64u.dat",accountLogin,magic);
+      if(FileIsExist(m_killLatchKey,FILE_COMMON))
         {
-         double latchedAt=GlobalVariableGet(m_killLatchKey);
-         if(!MathIsValidNumber(latchedAt) || latchedAt<=0.0)
+         if(!ValidatePersistedKillLatch())
             return(false);
          m_emergencyStopActive=true;
          m_emergencyStopReason="PERSISTED_OPERATOR_KILL_LATCH_ACTIVE";
@@ -88,13 +109,22 @@ public:
       m_persistenceReady=false;
       if(m_killLatchKey=="")
          return(false);
-      ResetLastError();
-      datetime stored=GlobalVariableSet(m_killLatchKey,(double)MathMax((long)TimeCurrent(),(long)1));
-      if(stored<=0 || !GlobalVariableCheck(m_killLatchKey))
+      string tempName=m_killLatchKey+".tmp";
+      int handle=FileOpen(tempName,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE)
          return(false);
-      GlobalVariablesFlush();
-      double verified=GlobalVariableGet(m_killLatchKey);
-      if(!MathIsValidNumber(verified) || verified<=0.0)
+      string payload=StringFormat("AXKILL1|%I64d|%I64u|%I64d\r\n",
+                                  m_accountLogin,m_magic,(long)TimeCurrent());
+      uint expected=(uint)StringLen(payload);
+      uint written=FileWriteString(handle,payload);
+      FileFlush(handle);
+      FileClose(handle);
+      if(written!=expected)
+         return(false);
+      ResetLastError();
+      if(!FileMove(tempName,FILE_COMMON,m_killLatchKey,FILE_COMMON|FILE_REWRITE))
+         return(false);
+      if(!ValidatePersistedKillLatch())
          return(false);
       m_persistenceReady=true;
       return(true);
@@ -106,10 +136,10 @@ public:
      {
       if(m_killLatchKey=="" || !m_persistenceReady)
          return(false);
-      if(GlobalVariableCheck(m_killLatchKey) && !GlobalVariableDel(m_killLatchKey))
+      if(FileIsExist(m_killLatchKey,FILE_COMMON) &&
+         !FileDelete(m_killLatchKey,FILE_COMMON))
          return(false);
-      GlobalVariablesFlush();
-      if(GlobalVariableCheck(m_killLatchKey))
+      if(FileIsExist(m_killLatchKey,FILE_COMMON))
          return(false);
       m_emergencyStopActive=false;
       m_emergencyStopReason="";
