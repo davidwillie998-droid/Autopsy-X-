@@ -164,9 +164,9 @@ private:
      {
       string payload=StringFormat("AXCL|1|%I64d|%I64u|%I64d|%I64u|%s|%d|%d|%s|%s|%s|%s|%s",
          sequence,r.dealTicket,r.timeMsc,r.magic,r.symbol,(int)r.eventType,
-         (int)r.dealType,DoubleToString(r.profit,8),DoubleToString(r.swap,8),
-         DoubleToString(r.commission,8),DoubleToString(r.fee,8),
-         DoubleToString(r.externalFlow,8));
+         (int)r.dealType,StringFormat("%.17g",r.profit),
+         StringFormat("%.17g",r.swap),StringFormat("%.17g",r.commission),
+         StringFormat("%.17g",r.fee),StringFormat("%.17g",r.externalFlow));
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
