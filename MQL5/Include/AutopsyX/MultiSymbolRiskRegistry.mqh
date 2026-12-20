@@ -111,6 +111,12 @@ public:
       return(true);
      }
 
+   void SetPeriodCashFlows(const datetime dayStart,const double dayFlows,const datetime weekStart,const double weekFlows,const bool ready)
+     {
+      if(!m_ready) return;
+      for(int i=0;i<m_count;i++) m_engines[i].SetPeriodCashFlows(dayStart,dayFlows,weekStart,weekFlows,ready);
+     }
+
    void OnTickHousekeepingAll(void)
      {
       if(!m_ready) return;
