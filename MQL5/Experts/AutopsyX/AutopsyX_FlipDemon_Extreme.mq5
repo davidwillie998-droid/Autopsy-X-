@@ -7571,7 +7571,8 @@ int AxConfiguredPortfolioSymbolCount(void)
 
 bool AxRefreshPeriodCashFlowBaselines(void)
   {
-   if(!g_accountFlipCapitalLedger.IsReady())
+   if(!g_accountFlipCapitalLedgerV2ShadowReady ||
+      !g_accountFlipCapitalLedgerV2.IsActiveJournalLoaded())
      {
       g_risk.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
       g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);
@@ -7591,8 +7592,8 @@ bool AxRefreshPeriodCashFlowBaselines(void)
    datetime weekCapturedAt=g_risk.WeekBaselineCapturedAt();
    double dayFlows=0.0,weekFlows=0.0;
    bool ready=(dayCapturedAt>0 && weekCapturedAt>0) &&
-              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(dayCapturedAt+1,dayFlows) &&
-              g_accountFlipCapitalLedger.NetBalanceCashFlowsSince(weekCapturedAt+1,weekFlows) &&
+              g_accountFlipCapitalLedgerV2.NetBalanceCashFlowsSince(dayCapturedAt+1,dayFlows) &&
+              g_accountFlipCapitalLedgerV2.NetBalanceCashFlowsSince(weekCapturedAt+1,weekFlows) &&
               MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows);
    g_risk.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
    g_multiSymbolRiskRegistry.SetPeriodCashFlows(dayStart,dayCapturedAt,dayFlows,weekStart,weekCapturedAt,weekFlows,ready);
@@ -8284,12 +8285,34 @@ int OnInit(void)
        if(activeShadowReady)
          {
           g_accountFlipCapitalLedgerV2ShadowReady=true;
-          PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active shadow journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g. V1 remains authoritative.",
+          double v2RealizedNet=0.0;
+          bool v2AccountingReady=
+             g_accountFlipCapitalLedgerV2.ActiveAccountedRealizedNet(v2RealizedNet);
+          bool growthBound=false;
+          if(v2AccountingReady)
+            {
+             if(g_accountFlip.GrowthEvidenceReady())
+                growthBound=g_accountFlip.MigrateCapitalLedgerBaseline(
+                   g_accountFlipCapitalLedger.RealizedNet(),
+                   g_accountFlipCapitalLedger.ExternalFlows(),
+                   v2RealizedNet,
+                   g_accountFlipCapitalLedgerV2.ActiveExternalFlows());
+             else
+                growthBound=g_accountFlip.BindCapitalLedger(
+                   v2RealizedNet,g_accountFlipCapitalLedgerV2.ActiveExternalFlows());
+            }
+          if(!growthBound)
+             Print("FLIPDEMON ACCOUNT GROWTH: V2 cost attribution or baseline migration unavailable; growth evidence remains quarantined.");
+          PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g accounting_consumer=%s.",
                       restartMigrationIdentity,activeFileName,
-                      activeSequence,activeStrategyNet,activeExternalFlows,activeStandaloneCosts);
+                      activeSequence,v2RealizedNet,activeExternalFlows,activeStandaloneCosts,
+                      growthBound?"V2":"QUARANTINED");
          }
        else
-          Print("FLIPDEMON CAPITAL LEDGER V2: active shadow initialization or broker reconciliation failed; V1 remains active and authoritative.");
+         {
+          g_accountFlipCapitalLedgerV2ShadowReady=false;
+          Print("FLIPDEMON CAPITAL LEDGER V2: active journal initialization or broker reconciliation failed; V2 accounting consumers remain unavailable.");
+         }
       }
 
 g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
@@ -12971,16 +12994,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          g_accountRiskIntegrityLock=true;
          PrintFormat("FLIPDEMON CAPITAL LEDGER ERROR: deal=%I64u could not be recorded; capital-growth evidence quarantined.",trans.deal);
         }
-      else if(g_accountFlipCapitalLedger.IsReady() &&
-              g_accountFlip.GrowthEvidenceReady() &&
-              !g_accountFlip.RefreshCapitalLedger(g_accountFlipCapitalLedger.RealizedNet(),
-                                                   g_accountFlipCapitalLedger.ExternalFlows()))
-        {
-         g_accountRiskIntegrityLock=true;
-         Print("FLIPDEMON ACCOUNT GROWTH: realised-P/L ledger diverged from its persistent baseline; growth evidence quarantined.");
-        }
-       // V1 has appended and released the shared mutex. V2 then takes the
-       // same mutex for its shadow append, preventing competing writers.
+      // V1 records the broker event first for rollback compatibility. V2 then
+      // appends under the same mutex and supplies the complete growth accounting.
        if(g_accountFlipCapitalLedgerV2ShadowReady &&
           g_accountFlipCapitalLedger.IsReady())
          {
@@ -12989,13 +13004,28 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
              bool v2DealRecorded=
                 g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal);
              g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
-             if(!v2DealRecorded)
-                PrintFormat("FLIPDEMON CAPITAL LEDGER V2 SHADOW WARNING: deal=%I64u was not appended; V1 remains authoritative.",
+             double v2RealizedNet=0.0;
+             if(!v2DealRecorded ||
+                !g_accountFlipCapitalLedgerV2.ActiveAccountedRealizedNet(v2RealizedNet) ||
+                !g_accountFlip.RefreshCapitalLedger(
+                   v2RealizedNet,g_accountFlipCapitalLedgerV2.ActiveExternalFlows()))
+               {
+                g_accountRiskIntegrityLock=true;
+                PrintFormat("FLIPDEMON CAPITAL LEDGER V2: deal=%I64u failed durable accounting or cost attribution; growth evidence quarantined.",
                             trans.deal);
+               }
             }
           else
-             PrintFormat("FLIPDEMON CAPITAL LEDGER V2 SHADOW WARNING: migration mutex unavailable for deal=%I64u; V1 remains authoritative.",
+            {
+             g_accountRiskIntegrityLock=true;
+             PrintFormat("FLIPDEMON CAPITAL LEDGER V2: migration mutex unavailable for deal=%I64u; growth evidence quarantined.",
                          trans.deal);
+            }
+         }
+       else if(g_accountFlip.GrowthEvidenceReady())
+         {
+          g_accountRiskIntegrityLock=true;
+          Print("FLIPDEMON ACCOUNT GROWTH: V2 accounting journal unavailable; growth evidence quarantined.");
          }
 
       symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL);
