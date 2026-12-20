@@ -439,7 +439,7 @@ public:
       // journal remains in append/sequence order for replay and accounting.
       // Binary lookup reduces the completeness audit from O(records*history)
       // to O(history log history + records log history).
-      if(!ArraySort(tickets,WHOLE_ARRAY,0,MODE_ASCEND))
+      if(!ArraySort(tickets))
         {
          m_ready=false;
          return(false);
