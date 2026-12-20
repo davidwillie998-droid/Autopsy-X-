@@ -99,6 +99,7 @@
 #include <AutopsyX/AdaptiveFlipEngine.mqh>
 #include <AutopsyX/AccountFlipEngine.mqh>
 #include <AutopsyX/AccountFlipCapitalLedger.mqh>
+#include <AutopsyX/AccountFlipCapitalLedgerV2.mqh>
 #include <AutopsyX/AccountFlipOutcomeTracker.mqh>
 #include <AutopsyX/VWAPEngine.mqh>
 #include <AutopsyX/AdvancedVWAPIntelligence.mqh>
@@ -650,6 +651,7 @@ CAdaptiveFlipEngine   g_afe;
 CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
 CAccountFlipCapitalLedger g_accountFlipCapitalLedger;
+CAccountFlipCapitalLedgerV2 g_accountFlipCapitalLedgerV2;
 COpportunityRiskAllocator g_opportunityRiskAllocator;
 CHybridLotSizeIntelligence g_hybridLotSizer;
 CVWAPEngine           g_vwap;
@@ -8208,6 +8210,49 @@ int OnInit(void)
          PrintFormat("FLIPDEMON ACCOUNT GROWTH: baseline bound. realised_growth=%.2f external_flow_change=%.2f. Cash flows are excluded from trading performance.",
                      g_accountFlip.RealizedGrowthNet(),
                      g_accountFlip.ExternalFlowChange());
+     }
+
+   // V2 migration preflight is deliberately non-authoritative. V1 remains
+   // the active ledger until a separate, reviewed cutover is implemented.
+   if(g_accountFlipCapitalLedger.IsReady())
+     {
+      CAccountFlipCapitalLedgerV2 v2Migration;
+      long migrationLogin=AccountInfoInteger(ACCOUNT_LOGIN);
+      string migrationServer=AccountInfoString(ACCOUNT_SERVER);
+      string migrationIdentity="";
+      string stageFileName="";
+      string markerFileName="";
+      SAxCapitalLedgerRecordV2 migratedRecords[];
+      double migratedStrategyNet=0.0;
+      double migratedExternalFlows=0.0;
+      bool migrationVerified=false;
+      if(v2Migration.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
+         v2Migration.AcquireMigrationLock())
+        {
+         if(v2Migration.LoadLegacyV1JournalReadOnly(
+               g_accountFlipCapitalLedger.JournalFileName(),
+               migrationIdentity,migratedRecords,
+               migratedStrategyNet,migratedExternalFlows) &&
+            v2Migration.BuildMigrationArtifactNames(
+               migrationIdentity,stageFileName,markerFileName) &&
+            v2Migration.WriteLegacyV2StageExclusive(
+               stageFileName,migrationIdentity,migratedRecords,
+               migratedStrategyNet,migratedExternalFlows) &&
+            v2Migration.PublishLegacyV2MigrationMarker(
+               stageFileName,markerFileName,migrationIdentity,migratedRecords,
+               migratedStrategyNet,migratedExternalFlows) &&
+            v2Migration.VerifyLegacyV2MigrationPublicationReadOnly(
+               stageFileName,markerFileName,migrationIdentity,migratedRecords,
+               migratedStrategyNet,migratedExternalFlows))
+            migrationVerified=true;
+         v2Migration.ReleaseMigrationLock();
+        }
+      if(migrationVerified)
+         PrintFormat("FLIPDEMON CAPITAL LEDGER V2: startup migration preflight verified. records=%d realised_net=%.17g external_flows=%.17g. V1 remains active.",
+                     ArraySize(migratedRecords),migratedStrategyNet,
+                     migratedExternalFlows);
+      else
+         Print("FLIPDEMON CAPITAL LEDGER V2: startup migration preflight unavailable or unverified; V1 remains active and authoritative.");
      }
 
    g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
