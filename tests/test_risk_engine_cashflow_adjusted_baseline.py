@@ -25,8 +25,8 @@ class CashFlowBaselineContract(unittest.TestCase):
     def test_daily_and_weekly_normalization_uses_post_capture_flows(self):
         self.assertIn("DayBaselineCapturedAt()", EA)
         self.assertIn("WeekBaselineCapturedAt()", EA)
-        self.assertIn("NetBalanceCashFlowsSince(dayCapturedAt,dayFlows)", EA)
-        self.assertIn("NetBalanceCashFlowsSince(weekCapturedAt,weekFlows)", EA)
+        self.assertIn("NetBalanceCashFlowsSince(dayCapturedAt+1,dayFlows)", EA)
+        self.assertIn("NetBalanceCashFlowsSince(weekCapturedAt+1,weekFlows)", EA)
         self.assertIn("m_dayStartEquity+m_dayCashFlows", RISK)
         self.assertIn("m_weekStartEquity+m_weekCashFlows", RISK)
 
