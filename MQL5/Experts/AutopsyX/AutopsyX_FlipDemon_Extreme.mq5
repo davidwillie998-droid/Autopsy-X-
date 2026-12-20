@@ -4161,14 +4161,16 @@ bool AxEstimateAccountPortfolioExecutionStress(
                              symbol,estimate.rejectionReason);
          return(false);
         }
+      // Entry slippage on an already-open position is sunk cost. Only
+      // the future adverse exit leg belongs in remaining execution stress.
       if(estimate.accountCurrency!=accountCurrency ||
-         !MathIsValidNumber(estimate.totalStressMoney) ||
-         estimate.totalStressMoney<0.0)
+         !MathIsValidNumber(estimate.exitStressMoney) ||
+         estimate.exitStressMoney<0.0)
         {
          reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_CURRENCY_OR_VALUE_INVALID symbol=%s",symbol);
          return(false);
         }
-      totalStressMoney+=estimate.totalStressMoney;
+      totalStressMoney+=estimate.exitStressMoney;
       if(!MathIsValidNumber(totalStressMoney))
         {
          reason="PORTFOLIO_EXECUTION_STRESS_POSITION_AGGREGATE_OVERFLOW";
