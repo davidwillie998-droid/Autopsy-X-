@@ -108,8 +108,9 @@ private:
       if(ArrayResize(m_ticketKeys,newCapacity)!=newCapacity ||
          ArrayResize(m_ticketValues,newCapacity)!=newCapacity)
          return(false);
-      ArrayCopy(m_ticketKeys,newKeys);
-      ArrayCopy(m_ticketValues,newValues);
+      if(ArrayCopy(m_ticketKeys,newKeys)!=newCapacity ||
+         ArrayCopy(m_ticketValues,newValues)!=newCapacity)
+         return(false);
       m_ticketCapacity=newCapacity;
       return(true);
      }
