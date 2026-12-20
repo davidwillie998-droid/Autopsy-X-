@@ -91,7 +91,7 @@ class AccountFlipV2ConsumerTests(unittest.TestCase):
         start = V2.index("bool CarryForwardStandaloneCosts(")
         end = V2.index("bool InitializeActiveJournal(", start)
         method = V2[start:end]
-        self.assertIn('"*.active"', method)
+        self.assertIn("_*.active", method)
         self.assertIn("FileFindFirst(pattern,foundName)", method)
         self.assertIn("CalculateRawFileFingerprint", method)
         self.assertIn("ValidateActiveJournalHeader", method)
