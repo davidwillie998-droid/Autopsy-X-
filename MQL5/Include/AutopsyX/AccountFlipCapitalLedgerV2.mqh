@@ -366,37 +366,28 @@ public:
       return(true);
      }
 
-   // Carry V2-only standalone costs forward when the V1 snapshot changes.
-   // Every prior generation is read and validated in full. Only standalone
-   // cost events are imported because V1 already supplies trade and external
-   // flow records for the current snapshot. Conflicting duplicate tickets
-   // quarantine startup instead of silently dropping or double-counting costs.
-   bool CarryForwardStandaloneCosts(const string migrationIdentity,
-                                    SAxCapitalLedgerRecordV2 &records[],
-                                    double &strategyNet,
-                                    double &externalFlows,
-                                    double &standaloneCosts)
+   // Carry V2-only standalone costs forward after the new generation's
+   // V1 base has been opened. Imported costs are appended as durable active
+   // records, never hidden in an in-memory base that would disappear on restart.
+   // All prior generations are fully validated before any import is written.
+   bool CarryForwardStandaloneCosts(const string migrationIdentity)
      {
-      if(!IsConfigured() || !HasMigrationLock() || migrationIdentity=="" ||
-         !MathIsValidNumber(strategyNet) ||
-         !MathIsValidNumber(externalFlows) ||
-         !MathIsValidNumber(standaloneCosts))
+      if(!IsActiveJournalReady() || !HasMigrationLock() ||
+         migrationIdentity=="" || migrationIdentity!=m_activeIdentity)
          return(false);
 
-      string currentActiveName="";
-      if(!BuildActiveJournalFileName(migrationIdentity,currentActiveName))
-         return(false);
       string pattern=StringFormat("FlipDemon_CapitalV2_%I64d_%I64u_%u_*.active",
                                   m_login,m_magic,m_serverHash);
       string foundName="";
       long search=FileFindFirst(pattern,foundName);
       if(search==INVALID_HANDLE)
-         return(true); // No earlier active generation exists.
+         return(true);
 
+      SAxCapitalLedgerRecordV2 pending[];
       bool valid=true;
       do
         {
-         if(foundName==currentActiveName)
+         if(foundName==m_activeFileName)
             continue;
 
          uint firstHashA=0,firstHashB=0,finalHashA=0,finalHashB=0;
@@ -407,27 +398,24 @@ public:
             valid=false;
             break;
            }
-
          int handle=FileOpen(foundName,FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
          if(handle==INVALID_HANDLE)
            {
             valid=false;
             break;
            }
-         bool fileValid=true;
-         if(FileIsEnding(handle))
-            fileValid=false;
+
+         bool fileValid=!FileIsEnding(handle);
          string header="";
          if(fileValid)
            {
             header=FileReadString(handle);
-            fileValid=(FileIsLineEnding(handle));
+            fileValid=FileIsLineEnding(handle);
            }
          string fields[];
          if(fileValid && StringSplit(header,'|',fields)!=10)
             fileValid=false;
          if(fileValid)
-           {
             fileValid=(fields[0]=="AXCL" && fields[1]=="2ACTIVE" &&
                        StringToInteger(fields[2])==m_login &&
                        (ulong)StringToInteger(fields[3])==m_magic &&
@@ -436,7 +424,6 @@ public:
                        StringFind(fields[5],"|")<0 &&
                        StringFind(fields[5],"/")<0 &&
                        StringFind(fields[5],"\\")<0);
-           }
 
          long baseSequence=0;
          double strategy=0.0,external=0.0,costs=0.0;
@@ -493,36 +480,37 @@ public:
             if(record.eventType==AX_CAPITAL_V2_STANDALONE_COST)
               {
                int existing=-1;
-               for(int i=0;i<ArraySize(records);i++)
-                  if(records[i].dealTicket==record.dealTicket)
+               for(int i=0;i<ArraySize(m_activeRecords);i++)
+                  if(m_activeRecords[i].dealTicket==record.dealTicket)
                     {
                      existing=i;
                      break;
                     }
+               for(int i=0;i<ArraySize(pending) && existing<0;i++)
+                  if(pending[i].dealTicket==record.dealTicket)
+                    {
+                     if(!SameDealPayload(pending[i],record))
+                        fileValid=false;
+                     existing=i;
+                     break;
+                    }
+               if(!fileValid)
+                  break;
                if(existing>=0)
                  {
-                  if(!SameDealPayload(records[existing],record))
+                  if(existing<ArraySize(m_activeRecords) &&
+                     !SameDealPayload(m_activeRecords[existing],record))
                      fileValid=false;
                  }
                else
                  {
-                  int count=ArraySize(records);
-                  if(count==2147483647 ||
-                     ArrayResize(records,count+1)!=count+1)
+                  int count=ArraySize(pending);
+                  if(ArrayResize(pending,count+1)!=count+1)
                     {
                      fileValid=false;
                      break;
                     }
-                  record.sequence=(long)count+1;
-                  if(!ValidateRecord(record) ||
-                     !AdvanceTotals(record,strategyNet,externalFlows,
-                                    standaloneCosts))
-                    {
-                     ArrayResize(records,count);
-                     fileValid=false;
-                     break;
-                    }
-                  records[count]=record;
+                  pending[count]=record;
                  }
               }
             if(expectedSequence==9223372036854775807)
@@ -546,7 +534,13 @@ public:
         }
       while(FileFindNext(search,foundName));
       FileFindClose(search);
-      return(valid);
+      if(!valid)
+         return(false);
+
+      for(int i=0;i<ArraySize(pending);i++)
+         if(!AppendActiveRecord(pending[i]))
+            return(false);
+      return(true);
      }
 
    // baseSequence and totals are copied from the fully verified migration
