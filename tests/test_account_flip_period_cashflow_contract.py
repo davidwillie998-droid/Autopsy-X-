@@ -130,5 +130,16 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertTrue(replay.rstrip().endswith("return(IsReady());\n     }"))
 
 
+    def test_reconciliation_quarantines_when_existing_journal_ticket_is_missing_from_history(self):
+        start = self.source.index("bool ReconcileHistory(")
+        end = self.source.index("double RealizedNet(", start)
+        replay = self.source[start:end]
+        self.assertIn("for(int recordIndex=0;recordIndex<ArraySize(m_records);recordIndex++)", replay)
+        self.assertIn("if(tickets[ticketIndex]==m_records[recordIndex].dealTicket)", replay)
+        self.assertIn("if(!found)", replay)
+        self.assertIn("m_ready=false;", replay)
+
+
+
 if __name__ == "__main__":
     unittest.main()
