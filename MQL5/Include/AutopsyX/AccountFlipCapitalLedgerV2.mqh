@@ -656,6 +656,9 @@ public:
    // Create a new V2 staging journal without ever opening an existing
    // artifact in a truncating mode. A failed or interrupted write is left
    // untouched for explicit recovery; this method never deletes or replaces it.
+   // Create or resume a V2 staging journal under the migration mutex.
+   // Recovery is limited to a fully terminated, byte-for-byte matching prefix.
+   // An incomplete line or conflicting record is never repaired or overwritten.
    bool WriteLegacyV2StageExclusive(const string stageFileName,
                                     const string migrationIdentity,
                                     const SAxCapitalLedgerRecordV2 &records[],
@@ -664,80 +667,149 @@ public:
      {
       if(!IsConfigured() || !HasMigrationLock() || stageFileName=="" ||
          migrationIdentity=="" || !MathIsValidNumber(expectedStrategyNet) ||
-         !MathIsValidNumber(expectedExternalFlows) ||
-         FileIsExist(stageFileName))
+         !MathIsValidNumber(expectedExternalFlows))
          return(false);
 
       string header=Header(migrationIdentity);
       if(header=="")
          return(false);
 
-      int handle=FileOpen(stageFileName,
-                          FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
-      if(handle==INVALID_HANDLE)
-         return(false);
-
-      // READ|WRITE preserves existing content. Refuse any non-empty artifact.
-      if(FileSize(handle)!=0)
-        {
-         FileClose(handle);
-         return(false);
-        }
-
-      double strategyNet=0.0;
-      double externalFlows=0.0;
-      double standaloneCosts=0.0;
+      double expectedStrategy=0.0;
+      double expectedExternal=0.0;
+      double expectedCosts=0.0;
       long expectedSequence=1;
-      bool valid=true;
-      string payload=header+"\r\n";
+      string payload=header+"\\r\\n";
       for(int i=0;i<ArraySize(records);i++)
         {
          SAxCapitalLedgerRecordV2 record=records[i];
          if(record.sequence!=expectedSequence ||
-            !AdvanceTotals(record,strategyNet,externalFlows,standaloneCosts))
-           {
-            valid=false;
-            break;
-           }
+            !AdvanceTotals(record,expectedStrategy,expectedExternal,expectedCosts))
+            return(false);
          for(int prior=0;prior<i;prior++)
-           {
             if(records[prior].dealTicket==record.dealTicket)
-              {
-               valid=false;
-               break;
-              }
-           }
-         if(!valid)
-            break;
-         payload+=Serialize(record)+"\r\n";
+               return(false);
+         string serialized=Serialize(record);
+         if(serialized=="")
+            return(false);
+         payload+=serialized+"\\r\\n";
          if(expectedSequence==9223372036854775807)
            {
             if(i+1<ArraySize(records))
-               valid=false;
+               return(false);
            }
          else
             expectedSequence++;
-         if(!valid)
-            break;
         }
-
-      if(!valid || standaloneCosts!=0.0 ||
-         strategyNet!=expectedStrategyNet ||
-         externalFlows!=expectedExternalFlows)
-        {
-         FileClose(handle);
+      if(expectedCosts!=0.0 || expectedStrategy!=expectedStrategyNet ||
+         expectedExternal!=expectedExternalFlows)
          return(false);
+
+      // If a stage already exists, accept only an exact complete-record prefix.
+      // The file is opened read-only for inspection; malformed tails are
+      // quarantined by returning false without changing a byte.
+      int prefixCount=0;
+      long prefixSize=0;
+      bool stageExists=FileIsExist(stageFileName);
+      if(stageExists)
+        {
+         int inspect=FileOpen(stageFileName,
+                              FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+         if(inspect==INVALID_HANDLE)
+            return(false);
+         bool prefixValid=true;
+         if(FileIsEnding(inspect) || FileReadString(inspect)!=header ||
+            !FileIsLineEnding(inspect))
+            prefixValid=false;
+         double prefixStrategy=0.0;
+         double prefixExternal=0.0;
+         double prefixCosts=0.0;
+         while(prefixValid && !FileIsEnding(inspect))
+           {
+            string line=FileReadString(inspect);
+            if(line=="" || !FileIsLineEnding(inspect) ||
+               prefixCount>=ArraySize(records))
+              {
+               prefixValid=false;
+               break;
+              }
+            SAxCapitalLedgerRecordV2 decoded;
+            if(!Parse(line,decoded) ||
+               Serialize(decoded)!=Serialize(records[prefixCount]) ||
+               decoded.sequence!=(long)prefixCount+1 ||
+               !AdvanceTotals(decoded,prefixStrategy,prefixExternal,prefixCosts))
+              {
+               prefixValid=false;
+               break;
+              }
+            prefixCount++;
+           }
+         prefixSize=FileTell(inspect);
+         long inspectedSize=FileGetInteger(inspect,FILE_SIZE);
+         FileClose(inspect);
+         if(!prefixValid || prefixSize!=inspectedSize ||
+            prefixCosts!=0.0)
+            return(false);
+
+         // A complete matching stage is already recovered. Do not reopen it
+         // with write access, even to perform a no-op.
+         if(prefixCount==ArraySize(records))
+           {
+            return(prefixStrategy==expectedStrategyNet &&
+                   prefixExternal==expectedExternalFlows);
+           }
         }
 
-      uint expectedBytes=(uint)StringLen(payload);
-      uint written=FileWriteString(handle,payload);
+      int handle=INVALID_HANDLE;
+      if(stageExists)
+        {
+         handle=FileOpen(stageFileName,
+                         FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
+         if(handle==INVALID_HANDLE)
+            return(false);
+         if(FileSize(handle)!=prefixSize ||
+            !FileSeek(handle,0,SEEK_END) || FileTell(handle)!=prefixSize)
+           {
+            FileClose(handle);
+            return(false);
+           }
+        }
+      else
+        {
+         handle=FileOpen(stageFileName,
+                         FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
+         if(handle==INVALID_HANDLE)
+            return(false);
+         if(FileSize(handle)!=0)
+           {
+            FileClose(handle);
+            return(false);
+           }
+         if(!FileSeek(handle,0,SEEK_END))
+           {
+            FileClose(handle);
+            return(false);
+           }
+        }
+
+      uint expectedBytes=0;
+      string suffix="";
+      for(int i=prefixCount;i<ArraySize(records);i++)
+         suffix+=Serialize(records[i])+"\\r\\n";
+      expectedBytes=(uint)StringLen(suffix);
+      uint written=0;
+      if(suffix!="")
+         written=FileWriteString(handle,suffix);
       FileFlush(handle);
       long persistedSize=FileSize(handle);
+      long finalPosition=FileTell(handle);
       FileClose(handle);
-      if(written!=expectedBytes || persistedSize!=(long)expectedBytes)
+      if(written!=expectedBytes ||
+         persistedSize!=(long)(StringLen(payload)) ||
+         finalPosition!=persistedSize)
          return(false);
 
-      // Reopen read-only and independently parse every persisted V2 record.
+      // Reopen read-only and independently validate the complete persisted
+      // journal, including header, exact record order, framing and totals.
       int verify=FileOpen(stageFileName,
                           FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(verify==INVALID_HANDLE)
@@ -746,7 +818,6 @@ public:
       if(FileIsEnding(verify) || FileReadString(verify)!=header ||
          !FileIsLineEnding(verify))
          verified=false;
-
       double verifiedStrategy=0.0;
       double verifiedExternal=0.0;
       double verifiedCosts=0.0;
