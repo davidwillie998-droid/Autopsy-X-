@@ -43,6 +43,15 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("FileReadArray(handle,buffer,0,requested)", V2)
         self.assertIn("-RAW-%u-%u", V2)
 
+    def test_raw_fingerprint_rejects_non_crlf_and_incomplete_framing(self):
+        start = V2.index("bool CalculateRawFileFingerprint(")
+        end = V2.index("bool IsTradeDeal(", start)
+        fingerprint = V2[start:end]
+        self.assertIn("previousByte==13 && currentByte!=10", fingerprint)
+        self.assertIn("currentByte==10 && (!hasPrevious || previousByte!=13)", fingerprint)
+        self.assertIn("if(!lastPairWasCRLF)", fingerprint)
+        self.assertIn("currentByte==0x00", fingerprint)
+
     def test_loaded_snapshot_must_pass_identity_and_full_journal_validation(self):
         start = V2.index("bool LoadLegacyV1JournalReadOnly(")
         end = V2.index("bool AdvanceTotals(", start)
