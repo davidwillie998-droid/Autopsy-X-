@@ -331,3 +331,15 @@ def test_grid_martingale_intelligence_is_bounded_and_proposal_only():
     assert "OrderSendAsync" not in module
     assert "CTrade" not in module
     assert "martingaleMultiplier" not in module
+
+
+def test_grid_martingale_requires_persisted_full_sequence_and_antiblow():
+    module = (INCLUDE_DIR / "GridMartingaleIntelligence.mqh").read_text(errors="replace")
+    assert '#include "CampaignSequenceRiskModel.mqh"' in module
+    assert "EvaluateReservedSequence(" in module
+    assert "reservationPersisted" in module
+    assert "antiBlowAuthorityReady" in module
+    assert "GRID_MARTINGALE_SEQUENCE_RESERVATION_NOT_PERSISTED" in module
+    assert "GRID_MARTINGALE_ANTIBLOW_AUTHORITY_UNAVAILABLE" in module
+    assert "CCampaignSequenceRiskModel riskModel" in module
+    assert "riskModel.Evaluate(policy,levels,decision)" in module
