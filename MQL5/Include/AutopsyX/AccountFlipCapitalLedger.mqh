@@ -281,7 +281,11 @@ public:
      {
       if(!IsReady() || fromTime<0) return(false);
       datetime toTime=TimeCurrent();
-      if(toTime<=fromTime || !HistorySelect(fromTime,toTime)) return(false);
+      if(toTime<=fromTime || !HistorySelect(fromTime,toTime))
+        {
+         m_ready=false;
+         return(false);
+        }
       // Snapshot ticket IDs before selecting individual deals. HistoryDealSelect
       // changes the active selection, so do not mutate it during indexed replay.
       int total=HistoryDealsTotal();
@@ -300,11 +304,11 @@ public:
          ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
          if(dealMagic==m_magic && IsTradeExecutionDeal(type))
            {
-            if(!RecordTradeDeal(ticket)) return(false);
+            if(!RecordTradeDeal(ticket)) { m_ready=false; return(false); }
            }
          else if(IsExternalAdjustment(type))
            {
-            if(!RecordExternalFlow(ticket)) return(false);
+            if(!RecordExternalFlow(ticket)) { m_ready=false; return(false); }
            }
         }
       return(IsReady());
