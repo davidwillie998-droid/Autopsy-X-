@@ -356,6 +356,47 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("m_activeExternalFlows=external", method)
         self.assertIn("m_activeStandaloneCosts=costs", method)
 
+    def test_v2_observer_requires_active_journal_and_persists_by_ticket(self):
+        start = V2.index("bool ObserveBrokerDeal(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("IsActiveJournalReady()", method)
+        self.assertIn("HistoryDealSelect(ticket)", method)
+        self.assertIn("AppendActiveRecord(record)", method)
+
+    def test_v2_trade_deals_keep_position_id_and_execution_costs(self):
+        start = V2.index("bool ObserveBrokerDeal(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("record.positionIdentifier=positionId", method)
+        self.assertIn("DEAL_COMMISSION", method)
+        self.assertIn("DEAL_FEE", method)
+        self.assertIn("dealMagic!=m_magic", method)
+
+    def test_v2_standalone_commissions_use_position_attribution(self):
+        start = V2.index("bool ObserveBrokerDeal(")
+        end = V2.index("bool IsActiveJournalReady(", start)
+        method = V2[start:end]
+        self.assertIn("IsCommissionDeal(dealType)", method)
+        self.assertIn("ClassifyPositionCost(positionId,symbol)", method)
+        self.assertIn("AX_CAPITAL_V2_STANDALONE_COST", method)
+
+    def test_v2_cost_attribution_marks_mixed_magic_history_ambiguous(self):
+        start = V2.index("ENUM_AX_COST_ATTRIBUTION ClassifyPositionCost(")
+        end = V2.index("public:", start)
+        method = V2[start:end]
+        self.assertIn("HistorySelectByPosition", method)
+        self.assertIn("foundEA && !foundOther", method)
+        self.assertIn("foundEA && foundOther", method)
+        self.assertIn("AX_COST_ATTR_AMBIGUOUS", method)
+        self.assertIn("AX_COST_ATTR_UNALLOCATED", method)
+
+    def test_v2_account_level_commission_does_not_require_symbol(self):
+        start = V2.index("if(r.eventType==AX_CAPITAL_V2_STANDALONE_COST)")
+        end = V2.index("return(false);", start)
+        validator = V2[start:end]
+        self.assertNotIn('r.symbol!=""', validator)
+
     def test_active_journal_handle_closes_before_migration_lock_release_on_destruction(self):
         start = V2.index("~CAccountFlipCapitalLedgerV2(void)")
         end = V2.index("bool Configure(", start)
