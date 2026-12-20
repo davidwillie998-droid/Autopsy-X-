@@ -652,6 +652,7 @@ CAdaptiveSurvivalCapacity g_adaptiveSurvivalCapacity;
 CAccountFlipEngine    g_accountFlip;
 CAccountFlipCapitalLedger g_accountFlipCapitalLedger;
 CAccountFlipCapitalLedgerV2 g_accountFlipCapitalLedgerV2;
+bool g_accountFlipCapitalLedgerV2ShadowReady=false;
 COpportunityRiskAllocator g_opportunityRiskAllocator;
 CHybridLotSizeIntelligence g_hybridLotSizer;
 CVWAPEngine           g_vwap;
@@ -8212,61 +8213,82 @@ int OnInit(void)
                      g_accountFlip.ExternalFlowChange());
      }
 
-   // V2 migration preflight is deliberately non-authoritative. V1 remains
-   // the active ledger until a separate, reviewed cutover is implemented.
-   if(g_accountFlipCapitalLedger.IsReady())
-     {
-      long migrationLogin=AccountInfoInteger(ACCOUNT_LOGIN);
-      string migrationServer=AccountInfoString(ACCOUNT_SERVER);
-      string migrationIdentity="";
-      string stageFileName="";
-      string markerFileName="";
-      SAxCapitalLedgerRecordV2 migratedRecords[];
-      SAxCapitalLedgerRecordV2 restartVerifiedRecords[];
-      string restartMigrationIdentity="";
-      string restartStageFileName="";
-      string restartMarkerFileName="";
-      double migratedStrategyNet=0.0;
-      double migratedExternalFlows=0.0;
-      double restartStrategyNet=0.0;
-      double restartExternalFlows=0.0;
-      bool migrationVerified=false;
-      if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
-         g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
-        {
-         if(g_accountFlipCapitalLedgerV2.LoadLegacyV1JournalReadOnly(
-               g_accountFlipCapitalLedger.JournalFileName(),
-               migrationIdentity,migratedRecords,
-               migratedStrategyNet,migratedExternalFlows) &&
-            g_accountFlipCapitalLedgerV2.BuildMigrationArtifactNames(
-               migrationIdentity,stageFileName,markerFileName) &&
-            g_accountFlipCapitalLedgerV2.WriteLegacyV2StageExclusive(
-               stageFileName,migrationIdentity,migratedRecords,
-               migratedStrategyNet,migratedExternalFlows) &&
-            g_accountFlipCapitalLedgerV2.PublishLegacyV2MigrationMarker(
-               stageFileName,markerFileName,migrationIdentity,migratedRecords,
-               migratedStrategyNet,migratedExternalFlows) &&
-            g_accountFlipCapitalLedgerV2.VerifyCurrentV1MigrationReadOnly(
-               g_accountFlipCapitalLedger.JournalFileName(),
-               restartMigrationIdentity,restartStageFileName,restartMarkerFileName,
-               restartVerifiedRecords,restartStrategyNet,restartExternalFlows) &&
-            restartMigrationIdentity==migrationIdentity &&
-            restartStageFileName==stageFileName &&
-            restartMarkerFileName==markerFileName &&
-            restartStrategyNet==migratedStrategyNet &&
-            restartExternalFlows==migratedExternalFlows)
-            migrationVerified=true;
-         g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
-        }
-      if(migrationVerified)
-         PrintFormat("FLIPDEMON CAPITAL LEDGER V2: startup migration preflight verified. records=%d realised_net=%.17g external_flows=%.17g. V1 remains active.",
-                     ArraySize(migratedRecords),migratedStrategyNet,
-                     migratedExternalFlows);
-      else
-         Print("FLIPDEMON CAPITAL LEDGER V2: startup migration preflight unavailable or unverified; V1 remains active and authoritative.");
-     }
+   //     // V2 shadow startup: verify the current V1 snapshot, initialize the
+    // identity-bound active journal, then reconcile it against broker history.
+    // V1 remains the sole accounting authority during this validation phase.
+    g_accountFlipCapitalLedgerV2ShadowReady=false;
+    if(g_accountFlipCapitalLedger.IsReady())
+      {
+       long migrationLogin=AccountInfoInteger(ACCOUNT_LOGIN);
+       string migrationServer=AccountInfoString(ACCOUNT_SERVER);
+       string migrationIdentity="";
+       string stageFileName="";
+       string markerFileName="";
+       SAxCapitalLedgerRecordV2 migratedRecords[];
+       SAxCapitalLedgerRecordV2 restartVerifiedRecords[];
+       string restartMigrationIdentity="";
+       string restartStageFileName="";
+       string restartMarkerFileName="";
+       string activeFileName="";
+       double migratedStrategyNet=0.0;
+       double migratedExternalFlows=0.0;
+       double restartStrategyNet=0.0;
+       double restartExternalFlows=0.0;
+       bool activeShadowReady=false;
+       if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
+          g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
+         {
+          bool migrationSnapshotVerified=
+             g_accountFlipCapitalLedgerV2.LoadLegacyV1JournalReadOnly(
+                g_accountFlipCapitalLedger.JournalFileName(),
+                migrationIdentity,migratedRecords,
+                migratedStrategyNet,migratedExternalFlows) &&
+             g_accountFlipCapitalLedgerV2.BuildMigrationArtifactNames(
+                migrationIdentity,stageFileName,markerFileName) &&
+             g_accountFlipCapitalLedgerV2.WriteLegacyV2StageExclusive(
+                stageFileName,migrationIdentity,migratedRecords,
+                migratedStrategyNet,migratedExternalFlows) &&
+             g_accountFlipCapitalLedgerV2.PublishLegacyV2MigrationMarker(
+                stageFileName,markerFileName,migrationIdentity,migratedRecords,
+                migratedStrategyNet,migratedExternalFlows) &&
+             g_accountFlipCapitalLedgerV2.VerifyCurrentV1MigrationReadOnly(
+                g_accountFlipCapitalLedger.JournalFileName(),
+                restartMigrationIdentity,restartStageFileName,restartMarkerFileName,
+                restartVerifiedRecords,restartStrategyNet,restartExternalFlows) &&
+             restartMigrationIdentity==migrationIdentity &&
+             restartStageFileName==stageFileName &&
+             restartMarkerFileName==markerFileName &&
+             restartStrategyNet==migratedStrategyNet &&
+             restartExternalFlows==migratedExternalFlows;
+          if(migrationSnapshotVerified &&
+             g_accountFlipCapitalLedgerV2.InitializeActiveJournal(
+                restartMigrationIdentity,restartVerifiedRecords,
+                restartStrategyNet,restartExternalFlows,0.0) &&
+             g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0))
+            {
+             activeShadowReady=true;
+             g_accountFlipCapitalLedgerV2.BuildActiveJournalFileName(
+                restartMigrationIdentity,activeFileName);
+            }
+          if(!activeShadowReady)
+             g_accountFlipCapitalLedgerV2.CloseActiveJournal();
+          g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
+         }
+       if(activeShadowReady)
+         {
+          g_accountFlipCapitalLedgerV2ShadowReady=true;
+          PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active shadow journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g. V1 remains authoritative.",
+                      restartMigrationIdentity,activeFileName,
+                      g_accountFlipCapitalLedgerV2.ActiveJournalSequence(),
+                      g_accountFlipCapitalLedgerV2.ActiveStrategyNet(),
+                      g_accountFlipCapitalLedgerV2.ActiveExternalFlows(),
+                      g_accountFlipCapitalLedgerV2.ActiveStandaloneCosts());
+         }
+       else
+          Print("FLIPDEMON CAPITAL LEDGER V2: active shadow initialization or broker reconciliation failed; V1 remains active and authoritative.");
+      }
 
-   g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
+g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHour,
                      InpVWAPLondonHour,InpVWAPNewYorkHour,InpVWAPDeadbandATRMult);
    if(!g_multiSymbolVwap.Init(portfolioSymbols,InpRegimeTimeframe,14,
                                InpVWAPMode,InpVWAPRollingBars,
@@ -8543,6 +8565,9 @@ void OnDeinit(const int reason)
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
    g_accountFlip.Deinit();
+   g_accountFlipCapitalLedgerV2.CloseActiveJournal();
+   g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
+   g_accountFlipCapitalLedgerV2ShadowReady=false;
    g_accountFlipCapitalLedger.Deinit();
    g_campaignDealFillJournal.Deinit();
    g_multiSymbolCampaignIntentRegistry.Deinit();
@@ -12949,7 +12974,25 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
         {
          g_accountRiskIntegrityLock=true;
          Print("FLIPDEMON ACCOUNT GROWTH: realised-P/L ledger diverged from its persistent baseline; growth evidence quarantined.");
-        }
+        }       // V1 has appended and released the shared mutex. V2 then takes the
+       // same mutex for its shadow append, preventing competing writers.
+       if(g_accountFlipCapitalLedgerV2ShadowReady &&
+          g_accountFlipCapitalLedger.IsReady())
+         {
+          if(g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
+            {
+             bool v2DealRecorded=
+                g_accountFlipCapitalLedgerV2.ObserveBrokerDeal(trans.deal);
+             g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
+             if(!v2DealRecorded)
+                PrintFormat("FLIPDEMON CAPITAL LEDGER V2 SHADOW WARNING: deal=%I64u was not appended; V1 remains authoritative.",
+                            trans.deal);
+            }
+          else
+             PrintFormat("FLIPDEMON CAPITAL LEDGER V2 SHADOW WARNING: migration mutex unavailable for deal=%I64u; V1 remains authoritative.",
+                         trans.deal);
+         }
+
       symbol=HistoryDealGetString(trans.deal,DEAL_SYMBOL);
       magic=(ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC);
       relevant=(symbol==_Symbol && magic==InpMagicNumber);
