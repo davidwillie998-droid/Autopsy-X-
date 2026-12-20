@@ -29,6 +29,48 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("if(!identical) m_ready=false;", append)
         self.assertIn("return(identical);", append)
 
+    def test_live_duplicate_lookup_uses_open_addressed_ticket_index(self):
+        self.assertIn("ulong m_ticketKeys[];", self.source)
+        self.assertIn("int m_ticketValues[];", self.source)
+        start = self.source.index("int FindDeal(")
+        end = self.source.index("bool ContainsSortedTicket(", start)
+        lookup = self.source[start:end]
+        self.assertIn("ticket%(ulong)m_ticketCapacity", lookup)
+        self.assertIn("for(int probe=0;probe<m_ticketCapacity;probe++)", lookup)
+        self.assertIn("m_ticketKeys[slot]==ticket", lookup)
+        self.assertNotIn("for(int i=0;i<ArraySize(m_records);i++)", lookup)
+
+    def test_ticket_index_is_built_during_journal_recovery(self):
+        start = self.source.index("bool Init(")
+        end = self.source.index("bool IsReady(", start)
+        recovery = self.source[start:end]
+        self.assertIn("AddTicketIndex(record.dealTicket,n)", recovery)
+
+    def test_ticket_index_is_updated_for_new_records(self):
+        start = self.source.index("bool Append(")
+        end = self.source.index("bool IsExternalAdjustment(", start)
+        append = self.source[start:end]
+        self.assertIn("AddTicketIndex(r.dealTicket,n)", append)
+        self.assertIn("if(!AddTicketIndex", append)
+
+    def test_ticket_index_rehash_preserves_exact_ticket_to_record_mapping(self):
+        start = self.source.index("bool EnsureTicketIndexCapacity(")
+        end = self.source.index("int FindDeal(", start)
+        index = self.source[start:end]
+        self.assertIn("InsertTicketSlot(newKeys,newValues,newCapacity", index)
+        self.assertIn("m_ticketValues[i]-1", index)
+        self.assertIn("ArrayCopy(m_ticketKeys,newKeys)!=newCapacity", index)
+        self.assertIn("ArrayCopy(m_ticketValues,newValues)!=newCapacity", index)
+
+    def test_ticket_index_teardown_clears_all_index_state(self):
+        start = self.source.index("void Deinit(void)")
+        end = self.source.index("};", start)
+        deinit = self.source[start:end]
+        self.assertIn("ArrayResize(m_ticketKeys,0);", deinit)
+        self.assertIn("ArrayResize(m_ticketValues,0);", deinit)
+        self.assertIn("m_ticketCapacity=0;", deinit)
+        self.assertIn("m_ticketCount=0;", deinit)
+
     def test_append_fails_closed_when_file_seek_fails(self):
         start = self.source.index("bool Append(")
         end = self.source.index("bool IsExternalAdjustment(", start)
