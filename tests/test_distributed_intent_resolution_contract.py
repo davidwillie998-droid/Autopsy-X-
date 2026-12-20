@@ -100,6 +100,15 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertIn("concentrationSamples>=concentrationMinimumSamples", capacity)
         self.assertIn("PARTIAL_SURVIVAL_INPUTS_CAPTURED_EXECUTION_STRESS_UNAVAILABLE", capacity)
 
+    def test_survival_capture_uses_configured_correlation_scenario_policy(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        self.assertIn("InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples", ea)
+        self.assertIn("const ENUM_TIMEFRAMES concentrationTimeframe", capacity)
+        self.assertIn("concentrationLookbackBars", capacity)
+        self.assertIn("concentrationMinimumSamples", capacity)
+
+
     def test_execution_stress_is_not_falsely_marked_as_known(self):
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
         self.assertIn("Execution stress stays unknown until exact final candidate volume is", capacity)
