@@ -73,6 +73,15 @@ private:
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
+   void HashJournalCharacter(const ushort value,uint &hashA,uint &hashB) const
+     {
+      hashA^=(uint)value;
+      hashA*=16777619;
+      hashB^=(uint)value;
+      hashB*=2246822519;
+      hashB^=(hashB>>13);
+     }
+
    bool IsTradeDeal(const long type) const
      {
       return(type==DEAL_TYPE_BUY || type==DEAL_TYPE_SELL);
@@ -276,6 +285,39 @@ public:
       converted.fee=fee;
       converted.externalFlow=externalFlow;
       return(ValidateRecord(converted));
+     }
+
+   // Derive a deterministic migration identity from the exact logical V1
+   // snapshot. The caller supplies lines with terminators removed; CRLF is
+   // reintroduced into the digest so record boundaries are part of the input.
+   // This dual 32-bit checksum detects accidental changes; it is not a
+   // cryptographic authenticity or tamper-resistance guarantee.
+   bool BuildLegacyV1MigrationIdentity(const string &lines[],
+                                       string &migrationIdentity) const
+     {
+      migrationIdentity="";
+      int lineCount=ArraySize(lines);
+      if(!IsConfigured() || lineCount<1 ||
+         !ValidateLegacyV1Header(lines[0]))
+         return(false);
+
+      uint hashA=2166136261;
+      uint hashB=5381;
+      for(int lineIndex=0;lineIndex<lineCount;lineIndex++)
+        {
+         if(lineIndex>0 && lines[lineIndex]=="")
+            return(false);
+         string value=lines[lineIndex];
+         for(int i=0;i<StringLen(value);i++)
+            HashJournalCharacter((ushort)StringGetCharacter(value,i),hashA,hashB);
+         HashJournalCharacter(13,hashA,hashB);
+         HashJournalCharacter(10,hashA,hashB);
+        }
+
+      migrationIdentity=StringFormat("AXM1-%I64d-%I64u-%u-%d-%u-%u",
+                                     m_login,m_magic,m_serverHash,
+                                     lineCount-1,hashA,hashB);
+      return(migrationIdentity!="");
      }
 
    // Validate an entire in-memory V1 journal snapshot. lines[0] is the
