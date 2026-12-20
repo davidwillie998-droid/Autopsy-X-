@@ -28,7 +28,11 @@ class OpportunityRiskAllocatorContractTests(unittest.TestCase):
         self.assertIn("not win probabilities", self.allocator.lower())
 
     def test_all_entry_and_pyramid_paths_allocate_before_monetary_sizing(self):
-        self.assertGreaterEqual(self.ea.count("g_opportunityRiskAllocator.Calculate("), 6)
+        # All entry and pyramid paths use the shared wrapper. The wrapper is
+        # the single authority that calls the allocator before monetary sizing.
+        self.assertGreaterEqual(self.ea.count("AxCalculateOpportunityAllocation("), 6)
+        self.assertEqual(self.ea.count("g_opportunityRiskAllocator.Calculate("), 1)
+        self.assertIn("AxCalculateOpportunityAllocation(score,opportunityAllocationFraction", self.ea)
         for budget in (
             "opportunityRiskBudgetMoney",
             "pyramidRiskBudget",
