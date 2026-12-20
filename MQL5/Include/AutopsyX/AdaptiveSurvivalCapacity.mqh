@@ -216,6 +216,153 @@ public:
       return(true);
      }
 
+   // Produces account-currency historical concentration stress from the
+   // complete broker exposure universe. Unresolved distributed reservations
+   // are rejected because they cannot be assigned to a symbol/scenario without
+   // exact durable intent attribution. This reports measured losses only; it
+   // does not turn them into an available risk allowance.
+   bool CaptureMonetaryConcentrationStress(
+      CAccountRiskCalculator &accountRisk,
+      CDistributedRiskCoordinator &coordinator,
+      const bool requireDistributedReservations,
+      const ENUM_TIMEFRAMES timeframe,const int lookbackBars,
+      const int minimumSamples,
+      double &worstHistoricalLossMoney,double &p95HistoricalLossMoney,
+      int &sampleCount,string &reason) const
+     {
+      worstHistoricalLossMoney=0.0;
+      p95HistoricalLossMoney=0.0;
+      sampleCount=0;
+      reason="UNSET";
+      if(PeriodSeconds(timeframe)<=0 || minimumSamples<3 ||
+         lookbackBars<minimumSamples+1)
+        {
+         reason="MONETARY_CONCENTRATION_SCENARIO_POLICY_INVALID";
+         return(false);
+        }
+
+      if(requireDistributedReservations)
+        {
+         double reserved=0.0,remaining=0.0;
+         int reservationCount=0;
+         string reservationError="";
+         if(!coordinator.ReservationSnapshot(reserved,remaining,
+                                              reservationCount,reservationError) ||
+            !MathIsValidNumber(reserved) || reserved<0.0 ||
+            !MathIsValidNumber(remaining) || remaining<0.0 ||
+            reservationCount<0)
+           {
+            reason="MONETARY_CONCENTRATION_RESERVATION_SNAPSHOT_UNKNOWN:"+
+                   reservationError;
+            return(false);
+           }
+         if(reservationCount!=0 || reserved>0.01)
+           {
+            reason="MONETARY_CONCENTRATION_UNRESOLVED_RESERVATIONS_REQUIRE_EXACT_SYMBOL_ATTRIBUTION";
+            return(false);
+           }
+        }
+
+      string accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      string symbols[];
+      double sensitivities[];
+      int positions=0,pendingOrders=0;
+      string exposureReason="";
+      if(!accountRisk.ScanMonetarySensitivities(
+            symbols,sensitivities,positions,pendingOrders,
+            accountCurrency,equity,exposureReason))
+        {
+         reason="MONETARY_CONCENTRATION_EXPOSURE_SCAN_FAILED:"+exposureReason;
+         return(false);
+        }
+      if(ArraySize(symbols)<1 || ArraySize(symbols)!=ArraySize(sensitivities))
+        {
+         reason="MONETARY_CONCENTRATION_NO_VALUED_BROKER_EXPOSURE";
+         return(false);
+        }
+
+      CPortfolioCorrelationEngine correlationEngine;
+      datetime scenarioTimes[];
+      double jointReturns[];
+      SAxPortfolioCorrelationSnapshot correlationSnapshot;
+      if(!correlationEngine.BuildJointReturns(
+            symbols,timeframe,lookbackBars,minimumSamples,
+            scenarioTimes,jointReturns,correlationSnapshot))
+        {
+         reason="MONETARY_CONCENTRATION_JOINT_HISTORY_FAILED:"+
+                correlationSnapshot.reason;
+         return(false);
+        }
+
+      // Re-scan the broker after history retrieval. Any exposure, account or
+      // reservation change invalidates this scenario-to-money mapping.
+      string finalSymbols[];
+      double finalSensitivities[];
+      int finalPositions=0,finalPendingOrders=0;
+      string finalCurrency="";
+      double finalEquity=0.0;
+      string finalExposureReason="";
+      if(!accountRisk.ScanMonetarySensitivities(
+            finalSymbols,finalSensitivities,finalPositions,finalPendingOrders,
+            finalCurrency,finalEquity,finalExposureReason))
+        {
+         reason="MONETARY_CONCENTRATION_FINAL_EXPOSURE_SCAN_FAILED:"+
+                finalExposureReason;
+         return(false);
+        }
+      if(finalCurrency!=accountCurrency ||
+         MathAbs(finalEquity-equity)>MathMax(0.01,equity*0.000001) ||
+         finalPositions!=positions || finalPendingOrders!=pendingOrders ||
+         ArraySize(finalSymbols)!=ArraySize(symbols) ||
+         ArraySize(finalSensitivities)!=ArraySize(sensitivities))
+        {
+         reason="MONETARY_CONCENTRATION_EXPOSURE_CHANGED_DURING_SCENARIO_BUILD";
+         return(false);
+        }
+      for(int i=0;i<ArraySize(symbols);i++)
+        {
+         if(finalSymbols[i]!=symbols[i] ||
+            !MathIsValidNumber(finalSensitivities[i]) ||
+            MathAbs(finalSensitivities[i]-sensitivities[i])>
+               MathMax(0.01,MathAbs(sensitivities[i])*0.000001))
+           {
+            reason="MONETARY_CONCENTRATION_SYMBOL_SENSITIVITY_CHANGED_DURING_CAPTURE";
+            return(false);
+           }
+        }
+
+      if(requireDistributedReservations)
+        {
+         double finalReserved=0.0,finalRemaining=0.0;
+         int finalReservationCount=0;
+         string finalReservationError="";
+         if(!coordinator.ReservationSnapshot(finalReserved,finalRemaining,
+                                             finalReservationCount,finalReservationError) ||
+            !MathIsValidNumber(finalReserved) || finalReserved<0.0 ||
+            !MathIsValidNumber(finalRemaining) || finalRemaining<0.0 ||
+            finalReservationCount!=0 || finalReserved>0.01)
+           {
+            reason="MONETARY_CONCENTRATION_RESERVATIONS_CHANGED_DURING_CAPTURE:"+
+                   finalReservationError;
+            return(false);
+           }
+        }
+
+      if(!correlationEngine.EvaluateMonetaryJointLosses(
+            symbols,scenarioTimes,jointReturns,sensitivities,true,
+            minimumSamples,worstHistoricalLossMoney,
+            p95HistoricalLossMoney,sampleCount,reason))
+        {
+         worstHistoricalLossMoney=0.0;
+         p95HistoricalLossMoney=0.0;
+         sampleCount=0;
+         return(false);
+        }
+      reason="";
+      return(true);
+     }
+
    // Supplies the independently measured gross monetary budget to the
    // distributed ledger. This deliberately does not reject an over-budget
    // post-fill snapshot: the coordinator must receive it to settle and report
