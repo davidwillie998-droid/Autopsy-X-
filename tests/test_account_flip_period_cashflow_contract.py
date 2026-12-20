@@ -73,6 +73,11 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("m_ticketCapacity=0;", deinit)
         self.assertIn("m_ticketCount=0;", deinit)
 
+    def test_append_uses_same_crlf_record_delimiter_as_journal_header(self):
+        self.assertIn('string header=Header()+"\\r\\n";', self.source)
+        self.assertIn('string line=Serialize(r,m_sequence+1)+"\\r\\n";', self.source)
+        self.assertNotIn('string line=Serialize(r,m_sequence+1)+"\\\\r\\\\n";', self.source)
+
     def test_append_reserves_memory_and_index_capacity_before_journal_write(self):
         start = self.source.index("bool Append(")
         end = self.source.index("bool IsExternalAdjustment(", start)
