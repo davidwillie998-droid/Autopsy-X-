@@ -24,6 +24,7 @@ private:
    string m_pendingInstance;
    string m_pendingReservationId;
    string m_pendingIntentId;
+   string m_pendingSymbol;
    double m_pendingRiskMoney;
    double m_pendingBaselineRisk;
    bool   m_journalPending;
@@ -141,7 +142,7 @@ private:
                      DoubleToString(m_pendingBaselineRisk,8)+"|"+
                      m_pendingReservationId+"|"+
                      (m_pendingExecutionUncertain?"1":"0")+"|"+
-                     m_pendingIntentId;
+                     m_pendingIntentId+"|"+m_pendingSymbol;
       return(CommitJournalPayload(payload));
      }
 
@@ -161,7 +162,7 @@ private:
         }
       string fields[];
       int count=StringSplit(payload,'|',fields);
-      if(count!=10 || fields[0]!="P" ||
+      if((count!=10 && count!=11) || fields[0]!="P" ||
          fields[1]!=(string)AccountInfoInteger(ACCOUNT_LOGIN) ||
          fields[2]!=AccountInfoString(ACCOUNT_SERVER) ||
          StringLen(fields[3])==0 || StringLen(fields[3])>128 ||
@@ -189,6 +190,7 @@ private:
       m_pendingReservationId=fields[7];
       m_pendingExecutionUncertain=(fields[8]=="1");
       m_pendingIntentId=fields[9];
+      m_pendingSymbol=(count==11)?fields[10]:"";
       m_journalPending=true;
       return(true);
      }
@@ -234,6 +236,7 @@ private:
       m_pendingBaselineRisk=baselineRisk;
       m_pendingReservationId=fields[6];
       m_pendingIntentId=(count==9)?fields[8]:"";
+      m_pendingSymbol="";
       m_pendingExecutionUncertain=(count==7 || fields[7]=="1");
       m_journalPending=true;
       return(true);
@@ -290,6 +293,7 @@ private:
       m_pendingInstance="";
       m_pendingReservationId="";
       m_pendingIntentId="";
+      m_pendingSymbol="";
       m_pendingRiskMoney=0.0;
       m_pendingBaselineRisk=0.0;
       m_pendingExecutionUncertain=false;
@@ -480,6 +484,7 @@ public:
       m_pendingInstance="";
       m_pendingReservationId="";
       m_pendingIntentId="";
+      m_pendingSymbol="";
       m_pendingRiskMoney=0.0;
       m_pendingBaselineRisk=0.0;
       m_journalPending=false;
@@ -564,9 +569,12 @@ public:
       // Replay the original reservation identity first. Do not reconcile this
       // same snapshot and then reuse it for release, because the server must see
       // one post-reservation capture, not a newly minted timestamp for old data.
+      string attributionFields="";
+      if(m_pendingSymbol!="" && m_pendingIntentId!="")
+         attributionFields="\"symbol\":\""+JsonEscape(m_pendingSymbol)+"\",\"intentId\":\""+JsonEscape(m_pendingIntentId)+"\",";
       string body="{"+AccountFields()+","+
                   "\"instanceId\":\""+JsonEscape(m_pendingInstance)+"\","+
-                  "\"idempotencyKey\":\""+JsonEscape(m_pendingKey)+"\","+
+                  "\"idempotencyKey\":\""+JsonEscape(m_pendingKey)+"\","+attributionFields+
                   "\"riskMoney\":"+DoubleToString(m_pendingRiskMoney,8)+"}";
       string response,reservationId;
       if(!Post("/risk/reserve",body,response,error))
@@ -827,8 +835,8 @@ public:
       string body="{"+AccountFields()+","+
                   "\"instanceId\":\""+JsonEscape(instanceId)+"\","+
                   "\"idempotencyKey\":\""+idempotencyKey+"\","+
-                  "\"symbol\":\""+JsonEscape(symbol)+"\",
-                  "\"intentId\":\""+JsonEscape(intentId)+"\",
+                  "\"symbol\":\""+JsonEscape(symbol)+"\","+
+                  "\"intentId\":\""+JsonEscape(intentId)+"\","+
                   "\"riskMoney\":"+DoubleToString(decision.proposedRiskMoney,8)+"}";
       m_pendingInstance=instanceId;
       m_pendingKey=idempotencyKey;
@@ -836,6 +844,7 @@ public:
       m_pendingBaselineRisk=snapshot.existingRiskMoney;
       m_pendingReservationId="";
       m_pendingIntentId=intentId;
+      m_pendingSymbol=symbol;
       m_journalPending=true;
       if(!SavePendingJournal())
         {
