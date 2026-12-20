@@ -429,10 +429,10 @@ public:
       CDistributedRiskCoordinator &coordinator,
       const bool requireDistributedReservations,
       const int maximumAgeSeconds,
+      double &grossCapacityMoney,string &reason,
       const ENUM_TIMEFRAMES concentrationTimeframe=PERIOD_M15,
       const int concentrationLookbackBars=64,
-      const int concentrationMinimumSamples=32,
-      double &grossCapacityMoney,string &reason) const
+      const int concentrationMinimumSamples=32) const
      {
       grossCapacityMoney=0.0;
       SAxSurvivalBudgetInput input;
