@@ -56,6 +56,7 @@ private:
    int               m_consecutiveExecutionFailures;
    bool              m_dailyLockout;
    bool              m_weeklyLockout;
+   bool              m_periodStateReady;
    string            m_lockoutReason;
 
    datetime          m_tradeTimes[AX_RISK_TRADE_BUFFER];
@@ -88,6 +89,63 @@ private:
         }
      }
 
+   // Period baselines are shared by every symbol engine on the same broker
+   // account and survive terminal restarts. The period start is part of the key,
+   // so a new server day/week receives a new baseline without overwriting history.
+   uint              ServerIdentityHash(void) const
+     {
+      string server=AccountInfoString(ACCOUNT_SERVER);
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(server);i++)
+        {
+         hash^=(uint)StringGetCharacter(server,i);
+         hash*=16777619;
+        }
+      return(hash);
+     }
+
+   string            PeriodStateKey(const string period,const datetime start,
+                                    const string state) const
+     {
+      long login=AccountInfoInteger(ACCOUNT_LOGIN);
+      return(StringFormat("AXR_%s_%I64d_%u_%I64d_%s",
+                          period,login,ServerIdentityHash(),(long)start,state));
+     }
+
+   bool              LoadOrCreatePeriodState(const string period,const datetime start,
+                                              double &baseline,bool &locked) const
+     {
+      baseline=0.0;
+      locked=false;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(start<=0 || !MathIsValidNumber(equity) || equity<=0.0)
+         return(false);
+      string baselineKey=PeriodStateKey(period,start,"EQ");
+      string lockKey=PeriodStateKey(period,start,"LK");
+      if(GlobalVariableCheck(baselineKey))
+         baseline=GlobalVariableGet(baselineKey);
+      else
+        {
+         if(GlobalVariableSet(baselineKey,equity)==0)
+            return(false);
+         baseline=GlobalVariableGet(baselineKey);
+        }
+      if(!MathIsValidNumber(baseline) || baseline<=0.0)
+         return(false);
+      if(GlobalVariableCheck(lockKey))
+         locked=(GlobalVariableGet(lockKey)>0.5);
+      return(true);
+     }
+
+   bool              PersistPeriodLockout(const string period,const datetime start) const
+     {
+      if(start<=0) return(false);
+      string lockKey=PeriodStateKey(period,start,"LK");
+      if(GlobalVariableSet(lockKey,1.0)==0)
+         return(false);
+      return(GlobalVariableCheck(lockKey) && GlobalVariableGet(lockKey)>0.5);
+     }
+
 public:
                      CRiskEngine(void)
      {
@@ -99,7 +157,7 @@ public:
       m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
-      m_dailyLockout=false; m_weeklyLockout=false; m_tradeTimeCount=0; m_killed=false;
+      m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false; m_tradeTimeCount=0; m_killed=false;
      }
 
    void              Configure(const double dailyLossLimitPercent,
@@ -123,31 +181,46 @@ public:
       m_maxExecutionFailures      = maxExecutionFailures;
      }
 
-   //--- call every tick: rolls the trading day/week and clears the corresponding lockout ---
+   //--- call every tick: restore the same account-wide day/week baselines on every instance ---
    void              OnTickHousekeeping(void)
      {
       MqlDateTime dtNow;
       TimeToStruct(TimeCurrent(),dtNow);
-      datetime dayStart = TimeCurrent() - (dtNow.hour*3600+dtNow.min*60+dtNow.sec);
-      if(dayStart != m_dayStartTime)
-        {
-         m_dayStartTime   = dayStart;
-         m_dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-         m_consecutiveLosses = 0;
-         m_flipsToday = 0;
-         m_dailyLockout = false;
-         m_lockoutReason = "";
-        }
-      if(m_dayStartEquity<=0) m_dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
+      datetime dayStart=TimeCurrent()-(dtNow.hour*3600+dtNow.min*60+dtNow.sec);
+      datetime weekStart=WeekStart(TimeCurrent());
+      bool dayReady=true;
+      bool weekReady=true;
 
-      datetime weekStart = WeekStart(TimeCurrent());
-      if(weekStart != m_weekStartTime)
+      if(dayStart!=m_dayStartTime || m_dayStartEquity<=0.0)
         {
-         m_weekStartTime   = weekStart;
-         m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-         m_weeklyLockout = false;
+         m_dayStartTime=dayStart;
+         m_consecutiveLosses=0;
+         m_flipsToday=0;
+         dayReady=LoadOrCreatePeriodState("D",dayStart,m_dayStartEquity,m_dailyLockout);
+         if(!dayReady)
+           {
+            m_dayStartEquity=0.0;
+            m_dailyLockout=true;
+            m_lockoutReason="PERSISTENT_DAILY_BASELINE_UNAVAILABLE";
+           }
+         else if(!m_dailyLockout)
+            m_lockoutReason="";
         }
-      if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
+
+      if(weekStart!=m_weekStartTime || m_weekStartEquity<=0.0)
+        {
+         m_weekStartTime=weekStart;
+         weekReady=LoadOrCreatePeriodState("W",weekStart,m_weekStartEquity,m_weeklyLockout);
+         if(!weekReady)
+           {
+            m_weekStartEquity=0.0;
+            m_weeklyLockout=true;
+            m_lockoutReason="PERSISTENT_WEEKLY_BASELINE_UNAVAILABLE";
+           }
+        }
+
+      m_periodStateReady=(dayReady && weekReady &&
+                          m_dayStartEquity>0.0 && m_weekStartEquity>0.0);
      }
 
    // Legacy percentage sizing is deliberately disabled. Active EA entries must
@@ -236,14 +309,21 @@ public:
    //--- daily loss limit: once breached, session is done. No auto-recovery, ever. ---
    bool              DailyLossLimitBreached(void)
      {
+      if(!m_periodStateReady)
+        {
+         m_lockoutReason="PERSISTENT_DAILY_WEEKLY_BASELINE_NOT_READY";
+         return(true);
+        }
       if(m_dailyLockout) return(true);
       if(m_dayStartEquity<=0) return(false);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       double lossPct = (m_dayStartEquity-equity)/m_dayStartEquity*100.0;
       if(lossPct>=m_dailyLossLimitPercent)
         {
-         m_dailyLockout = true;
-         m_lockoutReason = StringFormat("Daily loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_dailyLossLimitPercent);
+         m_dailyLockout=true;
+         m_lockoutReason=StringFormat("Daily loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_dailyLossLimitPercent);
+         if(!PersistPeriodLockout("D",m_dayStartTime))
+            m_lockoutReason="DAILY_LIMIT_BREACHED_BUT_LOCKOUT_PERSISTENCE_FAILED";
          return(true);
         }
       return(false);
@@ -258,14 +338,21 @@ public:
    //--- anchored week boundary rather than a rolling 7-day window (spec section 18) ---
    bool              WeeklyLossLimitBreached(void)
      {
+      if(!m_periodStateReady)
+        {
+         m_lockoutReason="PERSISTENT_DAILY_WEEKLY_BASELINE_NOT_READY";
+         return(true);
+        }
       if(m_weeklyLockout) return(true);
       if(m_weekStartEquity<=0) return(false);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       double lossPct = (m_weekStartEquity-equity)/m_weekStartEquity*100.0;
       if(lossPct>=m_weeklyLossLimitPercent)
         {
-         m_weeklyLockout = true;
-         m_lockoutReason = StringFormat("Weekly loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_weeklyLossLimitPercent);
+         m_weeklyLockout=true;
+         m_lockoutReason=StringFormat("Weekly loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_weeklyLossLimitPercent);
+         if(!PersistPeriodLockout("W",m_weekStartTime))
+            m_lockoutReason="WEEKLY_LIMIT_BREACHED_BUT_LOCKOUT_PERSISTENCE_FAILED";
          return(true);
         }
       return(false);
@@ -279,7 +366,8 @@ public:
      {
       capacityMoney=0.0;
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      if(!MathIsValidNumber(equity) || equity<=0.0 ||
+      if(!m_periodStateReady ||
+         !MathIsValidNumber(equity) || equity<=0.0 ||
          !MathIsValidNumber(m_dayStartEquity) || m_dayStartEquity<=0.0 ||
          !MathIsValidNumber(m_dailyLossLimitPercent) || m_dailyLossLimitPercent<0.0)
          return(false);
@@ -293,7 +381,8 @@ public:
      {
       capacityMoney=0.0;
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      if(!MathIsValidNumber(equity) || equity<=0.0 ||
+      if(!m_periodStateReady ||
+         !MathIsValidNumber(equity) || equity<=0.0 ||
          !MathIsValidNumber(m_weekStartEquity) || m_weekStartEquity<=0.0 ||
          !MathIsValidNumber(m_weeklyLossLimitPercent) || m_weeklyLossLimitPercent<0.0)
          return(false);
