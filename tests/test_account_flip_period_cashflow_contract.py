@@ -45,6 +45,29 @@ class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
         self.assertIn("MathIsValidNumber(r.externalFlow)", append)
         self.assertIn("!valuesValid || !typeValid", append)
 
+    def test_recovery_rejects_corrupt_or_truncated_records(self):
+        start = self.source.index("while(!FileIsEnding(m_handle))")
+        end = self.source.index("m_sequence=previous;", start)
+        recovery = self.source[start:end]
+        self.assertIn("if(!Parse(line,sequence,record)", recovery)
+        self.assertIn("Deinit(); return(false);", recovery)
+        self.assertIn("sequence!=previous+1", recovery)
+
+    def test_recovery_rejects_blank_journal_records(self):
+        start = self.source.index("while(!FileIsEnding(m_handle))")
+        end = self.source.index("m_sequence=previous;", start)
+        recovery = self.source[start:end]
+        self.assertIn('if(line=="")', recovery)
+        self.assertIn("Deinit();", recovery)
+
+    def test_recovery_validates_record_event_semantics(self):
+        start = self.source.index("bool Parse(")
+        end = self.source.index("bool Append(", start)
+        parser = self.source[start:end]
+        self.assertIn("IsTradeExecutionDeal(r.dealType)", parser)
+        self.assertIn("IsExternalAdjustment(r.dealType)", parser)
+        self.assertIn("StringFind(r.symbol,\"|\")<0", parser)
+
     def test_period_flow_api_requires_ready_ledger_and_valid_start(self):
         self.assertIn("bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const", self.source)
         self.assertIn("if(!IsReady() || periodStart<=0)", self.source)
