@@ -11372,8 +11372,27 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
      {
       SAxAccountRiskSnapshot reservationSnapshot;
       string reservationError="";
-      if(!g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
-         !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError) ||
+      double reservationExecutionStressMoney=0.0;
+      int reservationStressPositions=0,reservationStressPending=0;
+      string reservationStressCurrency="",reservationStressReason="";
+      ENUM_ORDER_TYPE reservationStressType=(direction==AX_DIR_BUY)
+                                             ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
+      bool reservationStressKnown=AxEstimateAccountPortfolioExecutionStress(
+         symbol,reservationStressType,lots,InpSpreadCostMinSamples,
+         InpExecutionStressMaxSampleAgeSeconds,true,
+         reservationExecutionStressMoney,reservationStressPositions,
+         reservationStressPending,reservationStressCurrency,
+         reservationStressReason);
+      if(!reservationStressKnown)
+         reservationError="FINAL_DISPATCH_EXECUTION_STRESS:"+reservationStressReason;
+      string finalAccountReason="";
+      if(!reservationStressKnown ||
+         !g_accountRisk.Scan(reservationSnapshot) || !reservationSnapshot.exposureKnown ||
+         !AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError,true,
+            reservationExecutionStressMoney,reservationStressCurrency) ||
+         !g_accountRisk.EvaluateMonetaryWithReservations(
+            symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
+            reservedCapacity,accountDecision,finalAccountReason) ||
          !g_distributedRiskCoordinator.Reserve(accountDecision,reservationSnapshot,
                                                 symbol,intentId,instanceId,reservationId,reservationError))
         {
