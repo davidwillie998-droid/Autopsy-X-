@@ -13188,6 +13188,10 @@ void OnChartEvent(const int id,const long &lparam,const double &dparam,const str
    if(id!=CHARTEVENT_OBJECT_CLICK) return;
    if(!g_dash.IsKillButtonClick(sparam)) return;
 
+   bool emergencyLatchPersisted=
+      g_emergency.TriggerEmergencyStop("Manual KILL ENGINE button");
+   if(!emergencyLatchPersisted)
+      Print("FLIPDEMON CRITICAL: operator kill is active in memory but durable latch write failed; do not restart or remove the EA until persistence is restored.");
    g_risk.ActivateKillSwitch("Manual KILL ENGINE button");
    g_engineState = AX_ENGINE_KILLED;
    if(g_haveOpenPosition && InpCloseAllOnKill)
