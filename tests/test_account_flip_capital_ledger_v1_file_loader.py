@@ -223,7 +223,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
 
     def test_ea_startup_runs_v2_preflight_only_after_v1_reconciliation(self):
         reconcile = EA.index("!g_accountFlipCapitalLedger.ReconcileHistory(0)")
-        preflight = EA.index("V2 migration preflight is deliberately non-authoritative")
+        preflight = EA.index("V2 shadow startup")
         self.assertLess(reconcile, preflight)
         self.assertIn("g_accountFlipCapitalLedger.IsReady()", EA[preflight:])
 
@@ -504,7 +504,7 @@ class AccountFlipCapitalLedgerV1FileLoaderTests(unittest.TestCase):
         self.assertIn("restartMigrationIdentity==migrationIdentity", block)
         self.assertIn("restartStageFileName==stageFileName", block)
         self.assertIn("restartMarkerFileName==markerFileName", block)
-        self.assertLess(block.index("VerifyCurrentV1MigrationReadOnly"), block.index("migrationVerified=true"))
+        self.assertLess(block.index("VerifyCurrentV1MigrationReadOnly"), block.index("InitializeActiveJournal"))
         self.assertIn("V1 remains active", block)
 
     def test_failure_clears_outputs_and_closes_file_handle(self):
