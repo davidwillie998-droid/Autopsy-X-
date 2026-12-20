@@ -8266,12 +8266,11 @@ int OnInit(void)
              restartStrategyNet==migratedStrategyNet &&
              restartExternalFlows==migratedExternalFlows;
           if(migrationSnapshotVerified &&
-             g_accountFlipCapitalLedgerV2.CarryForwardStandaloneCosts(
-                restartMigrationIdentity,restartVerifiedRecords,
-                restartStrategyNet,restartExternalFlows,migratedStandaloneCosts) &&
              g_accountFlipCapitalLedgerV2.InitializeActiveJournal(
                 restartMigrationIdentity,restartVerifiedRecords,
-                restartStrategyNet,restartExternalFlows,migratedStandaloneCosts) &&
+                restartStrategyNet,restartExternalFlows,0.0) &&
+             g_accountFlipCapitalLedgerV2.CarryForwardStandaloneCosts(
+                restartMigrationIdentity) &&
              g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0) &&
              g_accountFlipCapitalLedgerV2.BuildActiveJournalFileName(
                 restartMigrationIdentity,activeFileName))
