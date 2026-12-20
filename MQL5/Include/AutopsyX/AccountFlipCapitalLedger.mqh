@@ -255,6 +255,18 @@ public:
       return(Append(r));
      }
 
+   // Unified transaction observer. Unrelated deals are ignored, while
+   // every account-level balance adjustment is kept outside EA trade P/L.
+   bool ObserveBrokerDeal(const ulong ticket)
+     {
+      if(!IsReady() || ticket==0 || !HistoryDealSelect(ticket)) return(false);
+      long type=HistoryDealGetInteger(ticket,DEAL_TYPE);
+      if(IsExternalAdjustment(type)) return(RecordExternalFlow(ticket));
+      ulong dealMagic=(ulong)HistoryDealGetInteger(ticket,DEAL_MAGIC);
+      if(dealMagic!=m_magic) return(true);
+      return(RecordTradeDeal(ticket));
+     }
+
    // Full broker-history replay is idempotent by immutable deal ticket.
    // Failure leaves the ledger unavailable so growth authority must fail closed.
    bool ReconcileHistory(const datetime fromTime)
