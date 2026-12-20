@@ -25,6 +25,11 @@ private:
    bool              m_dataValid;
    string            m_persistKey;
    string            m_targetPersistKey;
+   bool              m_growthBaselineReady;
+   double            m_growthBaselineRealized;
+   double            m_growthBaselineExternal;
+   double            m_growthCurrentRealized;
+   double            m_growthCurrentExternal;
    double            m_targetSelectionQuality;
    int               m_targetWindowMinDays;
    int               m_targetWindowMaxDays;
@@ -66,6 +71,11 @@ public:
       m_dataValid=false;
       m_persistKey="";
       m_targetPersistKey="";
+      m_growthBaselineReady=false;
+      m_growthBaselineRealized=0.0;
+      m_growthBaselineExternal=0.0;
+      m_growthCurrentRealized=0.0;
+      m_growthCurrentExternal=0.0;
       m_targetSelectionQuality=0.0;
       m_targetWindowMinDays=2;
       m_targetWindowMaxDays=14;
@@ -231,6 +241,11 @@ public:
       long login=AccountInfoInteger(ACCOUNT_LOGIN);
       m_persistKey=StringFormat("AXFP_%I64d_%I64u",login,magic);
       m_targetPersistKey=StringFormat("AXFT_%I64d_%I64u",login,magic);
+      m_growthBaselineReady=false;
+      m_growthBaselineRealized=0.0;
+      m_growthBaselineExternal=0.0;
+      m_growthCurrentRealized=0.0;
+      m_growthCurrentExternal=0.0;
       if(!m_outcomes.Init(magic))
         {
          m_dataValid=false;
@@ -360,6 +375,82 @@ public:
       if(!m_dataValid) return(0.0);
       return(MathMax(0.0,MathMin(1.0,m_riskMultiplier)));
      }
+
+   // Bind the existing Account Flip engine to the broker-confirmed capital ledger.
+   // The first successful bind snapshots historical totals once. Deposits and
+   // withdrawals are tracked separately and never count as trading performance.
+   bool              BindCapitalLedger(const double realizedNet,const double externalFlows)
+     {
+      if(!MathIsValidNumber(realizedNet) || !MathIsValidNumber(externalFlows) ||
+         m_persistKey=="")
+        {
+         m_growthBaselineReady=false;
+         return(false);
+        }
+      string realizedKey=m_persistKey+"_GR";
+      string externalKey=m_persistKey+"_GE";
+      bool hasRealized=GlobalVariableCheck(realizedKey);
+      bool hasExternal=GlobalVariableCheck(externalKey);
+      if(hasRealized!=hasExternal)
+        {
+         m_growthBaselineReady=false;
+         return(false);
+        }
+      if(!hasRealized)
+        {
+         if(GlobalVariableSet(realizedKey,realizedNet)==0 ||
+            GlobalVariableSet(externalKey,externalFlows)==0)
+           {
+            m_growthBaselineReady=false;
+            return(false);
+           }
+         m_growthBaselineRealized=realizedNet;
+         m_growthBaselineExternal=externalFlows;
+        }
+      else
+        {
+         m_growthBaselineRealized=GlobalVariableGet(realizedKey);
+         m_growthBaselineExternal=GlobalVariableGet(externalKey);
+         if(!MathIsValidNumber(m_growthBaselineRealized) ||
+            !MathIsValidNumber(m_growthBaselineExternal))
+           {
+            m_growthBaselineReady=false;
+            return(false);
+           }
+        }
+      m_growthCurrentRealized=realizedNet;
+      m_growthCurrentExternal=externalFlows;
+      m_growthBaselineReady=true;
+      return(true);
+     }
+
+   // Refresh only from reconciled broker history/deal events, never from equity.
+   bool              RefreshCapitalLedger(const double realizedNet,const double externalFlows)
+     {
+      if(!m_growthBaselineReady || !MathIsValidNumber(realizedNet) ||
+         !MathIsValidNumber(externalFlows))
+         return(false);
+      if(realizedNet+1.0e-8<m_growthCurrentRealized &&
+         m_growthCurrentRealized-realizedNet>1.0e-6)
+        {
+         // A lower cumulative total indicates journal/history disagreement.
+         m_growthBaselineReady=false;
+         return(false);
+        }
+      m_growthCurrentRealized=realizedNet;
+      m_growthCurrentExternal=externalFlows;
+      return(true);
+     }
+
+   double            RealizedGrowthNet(void) const
+     {
+      return(m_growthBaselineReady ? m_growthCurrentRealized-m_growthBaselineRealized : 0.0);
+     }
+   double            ExternalFlowChange(void) const
+     {
+      return(m_growthBaselineReady ? m_growthCurrentExternal-m_growthBaselineExternal : 0.0);
+     }
+   bool              GrowthEvidenceReady(void) const { return(m_growthBaselineReady); }
 
    double            StartingEquity(void) const { return(m_startingEquity); }
    double            TargetEquity(void) const { return(m_targetEquity); }
