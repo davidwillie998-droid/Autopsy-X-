@@ -30,11 +30,8 @@ class CRiskEngine
   {
 private:
    //--- configuration ---
-   double            m_riskPercent;
    double            m_dailyLossLimitPercent;
    int               m_maxConsecutiveLosses;
-   int               m_maxOpenPositions;
-   double            m_maxExposureLots;
    int               m_maxFlipsPerDay;
    int               m_maxTradesPerRollingPeriod;
    int               m_rollingPeriodSec;
@@ -44,11 +41,6 @@ private:
 
    //--- FLIPDEMON EXTREME upgrade (spec section 18): additional hard circuit breakers ---
    double            m_weeklyLossLimitPercent;
-   int               m_maxPositionsPerSymbol;
-   double            m_maxDirectionalExposureLots;
-   double            m_maxMarginUsagePercent;   // ACCOUNT_MARGIN / ACCOUNT_EQUITY * 100 - distinct
-                                                  // from margin LEVEL (which is the broker's own
-                                                  // equity/margin ratio, already checked above)
    int               m_maxExecutionFailures;    // consecutive failed order attempts (send rejected,
                                                   // fill unconfirmed) before this becomes a hard block -
                                                   // distinct from AFE's poor-FILL-quality tracking,
@@ -64,6 +56,16 @@ private:
    int               m_consecutiveExecutionFailures;
    bool              m_dailyLockout;
    bool              m_weeklyLockout;
+   bool              m_periodStateReady;
+   datetime          m_cashFlowDayStart;
+   datetime          m_cashFlowWeekStart;
+   datetime          m_dayBaselineCapturedAt;
+   datetime          m_weekBaselineCapturedAt;
+   datetime          m_cashFlowDayCapturedAt;
+   datetime          m_cashFlowWeekCapturedAt;
+   double            m_dayCashFlows;
+   double            m_weekCashFlows;
+   bool              m_cashFlowsReady;
    string            m_lockoutReason;
 
    datetime          m_tradeTimes[AX_RISK_TRADE_BUFFER];
@@ -96,37 +98,101 @@ private:
         }
      }
 
+   // Period baselines are shared by every symbol engine on the same broker
+   // account and survive terminal restarts. The period start is part of the key,
+   // so a new server day/week receives a new baseline without overwriting history.
+   uint              ServerIdentityHash(void) const
+     {
+      string server=AccountInfoString(ACCOUNT_SERVER);
+      uint hash=2166136261;
+      for(int i=0;i<StringLen(server);i++)
+        {
+         hash^=(uint)StringGetCharacter(server,i);
+         hash*=16777619;
+        }
+      return(hash);
+     }
+
+   string            PeriodStateKey(const string period,const datetime start,
+                                    const string state) const
+     {
+      long login=AccountInfoInteger(ACCOUNT_LOGIN);
+      return(StringFormat("AXR_%s_%I64d_%u_%I64d_%s",
+                          period,login,ServerIdentityHash(),(long)start,state));
+     }
+
+   bool              LoadOrCreatePeriodState(const string period,const datetime start,
+                                              double &baseline,bool &locked,datetime &capturedAt) const
+     {
+      baseline=0.0;
+      locked=false;
+      capturedAt=0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(start<=0 || !MathIsValidNumber(equity) || equity<=0.0)
+         return(false);
+      string baselineKey=PeriodStateKey(period,start,"EQ");
+      string captureKey=PeriodStateKey(period,start,"TS");
+      string lockKey=PeriodStateKey(period,start,"LK");
+      if(GlobalVariableCheck(baselineKey))
+         baseline=GlobalVariableGet(baselineKey);
+      else
+        {
+         if(GlobalVariableSet(baselineKey,equity)==0)
+            return(false);
+         baseline=GlobalVariableGet(baselineKey);
+         if(GlobalVariableSet(captureKey,(double)TimeCurrent())==0) return(false);
+        }
+      if(!GlobalVariableCheck(captureKey)) return(false);
+      capturedAt=(datetime)GlobalVariableGet(captureKey);
+      if(capturedAt<=0 || capturedAt<start) return(false);
+      if(!MathIsValidNumber(baseline) || baseline<=0.0)
+         return(false);
+      if(GlobalVariableCheck(lockKey))
+         locked=(GlobalVariableGet(lockKey)>0.5);
+      return(true);
+     }
+
+   double AdjustedDailyBaseline(void) const { return(m_dayStartEquity+m_dayCashFlows); }
+   double AdjustedWeeklyBaseline(void) const { return(m_weekStartEquity+m_weekCashFlows); }
+
+   bool              PersistPeriodLockout(const string period,const datetime start) const
+     {
+      if(start<=0) return(false);
+      string lockKey=PeriodStateKey(period,start,"LK");
+      if(GlobalVariableSet(lockKey,1.0)==0)
+         return(false);
+      return(GlobalVariableCheck(lockKey) && GlobalVariableGet(lockKey)>0.5);
+     }
+
 public:
                      CRiskEngine(void)
      {
-      m_riskPercent=1.0; m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
-      m_maxOpenPositions=1; m_maxExposureLots=1.0; m_maxFlipsPerDay=20;
-      m_maxTradesPerRollingPeriod=10; m_rollingPeriodSec=300;
+      m_dailyLossLimitPercent=8.0; m_maxConsecutiveLosses=5;
+      m_maxFlipsPerDay=0;
+      m_maxTradesPerRollingPeriod=0; m_rollingPeriodSec=300;
       m_maxSpreadPts=250; m_maxSlippagePts=30; m_minFreeMarginPercent=150.0;
-      m_weeklyLossLimitPercent=15.0; m_maxPositionsPerSymbol=1; m_maxDirectionalExposureLots=1.0;
-      m_maxMarginUsagePercent=50.0; m_maxExecutionFailures=5;
+      m_weeklyLossLimitPercent=15.0;
+      m_maxExecutionFailures=5;
       m_dayStartEquity=0; m_dayStartTime=0; m_weekStartEquity=0; m_weekStartTime=0;
       m_consecutiveLosses=0; m_flipsToday=0; m_consecutiveExecutionFailures=0;
-      m_dailyLockout=false; m_weeklyLockout=false; m_tradeTimeCount=0; m_killed=false;
+      m_dailyLockout=false; m_weeklyLockout=false; m_periodStateReady=false;
+      m_cashFlowDayStart=0; m_cashFlowWeekStart=0; m_dayBaselineCapturedAt=0; m_weekBaselineCapturedAt=0;
+      m_cashFlowDayCapturedAt=0; m_cashFlowWeekCapturedAt=0;
+      m_dayCashFlows=0.0; m_weekCashFlows=0.0; m_cashFlowsReady=false;
+      m_tradeTimeCount=0; m_killed=false;
      }
 
-   void              Configure(const double riskPercent,const double dailyLossLimitPercent,
-                                const int maxConsecutiveLosses,const int maxOpenPositions,
-                                const double maxExposureLots,const int maxFlipsPerDay,
+   void              Configure(const double dailyLossLimitPercent,
+                                const int maxConsecutiveLosses,
+                                const int maxFlipsPerDay,
                                 const int maxTradesPerRollingPeriod,const int rollingPeriodSec,
                                 const double maxSpreadPts,const double maxSlippagePts,
                                 const double minFreeMarginPercent,
                                 const double weeklyLossLimitPercent=15.0,
-                                const int maxPositionsPerSymbol=1,
-                                const double maxDirectionalExposureLots=1.0,
-                                const double maxMarginUsagePercent=50.0,
                                 const int maxExecutionFailures=5)
      {
-      m_riskPercent               = AxClampD(riskPercent,0.05,2.0);   // hard ceiling: never >2% (spec section 2)
       m_dailyLossLimitPercent     = dailyLossLimitPercent;
       m_maxConsecutiveLosses      = maxConsecutiveLosses;
-      m_maxOpenPositions          = maxOpenPositions;
-      m_maxExposureLots           = maxExposureLots;
       m_maxFlipsPerDay            = maxFlipsPerDay;
       m_maxTradesPerRollingPeriod = maxTradesPerRollingPeriod;
       m_rollingPeriodSec          = rollingPeriodSec;
@@ -134,48 +200,100 @@ public:
       m_maxSlippagePts            = maxSlippagePts;
       m_minFreeMarginPercent      = minFreeMarginPercent;
       m_weeklyLossLimitPercent    = weeklyLossLimitPercent;
-      m_maxPositionsPerSymbol     = maxPositionsPerSymbol;
-      m_maxDirectionalExposureLots= maxDirectionalExposureLots;
-      m_maxMarginUsagePercent     = maxMarginUsagePercent;
       m_maxExecutionFailures      = maxExecutionFailures;
      }
 
-   //--- call every tick: rolls the trading day/week and clears the corresponding lockout ---
+   datetime DayBaselineCapturedAt(void) const { return(m_dayBaselineCapturedAt); }
+   datetime WeekBaselineCapturedAt(void) const { return(m_weekBaselineCapturedAt); }
+
+   void SetPeriodCashFlows(const datetime dayPeriodStart,const datetime dayCapturedAt,const double dayFlows,
+                           const datetime weekPeriodStart,const datetime weekCapturedAt,const double weekFlows,const bool ready)
+     {
+      m_cashFlowDayStart=dayPeriodStart; m_cashFlowWeekStart=weekPeriodStart;
+      m_cashFlowDayCapturedAt=dayCapturedAt; m_cashFlowWeekCapturedAt=weekCapturedAt;
+      m_dayCashFlows=dayFlows; m_weekCashFlows=weekFlows;
+      m_cashFlowsReady=(ready && dayPeriodStart>0 && weekPeriodStart>0 && dayCapturedAt>0 && weekCapturedAt>0 &&
+                        MathIsValidNumber(dayFlows) && MathIsValidNumber(weekFlows));
+      if(!m_cashFlowsReady) m_periodStateReady=false;
+     }
+
+   //--- call every tick: restore the same account-wide day/week baselines on every instance ---
    void              OnTickHousekeeping(void)
      {
       MqlDateTime dtNow;
       TimeToStruct(TimeCurrent(),dtNow);
-      datetime dayStart = TimeCurrent() - (dtNow.hour*3600+dtNow.min*60+dtNow.sec);
-      if(dayStart != m_dayStartTime)
-        {
-         m_dayStartTime   = dayStart;
-         m_dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-         m_consecutiveLosses = 0;
-         m_flipsToday = 0;
-         m_dailyLockout = false;
-         m_lockoutReason = "";
-        }
-      if(m_dayStartEquity<=0) m_dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
+      datetime dayStart=TimeCurrent()-(dtNow.hour*3600+dtNow.min*60+dtNow.sec);
+      datetime weekStart=WeekStart(TimeCurrent());
+      bool dayReady=true;
+      bool weekReady=true;
 
-      datetime weekStart = WeekStart(TimeCurrent());
-      if(weekStart != m_weekStartTime)
+      if(dayStart!=m_dayStartTime || m_dayStartEquity<=0.0)
         {
-         m_weekStartTime   = weekStart;
-         m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-         m_weeklyLockout = false;
+         m_dayStartTime=dayStart;
+         m_consecutiveLosses=0;
+         m_flipsToday=0;
+         dayReady=LoadOrCreatePeriodState("D",dayStart,m_dayStartEquity,m_dailyLockout,m_dayBaselineCapturedAt);
+         if(!dayReady)
+           {
+            m_dayStartEquity=0.0;
+            m_dailyLockout=true;
+            m_lockoutReason="PERSISTENT_DAILY_BASELINE_UNAVAILABLE";
+           }
+         else if(m_dailyLockout)
+            m_lockoutReason="PERSISTED_DAILY_LOSS_LOCKOUT_ACTIVE";
+         else
+            m_lockoutReason="";
         }
-      if(m_weekStartEquity<=0) m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
+
+      if(weekStart!=m_weekStartTime || m_weekStartEquity<=0.0)
+        {
+         m_weekStartTime=weekStart;
+         weekReady=LoadOrCreatePeriodState("W",weekStart,m_weekStartEquity,m_weeklyLockout,m_weekBaselineCapturedAt);
+         if(!weekReady)
+           {
+            m_weekStartEquity=0.0;
+            m_weeklyLockout=true;
+            m_lockoutReason="PERSISTENT_WEEKLY_BASELINE_UNAVAILABLE";
+           }
+         else if(m_weeklyLockout)
+            m_lockoutReason="PERSISTED_WEEKLY_LOSS_LOCKOUT_ACTIVE";
+        }
+
+      m_periodStateReady=(dayReady && weekReady && m_cashFlowsReady && m_cashFlowDayStart==dayStart && m_cashFlowWeekStart==weekStart && m_dayBaselineCapturedAt>0 && m_weekBaselineCapturedAt>0 &&
+                          m_cashFlowDayCapturedAt==m_dayBaselineCapturedAt &&
+                          m_cashFlowWeekCapturedAt==m_weekBaselineCapturedAt &&
+                          m_dayStartEquity>0.0 && m_weekStartEquity>0.0);
      }
 
-   //--- position sizing: risk-percent based, never martingale, never scaled by loss streak. ---
-   //--- uses the mode-clamped percent fixed once in Configure() - a single source of truth. ---
+   // Legacy percentage sizing is deliberately disabled. Active EA entries must
+   // use CalculateLotSizeFromMoney with a current survival-capacity allowance.
    double            CalculateLotSize(const CMarketData &md,const double entryPrice,
                                       const double stopPrice,const ENUM_AX_DIR direction,
                                       SAxRiskSizingDecision &decision) const
      {
       decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      decision.baseRiskPercent=m_riskPercent;
+      decision.baseRiskPercent=0.0;
       decision.riskBudgetMoney=0.0;
+      decision.oneLotStopLossMoney=0.0;
+      decision.rawLots=0.0;
+      decision.normalizedLots=0.0;
+      decision.projectedRiskMoney=0.0;
+      decision.projectedRiskPercent=0.0;
+      decision.rejectionReason="LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE";
+      return(0.0);
+     }
+
+   // Adaptive monetary sizing. The caller must supply a freshly calculated
+   // account-currency allowance after portfolio exposure and reservations.
+   // This method has no percentage input and cannot manufacture a budget.
+   double            CalculateLotSizeFromMoney(const CMarketData &md,const double entryPrice,
+                                                const double stopPrice,const ENUM_AX_DIR direction,
+                                                const double availableRiskMoney,
+                                                SAxRiskSizingDecision &decision) const
+     {
+      decision.equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      decision.baseRiskPercent=0.0;
+      decision.riskBudgetMoney=availableRiskMoney;
       decision.oneLotStopLossMoney=0.0;
       decision.rawLots=0.0;
       decision.normalizedLots=0.0;
@@ -189,65 +307,66 @@ public:
       if((direction==AX_DIR_BUY && stopPrice>=entryPrice) ||
          (direction==AX_DIR_SELL && stopPrice<=entryPrice))
         { decision.rejectionReason="STOP_NOT_ON_LOSS_SIDE"; return(0.0); }
+      if(!MathIsValidNumber(availableRiskMoney) || availableRiskMoney<=0.0)
+        { decision.rejectionReason="INVALID_MONETARY_SURVIVAL_ALLOWANCE"; return(0.0); }
+      if(!MathIsValidNumber(decision.equity) || decision.equity<=0.0)
+        { decision.rejectionReason="INVALID_EQUITY"; return(0.0); }
 
-      double equity=decision.equity;
-      if(!MathIsValidNumber(equity) || equity<=0.0 ||
-         !MathIsValidNumber(m_riskPercent) || m_riskPercent<=0.0)
-        { decision.rejectionReason="INVALID_EQUITY_OR_RISK_PERCENT"; return(0.0); }
-      double riskAmount=equity*(m_riskPercent/100.0);
-      decision.riskBudgetMoney=riskAmount;
-      if(!MathIsValidNumber(riskAmount) || riskAmount<=0.0)
-        { decision.rejectionReason="INVALID_RISK_BUDGET"; return(0.0); }
-
-      double oneLotProfit=0.0;
       ENUM_ORDER_TYPE orderType=(direction==AX_DIR_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      if(!OrderCalcProfit(orderType,_Symbol,1.0,entryPrice,stopPrice,oneLotProfit))
+      double oneLotProfit=0.0;
+      if(!OrderCalcProfit(orderType,md.Symbol(),1.0,entryPrice,stopPrice,oneLotProfit))
         { decision.rejectionReason="ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(oneLotProfit) || oneLotProfit>=0.0)
         { decision.rejectionReason="INVALID_ONE_LOT_STOP_LOSS"; return(0.0); }
-      double oneLotStopLoss=MathAbs(oneLotProfit);
-      decision.oneLotStopLossMoney=oneLotStopLoss;
-      if(!MathIsValidNumber(oneLotStopLoss) || oneLotStopLoss<=0.0)
+
+      decision.oneLotStopLossMoney=MathAbs(oneLotProfit);
+      if(!MathIsValidNumber(decision.oneLotStopLossMoney) ||
+         decision.oneLotStopLossMoney<=0.0)
         { decision.rejectionReason="NON_POSITIVE_ONE_LOT_STOP_LOSS"; return(0.0); }
 
-      double rawLots=riskAmount/oneLotStopLoss;
-      decision.rawLots=rawLots;
-      if(!MathIsValidNumber(rawLots) || rawLots<=0.0)
+      decision.rawLots=availableRiskMoney/decision.oneLotStopLossMoney;
+      if(!MathIsValidNumber(decision.rawLots) || decision.rawLots<=0.0)
         { decision.rejectionReason="INVALID_RAW_VOLUME"; return(0.0); }
-      double lots=md.NormalizeVolume(rawLots);
+
+      double lots=md.NormalizeVolume(decision.rawLots);
       if(lots<=0.0)
-        { decision.rejectionReason="MIN_LOT_EXCEEDS_RISK_OR_VOLUME_INVALID"; return(0.0); }
-      lots=md.NormalizeVolume(MathMin(lots,m_maxExposureLots));
-      if(lots<=0.0)
-        { decision.rejectionReason="EXPOSURE_CAP_BELOW_BROKER_MINIMUM"; return(0.0); }
+        { decision.rejectionReason="MIN_LOT_EXCEEDS_MONETARY_ALLOWANCE_OR_INVALID_VOLUME"; return(0.0); }
 
       double sizedProfit=0.0;
-      if(!OrderCalcProfit(orderType,_Symbol,lots,entryPrice,stopPrice,sizedProfit))
+      if(!OrderCalcProfit(orderType,md.Symbol(),lots,entryPrice,stopPrice,sizedProfit))
         { decision.rejectionReason="FINAL_ORDER_CALC_PROFIT_FAILED"; return(0.0); }
       if(!MathIsValidNumber(sizedProfit) || sizedProfit>=0.0)
         { decision.rejectionReason="INVALID_NORMALIZED_STOP_LOSS"; return(0.0); }
-      double projectedRisk=MathAbs(sizedProfit);
-      decision.projectedRiskMoney=projectedRisk;
-      decision.projectedRiskPercent=(equity>0.0) ? projectedRisk/equity*100.0 : 0.0;
-      if(projectedRisk>riskAmount+0.01)
-        { decision.rejectionReason="NORMALIZED_VOLUME_EXCEEDS_RISK_BUDGET"; return(0.0); }
+
+      decision.projectedRiskMoney=MathAbs(sizedProfit);
+      decision.projectedRiskPercent=decision.projectedRiskMoney/decision.equity*100.0;
+      if(decision.projectedRiskMoney>availableRiskMoney+0.01)
+        { decision.rejectionReason="NORMALIZED_VOLUME_EXCEEDS_MONETARY_ALLOWANCE"; return(0.0); }
 
       decision.normalizedLots=lots;
-      decision.rejectionReason="BASE_SIZE_APPROVED";
+      decision.rejectionReason="ADAPTIVE_MONETARY_SIZE_APPROVED";
       return(lots);
      }
 
    //--- daily loss limit: once breached, session is done. No auto-recovery, ever. ---
    bool              DailyLossLimitBreached(void)
      {
+      if(!m_periodStateReady)
+        {
+         m_lockoutReason="PERSISTENT_DAILY_WEEKLY_BASELINE_NOT_READY";
+         return(true);
+        }
       if(m_dailyLockout) return(true);
-      if(m_dayStartEquity<=0) return(false);
+      double adjustedBaseline=AdjustedDailyBaseline();
+       if(!MathIsValidNumber(adjustedBaseline) || adjustedBaseline<=0.0) return(true);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      double lossPct = (m_dayStartEquity-equity)/m_dayStartEquity*100.0;
+      double lossPct = (adjustedBaseline-equity)/adjustedBaseline*100.0;
       if(lossPct>=m_dailyLossLimitPercent)
         {
-         m_dailyLockout = true;
-         m_lockoutReason = StringFormat("Daily loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_dailyLossLimitPercent);
+         m_dailyLockout=true;
+         m_lockoutReason=StringFormat("Daily loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_dailyLossLimitPercent);
+         if(!PersistPeriodLockout("D",m_dayStartTime))
+            m_lockoutReason="DAILY_LIMIT_BREACHED_BUT_LOCKOUT_PERSISTENCE_FAILED";
          return(true);
         }
       return(false);
@@ -255,43 +374,66 @@ public:
 
    bool              ConsecutiveLossLimitBreached(void) const
      {
-      return(m_consecutiveLosses>=m_maxConsecutiveLosses);
+      return(m_maxConsecutiveLosses>0 && m_consecutiveLosses>=m_maxConsecutiveLosses);
      }
 
    //--- weekly loss limit - same "no auto-recovery" discipline as the daily one, on a Monday-      ---
    //--- anchored week boundary rather than a rolling 7-day window (spec section 18) ---
    bool              WeeklyLossLimitBreached(void)
      {
+      if(!m_periodStateReady)
+        {
+         m_lockoutReason="PERSISTENT_DAILY_WEEKLY_BASELINE_NOT_READY";
+         return(true);
+        }
       if(m_weeklyLockout) return(true);
-      if(m_weekStartEquity<=0) return(false);
+      double adjustedBaseline=AdjustedWeeklyBaseline();
+       if(!MathIsValidNumber(adjustedBaseline) || adjustedBaseline<=0.0) return(true);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      double lossPct = (m_weekStartEquity-equity)/m_weekStartEquity*100.0;
+      double lossPct = (adjustedBaseline-equity)/adjustedBaseline*100.0;
       if(lossPct>=m_weeklyLossLimitPercent)
         {
-         m_weeklyLockout = true;
-         m_lockoutReason = StringFormat("Weekly loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_weeklyLossLimitPercent);
+         m_weeklyLockout=true;
+         m_lockoutReason=StringFormat("Weekly loss limit hit: -%.2f%% (limit %.2f%%)",lossPct,m_weeklyLossLimitPercent);
+         if(!PersistPeriodLockout("W",m_weekStartTime))
+            m_lockoutReason="WEEKLY_LIMIT_BREACHED_BUT_LOCKOUT_PERSISTENCE_FAILED";
          return(true);
         }
       return(false);
      }
 
-   //--- margin USAGE (how much of equity is currently tied up as margin) - distinct from margin     ---
-   //--- LEVEL (the broker's equity/margin ratio) already checked in PreTradeAllowed. A high margin   ---
-   //--- level can still coexist with heavy margin usage on a large account; this catches that. ---
-   //--- equity<=0 (no real account data) fails CLOSED here, deliberately NOT expressed as
-   //--- "MarginUsagePercent() < max" (0.0 < max would read as acceptable) - see MarginUsagePercent()'s
-   //--- own comment for why that reformulation would silently drop this exact guard. ---
-   bool              MarginUsageAcceptable(const double maxMarginUsageOverride=-1.0) const
+   // Return remaining realized-plus-floating loss capacity in account currency.
+   // These are portfolio survival inputs, not per-trade risk percentages.
+   // The caller must still intersect them with drawdown, stress, concentration,
+   // broker and unresolved-reservation constraints before authorizing an entry.
+   bool              RemainingDailyLossCapacityMoney(double &capacityMoney) const
      {
-      double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-      if(equity<=0) return(false);
-      double marginUsed = AccountInfoDouble(ACCOUNT_MARGIN);
-      double usagePct = (marginUsed/equity)*100.0;
-      double allowedPct = (maxMarginUsageOverride>0.0)
-                          ? MathMin(100.0,maxMarginUsageOverride)
-                          : m_maxMarginUsagePercent;
-      if(!MathIsValidNumber(allowedPct) || allowedPct<=0.0) return(false);
-      return(usagePct<allowedPct);
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      double baseline=AdjustedDailyBaseline();
+      if(!m_periodStateReady || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(baseline) || baseline<=0.0 ||
+         !MathIsValidNumber(m_dailyLossLimitPercent) || m_dailyLossLimitPercent<0.0)
+         return(false);
+      double totalAllowance=baseline*(m_dailyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,baseline-equity);
+      capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
+      return(MathIsValidNumber(capacityMoney));
+     }
+
+   bool              RemainingWeeklyLossCapacityMoney(double &capacityMoney) const
+     {
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      double baseline=AdjustedWeeklyBaseline();
+      if(!m_periodStateReady || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(baseline) || baseline<=0.0 ||
+         !MathIsValidNumber(m_weeklyLossLimitPercent) || m_weeklyLossLimitPercent<0.0)
+         return(false);
+      double totalAllowance=baseline*(m_weeklyLossLimitPercent/100.0);
+      double lossSoFar=MathMax(0.0,baseline-equity);
+      capacityMoney=MathMax(0.0,totalAllowance-lossSoFar);
+      return(MathIsValidNumber(capacityMoney));
      }
 
    //--- consecutive execution failures (order send rejected, fill never confirmed) - distinct from  ---
@@ -314,6 +456,14 @@ public:
       PushTradeTime(TimeCurrent());
      }
 
+   // Restore the durable loss streak at startup without pretending that old
+   // campaigns closed inside the current rolling trade-count window.
+   void              RestoreTradeClosed(const double netProfit)
+     {
+      if(netProfit<0) m_consecutiveLosses++;
+      else if(netProfit>0) m_consecutiveLosses=0;
+     }
+
    void              RegisterFlip(void) { m_flipsToday++; }
 
    int               TradesInRollingWindow(void) const
@@ -325,20 +475,11 @@ public:
       return(c);
      }
 
-   //--- master pre-trade gate; returns false with reason if any hard limit blocks trading. ---
-   //--- positionsForSymbol/directionalExposureLots default to the same values as openPositions/     ---
-   //--- currentExposureLots - for a single-symbol EA (this one only ever trades _Symbol) those ARE   ---
-   //--- the per-symbol/directional figures, so no separate caller-side tracking is invented just to  ---
-   //--- fill a parameter; a multi-symbol deployment would pass genuinely distinct values here. ---
-   bool              PreTradeAllowed(const int openPositions,const double currentExposureLots,
-                                      const double spreadPts,string &reason,
-                                      const int positionsForSymbol=-1,
-                                      const double directionalExposureLots=-1,
-                                      const double maxMarginUsageOverride=-1.0,
-                                      const double minMarginLevelOverride=-1.0)
+   // Position counts are deliberately absent from this gate. They remain broker
+   // observations; account stop-risk, margin, spread, loss and execution controls
+   // determine whether another position can be admitted.
+   bool              PreTradeAllowed(const double spreadPts,string &reason)
      {
-      int posForSymbol = (positionsForSymbol<0) ? openPositions : positionsForSymbol;
-      double dirExposure = (directionalExposureLots<0) ? currentExposureLots : directionalExposureLots;
 
       if(m_killed) { reason="Kill switch active"; return(false); }
       if(DailyLossLimitBreached()) { reason=m_lockoutReason; return(false); }
@@ -346,23 +487,17 @@ public:
       if(ConsecutiveLossLimitBreached()) { reason="Max consecutive losses reached - session paused"; return(false); }
       if(ExecutionFailureLimitBreached())
         { reason=StringFormat("Max consecutive execution failures reached (%d)",m_consecutiveExecutionFailures); return(false); }
-      if(openPositions>=m_maxOpenPositions) { reason="Max open positions reached"; return(false); }
-      if(posForSymbol>=m_maxPositionsPerSymbol) { reason="Max positions for this symbol reached"; return(false); }
-      if(currentExposureLots>=m_maxExposureLots) { reason="Max exposure reached"; return(false); }
-      if(dirExposure>=m_maxDirectionalExposureLots) { reason="Max directional exposure reached"; return(false); }
-      if(m_flipsToday>=m_maxFlipsPerDay) { reason="Max flips per day reached"; return(false); }
-      if(TradesInRollingWindow()>=m_maxTradesPerRollingPeriod) { reason="Max trades in rolling window reached"; return(false); }
+      // A zero limit disables the frequency cap. Valid opportunities remain governed by all
+      // Independent signal, exposure, loss, margin, spread and account-risk controls remain active.
+      if(m_maxFlipsPerDay>0 && m_flipsToday>=m_maxFlipsPerDay)
+         { reason="Max flips per day reached"; return(false); }
+      if(m_maxTradesPerRollingPeriod>0 && TradesInRollingWindow()>=m_maxTradesPerRollingPeriod)
+         { reason="Max trades in rolling window reached"; return(false); }
       if(spreadPts>m_maxSpreadPts) { reason="Spread above maximum allowed"; return(false); }
-      if(!MarginUsageAcceptable(maxMarginUsageOverride))
-        { reason="Margin usage above maximum allowed"; return(false); }
 
       double marginFree  = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
       double marginLevel = AccountInfoDouble(ACCOUNT_MARGIN_LEVEL); // 0 when no margin is currently used
-      double minimumMarginLevel = (minMarginLevelOverride>=0.0)
-                                  ? minMarginLevelOverride
-                                  : m_minFreeMarginPercent;
-      if(!MathIsValidNumber(minimumMarginLevel) ||
-         (marginLevel>0 && marginLevel<minimumMarginLevel))
+      if(marginLevel>0 && marginLevel<m_minFreeMarginPercent)
         { reason="Margin level below minimum threshold"; return(false); }
       if(marginFree<=0) { reason="No free margin"; return(false); }
 
@@ -384,7 +519,6 @@ public:
    bool              IsKilled(void) const { return(m_killed); }
    string            KillReason(void) const { return(m_killReason); }
 
-   double            RiskPercent(void) const { return(m_riskPercent); }
    int               ConsecutiveLosses(void) const { return(m_consecutiveLosses); }
    int               FlipsToday(void) const { return(m_flipsToday); }
    bool              DailyLockout(void) const { return(m_dailyLockout); }
@@ -414,9 +548,7 @@ public:
       return(WeeklyPnL()/m_weekStartEquity*100.0);
      }
    //--- dashboard/reporting accessor - returns 0.0 (not an error) when equity is unavailable, since  ---
-   //--- 0.0 reads correctly as "nothing to report" on a display. MarginUsageAcceptable() above does  ---
-   //--- its OWN equity<=0 check rather than calling this and testing "< max", precisely because 0.0   ---
-   //--- would then read as acceptable - do not collapse the two into one implementation. ---
+   //--- Observational margin utilisation metric for dashboard reporting only. ---
    double            MarginUsagePercent(void) const
      {
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);

@@ -57,6 +57,8 @@ intent and the `.mq5`/`.mqh` files as the thing to fix.
 
 ## 3. Modules
 
+See [ICT Institutional-Price-Delivery Concept Map](../docs/ICT_INSTITUTIONAL_CONCEPT_MAP.md) for the source boundary, concept inventory, existing EA coverage, implementation gaps and feed-quality limitations.
+
 | File | Responsibility |
 |---|---|
 | `Defs.mqh` | Shared enums/structs used by every other module |
@@ -64,6 +66,10 @@ intent and the `.mq5`/`.mqh` files as the thing to fix.
 | `Momentum.mqh` | Tick velocity/acceleration, displacement, volatility, persistence, exhaustion |
 | `Microstructure.mqh` | Tick imbalance, spread state, volatility expansion -> BUY/SELL components |
 | `Liquidity.mqh` | Swing/equal/session highs & lows, sweep -> rejection -> displacement sequencing |
+| `FairValueGapEngine.mqh` | Closed-bar bullish/bearish FVG detection, displacement-body filter, age/mitigation/invalidation lifecycle, consequent encroachment and live retest location; bounded advisory score only |
+| `OrderBlockEngine.mqh` | Structure-confirmed final opposing candle, closed-bar displacement confirmation, body-zone retest, age expiry and failed-block breaker conversion; bounded advisory score only |
+| `PremiumDiscountEngine.mqh` | Multi-timeframe dealing range, premium/discount/equilibrium and OTE location evidence |
+| `DailyExtremeProjectionEngine.mqh` | New York-clock Asia/CBDR/FLOUT projection families and ADR context; observational only |
 | `Regime.mqh` | TREND/STRONG_TREND/BREAKOUT/RANGE/MEAN_REVERSION/HIGH_VOL/LOW_VOL/CHAOTIC/UNSAFE classification |
 | `SignalScore.mqh` | Combines the above into independent 0–100 BUY/SELL scores + confidence |
 | `FlipEngine.mqh` | Multi-factor confirmation required before reversing a held position |
@@ -71,24 +77,57 @@ intent and the `.mq5`/`.mqh` files as the thing to fix.
 | `RiskEngine.mqh` | Position sizing, daily loss limit, consecutive-loss lockout, exposure/flip/trade-rate caps, kill switch state |
 | `EntryEngine.mqh` | Pre-trade checklist; cancels an entry if conditions deteriorate before execution |
 | `ExecutionEngine.mqh` | `CTrade`-based order wrappers; never assumes a fill — always confirms position state |
-| `ExitEngine.mqh` | Dynamic SL/TP, break-even, momentum-adaptive trailing, fast defensive exits |
+| `ExitEngine.mqh` | Initial protective stop calculation; no fixed TP, break-even or trailing-stop authority; full campaign exits follow higher-timeframe thesis invalidation |
 | `TradeAutopsy.mqh` | Per-trade CSV log + rule-based classification |
 | `Statistics.mqh` | Win rate / profit factor / expectancy / drawdown / directional accuracy / profitability gate |
 | `Dashboard.mqh` | On-chart panel + KILL ENGINE button |
 
-## 4. Risk modes
+### ICT Order Block and Breaker evidence
 
-| Mode | Risk per trade |
-|---|---|
-| `AX_MODE_NORMAL` | 0.5% |
-| `AX_MODE_AGGRESSIVE` | 1.0% |
-| `AX_MODE_EXTREME` | up to `InpExtremeRiskPercent`, hard-capped at 2.0% |
+The Order Block engine is driven by the existing structure engine on `InpRegimeTimeframe`. It accepts only a closed-bar BOS, CHoCH or MSS event accompanied by a directional displacement candle, then searches a bounded number of preceding closed candles for the final opposing candle. The zone uses the candle body and distal wick. A later close through the distal edge converts the zone into a breaker with the opposite direction. Retests and live price location are tracked separately. The engine is advisory only, and the score contribution is capped at 8 points and requires W1/D1 directional agreement. This is an explicit operational definition, not proof of institutional resting orders or a standalone trading edge.
 
-Aggression comes from faster decisions, tighter execution windows, and
-willingness to flip direction — never from position-size escalation.
-`RiskEngine.Configure()` hard-clamps risk to 2% regardless of input, and
-there is no code path anywhere in this EA that increases lot size after a
-loss.
+### ICT FVG retracement evidence
+
+The FVG engine scans completed M5 bars by default. It rejects undersized gaps and weak middle-candle bodies, expires stale zones, and invalidates a zone after a complete fill. A score bonus is available only while price is inside a valid retracement zone and W1/D1 institutional direction agrees. The bonus is capped at 8 points and never creates an entry by itself. FVG definitions and lifecycle rules are an operational implementation, not proof of institutional orders or a standalone trading edge. The live quote may update zone location, while formation and invalidation use closed bars only.
+
+## 4. Opportunity-driven account growth and risk allocation
+
+AUTOPSY X does not size every entry from a fixed 1% or 2% equity rule.
+The live sizing path starts with the account-currency survival capacity
+remaining after broker-confirmed open exposure, pending exposure and
+distributed reservations. `COpportunityRiskAllocator` then allocates a
+share of that available monetary capacity from the actual directional score
+and score separation:
+
+- 60% weight: selected BUY/SELL directional score.
+- 40% weight: BUY/SELL score separation.
+- The result is normalized to 0..1 and multiplied by the already-approved
+  remaining monetary capacity.
+- The score is evidence strength, not a calibrated win probability.
+- The allocator cannot create risk budget, exceed remaining survival capacity,
+  bypass margin checks or override broker restrictions.
+
+This makes allocation opportunity-sensitive: stronger evidence can use a
+larger share of currently available capacity; weaker qualifying evidence gets
+a smaller allocation. The EA has no arbitrary position-count ceiling, no
+fixed daily flip-count ceiling and no rolling trade-count ceiling by default.
+The consecutive-loss count lockout is also disabled by default.
+
+Account-growth milestones remain visible in telemetry but no longer reduce
+allocation merely because equity crossed a milestone. Compounding is governed
+by current opportunity quality and the live monetary capacity calculation.
+
+The daily/weekly loss and peak-drawdown controls remain account-survival
+circuit breakers, not per-trade percentage sizing rules. Margin, stop-out,
+liquidity, execution quality, broker position limits, unresolved orders and
+account reconciliation remain mandatory. Reaching a broker-enforced position
+limit stops new entries and pyramid additions while existing campaigns
+continue to be managed and closed normally.
+
+`ANALYSIS_ONLY` remains the default execution mode. The adaptive sizing
+path is not evidence of profitability or live readiness; native MetaEditor
+compilation, controlled Strategy Tester coverage and demo-broker recovery
+validation are still required.
 
 ## 5. Kill switch
 
@@ -159,9 +198,9 @@ symbol of the chart it is attached to.
 - `InpFlipRequiredConfirmations` / `InpFlipMinConfidence` — how much
   evidence the Flipdemon Reversal Engine needs before it closes and
   reverses a held position. Higher = fewer, more confident flips.
-- `InpMaxHoldSeconds`, `InpEmergencySlPoints`, `InpDynamicTpRR` — the hard
-  ceiling on how long a position is held and how far the emergency stop
-  and take-profit sit from entry.
+- `InpEmergencySlPoints`, `InpUseAtrStops`, `InpAtrStopMultiplier` — initial
+  broker protection. Campaigns have no automatic holding-clock exit or fixed
+  reward-to-risk take-profit; full exits follow W1/D1/H4 thesis invalidation.
 - `InpDailyLossLimitPercent`, `InpMaxConsecutiveLosses` — the two
   session-ending brakes. Once tripped, the EA stops trading for the
   session; it never attempts to "win back" a loss automatically.
@@ -193,8 +232,10 @@ risk cap from section 4.
   emergency stop distance widens to the larger of the fixed-point floor or
   an ATR multiple, so a volatile symbol/regime doesn't get stopped out by
   ordinary noise. Position size is calculated from the *actual* resulting
-  stop distance, so a wider stop always means a smaller position — the
-  dollar risk stays pinned to the configured risk percent regardless.
+  stop distance. Final volume is recalculated from adaptive account-currency
+  survival capacity, current exposure, pending reservations, opportunity
+  quality, execution costs and broker volume/margin constraints. No fixed
+  per-trade equity percentage is used.
 - **Session / rollover filter** (`InpSessionStartHour`,
   `InpSessionEndHour`, `InpAvoidRolloverMinutes`). An optional broker-time
   trading-hours window, plus an always-available filter that avoids the
@@ -206,19 +247,13 @@ risk cap from section 4.
   after a strong one, bounded within the configured multiplier range. It
   touches only the confidence gate — never position size, never any risk
   limit.
-- **Partial profit-taking / scale-out** (`InpEnablePartialTP`,
-  `InpPartialTriggerRR`, `InpPartialClosePercent`) — **off by default**.
-  Banks a configurable percentage of the position once it reaches a
-  configurable multiple of the initial stop distance; the remainder keeps
-  trading under the same exit/trailing logic. The banked partial is logged
-  as its own trade-autopsy row, and P&L accounting tracks exactly which
-  broker deals (by deal ticket, not timestamp — MT5 deal time only has
-  1-second resolution) have already been attributed so the eventual final
-  close does not double-count the partial's profit. Known residual edge
-  case: if the broker's deal-history cache lags more than ~80ms right
-  after the partial fires (rare, under terminal/broker load), the partial
-  row is logged with zeroed P&L and its real profit is instead swept into
-  the final close's row — the total P&L stays correct, only its attribution
+- **Full-position campaign exits.** Automatic scale-outs, partial profit-taking,
+  break-even moves and trailing-stop modifications are not live management
+  actions. When the W1/D1/H4 holding thesis invalidates, the EA closes the
+  complete managed campaign and reconciles broker-confirmed closed volume.
+  Partial deal records remain only for recovery and accounting when a broker
+  or external actor reports a partial fill/close; the EA does not submit a
+  partial-close order.
   across the two CSV rows can be off. If you rely on the per-partial P&L
   breakdown for analysis, sanity-check rows against your broker's own
   trade history.
@@ -243,32 +278,28 @@ against three things worth checking separately: MetaQuotes' own MQL5
 Market rules, broker/platform trading mechanics, and financial-regulatory
 frameworks that govern retail forex/CFD accounts.
 
-**MQL5 Market publishing rules.** If this is ever submitted to the Market,
-MetaQuotes requires (among other things): no DLL/system-library calls, no
-`WebRequest`-based third-party licensing/update/accounting systems, no
-external links used as documentation, and no collection of users' personal
-data. This codebase has none of those — no `#import`, no `WebRequest`, no
-network calls of any kind, no data collection. It should clear that bar as
-written. (Submission itself has separate steps — compiling to `.ex5`,
-writing a product page, running the Market's own pre-publication checks —
-that are outside what code alone can satisfy.)
+**External connectivity and Market publishing.** The EA uses authenticated
+HTTPS `WebRequest` adapters for the distributed account-risk coordinator
+and optional macro holding evidence bridge. Those endpoints must be
+explicitly allowlisted in MT5, and live execution remains blocked when its
+required coordinator is unavailable. Any Market submission would need a
+separate review against MetaQuotes' current publishing rules, including
+its restrictions on external services and network dependencies. No claim
+of Market approval is made here.
 
-**Broker/platform mechanics — FIFO and netting.** US-regulated accounts
-(NFA Compliance Rule 2-43b) prohibit hedging and require first-in-first-out
-closure of same-symbol positions. This EA's execution model already fits
-that by construction: it tracks and manages exactly one net position per
-symbol, closes fully (or partially, via scale-out) before ever opening the
-opposite direction, and never holds simultaneous long and short tickets on
-the same symbol. As of this review, `OnInit` also checks
-`ACCOUNT_MARGIN_MODE` directly and refuses to start on a hedging-mode
-account (`ACCOUNT_MARGIN_MODE_RETAIL_HEDGING`) — the EA's whole position-
-tracking model assumes netting (one net position per symbol, managed via
-`PositionSelect`), which a hedging account can violate the moment any other
-order or EA opens a second ticket on the same symbol. Use a netting
-account. Separately: available leverage and margin are set by the broker
-and regulator, not by this EA — `RiskEngine` reads live account margin and
-adapts to whatever the account actually has, but it does not and cannot
-change what leverage you're offered.
+**Broker/platform mechanics — netting and hedging.** The EA reads
+`ACCOUNT_MARGIN_MODE` and uses separate lifecycle paths for netting and
+hedging accounts. Hedging positions are identified and managed by exact
+broker ticket and stable `POSITION_IDENTIFIER`; campaign exits close the
+complete matching campaign and reconcile confirmed deal volume. Netting
+positions are reconciled from the broker's single symbol position and
+deal history. The EA does not impose a fixed open-position count ceiling,
+but broker volume, margin, stop-risk, exposure, execution and account
+survival checks still apply. No EA-initiated partial-close, break-even or
+trailing-stop action is part of the current campaign policy. Account mode,
+broker rules and local regulatory requirements must still be checked
+before deployment. Available leverage and margin are set by the broker,
+not by this EA.
 
 **Financial-regulatory compliance (CFTC/NFA, FCA, ESMA, etc.).** These
 regimes regulate brokers and dealers, not the EA itself, but a few things
@@ -322,12 +353,10 @@ treats "the order was accepted" as the end of the story.
   consecutive bad fills trips the kill switch outright, because repeated
   poor fills are a sign that current broker/network conditions aren't fit
   for this strategy right now — not something to keep trading through.
-- **A position whose stops can't be managed gets cut, not left naked.**
-  If `ModifyStops` (break-even/trailing) fails `InpMaxModifyFailures` times
-  in a row on the same position — a live-only failure mode, since a demo
-  server essentially never rejects a modify — the EA closes it with
-  `AX_EXIT_EXECUTION_QUALITY` rather than continuing to hold a position it
-  can no longer protect.
+- **No post-entry stop management.** The EA installs initial broker
+  protection, then leaves that stop unchanged. It does not send automatic
+  break-even or trailing-stop modifications. Full campaign exits are
+  reconciled against exact broker tickets, deal history and closed volume.
 - **The account type is checked and shown, not assumed.** `OnInit` reads
   `ACCOUNT_TRADE_MODE` once and the dashboard shows a permanent LIVE/DEMO
   badge, plus running averages for slippage and fill latency and a
@@ -430,14 +459,7 @@ same thing as a genuine exchange trade-and-quote feed, and stacked-imbalance
 or absorption readings should be read as "the price action *looked like*
 this," not as ground truth about actual buyer/seller identity.
 
-- **Order flow** (`COrderFlowEngine`). A session cumulative delta (CVD,
-  resets at the broker's midnight) plus a rolling-window buy/sell volume
-  imbalance ratio (-1..+1). Also flags **absorption**: heavy one-sided
-  volume that *failed* to move price — heavy selling that didn't push
-  price down implies hidden buying strength (bullish absorption), and the
-  mirror case for bearish. Volume weight is the feed's real traded size
-  when available, else a per-tick count proxy, so CVD stays meaningful
-  even on a broker reporting flat "1 per tick" volume.
+- **Order flow and institutional-execution behaviour proxies** (`COrderFlowEngine`). The engine retains session CVD and rolling signed-volume imbalance, and now records volume provenance separately: broker real-volume field, integer broker volume field, or one-unit tick-count fallback. Direction remains inferred from accepted mid-price changes unless a genuine aggressor feed is added. The engine measures directional coverage, five-bucket flow persistence, price-path efficiency, signed price displacement per feed-volume unit, and absorption strength based on whether inferred directional pressure produces corresponding price progress. A persistent-execution flag is explicitly a **parent-order behaviour proxy**, not proof of a specific institution or parent order. Dashboard labels expose both the proxy state and data provenance. These measurements are advisory and are not independent evidence from the footprint/CVD family.
 - **Footprints** (`CFootprintEngine`). Bins order flow's per-tick
   buy/sell classification into price levels *within the currently forming
   bar* — the actual definition of a footprint, and the one thing volume
@@ -606,21 +628,20 @@ apply here directly:
   originally-intended size is recorded on the dashboard (next to the
   HEATMAP line) and as a new `ImpactCostPct` autopsy CSV column.
 
-- **Momentum profits rise with holding period, once the formation
-  period is short.** The paper's Table 6: for the same short formation
-  window, profits at a 250-day hold run roughly 3-4x those at a 25-day
-  hold. An *unconditional* time-based exit throws away exactly the
-  trades that finding says are worth holding onto. `CExitEngine::Evaluate`'s
-  `MaxHoldSeconds` check is now two-tiered: a **soft** cutoff at
-  `InpMaxHoldSeconds` that's skippable only while the position is both
-  currently in profit *and* momentum is still persistent/not exhausted
-  in its own direction, and a **hard**, unconditional backstop at
-  `InpMaxHoldSeconds × InpMaxHoldExtensionMultiplier` (default 2.0) that
-  fires no matter what. Every other defensive exit (momentum collapse,
-  microstructure reversal, opposing signal, abnormal spread) stays fully
-  active regardless — a position that's genuinely turning still gets cut
-  fast. `InpMaxHoldExtensionMultiplier=1.0` collapses soft into hard and
-  restores the exact prior unconditional-cutoff behavior.
+- **Campaign holding is thesis-driven, not clock-driven.** The research
+  finding on longer holding periods is reflected in the live exit authority:
+  `InpMaxHoldSeconds` is an execution-quality modelling input only. It does
+  not close positions. Two of the three W1/D1/H4 readers must continue to
+  support the held direction. A valid trend-death state (fewer than two
+  aligned and fewer than two opposing reads) closes the campaign; unanimous
+  opposition closes immediately. A two-of-three reversal requires qualified
+  macro corroboration from the symbol's point-in-time evidence, including
+  interest differentials, Commercial COT, quarterly shift and seasonality.
+  Missing history never fabricates an exit signal. Lower-timeframe momentum,
+  microstructure, VWAP crosses, spread changes, Chandelier breaches and
+  fixed holding timers do not independently close an open campaign. Broker
+  protective stops, account-level shutdowns and operator closes remain
+  separate controls.
 
 - **Not implemented, and why**: the paper's third major finding — that
   momentum profits are driven roughly 50-80% by cross-sectional
@@ -650,3 +671,13 @@ Add the bridge's exact HTTPS origin to MT5's **Tools → Options → Expert Advi
 For each LIVE entry, FLIPDEMON takes a fresh broker-wide risk snapshot, obtains an atomic central reservation, and only then submits the order. It settles that reservation against broker-confirmed post-fill exposure. A failed or ambiguous order outcome can release a reservation only after a fresh account scan. Manual and external EA transactions trigger central reconciliation. If the network, key, endpoint, or broker snapshot is unavailable, new entries are blocked. Existing positions remain under normal management.
 
 `WebRequest` is not available inside the MT5 Strategy Tester. Test the adapter on a connected demo account with `AX_EXEC_LIVE` only after configuring the service and URL allowlist. That mode sends real orders to the selected demo account. Do not use a funded account for initial integration testing. MetaEditor compilation and broker-side demo verification are still required.
+
+## 18. VP-MACD and economic-calendar News Defense
+
+`VPMACD.mqh` implements a volume-weighted MACD using completed broker bars. Its fast and slow lines are volume-weighted moving averages of typical price, and its signal line is an EMA of their spread. It reports `BULLISH`, `BEARISH`, `NEUTRAL` or `DATA_UNAVAILABLE`. It uses MT5 `tick_volume` because most retail FX/CFD feeds do not provide a consolidated exchange trade tape. It is not bid/ask delta and must not be described as true exchange volume.
+
+`NewsDefense.mqh` queries the MT5 economic calendar for the symbol's fiat base/profit currencies. High-importance events block the configured pre/post window (defaults: 20 minutes before and 15 minutes after). A failed calendar query or missing event metadata remains `DATA_UNAVAILABLE`; partial results are not treated as a clear calendar. Instruments with no fiat currency exposure are marked `NOT_APPLICABLE`.
+
+LIVE mode requires a verified calendar result. If the calendar is unavailable, the composite gate blocks new entries. ANALYSIS_ONLY and PAPER modes can still inspect signals, but the unavailable state is shown honestly and does not count as a directional vote. The calendar query is throttled to the configured refresh interval, not performed on every tick.
+
+**Testing caveats.** MT5 economic-calendar functions are not available in the Strategy Tester in the same way as a connected terminal calendar feed. Test the News Defense module on a connected demo terminal with known upcoming high-impact events, and separately verify the unavailable-data block. VP-MACD must be checked against manually calculated VWMA/MACD values on completed bars. Neither module has been MetaEditor-compiled in this environment. Do not enable LIVE execution until compilation and the demo acceptance checks are complete.

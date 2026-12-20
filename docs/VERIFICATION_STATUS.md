@@ -1,77 +1,47 @@
 # Verification Status
 
-**Last updated:** 2026-09-25
-**Applies to commit:** 71a8a86cf1bb3664a28a97f657bf8243c0b6dd52
+**Last updated:** 2026-12-19  
+**Reviewed branch:** `claude/autopsy-flipdemon-extreme-l4ei3d`  
+**Reviewed source head:** `027fcc2896f1d09ecf5388e4060560f45d4d3e3b`
 
-This page states plainly what has and has not been verified about
-AUTOPSY X FLIPDEMON EXTREME. It is the first page of the
-engineering report for a reason.
+This page distinguishes static repository evidence from execution in MetaTrader 5.
 
----
+## Current verification
 
-## Compilation
+| Verification layer | Status | Evidence |
+|---|---|---|
+| Repository static safety | PASS on preceding revisions; latest pending | Run #2908 passed on `c3aacaa`; run #2909 passed on `04578ac`; run #2910 is pending on the reviewed head `027fcc2`. |
+| Python and source-contract tests | PASS on preceding revision | Run #2909 passed, including schema-five serializer-width and pre-send benchmark source contracts. Run #2910 adds the safety-verifier check. These tests do not execute MQL5. |
+| Native MetaEditor compilation | NOT VERIFIED | No native compiler result was retrieved for this review. Zero errors and warnings are not established. |
+| MT5 Strategy Tester | NOT VERIFIED | No end-to-end EA Strategy Tester report was retrieved. |
+| Demo forward testing | NOT VERIFIED | No broker demo evidence was retrieved for this review. |
+| Live validation | NOT VERIFIED | No live-money validation is claimed. |
 
-**Status: NEVER COMPILED.**
+Earlier runs #2894 and #2900 through #2907 failed during earlier source/test revisions. Runs #2908 and #2909 passed after the identified contract mismatches were corrected. Run #2910 remains pending at this update.
 
-No MetaEditor has been available in the build environment.
-Verification has relied on:
+## Six open engineering gates
 
-- Manual brace / paren / bracket balance-checking
-- Repeated code-review passes (human + AI)
-- Manual header/`#include` consistency checks
+1. **Execution evidence:** the async portfolio route now persists the executable-side quote, opposite quote, point size and millisecond timestamp before dispatch. Next, calculate and persist slippage against each confirmed deal, extend calibration to all configured symbols, cover the synchronous chart route, and test restart replay.
+2. **Symbol calibration:** build durable symbol-keyed execution calibration from confirmed, benchmarked fills. Never transfer chart-symbol observations to an off-chart instrument.
+3. **Survival intelligence:** complete account-wide monetary stress and concentration valuation across positions, pending orders, reservations and proposed exposure. Unknown or stale evidence blocks new LIVE exposure.
+4. **Campaign lifecycle:** prove independent multi-symbol operation for hedging and netting accounts, including broker partial fills, netting reversals, close events and restart recovery.
+5. **Strategy verification:** trace each claimed strategy module through its actual decision path. Presence in source is not sufficient.
+6. **Native validation:** compile in MetaEditor with zero errors and warnings, run MT5 Strategy Tester scenarios, then complete broker demo forward tests.
 
-**What compilation would catch that review cannot:**
+## Safety interpretation
 
-- Type mismatches across module boundaries
-- Scope and lifetime bugs (shadowing, uninitialized structs)
-- Silent overload resolution differences
-- Enum ordinal mismatches
-- Const-correctness violations on `const` structs (e.g. `SAxTradeThesis`)
-- Unused-variable and unreachable-code warnings
-- Any error introduced by a header rename or a moved function
+- Static CI passing is not an MQL5 compile.
+- Python tests are not an MT5 Strategy Tester run.
+- A queued asynchronous request is not a confirmed fill.
+- A confirmed deal is not proof that the intended protective stop is retained.
+- A source-level restart-recovery path is not proof of successful recovery after terminal restart.
+- No profitability, production-readiness or live-safety claim is made.
 
-**Conclusion:** the codebase has been reviewed carefully, but it has
-not been proven to *compile*, let alone run.
+## Policy constraints retained
 
----
-
-## Backtesting
-
-**Python harness:** `backtest.py`, `stress_test.py`, `alpha_decay.py`,
-`correlation.py` — **27 tests passing.**
-
-**Critical caveat:** if these modules re-implement strategy logic in
-Python rather than calling into the MQL5 runtime, then they test a
-*Python model of the bot*, not the bot. The two can drift.
-
-**MT5 Strategy Tester:** **NOT RUN.** No tick-data backtest of the
-actual MQL5 Expert Advisor has been performed.
-
----
-
-## Forward Testing
-
-- Demo/paper trading on live feed: **NOT RUN**
-- Small-capital live run: **NOT RUN**
-
----
-
-## Known Unknowns
-
-- **Feed dependence:** tick vs `real_volume` behavior is documented
-  and defended against, but not observed across multiple brokers.
-- **Broker dependence:** filling mode, stops level, freeze level are
-  detected at runtime, not verified across broker population.
-- **Regime coverage:** which of the nine regime classes has the bot
-  actually been exposed to? Unknown without live/backtest data.
-- **Latency:** execution-quality measurement exists in code; real
-  latency distribution unknown.
-
----
-
-## What This Means
-
-The bot is architecturally complete through Phase 11 and has an
-extensive internal safety design. It has NOT been proven to compile,
-backtest, or trade. Any statement to the contrary should be treated
-as marketing, not engineering.
+- Keep `ANALYSIS_ONLY` as the default.
+- Do not introduce a fixed 2% risk ceiling or arbitrary position-count restriction.
+- Keep adaptive lot sizing tied to measured monetary exposure and verified capacity.
+- Do not add discretionary break-even, trailing-stop or partial-profit exit behavior.
+- Preserve broker-confirmed partial-fill accounting and exact campaign/position ownership.
+- Protective management and exits for existing exposure must remain available when fresh entries are locked.

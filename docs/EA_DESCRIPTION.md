@@ -121,17 +121,41 @@ position size against estimated order-book depth when enabled).
 - **`CSniperEngine`** — an optional precision-entry layer that waits for
   a pullback confirmation before committing, rather than entering the
   instant a signal crosses threshold.
-- **`CExitEngine`** — momentum-collapse exits, microstructure-reversal
-  exits, max-hold-time (profit/trend-aware, not a fixed timer), spread-
-  abnormal exits, execution-quality circuit-breaker exits, breakeven and
-  trailing stops, and an optional mechanical VWAP exit (see 3.5).
-- **`CVWAPEngine`** — Zarattini & Aziz (2023)-inspired: a bar closing on
-  one side of VWAP tends to keep drifting that way. Adapted for 24-hour
-  markets (rolling or FX-session-anchored VWAP, not the original paper's
-  single NYSE-open anchor) and paired, deliberately, with an
-  unconditional mechanical exit the instant a bar closes wrong-side —
-  the paper's own finding is that the exit rule is what bounds losses,
-  not the entry signal alone.
+- **`CExitEngine`** — campaign-thesis invalidation and initial
+  broker-side protection. It does not run break-even, trailing-stop,
+  fixed-take-profit or partial-profit logic. Full campaign exits are
+  reconciled against broker-confirmed position and deal history.
+- **`CVWAPEngine`** — the base completed-bar VWAP engine. It supports
+  rolling and broker-session-anchored windows, uses real traded volume
+  only when it is present on a strict majority of the sample, and falls
+  back consistently to tick volume for FX/CFD feeds. Missing, malformed
+  or incomplete OHLCV returns an unavailable value, never a fabricated
+  price. Direction classification uses an ATR deadband.
+- **`CMultiSymbolVWAPRegistry`** — owns an independent base VWAP and ATR
+  context for each configured symbol. Closed-bar timestamps, quotes and
+  volatility are never borrowed from the chart symbol.
+- **`CAdvancedVWAPIntelligence`** — extends the base read with confirmed
+  swing-high and swing-low anchored VWAP, dynamic swing anchoring,
+  execution/confirmation/macro timeframe VWAP alignment, volume-weighted
+  one- and two-deviation bands, moving VWAP versus EMA crossover,
+  ATR-normalized VWAP slope and price extension, eight-bar acceptance,
+  reclaim/rejection transitions, and a market-state classification.
+- **`CMultiSymbolAdvancedVWAPRegistry`** — runs that advanced stack
+  independently for every portfolio symbol. A missing or incomplete
+  symbol snapshot remains unavailable and cannot inherit another
+  instrument's evidence.
+- **Portfolio use** — fresh portfolio entries require the candidate
+  symbol's own base and advanced VWAP snapshots when VWAP direction
+  gating is enabled. Stale or neutral reads, wrong-side price,
+  excessive extension, or strong opposing confluence block the entry.
+  Aligned advanced confluence can adjust only the opportunity's share of
+  already-approved survival capacity. It cannot create risk capacity,
+  reverse the selected direction, or submit an order. VWAP score bonuses
+  are bounded and suppressed when price is classified as extended.
+- **Research separation** — the VWAP residual sampler and
+  Ornstein-Uhlenbeck evaluator consume completed-bar residuals for
+  diagnostics only. They do not issue entries, size positions or control
+  exits.
 
 ### 3.4 Risk management — the part with the hardest guarantees
 

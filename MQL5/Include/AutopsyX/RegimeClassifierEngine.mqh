@@ -258,12 +258,60 @@ public:
       double volRatio = regime.VolRatio();
       ENUM_AX_VOLATILITY_STATE volState = vol.State();
       double momPersistence = mom.PersistenceRatio();
+      if(vol.ClusterAvailable())
+        {
+         string clusterLabel=(vol.ClusterState()==0)?"LOW":
+                             (vol.ClusterState()==1)?"MEDIUM":"HIGH";
+         AppendFactor(s.supportingFactors,
+                      StringFormat("ATR K-means volatility cluster=%s; adaptive SuperTrend multiplier=%.2f; centroids=%.8f/%.8f/%.8f",
+                                   clusterLabel,vol.AdaptiveMultiplier(),
+                                   vol.LowClusterCentroid(),vol.MediumClusterCentroid(),
+                                   vol.HighClusterCentroid()));
+        }
+      else
+         AppendFactor(s.supportingFactors,"ATR K-means volatility cluster unavailable; no adaptive multiplier supplied");
+
+      if(vol.SuperTrendAvailable())
+        {
+         string trendLabel=(vol.SuperTrendDirection()>0)?"BULLISH":"BEARISH";
+         string multiplierMode=vol.SuperTrendUsesAdaptiveMultiplier()?"ADAPTIVE":"BASELINE";
+         AppendFactor(s.supportingFactors,
+                      StringFormat("Closed-bar SuperTrend=%s; value=%.8f; multiplier=%.2f (%s); bar=%s",
+                                   trendLabel,vol.SuperTrendValue(),
+                                   vol.SuperTrendMultiplier(),multiplierMode,
+                                   TimeToString(vol.SuperTrendBarTime(),TIME_DATE|TIME_MINUTES)));
+        }
+      else
+         AppendFactor(s.supportingFactors,"Closed-bar SuperTrend unavailable; no trend observation supplied");
 
       ENUM_AX_REGIME_CLASS newClass = AX_RC_RANGE_CHOP; // residual default - see file header
 
       bool hasClearLocalDirection =
          (baseRegime==AX_REGIME_STRONG_TREND || baseRegime==AX_REGIME_TREND || baseRegime==AX_REGIME_BREAKOUT)
          && slope!=0;
+
+      // Reconcile the already-computed SuperTrend observation with the classifier's
+      // existing directional read. This is evidence only: it does not alter regime
+      // selection, confidence, trade permission or execution.
+      if(vol.SuperTrendAvailable() && vol.SuperTrendBarTime()==lastClosedBarTime)
+        {
+         if(hasClearLocalDirection)
+           {
+            int localDirection=(slope>0.0)?1:-1;
+            if(localDirection==vol.SuperTrendDirection())
+               AppendFactor(s.supportingFactors,
+                            "Trend agreement: base-regime slope and closed-bar adaptive SuperTrend point in the same direction");
+            else
+               AppendFactor(s.conflictingFactors,
+                            "Trend conflict: base-regime slope and closed-bar adaptive SuperTrend disagree; observation only");
+           }
+         else
+            AppendFactor(s.supportingFactors,
+                         "SuperTrend is fresh for this bar; no clear base-regime direction exists for agreement scoring");
+        }
+      else if(vol.SuperTrendAvailable())
+         AppendFactor(s.conflictingFactors,
+                      "SuperTrend timestamp does not match classifier bar; stale trend evidence excluded from agreement");
 
       //--- own direction-sign bookkeeping, run unconditionally every successful sample regardless of      ---
       //--- which priority branch ends up firing below - see the member declarations above for why this     ---

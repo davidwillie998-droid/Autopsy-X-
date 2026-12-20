@@ -12,21 +12,28 @@
     /* core palette — same hues throughout; --grey and --oxblood-bright below are
        corrected values (originals measured under 4.5:1 text contrast on panel
        surfaces), everything else unchanged */
-    --obsidian:#0A0B0C;
-    --panel:#131417;
-    --panel-raised:#1A1B1F;
-    --panel-sunken:#0D0E11;
-    --hairline:#2B2C31;
-    --hairline-strong:#6E7078;
-    --gold:#B8923E;
-    --gold-bright:#D9B25C;
-    --bone:#EAE6DC;
-    --bone-dim:#8C8A83;
-    --grey:#82848B;
-    --emerald:#3A6E52;
-    --emerald-bright:#5C9B78;
-    --oxblood:#8A3A32;
-    --oxblood-bright:#D46C5F;
+    --obsidian:#050609;
+    --panel:#10151D;
+    --panel-raised:#171F29;
+    --panel-sunken:#080B10;
+    --hairline:#27313D;
+    --hairline-strong:#596575;
+    --gold:#A88A4F;
+    --gold-bright:#C5A46D;
+    --bone:#E3E5E8;
+    --bone-dim:#A2AAB4;
+    --grey:#929BA6;
+    --emerald:#087C60;
+    --emerald-bright:#16A47A;
+    --oxblood:#8F343E;
+    --oxblood-bright:#C44750;
+
+    --teal:#087C70;
+    --teal-bright:#19A99A;
+    --plum:#594078;
+    --panel-glass:rgba(16,21,29,.92);
+    --shadow-premium:0 18px 48px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.025);
+    --r-panel:10px;
 
     /* spacing rhythm — 4px base */
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px;
@@ -722,10 +729,10 @@
 
   /* FLIPDEMON EXTREME intelligence architecture dashboard */
   :root{
-    --fdx-obsidian:#080B10;--fdx-graphite:#0D121A;--fdx-gunmetal:#131A24;--fdx-steel:#26313D;
-    --fdx-white:#F2F5F7;--fdx-slate:#8B98A8;--fdx-gold:#D6A84F;--fdx-gold-hi:#F2C75C;
-    --fdx-emerald:#16C784;--fdx-crimson:#FF4D5A;--fdx-cyan:#22D3EE;--fdx-violet:#A855F7;
-    --fdx-amber:#F59E0B;--fdx-teal:#14B8A6;
+    --fdx-obsidian:#050609;--fdx-graphite:#10151D;--fdx-gunmetal:#171F29;--fdx-steel:#27313D;
+    --fdx-white:#E3E5E8;--fdx-slate:#A2AAB4;--fdx-gold:#A88A4F;--fdx-gold-hi:#C5A46D;
+    --fdx-emerald:#16A47A;--fdx-crimson:#C44750;--fdx-cyan:#087C70;--fdx-violet:#594078;
+    --fdx-amber:#D49B43;--fdx-teal:#19A99A;
   }
   .fdx-intel{margin-top:var(--sp-5);background:var(--fdx-obsidian);border:1px solid var(--fdx-steel);box-shadow:var(--shadow-panel);}
   .fdx-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:20px 24px;border-bottom:1px solid var(--fdx-steel);background:var(--fdx-graphite);}
@@ -763,6 +770,97 @@
   .fdx-final-label{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--fdx-slate);letter-spacing:.6px;text-transform:uppercase;}.fdx-final-value{font-family:'Fraunces',serif;font-size:27px;color:var(--fdx-gold-hi);}.fdx-final-note{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--fdx-slate);text-align:right;}
   .fdx-foot{padding:10px 20px;border-top:1px solid var(--fdx-steel);font-size:9.5px;color:var(--fdx-slate);line-height:1.5;background:#070A0E;}
   @media(max-width:600px){.fdx-state-row{grid-template-columns:1fr auto;}.fdx-state-meta{grid-column:1/-1;text-align:left;margin-top:-4px;}.fdx-evidence{grid-template-columns:1fr;}.fdx-trace-row{grid-template-columns:24px 110px 1fr;}.fdx-conf-grid{grid-template-columns:1fr 1fr;}}
+
+  /* AUTOPSY X premium institutional skin. Presentation-only overrides. */
+  body{
+    background:
+      radial-gradient(ellipse at 12% -8%,rgba(8,124,112,.11),transparent 34%),
+      radial-gradient(ellipse at 92% 4%,rgba(89,64,120,.10),transparent 30%),
+      var(--obsidian);
+  }
+  .masthead{
+    position:relative;
+    background:linear-gradient(115deg,rgba(16,21,29,.96),rgba(5,6,9,.94) 62%);
+    border-bottom-color:rgba(197,164,109,.24);
+    box-shadow:0 12px 36px rgba(0,0,0,.18);
+  }
+  .masthead:after{
+    content:"";position:absolute;left:48px;right:48px;bottom:-1px;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(197,164,109,.62),rgba(8,124,112,.45),transparent);
+    pointer-events:none;
+  }
+  .masthead-mark{letter-spacing:.8px;text-shadow:0 3px 24px rgba(197,164,109,.12);}
+  .masthead-mark span{color:var(--gold-bright);}
+  .shell{max-width:1440px;}
+  .console,.scanner-panel,.mt5-panel,.mode-panel,.survival-scores,.evidence-list,
+  .align-panel,.risk-panel,.fdx-intel{
+    border-color:var(--hairline);
+    border-radius:var(--r-panel);
+    box-shadow:var(--shadow-premium);
+    overflow:hidden;
+  }
+  .console{
+    background:linear-gradient(135deg,rgba(23,31,41,.97),rgba(13,17,24,.98));
+    border-color:rgba(197,164,109,.28);
+    position:relative;
+  }
+  .console:before,.fdx-head:before{
+    content:"";position:absolute;inset:0 auto 0 0;width:2px;
+    background:linear-gradient(180deg,var(--gold-bright),var(--teal),transparent);
+    pointer-events:none;
+  }
+  .console button,.mt5-form button:not(.disconnect){
+    background:linear-gradient(135deg,#C5A46D,#A88A4F);
+    box-shadow:0 5px 18px rgba(168,138,79,.16);
+    border-radius:5px;
+  }
+  .console button:hover:not(:disabled),.mt5-form button:hover:not(:disabled){
+    background:linear-gradient(135deg,#D7B982,#B99A5D);
+    transform:translateY(-1px);
+  }
+  .console input,.mt5-field input,.mt5-field select,.mode-panel select,
+  .order-confirm-input{
+    border-radius:5px;
+    border-color:#3B4858;
+    background:linear-gradient(180deg,#171F29,#111720);
+  }
+  .console input:focus,.mt5-field input:focus,.mt5-field select:focus,
+  .mode-panel select:focus{border-color:var(--gold-bright);box-shadow:0 0 0 3px rgba(197,164,109,.10);}
+  .mt5-title,.fdx-title{letter-spacing:.25px;}
+  .mt5-panel,.mode-panel,.scanner-panel{
+    background:linear-gradient(145deg,#111720,#0D121A);
+  }
+  .fdx-intel{border-color:rgba(197,164,109,.26);}
+  .fdx-head{position:relative;background:linear-gradient(110deg,#141D27,#0D121A);}
+  .fdx-panel{background:linear-gradient(145deg,#121A24,#0D121A);}
+  .fdx-conf,.fdx-family,.fdx-final{
+    border-radius:6px;
+    background:linear-gradient(145deg,#192330,#121A24);
+  }
+  .fdx-badge{border-radius:4px;}
+  .fdx-badge.good{color:#42C69A;border-color:rgba(22,164,122,.4);background:rgba(22,164,122,.09);}
+  .fdx-badge.bad{color:#E17A82;border-color:rgba(196,71,80,.4);background:rgba(196,71,80,.09);}
+  .fdx-badge.warn{color:#E0B66D;border-color:rgba(212,155,67,.4);background:rgba(212,155,67,.09);}
+  .fdx-badge.gold{color:#D8BD8D;border-color:rgba(197,164,109,.42);background:rgba(197,164,109,.09);}
+  .pill,.ev-state,.risk-impact,.mt5-status,.verdict-sticky .vs-status{border-radius:4px;}
+  .sv-track{background:#293442;}
+  .sv-fill{background:linear-gradient(90deg,var(--teal),var(--gold-bright));}
+  .verdict-sticky{
+    background:rgba(5,6,9,.96);
+    backdrop-filter:blur(16px);
+    border-top-color:rgba(197,164,109,.3);
+  }
+  button,a,.watch-chip{transition:background-color 150ms ease,border-color 150ms ease,transform 150ms ease,box-shadow 150ms ease;}
+  @media(max-width:600px){
+    .masthead:after{left:20px;right:20px;}
+    .console{padding:16px;}
+    .console-field,.console input{width:100%;}
+    .console button{width:100%;align-self:stretch;}
+  }
+
+
+  /* The dashboard is an observation surface, never an independent order terminal. */
+  #orderPanel{display:none !important;}
 </style>
 </head>
 <body>
@@ -957,6 +1055,7 @@
 
       <div id="bridgeLivePanel" style="display:none;">
         <div class="mt5-account-grid" id="bridgeTicker"></div>
+        <div id="bridgeEventTimeline" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline);"></div>
         <div class="mt5-form" style="margin-top:16px;">
           <div class="mt5-field" style="flex-direction:row;align-items:center;gap:8px;">
             <input id="bridgeRouteAnalysis" type="checkbox" style="width:auto;" checked>
@@ -986,7 +1085,7 @@
       </div>
 
       <div class="mt5-error" id="mt5Error"></div>
-      <div class="mt5-note">Connects via MetaApi's cloud bridge, not a direct link to your terminal. Get a token and account id at app.metaapi.cloud. Use a demo account until you've verified this behaves the way you expect.</div>
+      <div class="mt5-note">Read-only account and position monitoring through MetaAPI. This dashboard cannot submit, modify or close broker orders. All live execution and campaign management remain under FlipDemon Extreme in MT5.</div>
 
       <div id="mt5AccountPanel" style="display:none;">
         <div class="mt5-account-grid" id="mt5AccountGrid"></div>
@@ -997,7 +1096,7 @@
             <span class="exec-mode-label">EXECUTION MODE</span>
             <div class="exec-mode-buttons">
               <button type="button" class="exec-mode-btn active" id="execModePaperBtn" onclick="setExecutionMode('PAPER')">PAPER — safe</button>
-              <button type="button" class="exec-mode-btn" id="execModeLiveBtn" onclick="setExecutionMode('LIVE')">LIVE — real orders</button>
+              <button type="button" class="exec-mode-btn" id="execModeLiveBtn" disabled title="Live execution is controlled exclusively by FlipDemon Extreme in MT5">LIVE — EA CONTROLLED</button>
             </div>
           </div>
           <div class="order-warning">This places a real order on the connected account. Verify symbol, side, volume, stop, and targets before sending. There is no undo.</div>
@@ -1544,7 +1643,7 @@ async function runMode(){
   }
 }
 
-let bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null};
+let bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
   const badge=document.getElementById('bridgeStatusBadge');
@@ -1566,6 +1665,7 @@ async function connectBridge(){
   errEl.classList.remove('active');
 
   if(!url){ showBridgeError('Bridge server URL is required.'); return; }
+  if(!key){ showBridgeError('A bridge key is required. Public unauthenticated access is disabled.'); return; }
 
   btn.disabled=true;
   setBridgeStatus('connecting','CONNECTING');
@@ -1574,6 +1674,7 @@ async function connectBridge(){
     const healthRes=await fetch(url+'/health');
     if(!healthRes.ok) throw new Error('Health check failed with status '+healthRes.status);
     const health=await healthRes.json();
+    if(health.bridgeAuthReady===false) throw new Error('Bridge authentication is not configured on the server.');
 
     bridge.url=url;
     bridge.key=key;
@@ -1597,7 +1698,7 @@ async function connectBridge(){
 
 function disconnectBridge(){
   if(bridge.pollHandle){ clearInterval(bridge.pollHandle); bridge.pollHandle=null; }
-  bridge={url:'', key:'', connected:false, pollHandle:null, lastState:null};
+  bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
   setBridgeStatus('disconnected','DISCONNECTED');
   document.getElementById('bridgeConnectForm').style.display='flex';
   document.getElementById('bridgeLivePanel').style.display='none';
@@ -1605,13 +1706,19 @@ function disconnectBridge(){
 }
 
 async function pollBridgeOnce(){
-  if(!bridge.connected) return;
+  if(!bridge.connected || bridge.pollInFlight) return;
+  const activeBridge=bridge;
+  activeBridge.pollInFlight=true;
   try{
-    const res=await fetch(bridge.url+'/state',{headers:{'x-bridge-key':bridge.key}});
+    const res=await fetch(activeBridge.url+'/state',{headers:{'x-bridge-key':activeBridge.key}});
+    if(bridge!==activeBridge || !activeBridge.connected) return;
     if(!res.ok) throw new Error('status '+res.status);
     const state=await res.json();
-    bridge.lastState=state;
+    if(bridge!==activeBridge || !activeBridge.connected) return;
+    activeBridge.lastState=state;
     renderBridgeTicker(state);
+    await pollBridgeEvents(activeBridge);
+    if(bridge!==activeBridge || !activeBridge.connected) return;
 
     if(state.account && typeof state.account.balance==='number'){
       const balEl=document.getElementById('sizeBalance');
@@ -1621,15 +1728,71 @@ async function pollBridgeOnce(){
       }
     }
   }catch(err){
-    setBridgeStatus('error','POLL FAILED — '+err.message);
+    if(bridge===activeBridge && activeBridge.connected)
+      setBridgeStatus('error','POLL FAILED — '+err.message);
+  }finally{
+    if(bridge===activeBridge) activeBridge.pollInFlight=false;
   }
+}
+
+async function pollBridgeEvents(activeBridge){
+  const panel=document.getElementById('bridgeEventTimeline');
+  if(!activeBridge || !activeBridge.connected || !panel) return;
+  try{
+    const url=activeBridge.url+'/events?offset='+encodeURIComponent(activeBridge.eventOffset)+'&limit=100';
+    const response=await fetch(url,{headers:{'x-bridge-key':activeBridge.key}});
+    if(bridge!==activeBridge || !activeBridge.connected) return;
+    if(response.status===503){
+      panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--grey);margin-top:6px;">Persistent event storage is not configured on the bridge. Broker snapshots remain separate.</div>';
+      return;
+    }
+    if(!response.ok) throw new Error('event feed status '+response.status);
+    const page=await response.json();
+    if(bridge!==activeBridge || !activeBridge.connected) return;
+    if(!Array.isArray(page.events) || !Number.isSafeInteger(page.nextOffset) ||
+       page.nextOffset!==activeBridge.eventOffset+page.events.length)
+      throw new Error('invalid event page');
+    if(page.events.length){
+      activeBridge.events=activeBridge.events.concat(page.events).slice(-200);
+      activeBridge.eventOffset=page.nextOffset;
+    }
+    renderBridgeEvents(page.total||0);
+  }catch(err){
+    if(bridge===activeBridge && activeBridge.connected)
+      panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--oxblood-bright);margin-top:6px;">Event feed unavailable: '+esc(err.message)+'</div>';
+  }
+}
+
+function renderBridgeEvents(total){
+  const panel=document.getElementById('bridgeEventTimeline');
+  if(!panel) return;
+  const rows=bridge.events.slice(-40).reverse();
+  if(!rows.length){
+    panel.innerHTML='<div class="stat-label">TRADE EVENT STREAM</div><div style="font-size:11px;color:var(--grey);margin-top:6px;">No persisted execution events received yet. This feed reports observations only, not trade instructions.</div>';
+    return;
+  }
+  panel.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><div class="stat-label">BROKER EXECUTION EVENT JOURNAL</div><div style="font-size:10px;color:var(--grey);">'+esc(String(total))+' STORED</div></div>'+
+    rows.map(event=>{
+      const eventTime=Number(event.eventTimeMsc);
+      const time=Number.isFinite(eventTime)&&eventTime>0?new Date(eventTime).toLocaleString():'TIME UNAVAILABLE';
+      const identity=event.positionIdentifier&&event.positionIdentifier!=='0'?'POSITION '+event.positionIdentifier:
+        (event.dealTicket&&event.dealTicket!=='0'?'DEAL '+event.dealTicket:
+        (event.orderTicket&&event.orderTicket!=='0'?'ORDER '+event.orderTicket:'IDENTITY PENDING'));
+      const side=event.direction===1?'BUY':(event.direction===-1?'SELL':'');
+      const volume=Number(event.confirmedVolume)>0?Number(event.confirmedVolume).toFixed(2)+' LOT':'';
+      return '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-top:1px solid var(--hairline);font-family:IBM Plex Mono,monospace;font-size:10px;">'+
+        '<div><div style="color:var(--gold-bright);">'+esc(event.eventType||'UNKNOWN')+' · '+esc(event.symbol||'')+' '+side+'</div>'+
+        '<div style="color:var(--grey);margin-top:3px;">'+esc(identity)+' · '+esc(volume)+' · '+esc(event.sessionId||'')+'</div></div>'+
+        '<div style="color:var(--grey);text-align:right;">'+esc(time)+'</div></div>';
+    }).join('')+
+    '<div style="font-size:10px;color:var(--grey);margin-top:6px;">Read-only event history. Broker acknowledgements and fills are shown only when present in the persisted EA journal.</div>';
 }
 
 function renderBridgeTicker(state){
   const grid=document.getElementById('bridgeTicker');
   const symbols=Object.values(state.symbols||{});
   const stalenessSec = state.staleness_ms!=null ? (state.staleness_ms/1000).toFixed(1) : '—';
-
+  const portfolio=state.portfolio||null;
   const tiles = symbols.slice(0,4).map(s=>{
     const domTag = s.dom && s.dom.available
       ? '<span style="color:var(--emerald-bright);">DOM: '+ (s.dom.levels?s.dom.levels.length:0) +' levels</span>'
@@ -1640,7 +1803,36 @@ function renderBridgeTicker(state){
   if(state.account){
     tiles.push(`<div><div class="stat-label">EQUITY</div><div class="stat-val">${esc(state.account.equity)} ${esc(state.account.currency||'')}</div></div>`);
   }
-  grid.innerHTML = tiles.join('') || '<div style="color:var(--grey);font-size:12px;">No ticks received yet — is the EA attached and pushing?</div>';
+  if(portfolio){
+    const ageMs=Math.max(0,Date.now()-portfolio.publishedAtMs);
+    const account=portfolio.account||{};
+    tiles.push(`<div><div class="stat-label">MT5 PORTFOLIO FEED</div><div class="stat-val">${ageMs<=15000?'FRESH':'STALE'} · ${(ageMs/1000).toFixed(1)}s</div><div style="font-size:10px;margin-top:3px;color:var(--grey);">${esc(account.login||'')} @ ${esc(account.server||'')}</div></div>`);
+    tiles.push(`<div><div class="stat-label">BROKER POSITIONS</div><div class="stat-val">${(portfolio.positions||[]).length} OPEN · ${(portfolio.symbols||[]).length} SYMBOLS</div><div style="font-size:10px;margin-top:3px;color:var(--grey);">Terminal ${esc(portfolio.terminalId||'')}</div></div>`);
+  }
+  grid.innerHTML = tiles.join('') || '<div style="color:var(--grey);font-size:12px;">No ticks received yet. Waiting for authenticated MT5 telemetry.</div>';
+  let positionsPanel=document.getElementById('bridgePortfolioPositions');
+  if(!positionsPanel){
+    positionsPanel=document.createElement('div');
+    positionsPanel.id='bridgePortfolioPositions';
+    positionsPanel.style.cssText='margin-top:12px;display:grid;gap:6px;';
+    grid.parentNode.appendChild(positionsPanel);
+  }
+  if(!portfolio){
+    positionsPanel.innerHTML='<div style="color:var(--grey);font-size:11px;">No authenticated account-wide MT5 portfolio snapshot received yet.</div>';
+    return;
+  }
+  const positions=Array.isArray(portfolio.positions)?portfolio.positions:[];
+  if(positions.length===0){
+    positionsPanel.innerHTML='<div style="color:var(--grey);font-size:11px;">Broker snapshot confirms no open positions.</div>';
+    return;
+  }
+  positionsPanel.innerHTML='<div class="stat-label" style="margin-bottom:4px;">BROKER-CONFIRMED OPEN POSITIONS</div>'+positions.slice(0,20).map(p=>{
+    const side=p.direction===1?'BUY':'SELL';
+    const pnl=Number(p.profit)||0;
+    const pnlColor=pnl>=0?'var(--emerald-bright)':'var(--oxblood-bright)';
+    const campaignLabel=p.lifecycleKnown?'CAMPAIGN '+esc(p.campaignId):'CAMPAIGN STATE UNVERIFIED';
+    return `<div style="display:grid;grid-template-columns:1.2fr .8fr 1fr 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--hairline);font-size:11px;font-family:'IBM Plex Mono',monospace;"><span>${esc(p.symbol)} ${side}<small style="display:block;color:var(--grey);font-size:9px;margin-top:3px;">${campaignLabel}</small></span><span>${esc(p.volume)} lots</span><span>${esc(p.positionIdentifier)}</span><span style="color:${pnlColor};text-align:right;">${pnl.toFixed(2)} ${esc(portfolio.account.currency||'')}</span></div>`;
+  }).join('')+(positions.length>20?`<div style="color:var(--grey);font-size:10px;">Showing 20 of ${positions.length} broker positions.</div>`:'');
 }
 
 function getBridgeLivePrice(asset){
@@ -1759,9 +1951,13 @@ let executionMode='PAPER';
 let paperTradeLog=[];
 
 function setExecutionMode(mode){
-  executionMode=mode;
-  document.getElementById('execModePaperBtn').classList.toggle('active', mode==='PAPER');
-  document.getElementById('execModeLiveBtn').classList.toggle('active', mode==='LIVE');
+  executionMode='PAPER';
+  document.getElementById('execModePaperBtn').classList.add('active');
+  document.getElementById('execModeLiveBtn').classList.remove('active');
+  if(mode==='LIVE'){
+    const errBox=document.getElementById('orderError');
+    if(errBox){errBox.textContent='Dashboard live orders are disabled. All live execution must pass through FlipDemon Extreme in MT5.';errBox.classList.add('active');}
+  }
 }
 
 function toggleSendButton(){
@@ -1771,64 +1967,12 @@ function toggleSendButton(){
 
 async function sendOrder(){
   const errBox=document.getElementById('orderError');
-  errBox.classList.remove('active');
-
-  if(!mt5.connected||!mt5.connection){
-    errBox.textContent='Not connected to MT5.';
-    errBox.classList.add('active');
-    return;
-  }
-
-  const symbol=document.getElementById('orderSymbol').value.trim().toUpperCase();
-  const side=document.getElementById('orderSide').value.trim().toUpperCase();
-  const volume=parseFloat(document.getElementById('orderVolume').value);
-  const slRaw=document.getElementById('orderSL').value.trim();
-  const tpRaw=document.getElementById('orderTP').value.trim();
-  const sl=slRaw?parseFloat(slRaw.replace(/,/g,'')):undefined;
-  const tp=tpRaw?parseFloat(tpRaw.replace(/,/g,'')):undefined;
-
-  if(!symbol||!volume||isNaN(volume)||(side!=='BUY'&&side!=='SELL')){
-    errBox.textContent='Symbol, side (BUY/SELL), and a valid volume are required.';
-    errBox.classList.add('active');
-    return;
-  }
-
-  const btn=document.getElementById('sendOrderBtn');
-
-  if(executionMode!=='LIVE'){
-    paperTradeLog.unshift({symbol, side, volume, sl, tp, time:new Date().toLocaleTimeString()});
-    errBox.style.color='var(--gold-bright)';
-    errBox.textContent='PAPER MODE — nothing was sent to MT5. Would have placed: '+side+' '+volume+' lots '+symbol+
-      (sl?' · SL '+sl:'')+(tp?' · TP '+tp:'')+'. Switch to LIVE to actually execute.';
-    errBox.classList.add('active');
-    document.getElementById('orderConfirm').value='';
-    toggleSendButton();
-    return;
-  }
-
-  btn.disabled=true;
-  btn.textContent='Sending...';
-
-  try{
-    const result = side==='BUY'
-      ? await mt5.connection.createMarketBuyOrder(symbol, volume, sl, tp)
-      : await mt5.connection.createMarketSellOrder(symbol, volume, sl, tp);
-    errBox.style.color='var(--emerald-bright)';
-    errBox.textContent='Order sent. Result: '+JSON.stringify(result);
-    errBox.classList.add('active');
-    document.getElementById('orderConfirm').value='';
-
-    const accountInfo=await mt5.connection.getAccountInformation();
-    const positions=await mt5.connection.getPositions();
-    renderMT5Account(accountInfo,positions);
-  }catch(err){
+  if(errBox){
     errBox.style.color='var(--oxblood-bright)';
-    errBox.textContent='Order failed: '+(err.message||String(err));
+    errBox.textContent='Dashboard-originated live orders are disabled. Submit and manage live trades exclusively through FlipDemon Extreme in MT5.';
     errBox.classList.add('active');
-  }finally{
-    btn.textContent='Send Order to MT5';
-    toggleSendButton();
   }
+  return;
 }
 
 window.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250); });

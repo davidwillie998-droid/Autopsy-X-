@@ -1,0 +1,105 @@
+"""Regression contracts for requested trend-indicator integration."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
+TREND = (ROOT / "MQL5/Include/AutopsyX/AdvancedTrendSuite.mqh").read_text(encoding="utf-8-sig")
+MTF = (ROOT / "MQL5/Include/AutopsyX/MultiTimeframeMAEngine.mqh").read_text(encoding="utf-8-sig")
+DEFS = (ROOT / "MQL5/Include/AutopsyX/Defs.mqh").read_text(encoding="utf-8-sig")
+RISK = (ROOT / "MQL5/Include/AutopsyX/RiskEngine.mqh").read_text(encoding="utf-8-sig")
+
+
+class RequestedTrendIndicatorWiringTests(unittest.TestCase):
+    def test_ten_method_multi_timeframe_ma_is_closed_bar_and_detects_reversal(self):
+        for method in ("BuildEMA", "BuildWMA", "BuildMA", "EvaluateTimeframe"):
+            self.assertIn(method, MTF)
+        self.assertIn("0=SMA, 1=EMA, 2=DEMA, 3=TEMA, 4=WMA", MTF)
+        self.assertIn("5=VWMA, 6=HMA, 7=LSMA, 8=ALMA, 9=T3", MTF)
+        self.assertIn("if(method==0 || method==4 || method==5)", MTF)
+        self.assertIn("if(method==2 || method==3)", MTF)
+        for method in (1, 6, 7, 8, 9):
+            self.assertIn(f"if(method=={method})", MTF)
+        self.assertIn("for(int method=0;method<10;method++)", MTF)
+        self.assertIn("reversalDirection", MTF)
+        self.assertIn("m_lastExecutionBar", MTF)
+        self.assertIn("CopyRates(m_symbol,tf,1,m_historyBars,rates)", MTF)
+
+    def test_ultimate_ma_mfi_alerts_are_connected_to_live_score(self):
+        self.assertIn("CrossedBelow(const double threshold)", TREND)
+        self.assertIn("InpUltimateMFIBuyThreshold", EA)
+        self.assertIn("InpUltimateMFIOverboughtThreshold", EA)
+        self.assertIn("AxApplyUltimateMAMFIScoreBonus(score,maRead,mfiRead)", EA)
+        self.assertIn("ma.reversalDirection==AX_DIR_BUY", EA)
+        self.assertIn("g_mfi.CrossedBelow(InpUltimateMFIOverboughtThreshold)", EA)
+
+    def test_alpha_mfi_slingshot_shadow_and_mtf_ma_feed_the_live_score(self):
+        self.assertIn("AxApplyAdvancedTrendScoreBonus(score,trendAlpha)", EA)
+        self.assertIn("AxApplyMultiTimeframeMAScoreBonus(score,maRead)", EA)
+        self.assertIn("g_shadowRiver.Direction()", EA)
+        self.assertIn("InpSlingshotFastEMA = 38", EA)
+        self.assertIn("InpSlingshotSlowEMA = 62", EA)
+
+    def test_moneros_open_close_cross_is_computed_and_scored(self):
+        self.assertIn("class COpenCloseCrossEngine", TREND)
+        self.assertIn("currentDiff", TREND)
+        self.assertIn("previousDiff", TREND)
+        self.assertIn("InpOpenCloseCrossTimeframe = PERIOD_H2", EA)
+        self.assertIn("InpOpenCloseCrossPeriod = 14", EA)
+        self.assertIn("g_openCloseCross.Update()", EA)
+        self.assertIn("AxApplyOpenCloseCrossScoreBonus(score,openCloseRead)", EA)
+
+    def test_hybrid_lot_engine_uses_survival_budget_and_final_costs(self):
+        self.assertIn("#include <AutopsyX/HybridLotSizeIntelligence.mqh>", EA)
+        self.assertIn("CHybridLotSizeIntelligence g_hybridLotSizer", EA)
+        self.assertIn("g_hybridLotSizer.Calculate(hybridRequest,hybridDecision)", EA)
+        self.assertIn("double hybridSurvivalBudget=opportunityRiskBudgetMoney;", EA)
+        self.assertNotIn("hybridOpportunityFactor", EA)
+        self.assertIn("finalAllInRiskMoney>opportunityRiskBudgetMoney+0.01", EA)
+        self.assertIn("sizingDecision.projectedRiskMoney=finalAllInRiskMoney;", EA)
+        self.assertIn("hybridRequest.grossRewardPerLotMoney", EA)
+        self.assertIn("hybridRequest.allInCostPerLotMoney", EA)
+        self.assertIn("hybridRequest.executionStressCostPerLotMoney", EA)
+        self.assertIn("hybridRequest.minimumNetRewardRisk=1.5", EA)
+        self.assertIn("CandidateExpectedValueR(_Symbol,dir,hybridLots", EA)
+        self.assertIn("finalNetRewardRisk<1.5", EA)
+        self.assertNotIn("InpMaxRiskPercentPerBasket", EA)
+        self.assertNotIn("InpMaxPositions", EA)
+
+    def test_no_fixed_two_percent_ceiling_or_position_count_cap(self):
+        self.assertNotIn("AxClampD(riskPercent,0.05,2.0)", RISK)
+        self.assertNotIn("m_maxOpenPositions", RISK)
+        self.assertNotIn("m_maxPositionsPerSymbol", RISK)
+        self.assertNotIn("m_maxExposureLots", RISK)
+        self.assertNotIn("m_maxDirectionalExposureLots", RISK)
+        self.assertIn("m_maxFlipsPerDay=0", RISK)
+        self.assertIn("m_maxTradesPerRollingPeriod=0", RISK)
+        self.assertIn("LEGACY_PERCENT_SIZING_DISABLED_USE_MONETARY_ALLOWANCE", RISK)
+        self.assertNotIn("m_riskPercent", RISK)
+        self.assertNotIn("RiskPercent(void)", RISK)
+        self.assertNotIn("riskPercent,const double dailyLossLimitPercent", RISK)
+
+    def test_reflexive_and_broken_peg_evidence_feed_bounded_live_score(self):
+        self.assertIn("InpReflexiveScoreWeight", EA)
+        self.assertIn("InpBrokenPegScoreWeight", EA)
+        self.assertIn("AxApplyReflexiveBrokenPegScoreBonus(score)", EA)
+        self.assertIn("g_reflexiveSnapshot.state==AX_REFLEX_EXPANSION", EA)
+        self.assertIn("g_reflexiveSnapshot.directionalAlignment", EA)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BULLISH", EA)
+        self.assertIn("g_brokenPegSnapshot.state==AX_BROKEN_PEG_BEARISH", EA)
+
+    def test_chandelier_is_observational_and_not_a_campaign_exit(self):
+        self.assertIn("g_chandelier.Stop(", EA)
+        self.assertNotIn("AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("decision.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertNotIn("dec.reason=AX_EXIT_CHANDELIER_EXIT", EA)
+        self.assertIn("AxHoldingThesisInvalidated(g_posState.dir)", EA)
+        self.assertIn("AxHoldingThesisInvalidated(live.direction)", EA)
+        self.assertIn("AxCloseAndRecord(dec.reason)", EA)
+        self.assertIn("AxCloseHedgingPositionByTicket(live)", EA)
+        self.assertNotIn("g_exit.CheckTrailing(", EA)
+        self.assertNotIn("AxManageHedgingTrailingTickets(", EA)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

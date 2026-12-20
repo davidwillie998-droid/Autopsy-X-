@@ -52,9 +52,8 @@ private:
    double            m_minAccountHealth;     // hard gate: block if the blended 0..100 health score is below this
    int               m_minTradesForStats;    // below this trade count, fall back to score-confidence-only probability
    double            m_assumedRewardRiskRatio; // cold-start reward:risk assumption before enough trade history exists
-   double            m_configuredRiskFrac;   // CRiskEngine's actual configured risk percent, as a fraction -
-                                              // used as the risk-of-ruin risk-fraction estimate before enough
-                                              // trade history exists to derive it empirically from realized losses
+   double            m_configuredRiskFrac;   // Latest approved monetary stop-risk divided by live equity,
+                                              // used only as the cold-start risk-of-ruin estimate
 
    //--- expected-value cost model configuration (see CalculateExpectedCost) ---
    double            m_commissionPerLot;         // user-configured, from the broker's real published schedule
@@ -88,7 +87,7 @@ public:
       m_cautionMultiplier=0.65; m_defensiveMultiplier=0.30;
       m_maxRiskOfRuinPct=5.0; m_ruinThresholdPct=50.0;
       m_minExpectedValueR=0.0; m_minAccountHealth=25.0;
-      m_minTradesForStats=20; m_assumedRewardRiskRatio=1.5; m_configuredRiskFrac=0.01;
+      m_minTradesForStats=20; m_assumedRewardRiskRatio=1.5; m_configuredRiskFrac=0.0;
       m_commissionPerLot=0.0; m_slippageToleranceBufferPts=0.0;
       m_impactCoefficientK=1.0; m_impactRelevanceThresholdLots=50.0;
       m_vwapAlignmentBonus=1.0;
@@ -103,13 +102,12 @@ public:
                                 const double maxRiskOfRuinPct,const double ruinThresholdPct,
                                 const double minExpectedValueR,const double minAccountHealth,
                                 const int minTradesForStats,const double assumedRewardRiskRatio,
-                                const double configuredRiskPercent,
                                 const double commissionPerLot=0.0,const double slippageToleranceBufferPts=0.0,
                                 const double impactCoefficientK=1.0,const double impactRelevanceThresholdLots=50.0,
                                 const double vwapAlignmentBonus=1.0)
      {
       m_enabled = enabled;
-      m_configuredRiskFrac = AxClampD(configuredRiskPercent/100.0,0.0001,0.20);
+      m_configuredRiskFrac = 0.0; // Set from each approved monetary sizing decision before evaluation.
       // ordering is enforced here, not trusted from inputs, so a misconfigured input set can't
       // produce an incoherent ladder (e.g. CAUTION triggering at a wider drawdown than DEFENSIVE)
       m_cautionDdPct    = MathMax(0.5,cautionDdPct);
@@ -196,14 +194,18 @@ public:
    double            CalculateExpectedCost(const string symbol,const ENUM_AX_DIR dir,const double lots,
                                             const double point,const double tickSize,const double tickValue,
                                             const double volatilityPts,const int projectedHoldSeconds,
-                                            const double sessionVolumeLots) const
+                                            const double sessionVolumeLots,
+                                             const double executionStressCostMoney=EMPTY_VALUE) const
      {
-      if(lots<=0 || point<=0 || tickSize<=0 || tickValue<=0) return(0.0);
+      if(symbol=="" || lots<=0.0 || point<=0.0 || tickSize<=0.0 || tickValue<=0.0)
+         return(EMPTY_VALUE);
 
-      double ptsToCurrency = point/tickSize*tickValue*lots; // currency value of 1 point of move, at this size
+      double ptsToCurrency = point/tickSize*tickValue*lots;
+      if(!MathIsValidNumber(ptsToCurrency) || ptsToCurrency<=0.0) return(EMPTY_VALUE);
 
-      //--- spread: the LIVE current spread, not a hardcoded constant ---
+      //--- spread: unavailable broker data is not silently treated as free execution ---
       long spreadPts = SymbolInfoInteger(symbol,SYMBOL_SPREAD);
+      if(spreadPts<0) return(EMPTY_VALUE);
       double spreadCost = (double)spreadPts*ptsToCurrency;
 
       //--- commission: user-configured from the broker's real schedule. MT5 exposes no universal   ---
@@ -233,8 +235,15 @@ public:
            }
         }
 
-      //--- slippage: a configurable worst-case buffer, not a fabricated percentage of price ---
+      //--- Use measured p95 execution stress when fresh and sample-sufficient. Otherwise
+      //--- retain the configured fallback. Never charge both estimates.
       double slippageCost = m_slippageToleranceBufferPts*ptsToCurrency;
+      if(executionStressCostMoney!=EMPTY_VALUE)
+        {
+         if(!MathIsValidNumber(executionStressCostMoney) || executionStressCostMoney<0.0)
+            return(EMPTY_VALUE);
+         slippageCost=executionStressCostMoney;
+        }
 
       //--- price impact: see the method-level comment above - gated off by default, see there for   ---
       //--- the model and its honest limitations. ---
@@ -258,6 +267,19 @@ public:
    //--- own base sizing (computed by the caller BEFORE calling Evaluate()), since a real per-trade  ---
    //--- cost figure cannot exist before a real lot size does. ---
    //--- vwapExitActive/vwapAligned: see the VWAP alignment bonus note in the continuous scaler below. ---
+   void              SetAdaptiveRiskFraction(const double approvedRiskMoney,
+                                                 const double accountEquity)
+     {
+      if(!MathIsValidNumber(approvedRiskMoney) ||
+         !MathIsValidNumber(accountEquity) ||
+         approvedRiskMoney<=0.0 || accountEquity<=0.0)
+        {
+         m_configuredRiskFrac=0.0;
+         return;
+        }
+      m_configuredRiskFrac=AxClampD(approvedRiskMoney/accountEquity,0.0,1.0);
+     }
+
    bool              Evaluate(const SAxScore &score,const SAxStatsSnapshot &stats,
                                const int consecutivePoorFills,
                                const string symbol,const ENUM_AX_DIR dir,const double lots,
@@ -265,10 +287,22 @@ public:
                                const double volatilityPts,const int projectedHoldSeconds,
                                const double sessionVolumeLots,
                                const bool vwapExitActive,const bool vwapAligned,
-                               double &riskMultiplierOut,string &reasonOut)
+                               double &riskMultiplierOut,string &reasonOut,
+                               const double executionStressCostMoney=EMPTY_VALUE)
      {
       riskMultiplierOut = 0.0;
       if(!m_enabled) { riskMultiplierOut=1.0; reasonOut=""; return(true); }
+
+      // The current monetary allocator is the authority for this candidate's
+      // stop-risk. Do not substitute a historical average-loss percentage or a
+      // fixed fallback: ruin and cost-in-R calculations must use the same
+      // approved account-currency amount that produced the proposed lots.
+      double riskFrac=ApprovedRiskFraction();
+      if(!MathIsValidNumber(riskFrac) || riskFrac<=0.0 || riskFrac>=1.0)
+        {
+         reasonOut="APPROVED_MONETARY_RISK_FRACTION_UNAVAILABLE";
+         return(false);
+        }
 
       //--- win probability: blend trailing realized win rate with the CURRENT signal's own score  ---
       //--- confidence once enough trade history exists to trust the historical half; before that,  ---
@@ -288,13 +322,14 @@ public:
 
       //--- real trading costs, converted from account currency into the same R-multiple units as   ---
       //--- the rest of this calculation (dividing by the estimated currency amount actually risked  ---
-      //--- per trade - see stats_RiskFractionEstimate) and subtracted before the EV gate is checked. ---
+      //--- per trade - see ApprovedRiskFraction()) and subtracted before the EV gate is checked. ---
       //--- This was previously absent entirely - not an outdated cost assumption, but no cost term  ---
       //--- at all - so a trade with a real, positive probability edge could still pass the EV floor  ---
       //--- while being a net loser after spread/commission/swap/slippage eat it alive. ---
       double costCurrency = CalculateExpectedCost(symbol,dir,lots,point,tickSize,tickValue,
-                                                    volatilityPts,projectedHoldSeconds,sessionVolumeLots);
-      double costR = CostInR(costCurrency,stats);
+                                                    volatilityPts,projectedHoldSeconds,sessionVolumeLots,
+                                                    executionStressCostMoney);
+      double costR = CostInR(costCurrency);
       m_lastCostR = costR;
 
       double evR = p*rr - (1.0-p)*1.0 - costR;
@@ -305,7 +340,6 @@ public:
       //--- it assumes independent trade outcomes and a roughly constant edge and risk fraction.    ---
       //--- "Ruin" here means falling m_ruinThresholdPct from peak equity, not literal bankruptcy -  ---
       //--- fixed-fractional sizing asymptotically approaches but never mathematically reaches zero. ---
-      double riskFrac = MathMax(0.0001,stats_RiskFractionEstimate(stats));
       double ruinFrac = m_ruinThresholdPct/100.0;
       double q = 1.0-p;
       double ror;
@@ -371,7 +405,7 @@ public:
       //--- VWAP alignment bonus (Zarattini & Aziz 2023, adapted - see VWAPEngine.mqh and             ---
       //--- CExitEngine's mechanical VWAP exit). IMPORTANT: this class's own documented invariant      ---
       //--- (see the file header) is that it only ever scales DOWN from CRiskEngine's already hard-    ---
-      //--- capped 2% max risk-per-trade ceiling, never up - a true above-1.0x multiplier here would   ---
+      //--- configured maximum stop-risk per-trade ceiling, never up - a true above-1.0x multiplier here would   ---
       //--- silently push effective risk past that ceiling, which is exactly the "just this once, a    ---
       //--- bit more" reasoning this whole engine exists to refuse. So the bonus is implemented as a    ---
       //--- CLAW-BACK: it can pull baseMult back TOWARD 1.0 (partially offsetting how much CAUTION/     ---
@@ -384,14 +418,87 @@ public:
       if(vwapExitActive && vwapAligned && baseMult<1.0)
          baseMult = MathMin(1.0,baseMult*m_vwapAlignmentBonus);
 
+      //--- empirical sequence/tail overlay -----------------------------------
+      // AFE's closed-form ruin estimate above remains an independent-outcome
+      // heuristic. This separate overlay responds to observed full-trade loss
+      // clustering and the sample's worst-decile R outcomes without pretending
+      // that a small sample can produce a calibrated probability forecast.
+      // Two or more consecutive losses progressively reduce the next risk.
+      double sequenceMult=1.0;
+      if(stats.consecutiveLosses>=2)
+         sequenceMult=1.0/(1.0+0.25*(stats.consecutiveLosses-1));
+
+      // Expected Shortfall is only populated after 20 valid, non-zero R records.
+      // More severe observed left-tail outcomes reduce risk smoothly. Unknown
+      // original stop risk is excluded upstream, never imputed as a synthetic R.
+      double tailMult=1.0;
+      if(stats.tailRiskSample>=20 && stats.expectedShortfall10R<-1.0)
+         tailMult=1.0/(1.0+MathAbs(stats.expectedShortfall10R+1.0));
+
+      double sequenceTailMult=AxClampD(sequenceMult*tailMult,0.25,1.0);
+      baseMult=AxClampD(baseMult*sequenceTailMult,0.0,1.0);
+
       m_lastRiskMultiplier = AxClampD(baseMult,0.0,1.0);
       riskMultiplierOut = m_lastRiskMultiplier;
       reasonOut = "";
       return(true);
      }
 
+   // Calculate thesis EV after final volume normalization and stop-risk validation.
+   // riskCurrency must be the actual OrderCalcProfit loss at the approved stop and final lots.
+   bool              CandidateExpectedValueR(const string symbol,const ENUM_AX_DIR dir,
+                                               const double lots,const double point,
+                                               const double tickSize,const double tickValue,
+                                               const double volatilityPts,
+                                               const int projectedHoldSeconds,
+                                               const double sessionVolumeLots,
+                                               const double riskCurrency,
+                                               const double rewardRisk,
+                                               const double winProbability,
+                                               double &expectedValueR,double &costR,
+                                               const double executionStressCostMoney=EMPTY_VALUE) const
+     {
+      expectedValueR=EMPTY_VALUE;
+      costR=EMPTY_VALUE;
+      if(lots<=0.0 || riskCurrency<=0.0 || rewardRisk<=0.0 ||
+         !MathIsValidNumber(riskCurrency) || !MathIsValidNumber(rewardRisk) ||
+         !MathIsValidNumber(winProbability) || winProbability<=0.0 || winProbability>=1.0)
+         return(false);
+      double costCurrency=CalculateExpectedCost(symbol,dir,lots,point,tickSize,tickValue,
+                                                 volatilityPts,projectedHoldSeconds,
+                                                 sessionVolumeLots,executionStressCostMoney);
+      if(costCurrency==EMPTY_VALUE || !MathIsValidNumber(costCurrency) || costCurrency<0.0) return(false);
+      costR=costCurrency/riskCurrency;
+      if(!MathIsValidNumber(costR) || costR<0.0) return(false);
+      expectedValueR=winProbability*rewardRisk-(1.0-winProbability)-costR;
+      return(MathIsValidNumber(expectedValueR));
+     }
+
    //--- accessors for dashboard/autopsy ---
    ENUM_AX_CAPITAL_STATE State(void)          const { return(m_state); }
+   // Remaining account-currency loss capacity before the configured peak-DD
+   // lockout. The caller must still deduct open, pending and reserved stop risk.
+   // Requires a current, initialized AFE peak; stale or disabled state fails closed.
+   bool                  RemainingDrawdownCapacityMoney(double &capacityMoney) const
+     {
+      capacityMoney=0.0;
+      double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!m_enabled || !MathIsValidNumber(equity) || equity<=0.0 ||
+         !MathIsValidNumber(m_peakEquity) || m_peakEquity<=0.0 ||
+         !MathIsValidNumber(m_lockedDdPct) || m_lockedDdPct<=0.0 ||
+         m_lockedDdPct>100.0 || equity>m_peakEquity+0.01)
+         return(false);
+
+      double maximumDrawdownMoney=m_peakEquity*(m_lockedDdPct/100.0);
+      double drawdownAlreadyUsed=MathMax(0.0,m_peakEquity-equity);
+      if(!MathIsValidNumber(maximumDrawdownMoney) ||
+         !MathIsValidNumber(drawdownAlreadyUsed))
+         return(false);
+
+      capacityMoney=MathMax(0.0,maximumDrawdownMoney-drawdownAlreadyUsed);
+      return(MathIsValidNumber(capacityMoney));
+     }
+
    double                DrawdownFromPeakPct(void) const { return(m_ddFromPeakPct); }
    double                WinProbability(void)  const { return(m_lastWinProbability); }
    double                ExpectedValueR(void)  const { return(m_lastExpectedValueR); }
@@ -402,36 +509,25 @@ public:
    bool                  IsEnabled(void)       const { return(m_enabled); }
 
 private:
-   //--- converts a currency cost figure into the same R-multiple units the rest of the EV math     ---
-   //--- uses, dividing by the estimated currency amount actually risked per trade (reusing          ---
-   //--- stats_RiskFractionEstimate rather than a second, competing notion of "risk per trade"). ---
-   double            CostInR(const double costCurrency,const SAxStatsSnapshot &stats) const
+   // Converts execution cost into R using the exact approved monetary risk
+   // fraction supplied for this candidate, not a historical or fixed proxy.
+   double            CostInR(const double costCurrency) const
      {
       if(costCurrency<=0) return(0.0);
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       if(equity<=0) return(0.0);
-      double riskAmountCurrency = equity*stats_RiskFractionEstimate(stats);
+      double riskAmountCurrency = equity*ApprovedRiskFraction();
       if(riskAmountCurrency<=0) return(0.0);
       return(costCurrency/riskAmountCurrency);
      }
 
-   //--- estimates the fraction of equity actually risked per trade, for the risk-of-ruin "loss-   ---
-   //--- equivalents to reach ruin" calculation. Falls back to a conservative 1% assumption before  ---
-   //--- there's a real risk-percent reading available to this class (it deliberately doesn't take  ---
-   //--- CRiskEngine as a dependency - risk percent is read from the stats snapshot's own trade      ---
-   //--- history where possible so this class stays a pure function of score+stats+fills, easy to   ---
-   //--- reason about and test in isolation) ---
-   double            stats_RiskFractionEstimate(const SAxStatsSnapshot &stats) const
+   // Returns only the current candidate's approved monetary risk fraction.
+   // Unknown sizing state is zero and is rejected by Evaluate().
+   double            ApprovedRiskFraction(void) const
      {
-      if(stats.totalTrades>=m_minTradesForStats && stats.avgLoss<0)
-        {
-         double equity = AccountInfoDouble(ACCOUNT_EQUITY);
-         if(equity>0) return(AxClampD(MathAbs(stats.avgLoss)/equity,0.0005,0.05));
-        }
-      // before enough realized losses exist to derive this empirically, use the EA's actual
-      // configured risk-per-trade percent (from CRiskEngine) rather than an arbitrary flat
-      // assumption - it can otherwise be off by up to 40x from what's really being risked
-      // (InpMode ranges from 0.05% to 2.0%), which is exactly when an accurate estimate matters most
+      if(!MathIsValidNumber(m_configuredRiskFrac) ||
+         m_configuredRiskFrac<=0.0 || m_configuredRiskFrac>=1.0)
+         return(0.0);
       return(m_configuredRiskFrac);
      }
   };

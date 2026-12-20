@@ -45,40 +45,47 @@ slow, not broken.
 ## Endpoints
 
 - `GET /health` — `{ ok, hasAnthropicKey }`
-- `GET /state` — `{ symbols, account, staleness_ms }`, whatever the last
-  `/ingest/*` calls pushed in. Requires the `x-bridge-key` header. Returns
-  HTTP 503 when `BRIDGE_KEY` is not configured and HTTP 401 for an invalid
-  or missing key. The dashboard sends the configured key on every poll.
+- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, macroEvidence, staleness_ms }`,
+  whatever the last `/ingest/*` calls pushed in. The dashboard sends its
+  configured bridge key with each `pollBridgeOnce()` request.
 - `POST /analyze` (requires `x-bridge-key`) — `{ system, prompt, useSearch }`
   → proxies to `https://api.anthropic.com/v1/messages` and returns the raw
   response.
 - `POST /ingest/tick` (requires `x-bridge-key`) — `{ symbol, bid, ask, dom? }`
-- `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity,
+- `POST /ingest/account` (requires `x-bridge-key`) — `{ balance, equity, margin?, freeMargin?, currency?, leverage?, type? }`
+- `POST /ingest/portfolio` (requires `x-bridge-key`) — schema-v1 atomic snapshot containing MT5 account identity/equity, configured symbol quotes and signal/trend readiness, plus broker-selected open positions keyed by decimal-string ticket and `POSITION_IDENTIFIER`. Rejects stale snapshots, duplicate symbol/position identities, invalid prices and malformed rows. Payload size is bounded at 1 MB, with no arbitrary open-position count ceiling. The server stamps receipt time; the dashboard labels terminal snapshot age and displays broker-confirmed positions.
+- `POST /ingest/events` (requires `x-bridge-key`) — accepts up to 128 schema-v1 IQ200 execution observations per batch. Idempotency key is terminal ID + event session ID + event ID. Events are committed through atomic temp-file replacement before acknowledgement; retries of the same IDs are harmless.
+- `GET /events?offset=0&limit=100` (requires `x-bridge-key`) — returns persisted event pages with stable offset pagination for dashboard replay. The endpoint is read-only and never grants execution authority.
+- `GET /macro/:symbol` (requires `x-bridge-key`) — returns only that symbol's persisted macro observations, including server receipt timestamps. Missing symbols return HTTP 404. The EA must independently validate provenance, freshness and completed-history requirements.
+- `POST /ingest/macro` (requires `x-bridge-key`) — accepts timestamped interest differential, commercial COT, quarterly shift and seasonality records. Quarterly and seasonal records require completed-period timestamps and at least eight samples. This endpoint stores observations but does not supply or verify upstream market data.
   margin?, freeMargin?, currency?, leverage?, type? }`
 
-## What's not here yet
+## Durable trade-event journal
 
-`/ingest/tick` and `/ingest/account` exist so an MT5 Expert Advisor can push
-live prices and account state into `/state`, but no such EA
-(`AutopsyXBridge.mq5`, referenced in the page's copy) exists in this repo
-yet — that's a separate build if you want live MT5 ticks flowing through the
-chart/sizing panels instead of only the direct MetaApi connection.
+The authenticated event API remains disabled unless `TRADE_EVENT_JOURNAL_PATH` points to an absolute path on verified persistent storage and `TRADE_EVENT_JOURNAL_PERSISTENCE_ACK=CONFIRMED`. `GET /health` and the EA publisher must treat an unconfigured journal as unavailable. The server validates schema, timestamps, event type, session identity, symbol, magic and decimal-string order/deal/position identifiers. Terminal-generated timestamps use UTC; broker-sourced timestamps retain broker clock provenance and allow a bounded 24-hour clock-zone offset, while estimated timestamps retain a one-minute future tolerance. Duplicate event IDs are acknowledged without adding another record. The JSON journal is written to a temporary file, flushed with file sync, atomically renamed, and followed by a directory sync where the host filesystem supports it before the API acknowledges a batch. The event writer queue is process-local, so run exactly one bridge instance against a given event-journal path. The journal survives process restarts when the configured disk is persistent, and fails closed at its 50,000-event capacity rather than silently deleting history. This is an event observation store, not a broker ledger and not an order authority. The EA now tails its durable IQ200 CSV journal, whose filename is scoped by symbol, account login, broker server and magic number to prevent cross-account event attribution. Legacy unscoped journal files are not auto-imported, because their account provenance cannot be proven. The EA posts bounded batches to `/ingest/events` and advances a terminal-persistent delivery cursor only after a valid bridge acknowledgement. A crash between server commit and cursor persistence safely replays the same terminal/session/event IDs, which the bridge deduplicates. The dashboard polls authenticated `/events` pages and renders the persisted event history as read-only observations. Configure the persistent path and acknowledgement only after verifying the host disk survives restarts and redeploys. The EA publisher still requires MT5 HTTPS allowlisting, a native MetaEditor compile, and broker-terminal verification.
 
-If `BRIDGE_KEY` is left unset, `/analyze` and `/ingest/*` run unauthenticated
-(a startup warning says so) — fine for local dev, never for anything reachable
-off your own machine.
+## MT5 telemetry publisher
+
+The FlipDemon EA includes `DashboardTelemetryPublisher.mqh` and publishes an authenticated, read-only portfolio snapshot from its timer. It reuses the bridge URL/key configured for macro evidence. The publisher sends account equity/margin, per-symbol bid/ask and signal/trend readiness, and broker-selected open positions with exact ticket and `POSITION_IDENTIFIER` strings. A campaign ID, setup ID and entry evidence are included only when the position identifier, ticket, symbol, magic and active durable lifecycle record all match; otherwise the row is explicitly marked `lifecycleKnown: false` and no campaign identity is fabricated. It does not submit or manage orders. Configure the bridge HTTPS host in MT5's WebRequest allowlist and set `InpEnableDashboardTelemetry=true`; the default publish interval is five seconds with a one-second HTTP timeout. Publishing occurs after the timer's campaign reconciliation and entry/exit decisions, not in `OnTick`. The dashboard displays the last received snapshot and its age. The bridge cache remains in-memory and is cleared on service restart, so the EA must republish after reconnect. This telemetry is observational and must never be used as the execution-risk ledger or as proof of a campaign lifecycle record.
+
+If `BRIDGE_KEY` is unset, `/analyze` and `/ingest/*` fail closed with HTTP
+503 until a key is configured. An incorrect or missing request key returns
+HTTP 401. Set a strong `BRIDGE_KEY` in the host's secret environment settings
+before using these endpoints.
 
 
 ## FLIPDEMON distributed risk coordinator
+
+Macro evidence is stored separately from the transient tick/account cache. To enable macro ingestion, configure `MACRO_EVIDENCE_PATH` as an absolute file path on the service's verified persistent disk, then set `MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED`. The service reports `macroEvidenceReady: true` from `GET /health` only after the store opens successfully. Without that configuration, `POST /ingest/macro` returns HTTP 503. Writes use a temporary file followed by an atomic rename; if persistence fails, the in-memory record is not updated. This preserves received observations across restarts, but does not create or verify upstream market data.
 
 The bridge's original `/state` cache is in-memory and is **not** an execution-risk authority. FLIPDEMON's coordinator uses a separate SQLite ledger with atomic `BEGIN IMMEDIATE` transactions. It is disabled unless both `RISK_COORDINATOR_KEY` and an absolute `RISK_LEDGER_PATH` are configured. The coordinator has its own `x-risk-coordinator-key` header. It never falls back to `BRIDGE_KEY`.
 
 ### Required deployment configuration
 
-- Run Node.js **22.13 or later**.
-- Attach a persistent disk to the single bridge service instance and set `RISK_LEDGER_PATH` to a file on that disk (for example, `/var/data/flipdemon-risk.sqlite`).
+- Run Node.js **26.15.1 or later**. The risk ledger uses Node's stable `node:sqlite` API (`Database`), so older Node releases are not supported.
+- Attach a persistent disk to the single bridge service instance. Set `RISK_LEDGER_PATH` to a file on that disk (for example, `/var/data/flipdemon-risk.sqlite`) and `MACRO_EVIDENCE_PATH` to a separate file on the same disk (for example, `/var/data/macro-evidence.json`).
 - Set a long, random (at least 32 characters) `RISK_COORDINATOR_KEY` in the host's secret environment settings. Do not put it in Git, dashboard JavaScript, or committed EA inputs.
-- After verifying that `RISK_LEDGER_PATH` is mounted on durable storage that survives service restarts and redeploys, set `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED`. Without this explicit operator acknowledgement, the API stays disabled even if the path is absolute.
+- After verifying both paths are mounted on durable storage that survives service restarts and redeploys, set `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED` and `MACRO_EVIDENCE_PERSISTENCE_ACK=CONFIRMED`. Without the corresponding explicit acknowledgement, each store stays disabled even if its path is absolute.
 - Keep the service to one instance. SQLite WAL is appropriate for one service process and a persistent local disk, not multiple independent replicas or network filesystems.
 - Set readiness only when `GET /health` returns `riskCoordinatorReady: true`. If storage or the key is missing, the risk endpoints return HTTP 503.
 
@@ -86,11 +93,13 @@ The existing Render Blueprint intentionally does not create a paid persistent di
 
 ### Risk API contract
 
-All routes require `x-risk-coordinator-key`. Account identity is the MT5 login plus broker server. The server derives the hard budget as exactly 2% of reported equity; clients cannot raise it.
+All routes require `x-risk-coordinator-key`. Account identity is the MT5 login plus broker server. The server accepts the adaptive account-currency `survivalBudgetMoney` calculated by the authenticated EA survival policy. It never derives a risk budget from a fixed percentage. The value is the account-wide maximum stressed stop-risk allowance for the current reconciled snapshot, before subtracting broker exposure and active reservations. All EA instances sharing an account must publish the same current policy result. Legacy percentage fields are rejected, and migrated legacy database caps are reset to zero until a fresh monetary snapshot arrives.
 
-- `POST /risk/reconcile`: `{login, server, equity, existingRiskMoney, snapshotAtMs, snapshotId}`. Publishes a fresh broker-confirmed snapshot. Snapshots older than the configured freshness window or out of order are rejected.
-- `POST /risk/reserve`: `{login, server, instanceId, idempotencyKey, riskMoney}`. Atomically checks broker exposure plus all unexpired reservations, then reserves the proposed stop-risk.
-- `POST /risk/release`: `{login, server, reservationId, instanceId, equity, existingRiskMoney, snapshotAtMs, snapshotId}`. Releases only the originating instance's active reservation after a fresh broker snapshot newer than reservation creation has been accepted. Settled or expired reservations cannot be released.
-- `POST /risk/settle`: `{login, server, instanceId, reservationId, equity, existingRiskMoney, snapshotAtMs, snapshotId}`. Only the originating terminal instance may settle its reservation. A new broker snapshot is required, and the endpoint consumes the reservation and replaces the broker exposure snapshot in one transaction. It reports an over-cap fill rather than hiding it.
+- `POST /risk/reconcile`: `{login, server, equity, existingRiskMoney, survivalBudgetMoney, snapshotAtMs, snapshotId}`. Publishes a fresh broker-confirmed snapshot. Snapshots older than the configured freshness window or out of order are rejected.
+- `POST /risk/reserve`: `{login, server, instanceId, idempotencyKey, riskMoney}`. Atomically checks broker exposure plus every active reservation, including expired reservations with unresolved outcomes, then reserves the proposed stop-risk.
+- `POST /risk/reserve` also accepts `symbol` and `intentId` together. The EA persists both before submission, so each reservation is attributable to its exact campaign. Legacy reservations without metadata remain active and are reported as unattributed.
+- `POST /risk/reservations`: `{login, server}`. Returns every active reservation, including expired unresolved claims, with owner instance, idempotency key, symbol, intent ID, risk amount and lifecycle timestamps. It reports `allReservationsAttributed` and `unattributedReservationCount`; missing metadata is never inferred from account-wide exposure changes.
+- `POST /risk/release`: `{login, server, reservationId, instanceId, equity, existingRiskMoney, survivalBudgetMoney, snapshotAtMs, snapshotId}`. Releases only the originating instance's active reservation after a fresh broker snapshot newer than reservation creation has been accepted. Settled reservations cannot be released. Expiry does not change an active reservation's status or authorize automatic release.
+- `POST /risk/settle`: `{login, server, instanceId, reservationId, equity, existingRiskMoney, survivalBudgetMoney, snapshotAtMs, snapshotId}`. Only the originating terminal instance may settle its reservation. A new broker snapshot is required, and the endpoint consumes the reservation and replaces the broker exposure snapshot in one transaction. It reports an over-cap fill rather than hiding it.
 
-Reservations expire after 60 seconds by default. Expiry is not proof that an order failed. An expired reservation blocks further reservations until `/risk/reconcile` accepts a newer full broker snapshot, including every open position and active pending order. Reconciliation then consumes the expired reservation because its risk is represented by the broker snapshot. Release also requires a newer snapshot and the originating `instanceId`; never release merely because an order-send call timed out. The MT5 WebRequest adapter, periodic snapshot publisher, secret provisioning and broker-runtime validation remain a separate integration milestone. This service code alone does not authorize EA execution.
+Reservations expire after 60 seconds by default. Expiry is not proof that an order failed. An expired reservation remains active and continues to count against the risk budget. A fresh `/risk/reconcile` snapshot records broker exposure but does not consume or release that reservation. The originating terminal must recover the same reservation identity, then explicitly settle it against a post-order broker snapshot if a fill is confirmed, or release it only after a fresh full snapshot proves the order is absent from open positions and active pending orders. Until that owner-controlled resolution succeeds, new reservations are blocked. Never release merely because an order-send call timed out. The MQL5 WebRequest adapter and EA lifecycle hooks are implemented, including startup recovery, pre-entry reservation, post-fill settlement and account-transaction reconciliation. Deployment secrets, durable-disk confirmation, terminal HTTPS allowlisting, MetaEditor compilation and broker-runtime validation remain required before LIVE execution. This service code alone does not authorize EA execution.

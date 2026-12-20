@@ -3,29 +3,14 @@
 //|  Composite Direction Engine (FLIPDEMON EXTREME upgrade, spec     |
 //|  section 4) - weighs every directional engine against every      |
 //|  other one and returns an explicit state, never a bare BUY/SELL. |
+//|  VP-MACD and News Defense are supplied by separate live modules.  |
+//|  Only verified VP-MACD direction votes; News BLOCK vetoes, and   |
+//|  required-but-unavailable live calendar data fails closed.       |
 //|                                                                    |
-//|  Two inputs referenced by the spec do not exist as real modules   |
-//|  yet: VP-MACD and News Defense. Rather than fabricate a reading    |
-//|  for either, this engine takes their state as plain strings and   |
-//|  only ever counts a REAL "BULLISH"/"BEARISH" report from them -   |
-//|  "DATA_UNAVAILABLE" (the honest value a caller should pass until  |
-//|  those modules are built) contributes nothing to the vote, and    |
-//|  News reporting "BLOCK" is a hard veto handled before any vote is |
-//|  even tallied, exactly as spec section 11 requires ("must NEVER   |
-//|  generate BUY or SELL direction").                                |
+//|  SIGNAL-ONLY, NEVER TRADE PERMISSION: this class returns a        |
+//|  candidate direction, never execution authorization. Risk and    |
+//|  broker controls remain downstream and independently enforced.  |
 //|                                                                    |
-//|  SIGNAL-ONLY, NEVER TRADE PERMISSION (institutional engine spec     |
-//|  section 9, verified rather than requiring a rewrite): confirmed    |
-//|  by inspection that this class contains no CTrade / OrderSend /     |
-//|  position-open call anywhere. Evaluate() below returns a            |
-//|  SAxCompositeDirection classification (a candidate direction plus    |
-//|  confidence/votes/veto reason) - a SIGNAL, never a permission. Risk  |
-//|  sizing, circuit breakers, and ExecutionEligibility.mqh's own gate    |
-//|  chain remain entirely separate, downstream decisions that this      |
-//|  engine has no visibility into and cannot bypass - a caller that      |
-//|  ignores every other gate and trades directly off this return value   |
-//|  would be a misuse of this class, not something the class itself      |
-//|  permits or performs.                                                 |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_COMPOSITEDIRECTION_MQH
@@ -34,6 +19,7 @@
 #include "Regime.mqh"
 #include "OrderFlow.mqh"
 #include "AntiChop.mqh"
+#include "StructureEngine.mqh"
 
 class CCompositeDirectionEngine
   {
@@ -42,7 +28,7 @@ private:
    double            m_htfMinR2;          // mirrors AxHtfConfluenceOk's own "no clear opinion" floor
    bool              m_requireNewsData;   // if true, missing news data blocks entries outright rather
                                            // than just being excluded from the vote (off by default -
-                                           // see the Phase 1 gap report: no News Defense module exists
+                                           // see the Phase 1 gap report: the live calendar module must prove the window is clear
                                            // yet, and defaulting this to true would silently disable
                                            // every entry until that module is built)
 
@@ -69,7 +55,7 @@ public:
    //--- them. Passing the raw engines in as well and voting on them a second time was an earlier      ---
    //--- version of this function - removed after code-review flagged it as double/triple-counting    ---
    //--- correlated evidence and overstating the reported vote confidence. ---
-   ENUM_AX_COMPOSITE_DIRECTION Evaluate(const CRegimeEngine &execRegime,const CRegimeEngine &htfRegime,
+   ENUM_AX_COMPOSITE_DIRECTION Evaluate(const CRegimeEngine &execRegime,const CRegimeEngine &htfRegime,const CStructureEngine &structure,
                                          const COrderFlowEngine &oflow,const CAntiChopEngine &antiChop,
                                          const SAxScore &score,const double vwapValue,const string vwapTrend,
                                          const string vpMacdState,const string newsState,
@@ -119,6 +105,14 @@ public:
          weightUsed += 0.6; usableInputs++;
         }
 
+      //--- Closed-bar market structure is an independent directional input. Undefined structure
+      //--- is excluded rather than treated as neutral or fabricated confirmation.
+      if(structure.Trend()==AX_STRUCT_TREND_BULLISH || structure.Trend()==AX_STRUCT_TREND_BEARISH)
+        {
+         net += (structure.Trend()==AX_STRUCT_TREND_BULLISH ? 1.0 : -1.0)*0.8;
+         weightUsed += 0.8; usableInputs++;
+        }
+
       //--- liquidity-attack-readiness, momentum persistence and microstructure tick imbalance are   ---
       //--- deliberately NOT counted here as separate votes - CSignalScorer::Evaluate() already blends ---
       //--- exactly these three (m_wLiquidity/m_wMomentum/m_wMicro) into score.action below. Counting  ---
@@ -138,7 +132,7 @@ public:
          weightUsed += 0.5; usableInputs++;
         }
 
-      //--- VP-MACD: no module exists yet (Phase 1 gap report) - a caller passing "DATA_UNAVAILABLE"
+      //--- VP-MACD: the volume-weighted MACD module supplies real states - a caller passing "DATA_UNAVAILABLE"
       //--- contributes nothing here, exactly like any other genuinely-unavailable input ---
       if(vpMacdState=="BULLISH" || vpMacdState=="BEARISH")
         {

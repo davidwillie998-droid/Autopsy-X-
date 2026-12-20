@@ -6,12 +6,116 @@
 #ifndef AX_DEFS_MQH
 #define AX_DEFS_MQH
 
+struct SAxCampaignKey
+  {
+   ulong positionIdentifier;
+   int   recordIndex;
+  };
+
+struct SAxCampaignAggregate
+  {
+   ulong    positionIdentifier;
+   double   net;
+   double   gross;
+   int      finalRecordIndex;
+   int      firstRecordIndex;
+   datetime finalExitTime;
+   string   entryModel;
+   bool     entryModelConsistent;
+   int      provenance;
+   bool     provenanceConsistent;
+  };
+
+bool AxCampaignKeyGreater(const SAxCampaignKey &a,const SAxCampaignKey &b)
+  {
+   if(a.positionIdentifier!=b.positionIdentifier)
+      return(a.positionIdentifier>b.positionIdentifier);
+   return(a.recordIndex>b.recordIndex);
+  }
+
+void AxCampaignKeySiftDown(SAxCampaignKey &items[],const int root,const int count)
+  {
+   int parent=root;
+   while(true)
+     {
+      int child=parent*2+1;
+      if(child>=count) break;
+      if(child+1<count && AxCampaignKeyGreater(items[child+1],items[child]))
+         child++;
+      if(!AxCampaignKeyGreater(items[child],items[parent])) break;
+      SAxCampaignKey temp=items[parent];
+      items[parent]=items[child];
+      items[child]=temp;
+      parent=child;
+     }
+  }
+
+void AxSortCampaignKeys(SAxCampaignKey &items[],const int count)
+  {
+   for(int start=count/2-1;start>=0;start--)
+      AxCampaignKeySiftDown(items,start,count);
+   for(int end=count-1;end>0;end--)
+     {
+      SAxCampaignKey temp=items[0];
+      items[0]=items[end];
+      items[end]=temp;
+      AxCampaignKeySiftDown(items,0,end);
+     }
+  }
+
+bool AxCampaignAggregateGreater(const SAxCampaignAggregate &a,const SAxCampaignAggregate &b)
+  {
+   if(a.finalExitTime!=b.finalExitTime)
+      return(a.finalExitTime>b.finalExitTime);
+   return(a.firstRecordIndex>b.firstRecordIndex);
+  }
+
+void AxCampaignAggregateSiftDown(SAxCampaignAggregate &items[],const int root,const int count)
+  {
+   int parent=root;
+   while(true)
+     {
+      int child=parent*2+1;
+      if(child>=count) break;
+      if(child+1<count && AxCampaignAggregateGreater(items[child+1],items[child]))
+         child++;
+      if(!AxCampaignAggregateGreater(items[child],items[parent])) break;
+      SAxCampaignAggregate temp=items[parent];
+      items[parent]=items[child];
+      items[child]=temp;
+      parent=child;
+     }
+  }
+
+void AxSortCampaignAggregates(SAxCampaignAggregate &items[],const int count)
+  {
+   for(int start=count/2-1;start>=0;start--)
+      AxCampaignAggregateSiftDown(items,start,count);
+   for(int end=count-1;end>0;end--)
+     {
+      SAxCampaignAggregate temp=items[0];
+      items[0]=items[end];
+      items[end]=temp;
+      AxCampaignAggregateSiftDown(items,0,end);
+     }
+  }
+
+
+
 //--- Risk / aggression mode ------------------------------------------------
 enum ENUM_AX_MODE
   {
-   AX_MODE_NORMAL = 0,      // 0.5% risk per trade
-   AX_MODE_AGGRESSIVE = 1,  // 1.0% risk per trade
-   AX_MODE_EXTREME = 2      // up to 2.0% risk per trade (configurable)
+   AX_MODE_NORMAL = 0,      // Uses the configured Normal stop-risk percentage
+   AX_MODE_AGGRESSIVE = 1,  // Uses the configured Aggressive stop-risk percentage
+   AX_MODE_EXTREME = 2      // Uses the independently configurable Extreme stop-risk percentage
+  };
+
+//--- Margin utilisation is an independent account-exposure profile. ---
+enum ENUM_AX_MARGIN_PROFILE
+  {
+   AX_MARGIN_LOW = 0,       // 5% of equity allocated to used margin; independent of stop-risk
+   AX_MARGIN_MEDIUM = 1,    // 50% of equity allocated to used margin; independent of stop-risk
+   AX_MARGIN_MAXIMUM = 2    // 100% ceiling, still subject to broker stop-out protections and independent stop-risk limits
   };
 
 //--- Trade direction ---------------------------------------------------------
@@ -47,26 +151,29 @@ enum ENUM_AX_ENGINE_STATE
    AX_ENGINE_KILLED
   };
 
-//--- Exit reasons ---------------------------------------------------------
+//--- Exit reasons. Historical codes remain stable for journal decoding; the live strategy emits
+//--- campaign-thesis loss or macro-confirmed structure reversal, plus external broker/operator events.
 enum ENUM_AX_EXIT_REASON
   {
    AX_EXIT_NONE = 0,
-   AX_EXIT_TP,
-   AX_EXIT_SL,
-   AX_EXIT_MOMENTUM_COLLAPSE,
-   AX_EXIT_OPPOSITE_SIGNAL,
-   AX_EXIT_MICROSTRUCTURE_REVERSAL,
-   AX_EXIT_MAX_HOLD_TIME,
-   AX_EXIT_SPREAD_ABNORMAL,
-   AX_EXIT_EXECUTION_QUALITY,
+   AX_EXIT_TP,                    // historical broker/legacy reason; no EA fixed target is placed
+   AX_EXIT_SL,                    // broker protective stop or external stop-out
+   AX_EXIT_MOMENTUM_COLLAPSE,     // legacy journal reason
+   AX_EXIT_OPPOSITE_SIGNAL,       // legacy journal reason
+   AX_EXIT_MICROSTRUCTURE_REVERSAL, // legacy journal reason
+   AX_EXIT_MAX_HOLD_TIME,         // legacy journal reason; no holding timer is active
+   AX_EXIT_SPREAD_ABNORMAL,       // legacy journal reason; spread is not an exit trigger
+   AX_EXIT_EXECUTION_QUALITY,     // legacy journal reason
    AX_EXIT_RISK_SHUTDOWN,
-   AX_EXIT_FLIP,
+   AX_EXIT_FLIP,                  // legacy journal reason; no automatic flip liquidation
    AX_EXIT_MANUAL_KILL,
-   AX_EXIT_BREAKEVEN_STOP,
-   AX_EXIT_TRAIL_STOP,
-   AX_EXIT_VWAP_TREND_FLIP    // mechanical VWAP exit (Zarattini & Aziz 2023) - a bar closed on the
-                               // wrong side of VWAP from the position's own direction; only armed
-                               // when InpUseVWAPExit is on AND the position agreed with VWAP at entry
+   AX_EXIT_BREAKEVEN_STOP,        // legacy journal reason; no post-entry stop movement
+   AX_EXIT_TRAIL_STOP,            // legacy journal reason; no trailing-stop manager
+   AX_EXIT_VWAP_TREND_FLIP,   // legacy journal reason; no longer emitted by campaign management
+   AX_EXIT_MANUAL_CLOSE,      // operator-initiated full position close
+   AX_EXIT_CHANDELIER_EXIT,   // legacy journal reason; Chandelier is observational only
+   AX_EXIT_MACRO_STRUCTURE_REVERSAL, // macro-confirmed opposing W1/D1/H4 structure
+   AX_EXIT_TREND_QUALIFICATION_LOST  // a valid W1/D1/H4 read no longer supports the held campaign direction
   };
 
 //--- VWAP Trend Engine anchoring mode - see VWAPEngine.mqh ---------------------
@@ -74,23 +181,6 @@ enum ENUM_AX_VWAP_MODE
   {
    AX_VWAP_ROLLING = 0,        // trailing window, no session-boundary assumption
    AX_VWAP_SESSION_ANCHORED    // resets at the most recent of 4 configurable FX session opens
-  };
-
-//--- VWAP mechanical exit mode (FLIPDEMON EXTREME upgrade, spec section 9) - replaces the         ---
-//--- previously-unconditional (whenever armed) VWAP exit with an explicit, configurable trigger.   ---
-enum ENUM_AX_VWAP_EXIT_MODE
-  {
-   AX_VWAP_EXIT_OFF = 0,
-   AX_VWAP_EXIT_IMMEDIATE,                       // any tick where live price crosses to the wrong side
-   AX_VWAP_EXIT_CONFIRMED_CROSS,                  // requires a closed bar on the wrong side (the
-                                                    // original behavior, and still the default -
-                                                    // respects VWAPEngine's own ATR deadband since
-                                                    // ClassifyVWAPTrend already builds that in)
-   AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE    // confirmed cross AND the structure engine agrees
-                                                    // a reversal is underway (BOS/CHoCH/MSS against
-                                                    // the position's direction) - the strictest mode,
-                                                    // avoids exiting on a VWAP cross that structure
-                                                    // itself hasn't corroborated
   };
 
 //--- Dynamic Drawdown state (institutional engine upgrade, spec sections 10-11) - ENGINEERING        ---
@@ -328,29 +418,57 @@ enum ENUM_AX_LIFECYCLE_STATE
   };
 
 //--- One microstructure/momentum tick sample ---------------------------------
+enum ENUM_AX_VOLUME_SOURCE
+  {
+   AX_VOLUME_SOURCE_TICK_COUNT = 0, // one-unit fallback; not traded volume
+   AX_VOLUME_SOURCE_TICK_VOLUME = 1, // broker integer tick/deal volume field
+   AX_VOLUME_SOURCE_REAL = 2 // broker real-volume field
+  };
+
 struct SAxTick
   {
    datetime time;
+   long     timeMsc;      // broker tick timestamp in milliseconds; time remains for legacy consumers
+   ulong    sequence;     // monotonically increasing accepted-tick sequence within this MarketData instance
    double   bid;
    double   ask;
    double   mid;
    double   spreadPts;
    int      dir;          // +1 up, -1 down, 0 flat (vs previous mid)
-   long     volume;        // broker tick volume for this sample (>=1 - most feeds report at least
-                            // a tick-count proxy even without real traded size); used to weight
-                            // order-flow/footprint/volume-profile calculations rather than treating
-                            // every tick as equal
+   long     volume;        // source-weighted sample volume; may be a tick-count proxy
+   int      volumeSource;  // ENUM_AX_VOLUME_SOURCE; provenance is retained for downstream scoring
   };
 
 //--- Independent BUY/SELL score bundle ---------------------------------------
 struct SAxScore
   {
-   double        buyScore;     // 0..100
-   double        sellScore;    // 0..100
-   double        confidence;   // 0..100
+   double        buyScore;             // final 0..100 score after all enabled advisory components
+   double        sellScore;            // final 0..100 score after all enabled advisory components
+   double        confidence;           // heuristic score-separation measure, NOT win probability
    ENUM_AX_DIR   action;
    ENUM_AX_REGIME regime;
    datetime      time;
+   // Deterministic score decomposition captured from the exact evaluation snapshot.
+   double        microBullScore;
+   double        microBearScore;
+   double        liquidityBullScore;
+   double        liquidityBearScore;
+   double        momentumBullScore;
+   double        momentumBearScore;
+   double        regimeMultiplier;
+   double        preBonusBuyScore;
+   double        preBonusSellScore;
+   double        orderFlowBullBonus;
+   double        orderFlowBearBonus;
+   double        vwapPullbackBullBonus;
+   double        vwapPullbackBearBonus;
+   double        overnightBiasBullBonus;
+   double        overnightBiasBearBonus;
+   double        twinContinuationBullBonus;
+   double        twinContinuationBearBonus;
+   double        scoreGap;
+   double        minimumScoreToAct;
+   double        minimumGapToAct;
   };
 
 //--- Pending directional-accuracy snapshot (section 18) ----------------------
@@ -387,6 +505,7 @@ struct SAxTradeRecord
    double              confidence;
    ENUM_AX_REGIME      regime;
    string              entryReason;
+   string              entryModel;
    ENUM_AX_EXIT_REASON exitReason;
    double              mfe;              // max favorable excursion, in account currency
    double              mae;              // max adverse excursion, in account currency
@@ -411,9 +530,8 @@ struct SAxTradeRecord
    //--- AFE/impact-cost capping (Patnaik & Thomas 2004) - 0 when depth was unavailable to measure it ---
    double                impactCostPct;
 
-   //--- R-multiple: netProfit expressed as a multiple of the ORIGINAL risk (entryPrice to          ---
-   //--- originalSlPrice, in currency) - the unit Monte Carlo/Kelly both operate on. 0 for a record  ---
-   //--- where original risk couldn't be computed (never fabricated as a made-up ratio). ---
+   //--- R-multiple: netProfit expressed as a multiple of ORIGINAL risk. EMPTY_VALUE means the      ---
+   //--- original risk denominator could not be computed. A real breakeven trade is R=0. ---
    double                rMultiple;
 
    //--- engine states AT ENTRY TIME, journaled as their own columns (not just folded into the free- ---
@@ -431,6 +549,16 @@ struct SAxTradeRecord
    //--- never guessed. This is what lets adaptive learning (spec section 29) separate historical/    ---
    //--- forward-demo/live data instead of silently mixing them. ---
    ENUM_AX_DATASET_PROVENANCE provenance;
+   double              vwapPullbackBullBonus;
+   double              vwapPullbackBearBonus;
+   double              overnightBiasBullBonus;
+   double              overnightBiasBearBonus;
+   double              twinContinuationBullBonus;
+   double              twinContinuationBearBonus;
+   // Durable provenance keys for account-wide, cross-symbol journal consolidation.
+   ulong               accountLogin;
+   ulong               magicNumber;
+   string              accountServer;
   };
 
 //--- Formal Trade Thesis (FLIPDEMON EXTREME upgrade, spec section 3) - the frozen, auditable
@@ -558,6 +686,9 @@ string AxExitReasonToString(const ENUM_AX_EXIT_REASON r)
       case AX_EXIT_BREAKEVEN_STOP:          return("BREAKEVEN_STOP");
       case AX_EXIT_TRAIL_STOP:              return("TRAIL_STOP");
       case AX_EXIT_VWAP_TREND_FLIP:         return("VWAP_TREND_FLIP");
+      case AX_EXIT_MANUAL_CLOSE:             return("MANUAL_CLOSE");
+      case AX_EXIT_MACRO_STRUCTURE_REVERSAL: return("MACRO_STRUCTURE_REVERSAL");
+      case AX_EXIT_TREND_QUALIFICATION_LOST:  return("TREND_QUALIFICATION_LOST");
      }
    return("NONE");
   }
@@ -721,18 +852,6 @@ ENUM_AX_DATASET_PROVENANCE AxDetectProvenance(void)
    return(AX_PROVENANCE_UNKNOWN);
   }
 
-string AxVwapExitModeToString(const ENUM_AX_VWAP_EXIT_MODE m)
-  {
-   switch(m)
-     {
-      case AX_VWAP_EXIT_OFF:                          return("OFF");
-      case AX_VWAP_EXIT_IMMEDIATE:                     return("IMMEDIATE");
-      case AX_VWAP_EXIT_CONFIRMED_CROSS:                return("CONFIRMED_CROSS");
-      case AX_VWAP_EXIT_CONFIRMED_CROSS_PLUS_STRUCTURE: return("CONFIRMED_CROSS_PLUS_STRUCTURE");
-     }
-   return("UNKNOWN");
-  }
-
 string AxDrawdownStateToString(const ENUM_AX_DRAWDOWN_STATE s)
   {
    switch(s)
@@ -831,18 +950,33 @@ struct SAxPositionState
    double         lots;
    double         initialSlPrice;
    double         initialTpPrice;
-   double         originalSlPrice;      // initialSlPrice as placed at entry - NEVER mutated by
-                                         // break-even/trailing, so R-multiple triggers (partial
-                                         // take-profit) always measure against the true original risk
-   bool           breakEvenDone;
+   double         originalSlPrice;      // immutable entry-time protective stop used for original-risk measurement
    double         bestFavorablePrice;   // best price reached in favor of the position
    double         mfeCurrency;
    double         maeCurrency;
    double         entryBuyScore;
    double         entrySellScore;
    double         entryConfidence;
+   double              vwapPullbackBullBonus;
+   double              vwapPullbackBearBonus;
+   double              overnightBiasBullBonus;
+   double              overnightBiasBearBonus;
+   double              twinContinuationBullBonus;
+   double              twinContinuationBearBonus;
    ENUM_AX_REGIME entryRegime;
    string         entryReason;
+   // Frozen engine evidence captured immediately after a broker-confirmed fill.
+   string         setupId;
+   string         campaignId; // shared parent identity, distinct from each leg setupId
+   string         entryModel;
+   ulong          entryDealId;
+   string         vwapStateAtEntry;
+   string         vpMacdStateAtEntry;
+   string         orderFlowStateAtEntry;
+   string         structureStateAtEntry;
+   string         liquidityStateAtEntry;
+   string         newsStateAtEntry;
+   string         sessionAtEntry;
    double         entrySpreadPts;
    double         entrySlippagePts;
    int            flipSeq;
@@ -866,10 +1000,9 @@ struct SAxPositionState
 
    double                impactCostPct;
 
-   //--- true only if InpUseVWAPExit was on AND this position's own direction agreed with the VWAP  ---
-   //--- trend classification at the moment of entry - arms CExitEngine's mechanical VWAP exit for   ---
-   //--- this specific position. A position whose thesis was never about VWAP doesn't get a VWAP-    ---
-   //--- based exit forced onto it after the fact. ---
+   //--- True only when the entry direction agreed with VWAP and the optional
+   //--- VWAP alignment sizing bonus was enabled at entry. This is scoring
+   //--- metadata only; it never arms an exit or changes stop management.
    bool                  vwapAlignedAtEntry;
   };
 

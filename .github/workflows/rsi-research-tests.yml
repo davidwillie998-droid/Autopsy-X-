@@ -32,3 +32,9 @@ jobs:
         run: python -m pip install --disable-pip-version-check pytest numpy pandas
       - name: Run RSI rotation unit tests
         run: python -m pytest tests/research/test_rsi_rotation_baseline.py -q
+      - name: Run conditional overnight drift tests
+        run: python -m pytest tests/research/test_conditional_overnight.py -q
+      - name: Run broker tick overnight feature tests
+        run: python -m pytest tests/research/test_broker_overnight_features.py -q
+      - name: Run scheduled event calendar tests
+        run: python -m pytest tests/research/test_scheduled_event_calendar.py -q

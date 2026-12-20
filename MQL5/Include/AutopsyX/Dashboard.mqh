@@ -23,7 +23,6 @@ struct SAxDashboardExtras
    double         flipAccuracy;
    double         grossProfitFactor;
    double         adaptiveMultiplier;
-   bool           partialTaken;
    bool           htfConfluenceEnabled;
    bool           isLiveAccount;
    double         avgSlippagePts;
@@ -39,6 +38,11 @@ struct SAxDashboardExtras
    bool           orderFlowEnabled;
    double         sessionCvd;
    double         orderFlowImbalance;    // -1..+1
+   double         orderFlowPersistence;  // 0..100 aligned directional subwindows
+   double         orderFlowAbsorptionStrength; // 0..100 pressure without directional price progress
+   double         orderFlowDirectionalCoverage; // percentage of ticks with inferred direction
+   string         orderFlowEvidenceLabel; // explicit volume provenance and quote-direction caveat
+   bool           parentOrderPersistenceProxy; // behavioural proxy, never verified parent-order identity
    bool           bullAbsorption;
    bool           bearAbsorption;
    bool           volProfileValid;
@@ -67,19 +71,11 @@ struct SAxDashboardExtras
    bool           impactCostEnabled;
    double         impactCostPct;          // last measured, for the originally-intended size
 
-   //--- VWAP Trend Engine ---
-   string         vwapTrend;              // "BULLISH"/"BEARISH"/"NEUTRAL"
-   double         vwapValue;              // -1 when unavailable
-   bool           vwapExitEnabled;        // the raw InpUseVWAPExit toggle - whether the feature is ON
-                                            // at all, NOT whether it will fire for the CURRENT position
-   bool           vwapExitArmedForPosition; // true only when the OPEN position's own
-                                              // g_posState.vwapAlignedAtEntry is true - CExitEngine
-                                              // gates its entire VWAP exit branch on this per-position
-                                              // flag (ExitEngine.mqh), not on the raw toggle above, so
-                                              // this is what the dashboard's "[EXIT ARMED]" tag must
-                                              // reflect (code-review finding: it previously read the
-                                              // toggle alone and could claim ARMED for a position VWAP
-                                              // was NEUTRAL/disagreeing for at entry, which never fires).
+   //--- VWAP trend and entry-alignment sizing metadata ---
+   string         vwapTrend;
+   double         vwapValue;
+   bool           vwapAlignmentBonusEnabled;
+   bool           vwapAlignmentBonusForPosition;
 
    //--- FLIPDEMON EXTREME upgrade: execution mode + emergency controls (spec sections 37/38) - ---
    //--- these ARE live-wired (CEmergencyControls is instantiated and checked every entry attempt) ---
@@ -96,12 +92,9 @@ struct SAxDashboardExtras
    bool           weeklyLockout;
    double         marginUsagePercent;
 
-   //--- structure/composite-direction/eligibility/lifecycle engines built this rewrite but NOT yet  ---
-   //--- integrated into the live tick loop (Phases 2-6) - shown honestly as pending rather than      ---
-   //--- fabricating a placeholder reading for each. See the Phase 10 engineering report for the full ---
-   //--- list of what still needs main-EA wiring. ---
-   bool           extendedEnginesIntegrated; // flips true once composite direction/structure/
-                                               // eligibility/lifecycle are actually wired into OnTick
+   //--- The shared structure/composite-direction/eligibility/setup-lifecycle path is wired into
+   //--- AxProcessTick/AxAttemptEntry. This flag reports source integration only; it is not MetaEditor or MT5 runtime proof.
+   bool           extendedEnginesIntegrated;
   };
 
 class CDashboard
@@ -310,14 +303,12 @@ public:
                 "EXTENDED ENGINES: integrated" : "EXTENDED ENGINES: built, pending integration (see report)",
                 extras.extendedEnginesIntegrated?clrLime:clrGold); y+=m_lineH+4;
 
-      //--- next-generation metrics: HTF confluence, adaptive tuning, directional accuracy, scale-out ---
+      //--- next-generation metrics: HTF confluence, adaptive tuning and directional accuracy ---
       string htfStr = extras.htfConfluenceEnabled ? (AxRegimeToString(extras.htfRegime)+StringFormat(" (slope %s)",extras.htfSlope>=0?"UP":"DOWN")) : "OFF";
       MakeLabel("HTF",x,y,"HTF BIAS: "+htfStr,clrAqua); y+=m_lineH;
       MakeLabel("ACC",x,y,StringFormat("ACCURACY 5S/30S: %.0f%% / %.0f%%",extras.accuracy5s,extras.accuracy30s),clrWhite); y+=m_lineH;
       MakeLabel("FLIPACC",x,y,StringFormat("FLIP ACCURACY: %.0f%%",extras.flipAccuracy),clrWhite); y+=m_lineH;
       MakeLabel("ADAPT",x,y,StringFormat("ADAPTIVE CONF x%.2f",extras.adaptiveMultiplier),clrWhite); y+=m_lineH;
-      string partialStr = extras.partialTaken ? "TAKEN" : (positionDir!=AX_DIR_NONE ? "PENDING" : "-");
-      MakeLabel("PARTIAL",x,y,"PARTIAL TP: "+partialStr,extras.partialTaken?clrLime:clrSilver); y+=m_lineH+4;
 
       //--- live execution quality: what the account is actually experiencing, not a demo feed's ---
       color execClr = (extras.consecutivePoorFills>0)?clrTomato:clrWhite;
@@ -342,7 +333,13 @@ public:
 
          string absorbStr = extras.bullAbsorption?"BULLISH":(extras.bearAbsorption?"BEARISH":"-");
          color absorbClr  = extras.bullAbsorption?clrLime:(extras.bearAbsorption?clrTomato:clrSilver);
-         MakeLabel("ABSORB",x,y,"ABSORPTION: "+absorbStr,absorbClr); y+=m_lineH;
+         MakeLabel("ABSORB",x,y,StringFormat("ABSORPTION: %s (%.0f%%)",absorbStr,extras.orderFlowAbsorptionStrength),absorbClr); y+=m_lineH;
+
+         string persistenceLabel=extras.parentOrderPersistenceProxy?"PERSISTENT FLOW PROXY":"NO PERSISTENT FLOW";
+         color persistenceClr=extras.orderFlowPersistence>=80.0?clrGold:clrSilver;
+         MakeLabel("FLOW PERSIST",x,y,StringFormat("FLOW PERSIST: %.0f%% | DIR COVER: %.0f%% | %s",
+                   extras.orderFlowPersistence,extras.orderFlowDirectionalCoverage,persistenceLabel),persistenceClr); y+=m_lineH;
+         MakeLabel("FLOW SOURCE",x,y,"FLOW SOURCE: "+extras.orderFlowEvidenceLabel,clrSilver); y+=m_lineH;
 
          string vpStr = !extras.volProfileValid ? "N/A" :
                         (extras.volProfilePosition>0 ? "ABOVE VALUE AREA" :
@@ -403,9 +400,9 @@ public:
       //--- never goes stale (same reasoning as the AFE/SNIPER sections above) ---
       string vwapStr = (extras.vwapValue<=0) ? "N/A" :
                         StringFormat("%s @ %s",extras.vwapTrend,DoubleToString(extras.vwapValue,_Digits));
-      //--- the per-position armed flag, not the raw feature toggle - see struct field comment above ---
-      if(extras.vwapExitArmedForPosition) vwapStr += " [EXIT ARMED]";
-      else if(extras.vwapExitEnabled)     vwapStr += " [EXIT: not armed this trade]";
+      // VWAP is an entry-alignment sizing input only, never an exit trigger.
+      if(extras.vwapAlignmentBonusForPosition) vwapStr += " [ENTRY ALIGNMENT]";
+      else if(extras.vwapAlignmentBonusEnabled) vwapStr += " [BONUS ENABLED]";
       color vwapClr = (extras.vwapTrend=="BULLISH") ? clrLime :
                        (extras.vwapTrend=="BEARISH") ? clrTomato : clrSilver;
       MakeLabel("VWAP",x,y,"VWAP: "+vwapStr,vwapClr); y+=m_lineH+4;

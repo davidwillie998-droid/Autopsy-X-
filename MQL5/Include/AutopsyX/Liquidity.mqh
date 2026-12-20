@@ -29,6 +29,17 @@
 #define AX_LIQ_EQ_TOL_PTS    3.0
 #define AX_LIQ_MAX_LEVELS    12
 
+// Classification is deliberately descriptive only. It never authorizes an order.
+enum ENUM_AX_LIQUIDITY_EVENT_CLASS
+  {
+   AX_LIQ_EVENT_NONE = 0,
+   AX_LIQ_EVENT_UNCONFIRMED,
+   AX_LIQ_EVENT_REVERSAL_BULLISH,
+   AX_LIQ_EVENT_REVERSAL_BEARISH,
+   AX_LIQ_EVENT_CONTINUATION_BULLISH,
+   AX_LIQ_EVENT_CONTINUATION_BEARISH
+  };
+
 struct SAxLevel
   {
    double price;
@@ -64,6 +75,20 @@ private:
    bool              m_bearRejectionConfirmed;
 
    int               m_sweepExpirySeconds;
+   double            m_previousBid;
+   double            m_previousAsk;
+   bool              m_hasPreviousQuote;
+   ENUM_AX_LIQUIDITY_EVENT_CLASS m_eventClass;
+   datetime          m_lastClassifiedBarTime;
+   double            m_eventLevel;
+   bool              m_bullClassificationPending;
+   double            m_bullClassificationLevel;
+   datetime          m_bullClassificationTime;
+   bool              m_bullClassificationRejected;
+   bool              m_bearClassificationPending;
+   double            m_bearClassificationLevel;
+   datetime          m_bearClassificationTime;
+   bool              m_bearClassificationRejected;
 
 public:
                      CLiquidityEngine(void)
@@ -73,6 +98,16 @@ public:
       m_bullSweepActive=false; m_bearSweepActive=false;
       m_bullRejectionConfirmed=false; m_bearRejectionConfirmed=false;
       m_sweepExpirySeconds=120;
+      m_previousBid=0.0;
+      m_previousAsk=0.0;
+      m_hasPreviousQuote=false;
+      m_eventClass=AX_LIQ_EVENT_NONE;
+      m_lastClassifiedBarTime=0;
+      m_eventLevel=0.0;
+      m_bullClassificationPending=false; m_bullClassificationLevel=0.0;
+      m_bullClassificationTime=0; m_bullClassificationRejected=false;
+      m_bearClassificationPending=false; m_bearClassificationLevel=0.0;
+      m_bearClassificationTime=0; m_bearClassificationRejected=false;
      }
 
    bool              Init(const string symbol,ENUM_TIMEFRAMES tf=PERIOD_M1)
@@ -81,6 +116,25 @@ public:
       m_tf = tf;
       return(true);
      }
+
+#ifdef AX_TEST_HARNESS
+   // Deterministic fixture injection is compiled only by dedicated test scripts.
+   // Production EA builds expose no method for mutating live liquidity levels.
+   void              SetTestEqualLevels(const double highPrice,const double lowPrice)
+     {
+      m_levelCount=0;
+      if(highPrice>0.0 && lowPrice>0.0 && highPrice>lowPrice)
+        {
+         m_levels[0].price=highPrice;
+         m_levels[0].touches=2;
+         m_levels[0].isHigh=true;
+         m_levels[1].price=lowPrice;
+         m_levels[1].touches=2;
+         m_levels[1].isHigh=false;
+         m_levelCount=2;
+        }
+     }
+#endif
 
    //--- call periodically (e.g. once per new bar) - rebuilds structural levels ---
    void              RefreshLevels(void)
@@ -195,14 +249,33 @@ public:
       if(m_bullSweepActive)  s += m_bullRejectionConfirmed ? "BULL_SWEEP_REJECTED " : "BULL_SWEEP_PENDING ";
       if(m_bearSweepActive)  s += m_bearRejectionConfirmed ? "BEAR_SWEEP_REJECTED " : "BEAR_SWEEP_PENDING ";
       if(StringLen(s)==0) s="NO_ACTIVE_SWEEP ";
-      s += StringFormat("levels=%d pdh=%.5f pdl=%.5f",m_levelCount,m_pdh,m_pdl);
+      string eventName="NONE";
+      switch(m_eventClass)
+        {
+         case AX_LIQ_EVENT_UNCONFIRMED:           eventName="UNCONFIRMED"; break;
+         case AX_LIQ_EVENT_REVERSAL_BULLISH:      eventName="REVERSAL_BULLISH"; break;
+         case AX_LIQ_EVENT_REVERSAL_BEARISH:      eventName="REVERSAL_BEARISH"; break;
+         case AX_LIQ_EVENT_CONTINUATION_BULLISH:  eventName="CONTINUATION_BULLISH"; break;
+         case AX_LIQ_EVENT_CONTINUATION_BEARISH:  eventName="CONTINUATION_BEARISH"; break;
+         default:                                  eventName="NONE"; break;
+        }
+      string eventBar=(m_lastClassifiedBarTime>0 ?
+                        TimeToString(m_lastClassifiedBarTime,TIME_DATE|TIME_MINUTES) : "UNAVAILABLE");
+      s += StringFormat("levels=%d pdh=%.5f pdl=%.5f event=%s level=%.5f event_bar=%s",
+                        m_levelCount,m_pdh,m_pdl,eventName,m_eventLevel,eventBar);
       return(s);
      }
 
    //--- call every tick: evaluate sweep/rejection/displacement against current price ---
    void              UpdateTick(const double bid,const double ask,const double displacementPts,const double point)
      {
+      if(!MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         bid<=0.0 || ask<=0.0 || ask<bid)
+         return;
       double mid = (bid+ask)/2.0;
+      bool havePriorQuote=m_hasPreviousQuote;
+      double previousBid=m_previousBid;
+      double previousAsk=m_previousAsk;
       datetime now = TimeCurrent();
 
       //--- expire stale sweep states ---
@@ -213,16 +286,23 @@ public:
       double nearestLow = NearestLevel(false,mid);
       if(nearestLow>0)
         {
-         if(!m_bullSweepActive && bid<nearestLow)
+         // Require an observed crossing from above, not merely a quote already below.
+         if(!m_bullSweepActive && havePriorQuote &&
+            previousBid>=nearestLow && bid<nearestLow)
            {
             m_bullSweepActive = true;
             m_bullSweepLevel  = nearestLow;
             m_bullSweepTime   = now;
             m_bullRejectionConfirmed=false;
+            m_bullClassificationPending=true;
+            m_bullClassificationLevel=nearestLow;
+            m_bullClassificationTime=now;
+            m_bullClassificationRejected=false;
            }
          else if(m_bullSweepActive && mid>m_bullSweepLevel)
            {
             m_bullRejectionConfirmed = true; // price recovered back above the swept low
+            if(m_bullClassificationPending) m_bullClassificationRejected=true;
            }
         }
 
@@ -230,19 +310,97 @@ public:
       double nearestHigh = NearestLevel(true,mid);
       if(nearestHigh>0)
         {
-         if(!m_bearSweepActive && ask>nearestHigh)
+         // Require an observed crossing from below, not merely a quote already above.
+         if(!m_bearSweepActive && havePriorQuote &&
+            previousAsk<=nearestHigh && ask>nearestHigh)
            {
             m_bearSweepActive = true;
             m_bearSweepLevel  = nearestHigh;
             m_bearSweepTime   = now;
             m_bearRejectionConfirmed=false;
+            m_bearClassificationPending=true;
+            m_bearClassificationLevel=nearestHigh;
+            m_bearClassificationTime=now;
+            m_bearClassificationRejected=false;
            }
          else if(m_bearSweepActive && mid<m_bearSweepLevel)
            {
             m_bearRejectionConfirmed = true;
+            if(m_bearClassificationPending) m_bearClassificationRejected=true;
            }
         }
+      // Store only a validated quote pair for the next crossing comparison.
+      m_previousBid=bid;
+      m_previousAsk=ask;
+      m_hasPreviousQuote=true;
      }
+
+   //--- classify a sweep only once per completed bar. Reversal requires a reclaimed level,
+   //--- directional displacement and opposing CHoCH/MSS. Continuation requires a close through
+   //--- the swept level, directional displacement and BOS. Everything else stays unconfirmed.
+   //--- This is telemetry, not an entry trigger or score override.
+   void              ClassifyClosedBar(const double close,const double displacementPts,
+                                       const bool isDisplacement,
+                                       const ENUM_AX_STRUCTURE_EVENT structureEvent,
+                                       const datetime closedBarTime)
+     {
+      if(closedBarTime<=0 || close<=0.0 || closedBarTime<=m_lastClassifiedBarTime) return;
+      m_lastClassifiedBarTime=closedBarTime;
+      m_eventClass=AX_LIQ_EVENT_NONE;
+      m_eventLevel=0.0;
+
+      // Preserve a separate classification snapshot. The legacy 120-second attack-ready
+      // state remains unchanged, while M15/H1 classification must survive a full candle.
+      int tfSeconds=PeriodSeconds(m_tf);
+      if(tfSeconds<=0) tfSeconds=60;
+      int classificationExpirySeconds=MathMax(120,tfSeconds*2);
+      datetime now=TimeCurrent();
+      if(m_bullClassificationPending && (now-m_bullClassificationTime)>classificationExpirySeconds)
+         m_bullClassificationPending=false;
+      if(m_bearClassificationPending && (now-m_bearClassificationTime)>classificationExpirySeconds)
+         m_bearClassificationPending=false;
+
+      if(m_bullClassificationPending && m_bearClassificationPending)
+        {
+         m_eventClass=AX_LIQ_EVENT_UNCONFIRMED;
+         m_bullClassificationPending=false;
+         m_bearClassificationPending=false;
+         return; // opposing sweeps in one window are ambiguous, never force a directional label
+        }
+
+      if(m_bullClassificationPending)
+        {
+         m_eventClass=AX_LIQ_EVENT_UNCONFIRMED;
+         m_eventLevel=m_bullClassificationLevel;
+         if(close<m_bullClassificationLevel && displacementPts<0.0 && isDisplacement &&
+            structureEvent==AX_STRUCT_BOS_BEARISH)
+            m_eventClass=AX_LIQ_EVENT_CONTINUATION_BEARISH;
+         else if(close>m_bullClassificationLevel && displacementPts>0.0 && isDisplacement &&
+                 m_bullClassificationRejected &&
+                 (structureEvent==AX_STRUCT_CHOCH_BULLISH || structureEvent==AX_STRUCT_MSS_BULLISH))
+            m_eventClass=AX_LIQ_EVENT_REVERSAL_BULLISH;
+         m_bullClassificationPending=false;
+         return;
+        }
+
+      if(m_bearClassificationPending)
+        {
+         m_eventClass=AX_LIQ_EVENT_UNCONFIRMED;
+         m_eventLevel=m_bearClassificationLevel;
+         if(close>m_bearClassificationLevel && displacementPts>0.0 && isDisplacement &&
+            structureEvent==AX_STRUCT_BOS_BULLISH)
+            m_eventClass=AX_LIQ_EVENT_CONTINUATION_BULLISH;
+         else if(close<m_bearClassificationLevel && displacementPts<0.0 && isDisplacement &&
+                 m_bearClassificationRejected &&
+                 (structureEvent==AX_STRUCT_CHOCH_BEARISH || structureEvent==AX_STRUCT_MSS_BEARISH))
+            m_eventClass=AX_LIQ_EVENT_REVERSAL_BEARISH;
+         m_bearClassificationPending=false;
+         return;
+        }
+     }
+
+   ENUM_AX_LIQUIDITY_EVENT_CLASS EventClass(void) const { return(m_eventClass); }
+   double EventLevel(void) const { return(m_eventLevel); }
 
    //--- bullish attack ready = sweep + rejection + displacement in the trade direction ---
    bool              BullishAttackReady(const double displacementPts) const

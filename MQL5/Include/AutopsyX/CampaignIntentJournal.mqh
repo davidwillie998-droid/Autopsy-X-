@@ -7,7 +7,7 @@
 #ifndef AX_CAMPAIGNINTENTJOURNAL_MQH
 #define AX_CAMPAIGNINTENTJOURNAL_MQH
 
-#define AX_CAMPAIGN_INTENT_SCHEMA 1
+#define AX_CAMPAIGN_INTENT_SCHEMA 5
 
 struct SAxCampaignIntent
   {
@@ -21,7 +21,19 @@ struct SAxCampaignIntent
    double   riskBudgetMoney;
    datetime createdAt;
    ulong    orderTicket;
+   string   reservationId;
+   uint     requestId;
+   uint     requestRetcode;
+   ulong    requestOrderTicket;
    string   status; // PREPARED, BOUND, REJECTED
+   string   intentKind; // FRESH_ENTRY or PYRAMID_ADD
+   string   parentCampaignId;
+   ulong    parentPositionIdentifier;
+   double   benchmarkBid;
+   double   benchmarkAsk;
+   double   benchmarkPoint;
+   long     benchmarkTimeMsc;
+   double   benchmarkExecutablePrice;
   };
 
 class CCampaignIntentJournal
@@ -54,10 +66,10 @@ private:
              StringFind(value,"\r")<0 && StringFind(value,"\n")<0);
      }
 
-   string Header(void) const
+   string Header(const int schema) const
      {
       return(StringFormat("AXCI|%d|%I64d|%I64u|%u|%s",
-                          AX_CAMPAIGN_INTENT_SCHEMA,m_login,m_magic,m_serverHash,m_symbol));
+                          schema,m_login,m_magic,m_serverHash,m_symbol));
      }
 
    int Find(const string intentId) const
@@ -72,6 +84,22 @@ private:
       return("AXI"+StringFormat("%u",HashText(intentId)));
      }
 
+   bool CommentContainsToken(const string comment,const string token) const
+     {
+      int offset=StringFind(comment,token);
+      if(offset<0) return(false);
+      // A duplicated token inside one broker comment is ambiguous, even if the
+      // surrounding order metadata happens to match.
+      if(StringFind(comment,token,offset+StringLen(token))>=0)
+         return(false);
+      bool leftBoundary=(offset==0 ||
+                         StringGetCharacter(comment,offset-1)=='|');
+      int tokenEnd=offset+StringLen(token);
+      bool rightBoundary=(tokenEnd>=StringLen(comment) ||
+                          StringGetCharacter(comment,tokenEnd)=='|');
+      return(leftBoundary && rightBoundary);
+     }
+
    int CountTokenOwners(const string token) const
      {
       int count=0;
@@ -82,25 +110,40 @@ private:
 
    string Serialize(const SAxCampaignIntent &item,const string eventType,const long sequence) const
      {
-      string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s",
+       string payload=StringFormat("AXCI|%d|%I64d|%I64d|%I64d|%u|%s|%s|%s|%s|%s|%s|%s|%s|%s|%I64d|%I64u|%s|%u|%u|%I64u|%s|%s|%s|%I64u|%s|%s|%s|%I64d|%s",
          AX_CAMPAIGN_INTENT_SCHEMA,sequence,m_login,m_magic,m_serverHash,eventType,
          item.intentId,item.campaignId,item.signalKey,item.symbol,item.direction,
          DoubleToString(item.requestedVolume,12),DoubleToString(item.intendedStop,12),
-         DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,item.status);
+         DoubleToString(item.riskBudgetMoney,8),(long)item.createdAt,item.orderTicket,
+         item.reservationId,(eventType=="PREPARE"?0:item.requestId),
+         (eventType=="PREPARE"?0:item.requestRetcode),
+         (eventType=="PREPARE"?0:item.requestOrderTicket),item.status,item.intentKind,
+         item.parentCampaignId,item.parentPositionIdentifier,
+         DoubleToString(item.benchmarkBid,12),DoubleToString(item.benchmarkAsk,12),
+         DoubleToString(item.benchmarkPoint,12),item.benchmarkTimeMsc,
+         DoubleToString(item.benchmarkExecutablePrice,12));
       return(payload+"|"+IntegerToString((long)HashText(payload)));
      }
 
    bool Parse(const string line,long &sequence,string &eventType,SAxCampaignIntent &item) const
      {
       string f[];
-      if(StringSplit(line,'|',f)!=19) return(false);
-      if(f[0]!="AXCI" || StringToInteger(f[1])!=AX_CAMPAIGN_INTENT_SCHEMA) return(false);
+      int fieldCount=StringSplit(line,'|',f);
+      if(fieldCount!=19 && fieldCount!=20 && fieldCount!=21 && fieldCount!=23 && fieldCount!=26 && fieldCount!=31) return(false);
+      int recordSchema=(int)StringToInteger(f[1]);
+      if(f[0]!="AXCI" || recordSchema<1 || recordSchema>AX_CAMPAIGN_INTENT_SCHEMA) return(false);
+      if((recordSchema==1 && fieldCount!=19 && fieldCount!=20) ||
+         (recordSchema==2 && fieldCount!=21) ||
+         (recordSchema==3 && fieldCount!=23) ||
+         (recordSchema==4 && fieldCount!=26) ||
+         (recordSchema==5 && fieldCount!=31)) return(false);
       if(StringToInteger(f[3])!=m_login || (ulong)StringToInteger(f[4])!=m_magic ||
          (uint)StringToInteger(f[5])!=m_serverHash) return(false);
       int last=StringLen(line)-1,delimiter=-1;
       for(int i=last;i>=0;i--)
          if(StringGetCharacter(line,i)=='|') { delimiter=i; break; }
-      if(delimiter<=0 || (uint)StringToInteger(f[18])!=HashText(StringSubstr(line,0,delimiter)))
+      int checksumIndex=fieldCount-1;
+      if(delimiter<=0 || (uint)StringToInteger(f[checksumIndex])!=HashText(StringSubstr(line,0,delimiter)))
          return(false);
       sequence=StringToInteger(f[2]);
       eventType=f[6];
@@ -114,7 +157,19 @@ private:
       item.riskBudgetMoney=StringToDouble(f[14]);
       item.createdAt=(datetime)StringToInteger(f[15]);
       item.orderTicket=(ulong)StringToInteger(f[16]);
-      item.status=f[17];
+      item.reservationId=(fieldCount>=20)?f[17]:"";
+      item.requestId=(recordSchema>=2)?(uint)StringToInteger(f[18]):0;
+      item.requestRetcode=(recordSchema>=3)?(uint)StringToInteger(f[19]):0;
+      item.requestOrderTicket=(recordSchema>=3)?(ulong)StringToInteger(f[20]):0;
+      item.status=(recordSchema>=3)?f[21]:(recordSchema==2?f[19]:((fieldCount==20)?f[18]:f[17]));
+      item.intentKind=(recordSchema>=4)?f[22]:"LEGACY_UNCLASSIFIED";
+      item.parentCampaignId=(recordSchema>=4)?f[23]:"";
+      item.parentPositionIdentifier=(recordSchema>=4)?(ulong)StringToInteger(f[24]):0;
+      item.benchmarkBid=(recordSchema>=5)?StringToDouble(f[25]):0.0;
+      item.benchmarkAsk=(recordSchema>=5)?StringToDouble(f[26]):0.0;
+      item.benchmarkPoint=(recordSchema>=5)?StringToDouble(f[27]):0.0;
+      item.benchmarkTimeMsc=(recordSchema>=5)?StringToInteger(f[28]):0;
+      item.benchmarkExecutablePrice=(recordSchema>=5)?StringToDouble(f[29]):0.0;
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -122,9 +177,34 @@ private:
          item.intendedStop<=0.0 || !MathIsValidNumber(item.intendedStop) ||
          item.riskBudgetMoney<=0.0 || !MathIsValidNumber(item.riskBudgetMoney) ||
          item.createdAt<=0 ||
-         (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED"))
+         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD" &&
+          item.intentKind!="LEGACY_UNCLASSIFIED") ||
+         (item.intentKind=="FRESH_ENTRY" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
+         (item.intentKind=="PYRAMID_ADD" &&
+          (!Safe(item.parentCampaignId) || item.parentCampaignId!=item.campaignId ||
+           item.parentPositionIdentifier==0)) ||
+         (item.intentKind=="LEGACY_UNCLASSIFIED" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
+         (item.status!="PREPARED" && item.status!="BOUND" && item.status!="REJECTED") ||
+         (item.benchmarkTimeMsc>0 &&
+          (item.benchmarkBid<=0.0 || item.benchmarkAsk<item.benchmarkBid ||
+           item.benchmarkPoint<=0.0 || item.benchmarkExecutablePrice<=0.0 ||
+           !MathIsValidNumber(item.benchmarkBid) || !MathIsValidNumber(item.benchmarkAsk) ||
+           !MathIsValidNumber(item.benchmarkPoint) ||
+           !MathIsValidNumber(item.benchmarkExecutablePrice) ||
+           MathAbs(item.benchmarkExecutablePrice-
+              ((item.direction=="BUY")?item.benchmarkAsk:item.benchmarkBid))>
+              item.benchmarkPoint*0.5)) ||
+         (item.benchmarkTimeMsc==0 &&
+          (item.benchmarkBid!=0.0 || item.benchmarkAsk!=0.0 ||
+           item.benchmarkPoint!=0.0 || item.benchmarkExecutablePrice!=0.0)))
          return(false);
-      return(eventType=="PREPARE" || eventType=="BIND" || eventType=="REJECT");
+      if(item.reservationId!="" && !Safe(item.reservationId)) return(false);
+      return(eventType=="PREPARE" || eventType=="RESERVE" ||
+             eventType=="REQUEST" || eventType=="ACK" ||
+             eventType=="BIND" || eventType=="REJECT" ||
+             eventType=="BENCHMARK");
      }
 
    bool WriteEvent(const SAxCampaignIntent &item,const string eventType)
@@ -150,7 +230,7 @@ private:
      {
       int h=FileOpen(m_fileName,FILE_WRITE|FILE_TXT|FILE_ANSI);
       if(h==INVALID_HANDLE) return(false);
-      string line=Header()+"\r\n";
+      string line=Header(AX_CAMPAIGN_INTENT_SCHEMA)+"\r\n";
       uint expected=(uint)StringLen(line),written=FileWriteString(h,line);
       FileFlush(h);
       FileClose(h);
@@ -188,7 +268,11 @@ public:
       m_handle=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
       if(m_handle==INVALID_HANDLE) return(false);
       if(FileIsEnding(m_handle)) { Deinit(); return(false); }
-      if(FileReadString(m_handle)!=Header()) { Deinit(); return(false); }
+      string fileHeader=FileReadString(m_handle);
+      if(fileHeader!=Header(1) && fileHeader!=Header(2) &&
+         fileHeader!=Header(3) && fileHeader!=Header(4) &&
+         fileHeader!=Header(AX_CAMPAIGN_INTENT_SCHEMA))
+        { Deinit(); return(false); }
 
       long previous=0;
       while(!FileIsEnding(m_handle))
@@ -217,18 +301,68 @@ public:
                old.symbol!=item.symbol || old.direction!=item.direction ||
                old.requestedVolume!=item.requestedVolume ||
                old.intendedStop!=item.intendedStop ||
-               old.riskBudgetMoney!=item.riskBudgetMoney || old.createdAt!=item.createdAt)
+               old.riskBudgetMoney!=item.riskBudgetMoney || old.createdAt!=item.createdAt ||
+               old.intentKind!=item.intentKind ||
+               old.parentCampaignId!=item.parentCampaignId ||
+               old.parentPositionIdentifier!=item.parentPositionIdentifier)
               { Deinit(); return(false); }
-            if(eventType=="BIND")
+            if(eventType=="BENCHMARK")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || old.benchmarkTimeMsc!=0 ||
+                  item.benchmarkTimeMsc<=0 || item.requestId!=old.requestId ||
+                  item.requestRetcode!=old.requestRetcode ||
+                  item.requestOrderTicket!=old.requestOrderTicket)
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(item.benchmarkBid!=old.benchmarkBid ||
+                    item.benchmarkAsk!=old.benchmarkAsk ||
+                    item.benchmarkPoint!=old.benchmarkPoint ||
+                    item.benchmarkTimeMsc!=old.benchmarkTimeMsc ||
+                    item.benchmarkExecutablePrice!=old.benchmarkExecutablePrice)
+              { Deinit(); return(false); }
+            else if(eventType=="RESERVE")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=0 ||
+                  item.reservationId=="" ||
+                  (old.reservationId!="" && old.reservationId!=item.reservationId))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="REQUEST")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || item.requestId==0 ||
+                  (old.requestId!=0 && old.requestId!=item.requestId))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="ACK")
+              {
+               if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
+                  item.reservationId!=old.reservationId || item.requestId==0 ||
+                  item.requestId!=old.requestId ||
+                  (old.requestRetcode!=0 &&
+                   (old.requestRetcode!=item.requestRetcode ||
+                    old.requestOrderTicket!=item.requestOrderTicket)))
+                 { Deinit(); return(false); }
+               m_items[index]=item;
+              }
+            else if(eventType=="BIND")
               {
                if(item.status!="BOUND" || item.orderTicket==0 ||
+                  item.reservationId!=old.reservationId ||
+                  (old.requestOrderTicket>0 &&
+                   old.requestOrderTicket!=item.orderTicket) ||
                   (old.status=="BOUND" && old.orderTicket!=item.orderTicket))
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
             else if(eventType=="REJECT")
               {
-               if(item.status!="REJECTED" || item.orderTicket!=0 || old.status=="BOUND")
+               if(item.status!="REJECTED" || item.orderTicket!=0 ||
+                  item.reservationId!=old.reservationId || old.status=="BOUND")
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
@@ -246,7 +380,12 @@ public:
      {
       if(Find(intentId)<0) return("");
       string token=BrokerToken(intentId);
-      return(fullMargin ? token+"|FM" : token);
+      // Keep the established AXFDX prefix for existing transaction observers.
+      string comment=(fullMargin ? "AXFDX|"+token+"|FM" : "AXFDX|"+token);
+      // MT5 broker comments are limited; never submit a token that could be truncated.
+      if(StringLen(comment)>31)
+         return("");
+      return(comment);
      }
 
    // Recover the crash window between broker acceptance and durable order-ticket binding.
@@ -265,6 +404,13 @@ public:
         {
          if(m_items[i].status!="PREPARED") continue;
          SAxCampaignIntent intent=m_items[i];
+         // Legacy schema rows did not identify fresh entries versus pyramid adds.
+         // Never infer the parent lifecycle from incomplete historical metadata.
+         if(intent.intentKind=="LEGACY_UNCLASSIFIED")
+           {
+            ambiguousCount++;
+            continue;
+           }
          string token=BrokerToken(intent.intentId);
          if(CountTokenOwners(token)!=1)
            {
@@ -297,8 +443,8 @@ public:
            {
             ulong orderTicket=HistoryOrderGetTicket(n);
             if(orderTicket==0) continue;
-            if(HistoryOrderGetString(orderTicket,ORDER_COMMENT)!=token &&
-               StringFind(HistoryOrderGetString(orderTicket,ORDER_COMMENT),token+"|")!=0)
+            string brokerComment=HistoryOrderGetString(orderTicket,ORDER_COMMENT);
+            if(!CommentContainsToken(brokerComment,token))
                continue;
             tokenMatches++;
             long magic=HistoryOrderGetInteger(orderTicket,ORDER_MAGIC);
@@ -324,35 +470,120 @@ public:
                metadataMismatch=true;
            }
 
+         // Active orders are not returned by HistorySelect. Include them in the
+         // candidate count so an old terminal order cannot be bound while a
+         // duplicate request carrying the same intent token is still working.
+         // A sole active match remains unresolved below because OrderSelect()
+         // confirms that its residual broker order is still live.
+         for(int n=0;n<OrdersTotal();n++)
+           {
+            ulong orderTicket=OrderGetTicket(n);
+            if(orderTicket==0) continue;
+            string brokerComment=OrderGetString(ORDER_COMMENT);
+            if(!CommentContainsToken(brokerComment,token))
+               continue;
+            tokenMatches++;
+            long magic=OrderGetInteger(ORDER_MAGIC);
+            string symbol=OrderGetString(ORDER_SYMBOL);
+            ENUM_ORDER_TYPE orderType=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+            ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)OrderGetInteger(ORDER_STATE);
+            datetime setupTime=(datetime)OrderGetInteger(ORDER_TIME_SETUP);
+            double volume=OrderGetDouble(ORDER_VOLUME_INITIAL);
+            double stop=OrderGetDouble(ORDER_SL);
+            bool sideMatches=(intent.direction=="BUY" && orderType==ORDER_TYPE_BUY) ||
+                             (intent.direction=="SELL" && orderType==ORDER_TYPE_SELL);
+            bool metadataMatches=(magic==(long)m_magic && symbol==intent.symbol && sideMatches &&
+                                  MathAbs(volume-intent.requestedVolume)<=volumeStep*0.51 &&
+                                  MathAbs(stop-intent.intendedStop)<=tickSize*0.51 &&
+                                  setupTime>=intent.createdAt-10 &&
+                                  setupTime<=intent.createdAt+300);
+            if(metadataMatches)
+              {
+               matchedTicket=orderTicket;
+               matchedState=state;
+              }
+            else
+               metadataMismatch=true;
+           }
+
+         if(intent.requestOrderTicket>0 && matchedTicket!=intent.requestOrderTicket)
+            metadataMismatch=true;
          if(tokenMatches!=1 || matchedTicket==0 || metadataMismatch)
            {
             if(tokenMatches>0) ambiguousCount++;
             continue;
            }
 
-         bool hasDeal=false;
+         // An order state is not sufficient proof that a position exists.
+         // Require at least one exact opening deal for this order before binding
+         // the intent. This keeps the crash-recovery latch active while MT5 is
+         // still publishing the deal/position side of an accepted request.
+         double matchingDealVolume=0.0;
+         ulong matchingPositionId=0;
+         bool dealMetadataMismatch=false;
+         double dealTolerance=MathMax(volumeStep*0.51,0.00000001);
          for(int d=0;d<HistoryDealsTotal();d++)
            {
             ulong dealTicket=HistoryDealGetTicket(d);
             if(dealTicket==0 ||
                (ulong)HistoryDealGetInteger(dealTicket,DEAL_ORDER)!=matchedTicket)
                continue;
-            if((ulong)HistoryDealGetInteger(dealTicket,DEAL_MAGIC)==m_magic &&
-               HistoryDealGetString(dealTicket,DEAL_SYMBOL)==intent.symbol)
+            long dealMagic=HistoryDealGetInteger(dealTicket,DEAL_MAGIC);
+            string dealSymbol=HistoryDealGetString(dealTicket,DEAL_SYMBOL);
+            long dealEntry=HistoryDealGetInteger(dealTicket,DEAL_ENTRY);
+            long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
+            bool expectedDealType=(intent.direction=="BUY" && dealType==DEAL_TYPE_BUY) ||
+                                  (intent.direction=="SELL" && dealType==DEAL_TYPE_SELL);
+            ulong dealPositionId=(ulong)HistoryDealGetInteger(dealTicket,DEAL_POSITION_ID);
+            if(dealMagic!=(long)m_magic || dealSymbol!=intent.symbol ||
+               dealEntry!=DEAL_ENTRY_IN || !expectedDealType || dealPositionId==0 ||
+               (matchingPositionId>0 && matchingPositionId!=dealPositionId))
               {
-               long dealType=HistoryDealGetInteger(dealTicket,DEAL_TYPE);
-               if(dealType==DEAL_TYPE_BUY || dealType==DEAL_TYPE_SELL)
-                  hasDeal=true;
+               dealMetadataMismatch=true;
+               continue;
               }
+            matchingPositionId=dealPositionId;
+            double dealVolume=HistoryDealGetDouble(dealTicket,DEAL_VOLUME);
+            if(dealVolume<=0.0 || !MathIsValidNumber(dealVolume))
+              {
+               dealMetadataMismatch=true;
+               continue;
+              }
+            matchingDealVolume+=dealVolume;
            }
 
-         if(matchedState==ORDER_STATE_FILLED || matchedState==ORDER_STATE_PARTIAL || hasDeal)
+         // A partial fill is not a completed submission while the broker still
+         // has the residual order active. Keep the intent PREPARED and its risk
+         // reservation unresolved until the residual is terminally filled,
+         // canceled, rejected or expired. This prevents late residual deals from
+         // arriving after campaign handover and escaping its lifecycle.
+         bool brokerOrderStillActive=OrderSelect(matchedTicket);
+         bool brokerOrderTerminal=(matchedState==ORDER_STATE_FILLED ||
+                                   matchedState==ORDER_STATE_CANCELED ||
+                                   matchedState==ORDER_STATE_REJECTED ||
+                                   matchedState==ORDER_STATE_EXPIRED);
+         if(brokerOrderStillActive || !brokerOrderTerminal)
+           {
+            ambiguousCount++;
+            continue;
+           }
+
+         // All partial entry deals for one submitted order must resolve to the
+         // same stable broker position identifier. Never merge fills from
+         // separate netting/hedging lifecycles into one campaign intent.
+         bool exactOpeningFill=(matchingPositionId>0 && matchingDealVolume>0.0 &&
+                                matchingDealVolume<=intent.requestedVolume+dealTolerance &&
+                                !dealMetadataMismatch);
+         if(exactOpeningFill)
            {
             if(BindOrder(intent.intentId,matchedTicket))
                boundCount++;
             else
                ambiguousCount++;
            }
+         else if(dealMetadataMismatch ||
+                 matchingDealVolume>intent.requestedVolume+dealTolerance)
+            ambiguousCount++;
          else if(matchedState==ORDER_STATE_REJECTED ||
                  matchedState==ORDER_STATE_CANCELED ||
                  matchedState==ORDER_STATE_EXPIRED)
@@ -362,6 +593,8 @@ public:
             else
                ambiguousCount++;
            }
+         else
+            ambiguousCount++;
         }
       return(true);
      }
@@ -373,13 +606,116 @@ public:
          (item.direction!="BUY" && item.direction!="SELL") ||
          item.requestedVolume<=0.0 || item.intendedStop<=0.0 ||
          item.riskBudgetMoney<=0.0 || item.createdAt<=0 ||
-         item.orderTicket!=0 || item.status!="PREPARED" || Find(item.intentId)>=0)
+         item.orderTicket!=0 || item.status!="PREPARED" ||
+         (item.intentKind!="FRESH_ENTRY" && item.intentKind!="PYRAMID_ADD") ||
+         (item.intentKind=="FRESH_ENTRY" &&
+          (item.parentCampaignId!="" || item.parentPositionIdentifier!=0)) ||
+         (item.intentKind=="PYRAMID_ADD" &&
+          (!Safe(item.parentCampaignId) || item.parentCampaignId!=item.campaignId ||
+           item.parentPositionIdentifier==0)) ||
+         Find(item.intentId)>=0)
          return(false);
-      if(!WriteEvent(item,"PREPARE")) return(false);
+      SAxCampaignIntent prepared=item;
+      prepared.benchmarkBid=0.0;
+      prepared.benchmarkAsk=0.0;
+      prepared.benchmarkPoint=0.0;
+      prepared.benchmarkTimeMsc=0;
+      prepared.benchmarkExecutablePrice=0.0;
+      prepared.requestId=0;
+      prepared.requestRetcode=0;
+      prepared.requestOrderTicket=0;
+      if(!WriteEvent(prepared,"PREPARE")) return(false);
       int n=ArraySize(m_items);
       if(ArrayResize(m_items,n+1)!=n+1) { m_ready=false; return(false); }
-      m_items[n]=item;
+      m_items[n]=prepared;
       return(true);
+     }
+
+   bool AttachReservation(const string intentId,const string reservationId)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || !Safe(reservationId)) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      if(item.reservationId!="") return(item.reservationId==reservationId);
+      item.reservationId=reservationId;
+      if(!WriteEvent(item,"RESERVE")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool AttachExecutionBenchmark(const string intentId,const double bid,
+                                 const double ask,const double point,
+                                 const long timeMsc,const double executablePrice)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || bid<=0.0 || ask<bid || point<=0.0 ||
+         timeMsc<=0 || executablePrice<=0.0 ||
+         !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
+         !MathIsValidNumber(point) || !MathIsValidNumber(executablePrice))
+         return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      double expectedExecutable=(item.direction=="BUY")?ask:bid;
+      if(MathAbs(executablePrice-expectedExecutable)>point*0.5)
+         return(false);
+      if(item.benchmarkTimeMsc>0)
+         return(item.benchmarkBid==bid && item.benchmarkAsk==ask &&
+                item.benchmarkPoint==point && item.benchmarkTimeMsc==timeMsc &&
+                item.benchmarkExecutablePrice==executablePrice);
+      item.benchmarkBid=bid;
+      item.benchmarkAsk=ask;
+      item.benchmarkPoint=point;
+      item.benchmarkTimeMsc=timeMsc;
+      item.benchmarkExecutablePrice=executablePrice;
+      if(!WriteEvent(item,"BENCHMARK")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool AttachRequestId(const string intentId,const uint requestId)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0 || requestId==0) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED") return(false);
+      if(item.requestId!=0) return(item.requestId==requestId);
+      item.requestId=requestId;
+      if(!WriteEvent(item,"REQUEST")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool AttachRequestResponse(const string intentId,const uint retcode,
+                               const ulong orderTicket)
+     {
+      int i=Find(intentId);
+      if(!IsReady() || i<0) return(false);
+      SAxCampaignIntent item=m_items[i];
+      if(item.status!="PREPARED" || item.requestId==0) return(false);
+      if(item.requestRetcode!=0)
+         return(item.requestRetcode==retcode &&
+                item.requestOrderTicket==orderTicket);
+      item.requestRetcode=retcode;
+      item.requestOrderTicket=orderTicket;
+      if(!WriteEvent(item,"ACK")) return(false);
+      m_items[i]=item;
+      return(true);
+     }
+
+   bool FindByRequestId(const uint requestId,SAxCampaignIntent &item) const
+     {
+      if(requestId==0) return(false);
+      int owner=-1;
+      for(int i=0;i<ArraySize(m_items);i++)
+         if(m_items[i].requestId==requestId)
+           {
+            if(owner>=0) return(false);
+            owner=i;
+           }
+      if(owner<0) return(false);
+      item=m_items[owner];
+      return(item.status=="PREPARED" || item.status=="BOUND" || item.status=="REJECTED");
      }
 
    bool BindOrder(const string intentId,const ulong orderTicket)
@@ -388,7 +724,9 @@ public:
       if(!IsReady() || i<0 || orderTicket==0) return(false);
       SAxCampaignIntent item=m_items[i];
       if(item.status=="BOUND") return(item.orderTicket==orderTicket);
-      if(item.status!="PREPARED") return(false);
+      if(item.status!="PREPARED" ||
+         (item.requestOrderTicket>0 && item.requestOrderTicket!=orderTicket))
+         return(false);
       item.orderTicket=orderTicket;
       item.status="BOUND";
       if(!WriteEvent(item,"BIND")) return(false);
@@ -409,6 +747,14 @@ public:
       return(true);
      }
 
+   bool FindByIntentId(const string intentId,SAxCampaignIntent &item) const
+     {
+      int index=Find(intentId);
+      if(index<0) return(false);
+      item=m_items[index];
+      return(true);
+     }
+
    bool FindByOrderTicket(const ulong orderTicket,SAxCampaignIntent &item) const
      {
       if(orderTicket==0) return(false);
@@ -416,6 +762,28 @@ public:
          if(m_items[i].orderTicket==orderTicket && m_items[i].status=="BOUND")
            { item=m_items[i]; return(true); }
       return(false);
+     }
+
+   bool FindByBrokerComment(const string brokerComment,SAxCampaignIntent &item) const
+     {
+      if(!IsReady() || brokerComment=="")
+         return(false);
+      int owner=-1;
+      for(int i=0;i<ArraySize(m_items);i++)
+        {
+         string token=BrokerToken(m_items[i].intentId);
+         if(!CommentContainsToken(brokerComment,token))
+            continue;
+         if(CountTokenOwners(token)!=1 || owner>=0)
+            return(false);
+         if(m_items[i].status!="PREPARED" && m_items[i].status!="BOUND")
+            return(false);
+         owner=i;
+        }
+      if(owner<0)
+         return(false);
+      item=m_items[owner];
+      return(true);
      }
 
    bool HasUnresolvedIntent(void) const

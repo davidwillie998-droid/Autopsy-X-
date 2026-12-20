@@ -3,15 +3,10 @@
 //|  Monte Carlo Report Engine (FLIPDEMON EXTREME upgrade, spec       |
 //|  section 30) - REPORT ONLY, never touches live risk sizing.       |
 //|                                                                    |
-//|  Method: bootstrap resampling. Draws `simulations` random          |
-//|  sequences, EACH THE SAME LENGTH as the real historical sample,    |
-//|  WITH REPLACEMENT, from the journal's actual closed-trade R-       |
-//|  multiples (CTradeAutopsy::GetDatasetRecords). This reshuffles     |
-//|  real outcomes into alternate plausible orderings - it does not    |
-//|  invent trade outcomes that never happened. The resulting          |
-//|  distribution of max drawdown / losing streaks / total return      |
-//|  across simulations is what "risk-of-drawdown scenarios" means     |
-//|  here: a real empirical spread, not a theoretical model fit.       |
+//|  Method: circular moving-block bootstrap over closed-trade R.      |
+//|  Each path samples contiguous blocks, preserving local outcome     |
+//|  order, short-range serial dependence and losing-streak structure. |
+//|  REPORT ONLY: no live risk sizing or execution authority.          |
 //+------------------------------------------------------------------+
 #property strict
 #ifndef AX_MONTECARLO_MQH
@@ -26,6 +21,7 @@ struct SAxMonteCarloReport
    bool     valid;
    int      sampleTrades;
    int      simulations;
+   int      blockSize;
    double   medianMaxDrawdownR;
    double   p95MaxDrawdownR;
    double   worstMaxDrawdownR;
@@ -35,21 +31,46 @@ struct SAxMonteCarloReport
    double   medianTotalReturnR;
    double   p5TotalReturnR;    // pessimistic scenario
    double   p95TotalReturnR;   // optimistic scenario
+   uint     randomSeed;         // effective seed; pass a non-zero seed for reproducible runs
    string   note;
   };
 
 class CMonteCarloEngine
   {
+private:
+   bool RandomIndex(const int upperExclusive,int &index) const
+     {
+      index=-1;
+      if(upperExclusive<=0) return(false);
+
+      // Combine two MathRand draws, then reject the incomplete tail so
+      // every historical start index has equal selection probability.
+      const long range=1073741824;
+      const long limit=range-(range%upperExclusive);
+      for(int attempt=0;attempt<16;attempt++)
+        {
+         const long raw=(long)MathRand()*32768+(long)MathRand();
+         if(raw<limit)
+           {
+            index=(int)(raw%upperExclusive);
+            return(true);
+           }
+        }
+      return(false);
+     }
+
 public:
-   SAxMonteCarloReport Run(const double &rMultiples[],const int simulations=1000) const
+   SAxMonteCarloReport Run(const double &rMultiples[],const int simulations=1000,const int blockSize=5,const uint seed=0) const
      {
       SAxMonteCarloReport rep;
       rep.valid=false;
       rep.sampleTrades=ArraySize(rMultiples);
       rep.simulations=simulations;
+      rep.blockSize=blockSize;
       rep.medianMaxDrawdownR=0; rep.p95MaxDrawdownR=0; rep.worstMaxDrawdownR=0;
       rep.medianLosingStreak=0; rep.p95LosingStreak=0; rep.worstLosingStreak=0;
       rep.medianTotalReturnR=0; rep.p5TotalReturnR=0; rep.p95TotalReturnR=0;
+      rep.randomSeed=0;
       rep.note="";
 
       if(rep.sampleTrades<AX_MC_MIN_SAMPLE)
@@ -58,6 +79,20 @@ public:
                                 AX_MC_MIN_SAMPLE,rep.sampleTrades);
          return(rep);
         }
+      if(blockSize<1 || blockSize>rep.sampleTrades)
+        {
+         rep.note=StringFormat("Block size must be between 1 and the sample length (requested %d, sample %d)",
+                               blockSize,rep.sampleTrades);
+         return(rep);
+        }
+      for(int validationIndex=0;validationIndex<rep.sampleTrades;validationIndex++)
+        {
+         if(!MathIsValidNumber(rMultiples[validationIndex]))
+           {
+            rep.note=StringFormat("Invalid non-finite R-multiple at sample index %d",validationIndex);
+            return(rep);
+           }
+        }
       if(simulations<AX_MC_MIN_SIMULATIONS)
         {
          rep.note=StringFormat("Need >=%d simulations for a stable distribution read (requested %d)",
@@ -65,37 +100,53 @@ public:
          return(rep);
         }
 
-      //--- reseed on every Run() call so repeated Monte Carlo reports across EA restarts (or repeated ---
-      //--- calls within one session) are genuinely independent resamples rather than the same fixed  ---
-      //--- pseudo-random sequence MQL5's unseeded MathRand() would otherwise reproduce every time     ---
-      //--- (code-review finding). ---
-      MathSrand((int)GetTickCount());
+      // A caller-supplied seed makes a report exactly reproducible. A zero seed
+      // uses the terminal tick counter as a best-effort session seed. Do not claim
+      // independent entropy: MathRand is a pseudo-random generator, not a CSPRNG.
+      rep.randomSeed=(seed==0 ? (uint)GetTickCount() : seed);
+      MathSrand((int)rep.randomSeed);
 
-      double ddResults[];      ArrayResize(ddResults,simulations);
-      int    streakResults[];  ArrayResize(streakResults,simulations);
-      double retResults[];     ArrayResize(retResults,simulations);
+      double ddResults[];
+      int    streakResults[];
+      double retResults[];
+      if(ArrayResize(ddResults,simulations)!=simulations ||
+         ArrayResize(streakResults,simulations)!=simulations ||
+         ArrayResize(retResults,simulations)!=simulations)
+        {
+         rep.note="Unable to allocate Monte Carlo result buffers";
+         return(rep);
+        }
 
       for(int s=0;s<simulations;s++)
         {
          double equityR=0, peakR=0, maxDdR=0;
          int curStreak=0, worstStreak=0;
-         for(int t=0;t<rep.sampleTrades;t++)
+         int t=0;
+         while(t<rep.sampleTrades)
            {
-            //--- modulo, not a scaled-and-clamped division - the earlier (int)(MathRand()/32767.0*n)
-            //--- form gave index n-1 roughly double the draw probability of every other index whenever
-            //--- MathRand() returned its maximum value and the result got clamped down (code-review
-            //--- finding). Modulo's own bias (32768 not evenly divisible by n in general) is far
-            //--- smaller and is the conventional approach for resampling at this scale. ---
-            int idx = (int)MathRand() % rep.sampleTrades;
-            double r = rMultiples[idx];
+            int blockStart=-1;
+            if(!RandomIndex(rep.sampleTrades,blockStart))
+              {
+               rep.note="Random index generation failed during block bootstrap";
+               return(rep);
+              }
 
-            equityR += r;
-            if(equityR>peakR) peakR=equityR;
-            double dd = peakR-equityR;
-            if(dd>maxDdR) maxDdR=dd;
+            // Copy one contiguous circular block before selecting another start.
+            // The final block is truncated so every path has exactly sampleTrades.
+            for(int offset=0;offset<blockSize && t<rep.sampleTrades;offset++)
+              {
+               const int idx=(blockStart+offset)%rep.sampleTrades;
+               const double r=rMultiples[idx];
 
-            if(r<0) { curStreak++; if(curStreak>worstStreak) worstStreak=curStreak; }
-            else curStreak=0;
+               equityR += r;
+               if(equityR>peakR) peakR=equityR;
+               const double dd=peakR-equityR;
+               if(dd>maxDdR) maxDdR=dd;
+
+               if(r<0) { curStreak++; if(curStreak>worstStreak) worstStreak=curStreak; }
+               else curStreak=0;
+               t++;
+              }
            }
          ddResults[s]=maxDdR;
          streakResults[s]=worstStreak;
@@ -106,9 +157,11 @@ public:
       ArraySort(streakResults);
       ArraySort(retResults);
 
-      int p50 = simulations/2;
-      int p95 = (int)MathMin(simulations-1,simulations*0.95);
-      int p5  = (int)MathMax(0,(int)(simulations*0.05));
+      // Nearest-rank quantiles: rank=ceil(q*N), converted to zero-based index.
+      // This avoids the downward percentile bias from truncating q*N.
+      int p50 = (int)MathMax(0.0,MathCeil(0.50*simulations)-1.0);
+      int p95 = (int)MathMax(0.0,MathCeil(0.95*simulations)-1.0);
+      int p5  = (int)MathMax(0.0,MathCeil(0.05*simulations)-1.0);
 
       rep.medianMaxDrawdownR = ddResults[p50];
       rep.p95MaxDrawdownR    = ddResults[p95];
@@ -123,9 +176,8 @@ public:
       rep.p95TotalReturnR    = retResults[p95];
 
       rep.valid=true;
-      rep.note=StringFormat("Bootstrap resample: %d simulations, each %d trades drawn with "
-                             "replacement from %d real historical R-multiples",
-                             simulations,rep.sampleTrades,rep.sampleTrades);
+      rep.note=StringFormat("Circular moving-block bootstrap: %d simulations, %d trades per path, block size %d, source sample %d",
+                             simulations,rep.sampleTrades,blockSize,rep.sampleTrades);
       return(rep);
      }
   };
