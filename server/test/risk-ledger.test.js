@@ -119,6 +119,67 @@ test('reservation snapshot fails closed when no account snapshot exists', () => 
   } finally { f.close(); }
 });
 
+test('returns active reservations with exact symbol and campaign intent attribution', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    const reservation = f.ledger.reserve({ ...f.base, instanceId: 'terminal-attribution',
+      idempotencyKey: 'attribution-entry-0001', symbol: 'XAUUSD',
+      intentId: 'campaign-intent-0001', riskMoney: 45 });
+    const snapshot = f.ledger.reservationSnapshot(f.base);
+    assert.equal(snapshot.allReservationsAttributed, true);
+    assert.equal(snapshot.unattributedReservationCount, 0);
+    assert.equal(snapshot.activeReservations.length, 1);
+    assert.equal(snapshot.activeReservations[0].reservationId, reservation.reservationId);
+    assert.equal(snapshot.activeReservations[0].instanceId, 'terminal-attribution');
+    assert.equal(snapshot.activeReservations[0].intentId, 'campaign-intent-0001');
+    assert.equal(snapshot.activeReservations[0].symbol, 'XAUUSD');
+    assert.equal(snapshot.activeReservations[0].riskMoney, 45);
+  } finally { f.close(); }
+});
+
+test('keeps legacy reservations explicitly unattributed instead of inferring symbol ownership', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    f.ledger.reserve({ ...f.base, instanceId: 'terminal-legacy',
+      idempotencyKey: 'legacy-reservation-0001', riskMoney: 20 });
+    const snapshot = f.ledger.reservationSnapshot(f.base);
+    assert.equal(snapshot.allReservationsAttributed, false);
+    assert.equal(snapshot.unattributedReservationCount, 1);
+    assert.equal(snapshot.activeReservations[0].symbol, null);
+    assert.equal(snapshot.activeReservations[0].intentId, null);
+  } finally { f.close(); }
+});
+
+test('binds legacy reservation metadata idempotently and rejects conflicting identity', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    const input = { ...f.base, instanceId: 'terminal-attribution',
+      idempotencyKey: 'attribution-retry-0001', riskMoney: 30 };
+    const first = f.ledger.reserve(input);
+    const bound = f.ledger.reserve({ ...input, symbol: 'XAUUSD', intentId: 'intent-retry-0001' });
+    assert.equal(bound.duplicate, true);
+    assert.equal(bound.reservationId, first.reservationId);
+    assert.throws(() => f.ledger.reserve({ ...input, symbol: 'GBPJPY', intentId: 'intent-retry-0001' }),
+      error => error instanceof RiskLedgerError && error.code === 'IDEMPOTENCY_KEY_CONFLICT');
+    const snapshot = f.ledger.reservationSnapshot(f.base);
+    assert.equal(snapshot.allReservationsAttributed, true);
+    assert.equal(snapshot.activeReservations[0].symbol, 'XAUUSD');
+  } finally { f.close(); }
+});
+
+test('rejects partial reservation attribution metadata', () => {
+  const f = fixture();
+  try {
+    f.ledger.reconcile(f.base);
+    assert.throws(() => f.ledger.reserve({ ...f.base, instanceId: 'terminal-attribution',
+      idempotencyKey: 'attribution-partial-0001', symbol: 'XAUUSD', riskMoney: 10 }),
+    error => error instanceof RiskLedgerError && error.code === 'INVALID_RESERVATION_ATTRIBUTION');
+  } finally { f.close(); }
+});
+
 test('requires a fresh broker snapshot before any reservation', () => {
   const f = fixture();
   try {
