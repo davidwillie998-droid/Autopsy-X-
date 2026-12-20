@@ -4386,7 +4386,11 @@ bool AxAdaptiveSurvivalBudgetWithinCapacity(double &grossCapacityMoney,string &r
 // Attach the current gross adaptive monetary allowance to an exposure-only
 // broker snapshot before sending it to the distributed ledger. Scan() intentionally
 // carries no policy budget of its own.
-bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reason)
+bool AxStampAdaptiveSurvivalBudget(
+   SAxAccountRiskSnapshot &snapshot,string &reason,
+   const bool executionReserveKnown=false,
+   const double executionReserveMoney=0.0,
+   const string executionReserveCurrency="")
   {
    if(!snapshot.exposureKnown)
      {
@@ -4402,7 +4406,8 @@ bool AxStampAdaptiveSurvivalBudget(SAxAccountRiskSnapshot &snapshot,string &reas
          g_risk,g_afe,g_accountRisk,g_distributedRiskCoordinator,
          requireCompletePolicy,maximumAge,
          grossCapacityMoney,remainingNewRiskMoney,reservedRiskMoney,reason,
-         requireCompletePolicy,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples))
+         requireCompletePolicy,InpPortfolioCorrelationTimeframe,InpPortfolioCorrelationLookback,InpPortfolioCorrelationMinimumSamples,
+         executionReserveKnown,executionReserveMoney,executionReserveCurrency))
       return(false);
    if(!MathIsValidNumber(grossCapacityMoney) || grossCapacityMoney<0.0 ||
       !MathIsValidNumber(remainingNewRiskMoney) || remainingNewRiskMoney<0.0 ||
