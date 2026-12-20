@@ -727,6 +727,16 @@ public:
       return(AppendActiveRecord(record));
      }
 
+   int FindActiveRecordIndex(const ulong ticket) const
+     {
+      if(ticket==0)
+         return(-1);
+      for(int i=0;i<ArraySize(m_activeRecords);i++)
+         if(m_activeRecords[i].dealTicket==ticket)
+            return(i);
+      return(-1);
+     }
+
    bool VerifyActiveRecordAgainstBroker(const SAxCapitalLedgerRecordV2 &record) const
      {
       if(record.dealTicket==0 || !HistoryDealSelect(record.dealTicket))
@@ -790,8 +800,15 @@ public:
       // HistoryDealSelect and HistorySelectByPosition change the terminal's
       // current history selection. The ticket snapshot above remains stable.
       for(int k=0;k<brokerCount;k++)
+        {
+         // Existing migrated V1 records intentionally carry position ID zero
+         // and legacy attribution. Verify them above, but do not reinterpret
+         // their historical schema through the live V2 classifier.
+         if(FindActiveRecordIndex(brokerTickets[k])>=0)
+            continue;
          if(!ObserveBrokerDeal(brokerTickets[k]))
             return(false);
+        }
 
       return(IsActiveJournalReady());
      }
