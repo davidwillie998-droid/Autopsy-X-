@@ -35,6 +35,13 @@ class PortfolioExecutionStressAggregationContract(unittest.TestCase):
         self.assertIn("PORTFOLIO_EXECUTION_STRESS_PENDING_UNAVAILABLE", self.source)
         self.assertIn("if(!portfolioExecutionStressKnown && InpExecutionMode==AX_EXEC_LIVE)", self.source)
 
+    def test_open_positions_charge_only_future_exit_slippage(self):
+        method = self.source.split("bool AxEstimateAccountPortfolioExecutionStress(", 1)[1].split("//--- tracks live execution quality", 1)[0]
+        position_section = method.split("const int initialPositions=PositionsTotal();", 1)[1].split("for(int i=0;i<initialOrders;i++)", 1)[0]
+        self.assertIn("totalStressMoney+=estimate.exitStressMoney;", position_section)
+        self.assertNotIn("totalStressMoney+=estimate.totalStressMoney;", position_section)
+        self.assertIn("Entry slippage on an already-open position is sunk cost.", position_section)
+
     def test_account_change_invalidates_aggregate(self):
         self.assertIn("PORTFOLIO_EXECUTION_STRESS_ACCOUNT_OR_EXPOSURE_CHANGED_DURING_CAPTURE", self.source)
         self.assertIn("PositionsTotal()!=initialPositions || OrdersTotal()!=initialOrders", self.source)
