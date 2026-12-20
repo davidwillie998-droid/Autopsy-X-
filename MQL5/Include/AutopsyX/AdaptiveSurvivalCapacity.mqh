@@ -52,6 +52,9 @@ public:
                             CDistributedRiskCoordinator &coordinator,
                             const bool requireDistributedReservations,
                             const int maximumAgeSeconds,
+                            const ENUM_TIMEFRAMES concentrationTimeframe,
+                            const int concentrationLookbackBars,
+                            const int concentrationMinimumSamples,
                             SAxSurvivalBudgetInput &input,string &reason) const
      {
       Reset(input);
@@ -199,9 +202,37 @@ public:
 
       input.equity=finalEquity;
       input.capturedAt=finalCaptured;
-      // Measured execution and concentration reserves are not yet wired into
-      // this capture path. Keep both unknown, never substitute zero.
 
+      // Reserve the worst observed synchronized portfolio loss in account
+      // currency. This is a measured historical loss claim, not a percentage
+      // ceiling and not an available-capacity figure.
+      double worstConcentrationLossMoney=0.0;
+      double p95ConcentrationLossMoney=0.0;
+      int concentrationSamples=0;
+      string concentrationReason="";
+      if(CaptureMonetaryConcentrationStress(
+            accountRisk,coordinator,requireDistributedReservations,
+            concentrationTimeframe,concentrationLookbackBars,
+            concentrationMinimumSamples,worstConcentrationLossMoney,
+            p95ConcentrationLossMoney,concentrationSamples,
+            concentrationReason) &&
+         MathIsValidNumber(worstConcentrationLossMoney) &&
+         worstConcentrationLossMoney>=0.0 &&
+         MathIsValidNumber(p95ConcentrationLossMoney) &&
+         p95ConcentrationLossMoney>=0.0 &&
+         concentrationSamples>=concentrationMinimumSamples)
+        {
+         input.concentrationReserveMoney=worstConcentrationLossMoney;
+         input.concentrationReserveKnown=true;
+        }
+      else
+        {
+         input.concentrationReserveMoney=0.0;
+         input.concentrationReserveKnown=false;
+        }
+
+      // Execution stress stays unknown until exact final candidate volume is
+      // bound to the same account snapshot. Never substitute zero.
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
          !input.peakDrawdownCapacityKnown || !input.openStopRiskKnown ||
          !input.pendingStopRiskKnown || !input.reservedStopRiskKnown)
@@ -210,7 +241,9 @@ public:
          return(false);
         }
 
-      reason="PARTIAL_SURVIVAL_INPUTS_CAPTURED_STRESS_AND_CONCENTRATION_UNAVAILABLE";
+      reason=input.concentrationReserveKnown
+         ?"PARTIAL_SURVIVAL_INPUTS_CAPTURED_EXECUTION_STRESS_UNAVAILABLE"
+         :"PARTIAL_SURVIVAL_INPUTS_CAPTURED_CONCENTRATION_OR_EXECUTION_STRESS_UNAVAILABLE";
       return(true);
      }
 
@@ -380,13 +413,17 @@ public:
       CDistributedRiskCoordinator &coordinator,
       const bool requireDistributedReservations,
       const int maximumAgeSeconds,
+      const ENUM_TIMEFRAMES concentrationTimeframe=PERIOD_M15,
+      const int concentrationLookbackBars=64,
+      const int concentrationMinimumSamples=32,
       double &grossCapacityMoney,string &reason) const
      {
       grossCapacityMoney=0.0;
       SAxSurvivalBudgetInput input;
       if(!CaptureKnownSources(risk,afe,accountRisk,coordinator,
                               requireDistributedReservations,maximumAgeSeconds,
-                              input,reason))
+                              concentrationTimeframe,concentrationLookbackBars,
+                              concentrationMinimumSamples,input,reason))
          return(false);
 
       if(!input.dailyCapacityKnown || !input.weeklyCapacityKnown ||
@@ -422,7 +459,10 @@ public:
       const int maximumAgeSeconds,
       double &grossCapacityMoney,double &remainingNewRiskMoney,
       double &reservedRiskMoney,string &reason,
-       const bool requireCompletePolicy=false) const
+       const bool requireCompletePolicy=false,
+       const ENUM_TIMEFRAMES concentrationTimeframe=PERIOD_M15,
+       const int concentrationLookbackBars=64,
+       const int concentrationMinimumSamples=32) const
      {
       grossCapacityMoney=0.0;
       remainingNewRiskMoney=0.0;
