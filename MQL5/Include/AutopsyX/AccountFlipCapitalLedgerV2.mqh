@@ -933,6 +933,88 @@ public:
              verifySize==persistedSize);
      }
 
+   // Startup gate: verify the durable publication marker and the complete
+   // staged journal using read-only handles. This method never repairs files.
+   bool VerifyLegacyV2MigrationPublicationReadOnly(
+                                       const string stageFileName,
+                                       const string markerFileName,
+                                       const string migrationIdentity,
+                                       const SAxCapitalLedgerRecordV2 &records[],
+                                       const double expectedStrategyNet,
+                                       const double expectedExternalFlows) const
+     {
+      if(!IsConfigured() || !HasMigrationLock() || stageFileName=="" ||
+         markerFileName=="" || migrationIdentity=="" ||
+         StringFind(stageFileName,"|")>=0 ||
+         StringFind(markerFileName,"|")>=0 ||
+         !MathIsValidNumber(expectedStrategyNet) ||
+         !MathIsValidNumber(expectedExternalFlows) ||
+         !FileIsExist(stageFileName) || !FileIsExist(markerFileName))
+         return(false);
+
+      string payload=StringFormat("AXMIG|2|%s|%s|%d|%s|%s",
+                                  migrationIdentity,stageFileName,
+                                  ArraySize(records),
+                                  StringFormat("%.17g",expectedStrategyNet),
+                                  StringFormat("%.17g",expectedExternalFlows));
+      string expectedMarker=payload+"|"+
+                            IntegerToString((long)HashText(payload));
+
+      int markerHandle=FileOpen(markerFileName,
+                                FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(markerHandle==INVALID_HANDLE)
+         return(false);
+      bool markerValid=(!FileIsEnding(markerHandle) &&
+                        FileReadString(markerHandle)==expectedMarker &&
+                        FileIsLineEnding(markerHandle));
+      long markerPosition=FileTell(markerHandle);
+      long markerSize=FileGetInteger(markerHandle,FILE_SIZE);
+      FileClose(markerHandle);
+      if(!markerValid || markerPosition!=markerSize)
+         return(false);
+
+      int stageHandle=FileOpen(stageFileName,
+                               FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(stageHandle==INVALID_HANDLE)
+         return(false);
+      string expectedHeader=Header(migrationIdentity);
+      bool stageValid=(!FileIsEnding(stageHandle) &&
+                       FileReadString(stageHandle)==expectedHeader &&
+                       FileIsLineEnding(stageHandle));
+      double strategy=0.0;
+      double external=0.0;
+      double costs=0.0;
+      int index=0;
+      while(stageValid && !FileIsEnding(stageHandle))
+        {
+         string line=FileReadString(stageHandle);
+         if(line=="" || !FileIsLineEnding(stageHandle) ||
+            index>=ArraySize(records))
+           {
+            stageValid=false;
+            break;
+           }
+         SAxCapitalLedgerRecordV2 decoded;
+         if(!Parse(line,decoded) ||
+            Serialize(decoded)!=Serialize(records[index]) ||
+            decoded.sequence!=(long)index+1 ||
+            !AdvanceTotals(decoded,strategy,external,costs))
+           {
+            stageValid=false;
+            break;
+           }
+         index++;
+        }
+      long stagePosition=FileTell(stageHandle);
+      long stageSize=FileGetInteger(stageHandle,FILE_SIZE);
+      FileClose(stageHandle);
+
+      return(stageValid && index==ArraySize(records) &&
+             stagePosition==stageSize &&
+             strategy==expectedStrategyNet &&
+             external==expectedExternalFlows && costs==0.0);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
