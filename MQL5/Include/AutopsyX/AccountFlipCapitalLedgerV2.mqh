@@ -853,6 +853,86 @@ public:
              verifiedExternal==expectedExternalFlows && verifiedCosts==0.0);
      }
 
+   // Publish a durable completion marker only after the existing stage has
+   // passed the full read-only comparison again. Existing matching markers are
+   // idempotent; partial or conflicting markers are left untouched.
+   bool PublishLegacyV2MigrationMarker(const string stageFileName,
+                                       const string markerFileName,
+                                       const string migrationIdentity,
+                                       const SAxCapitalLedgerRecordV2 &records[],
+                                       const double expectedStrategyNet,
+                                       const double expectedExternalFlows)
+     {
+      if(!IsConfigured() || !HasMigrationLock() || stageFileName=="" ||
+         markerFileName=="" || migrationIdentity=="" ||
+         StringFind(stageFileName,"|")>=0 ||
+         !MathIsValidNumber(expectedStrategyNet) ||
+         !MathIsValidNumber(expectedExternalFlows) ||
+         !FileIsExist(stageFileName))
+         return(false);
+
+      // The writer's complete-stage path performs a fresh read-only parse,
+      // exact record comparison, sequence check and independent total check.
+      if(!WriteLegacyV2StageExclusive(stageFileName,migrationIdentity,records,
+                                       expectedStrategyNet,expectedExternalFlows))
+         return(false);
+
+      string payload=StringFormat("AXMIG|2|%s|%s|%d|%s|%s",
+                                  migrationIdentity,stageFileName,
+                                  ArraySize(records),
+                                  StringFormat("%.17g",expectedStrategyNet),
+                                  StringFormat("%.17g",expectedExternalFlows));
+      string marker=payload+"|"+IntegerToString((long)HashText(payload));
+      string persisted=marker+"\\r\\n";
+
+      if(FileIsExist(markerFileName))
+        {
+         int existing=FileOpen(markerFileName,
+                               FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+         if(existing==INVALID_HANDLE)
+            return(false);
+         bool valid=(!FileIsEnding(existing) &&
+                     FileReadString(existing)==marker &&
+                     FileIsLineEnding(existing));
+         long position=FileTell(existing);
+         long size=FileGetInteger(existing,FILE_SIZE);
+         FileClose(existing);
+         return(valid && position==size);
+        }
+
+      int handle=FileOpen(markerFileName,
+                          FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
+      if(handle==INVALID_HANDLE)
+         return(false);
+      if(FileSize(handle)!=0 || !FileSeek(handle,0,SEEK_END))
+        {
+         FileClose(handle);
+         return(false);
+        }
+      uint expectedBytes=(uint)StringLen(persisted);
+      uint written=FileWriteString(handle,persisted);
+      FileFlush(handle);
+      long persistedSize=FileSize(handle);
+      long finalPosition=FileTell(handle);
+      FileClose(handle);
+      if(written!=expectedBytes || persistedSize!=(long)expectedBytes ||
+         finalPosition!=persistedSize)
+         return(false);
+
+      int verify=FileOpen(markerFileName,
+                          FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(verify==INVALID_HANDLE)
+         return(false);
+      bool verified=(!FileIsEnding(verify) &&
+                     FileReadString(verify)==marker &&
+                     FileIsLineEnding(verify));
+      long verifyPosition=FileTell(verify);
+      long verifySize=FileGetInteger(verify,FILE_SIZE);
+      FileClose(verify);
+      return(verified && verifyPosition==persistedSize &&
+             verifySize==persistedSize);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
