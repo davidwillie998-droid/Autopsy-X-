@@ -25,17 +25,21 @@ class SymbolOwnedEntrySignalTests(unittest.TestCase):
         start = EA.index("bool AxAttemptEntry(")
         end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
-        gate = entry.index("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)")
+        gate = entry.index("AxFinalDirectionalConfirmation(_Symbol,dir,finalConfirmationReason)")
         order_sizing = entry.index("CalculateLotSizeFromMoney")
         self.assertLess(gate, order_sizing)
-        self.assertIn("!g_multiSymbolPortfolio.IsInitialized()", entry)
+        helper_start = EA.index("bool AxFinalDirectionalConfirmation(")
+        helper_end = EA.index("\nbool ", helper_start + 1)
+        helper = EA[helper_start:helper_end]
+        self.assertIn("!g_multiSymbolPortfolio.IsInitialized()", helper)
+        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", helper)
 
     def test_no_trend_opposite_direction_or_missing_context_permission(self):
         start = EA.index("bool AxAttemptEntry(")
         end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
         self.assertIn("if(!AxHtfConfluenceOk(dir))", entry)
-        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
+        self.assertIn("AxFinalDirectionalConfirmation(_Symbol,dir,finalConfirmationReason)", entry)
 
 
 if __name__ == "__main__":

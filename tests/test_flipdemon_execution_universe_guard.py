@@ -28,9 +28,12 @@ class ExecutionUniverseGuardTests(unittest.TestCase):
         start = EA.index("bool AxAttemptEntry(")
         end = EA.index("void AxProcessTick(void)", start)
         entry = EA[start:end]
-        self.assertIn("g_multiSymbolPortfolio.IsInitialized()", entry)
-        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(_Symbol,dir)", entry)
-        self.assertIn("FLIPDEMON PORTFOLIO SIGNAL BLOCK", entry)
+        self.assertIn("AxFinalDirectionalConfirmation(_Symbol,dir,finalConfirmationReason)", entry)
+        helper_start = EA.index("bool AxFinalDirectionalConfirmation(")
+        helper_end = EA.index("\nbool ", helper_start + 1)
+        helper = EA[helper_start:helper_end]
+        self.assertIn("g_multiSymbolPortfolio.IsInitialized()", helper)
+        self.assertIn("g_multiSymbolPortfolio.SignalAllowsDirection(symbol,direction)", helper)
 
     def test_multi_symbol_startup_is_not_bound_to_the_chart_symbol(self):
         broker = (ROOT / "MQL5/Include/AutopsyX/BrokerCompatibility.mqh").read_text(encoding="utf-8")

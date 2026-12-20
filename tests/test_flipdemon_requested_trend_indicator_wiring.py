@@ -96,11 +96,17 @@ class RequestedTrendIndicatorWiringTests(unittest.TestCase):
         self.assertNotIn("mtfMaReady", EA)
 
     def test_enabled_directional_indicators_are_hard_confirmations_before_entry(self):
-        self.assertIn("AxRequiredIndicatorConfirmations(dir,indicatorConfirmationReason)", EA)
-        self.assertIn("alpha.direction!=dir || mfi.direction!=dir || slingshot.direction!=dir", EA)
-        self.assertIn("ma.methodsEvaluated<30", EA)
-        self.assertIn("ma.bullishVotes>=30 && ma.bearishVotes==0", EA)
-        self.assertIn("ma.bearishVotes>=30 && ma.bullishVotes==0", EA)
+        helper_start = EA.index("bool AxFinalDirectionalConfirmation(")
+        helper_end = EA.index("\nbool ", helper_start + 1)
+        helper = EA[helper_start:helper_end]
+        self.assertIn("AxRequiredIndicatorConfirmations(direction,indicatorConfirmationReason)", helper)
+        indicator_start = EA.index("bool AxRequiredIndicatorConfirmations(")
+        indicator_end = EA.index("\nbool ", indicator_start + 1)
+        indicators = EA[indicator_start:indicator_end]
+        self.assertIn("alpha.direction!=dir || mfi.direction!=dir || slingshot.direction!=dir", indicators)
+        self.assertIn("ma.methodsEvaluated<30", indicators)
+        self.assertIn("ma.bullishVotes>=30 && ma.bearishVotes==0", indicators)
+        self.assertIn("ma.bearishVotes>=30 && ma.bullishVotes==0", indicators)
 
     def test_portfolio_symbol_context_requires_all_advanced_and_mtf_confirmations(self):
         self.assertIn("CMultiTimeframeMAEngine         m_multiTimeframeMA;", PORTFOLIO_TREND)
