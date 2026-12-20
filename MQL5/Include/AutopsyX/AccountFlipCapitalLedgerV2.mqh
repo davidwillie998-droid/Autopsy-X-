@@ -653,6 +653,130 @@ public:
       return(true);
      }
 
+   // Create a new V2 staging journal without ever opening an existing
+   // artifact in a truncating mode. A failed or interrupted write is left
+   // untouched for explicit recovery; this method never deletes or replaces it.
+   bool WriteLegacyV2StageExclusive(const string stageFileName,
+                                    const string migrationIdentity,
+                                    const SAxCapitalLedgerRecordV2 &records[],
+                                    const double expectedStrategyNet,
+                                    const double expectedExternalFlows)
+     {
+      if(!IsConfigured() || !HasMigrationLock() || stageFileName=="" ||
+         migrationIdentity=="" || !MathIsValidNumber(expectedStrategyNet) ||
+         !MathIsValidNumber(expectedExternalFlows) ||
+         FileIsExist(stageFileName))
+         return(false);
+
+      string header=Header(migrationIdentity);
+      if(header=="")
+         return(false);
+
+      int handle=FileOpen(stageFileName,
+                          FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI);
+      if(handle==INVALID_HANDLE)
+         return(false);
+
+      // READ|WRITE preserves existing content. Refuse any non-empty artifact.
+      if(FileSize(handle)!=0)
+        {
+         FileClose(handle);
+         return(false);
+        }
+
+      double strategyNet=0.0;
+      double externalFlows=0.0;
+      double standaloneCosts=0.0;
+      long expectedSequence=1;
+      bool valid=true;
+      string payload=header+"\\r\\n";
+      for(int i=0;i<ArraySize(records);i++)
+        {
+         SAxCapitalLedgerRecordV2 record=records[i];
+         if(record.sequence!=expectedSequence ||
+            !AdvanceTotals(record,strategyNet,externalFlows,standaloneCosts))
+           {
+            valid=false;
+            break;
+           }
+         if(i>0 && records[i-1].dealTicket==record.dealTicket)
+           {
+            valid=false;
+            break;
+           }
+         payload+=Serialize(record)+"\\r\\n";
+         if(expectedSequence==9223372036854775807)
+           {
+            if(i+1<ArraySize(records))
+               valid=false;
+           }
+         else
+            expectedSequence++;
+         if(!valid)
+            break;
+        }
+
+      if(!valid || standaloneCosts!=0.0 ||
+         strategyNet!=expectedStrategyNet ||
+         externalFlows!=expectedExternalFlows)
+        {
+         FileClose(handle);
+         return(false);
+        }
+
+      uint expectedBytes=(uint)StringLen(payload);
+      uint written=FileWriteString(handle,payload);
+      FileFlush(handle);
+      long persistedSize=FileSize(handle);
+      FileClose(handle);
+      if(written!=expectedBytes || persistedSize!=(long)expectedBytes)
+         return(false);
+
+      // Reopen read-only and independently parse every persisted V2 record.
+      int verify=FileOpen(stageFileName,
+                          FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
+      if(verify==INVALID_HANDLE)
+         return(false);
+      bool verified=true;
+      if(FileIsEnding(verify) || FileReadString(verify)!=header ||
+         !FileIsLineEnding(verify))
+         verified=false;
+
+      double verifiedStrategy=0.0;
+      double verifiedExternal=0.0;
+      double verifiedCosts=0.0;
+      int recordIndex=0;
+      while(verified && !FileIsEnding(verify))
+        {
+         string line=FileReadString(verify);
+         if(line=="" || !FileIsLineEnding(verify) ||
+            recordIndex>=ArraySize(records))
+           {
+            verified=false;
+            break;
+           }
+         SAxCapitalLedgerRecordV2 decoded;
+         if(!Parse(line,decoded) ||
+            Serialize(decoded)!=Serialize(records[recordIndex]) ||
+            decoded.sequence!=(long)recordIndex+1 ||
+            !AdvanceTotals(decoded,verifiedStrategy,verifiedExternal,
+                           verifiedCosts))
+           {
+            verified=false;
+            break;
+           }
+         recordIndex++;
+        }
+      long verifyPosition=FileTell(verify);
+      long verifySize=FileGetInteger(verify,FILE_SIZE);
+      FileClose(verify);
+
+      return(verified && recordIndex==ArraySize(records) &&
+             verifyPosition==persistedSize && verifySize==persistedSize &&
+             verifiedStrategy==expectedStrategyNet &&
+             verifiedExternal==expectedExternalFlows && verifiedCosts==0.0);
+     }
+
    bool AdvanceTotals(const SAxCapitalLedgerRecordV2 &r,
                       double &strategyNet,double &externalFlows,
                       double &standaloneCosts) const
