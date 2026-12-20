@@ -1,0 +1,34 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LEDGER = ROOT / "MQL5/Include/AutopsyX/AccountFlipCapitalLedger.mqh"
+
+
+class AccountFlipPeriodCashFlowContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = LEDGER.read_text(encoding="utf-8-sig")
+
+    def test_period_flow_api_requires_ready_ledger_and_valid_start(self):
+        self.assertIn("bool NetBalanceCashFlowsSince(const datetime periodStart,double &netFlows) const", self.source)
+        self.assertIn("if(!IsReady() || periodStart<=0)", self.source)
+
+    def test_only_signed_balance_deals_adjust_cash_flow_baseline(self):
+        self.assertIn("m_records[i].dealType!=DEAL_TYPE_BALANCE", self.source)
+        self.assertIn("netFlows+=m_records[i].externalFlow", self.source)
+        self.assertIn("m_records[i].timeMsc<startMsc", self.source)
+
+    def test_other_adjustments_are_not_misclassified_as_deposits(self):
+        self.assertIn("Credits, bonuses, corrections, charges,", self.source)
+        self.assertIn("interest and tax remain visible as account adjustments", self.source)
+
+    def test_cash_flow_totals_fail_closed_on_invalid_values(self):
+        self.assertIn("if(!MathIsValidNumber(m_records[i].externalFlow))", self.source)
+        self.assertIn("if(!MathIsValidNumber(netFlows))", self.source)
+        self.assertIn("netFlows=0.0;", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()
