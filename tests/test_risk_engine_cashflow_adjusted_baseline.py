@@ -40,7 +40,7 @@ class CashFlowBaselineContract(unittest.TestCase):
 
     def test_invalid_server_time_invalidates_previous_cashflow_snapshot(self):
         start = EA.index("bool AxRefreshPeriodCashFlowBaselines(void)")
-        end = EA.index("\\nint OnInit(void)", start)
+        end = EA.index("\nint OnInit(void)", start)
         refresh = EA[start:end]
         self.assertIn("if(now<=0)", refresh)
         self.assertIn("g_risk.SetPeriodCashFlows(0,0,0.0,0,0,0.0,false);", refresh)
