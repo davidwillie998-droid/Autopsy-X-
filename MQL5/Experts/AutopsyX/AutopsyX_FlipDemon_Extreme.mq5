@@ -11393,9 +11393,14 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          !g_accountRisk.EvaluateMonetaryWithReservations(
             symbol,direction,lots,stopLoss,deviationPoints,grossCapacity,
             reservedCapacity,accountDecision,finalAccountReason) ||
+         !MathIsValidNumber(accountDecision.proposedRiskMoney) ||
+         accountDecision.proposedRiskMoney>
+            reservationSnapshot.remainingRiskBudgetMoney+0.01 ||
          !g_distributedRiskCoordinator.Reserve(accountDecision,reservationSnapshot,
                                                 symbol,intentId,instanceId,reservationId,reservationError))
         {
+         if(reservationError=="")
+            reservationError="FINAL_CANDIDATE_RISK_EXCEEDS_STAMPED_SURVIVAL_ALLOWANCE";
          failureReason="DISTRIBUTED_RISK_RESERVATION_FAILED:"+reservationError;
          // No broker request has been sent. Retire the prepared intent even if
          // the reservation response is ambiguous; the coordinator recovery
