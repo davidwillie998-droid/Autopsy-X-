@@ -118,6 +118,39 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertIn("concentrationMinimumSamples", capacity)
 
 
+    def test_final_volume_execution_stress_is_deducted_before_portfolio_approval(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = ea.index('failureReason="ACCOUNT_PORTFOLIO_EXECUTION_STRESS:"')
+        end = ea.index('string directionText=(direction==AX_DIR_BUY)', start)
+        entry = ea[start:end]
+        self.assertIn("AxEstimateAccountPortfolioExecutionStress(", entry)
+        self.assertIn("requireReservations,capacityAge,completeGross", entry)
+        self.assertIn("InpPortfolioCorrelationMinimumSamples,true,", entry)
+        self.assertIn("portfolioExecutionStressMoney,stressCurrency)", entry)
+        self.assertIn("opportunityBudget=remainingCapacity*opportunityAllocation;", entry)
+        self.assertLess(entry.index("portfolioExecutionStressMoney,stressCurrency)"),
+                        entry.index("opportunityBudget=remainingCapacity*opportunityAllocation;"))
+
+    def test_dispatch_remeasures_same_volume_before_reservation_and_stamps_it(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = ea.index("double reservationExecutionStressMoney=0.0;")
+        end = ea.index("failureReason=\"DISTRIBUTED_RISK_RESERVATION_FAILED:", start)
+        dispatch = ea[start:end]
+        self.assertIn("symbol,reservationStressType,lots", dispatch)
+        self.assertIn("AxStampAdaptiveSurvivalBudget(reservationSnapshot,reservationError,true,", dispatch)
+        self.assertIn("reservationExecutionStressMoney,reservationStressCurrency", dispatch)
+        self.assertIn("g_distributedRiskCoordinator.Reserve(", dispatch)
+
+    def test_complete_survival_api_binds_execution_reserve_to_account_currency(self):
+        capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
+        start = capacity.index("bool CalculateKnownRemainingRiskMoney(")
+        end = capacity.index("  };", start)
+        method = capacity[start:end]
+        self.assertIn("executionReserveCurrency!=input.accountCurrency", method)
+        self.assertIn("input.stressedExecutionReserveMoney=executionReserveMoney;", method)
+        self.assertIn("input.stressedExecutionReserveKnown=true;", method)
+        self.assertIn("input.stressedExecutionReserveKnown=false;", method)
+
     def test_execution_stress_is_not_falsely_marked_as_known(self):
         capacity = (ROOT / "MQL5/Include/AutopsyX/AdaptiveSurvivalCapacity.mqh").read_text(encoding="utf-8")
         self.assertIn("Execution stress stays unknown until exact final candidate volume is", capacity)
