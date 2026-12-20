@@ -278,9 +278,11 @@ def test_live_entry_and_pyramid_paths_require_complete_survival_policy():
 def test_operator_kill_latch_is_persistent_and_fail_closed():
     emergency = (INCLUDE_DIR / "EmergencyControls.mqh").read_text(errors="replace")
     ea = EA_FILE.read_text(errors="replace")
-    assert "GlobalVariableSet(m_killLatchKey" in emergency
-    assert "GlobalVariablesFlush();" in emergency
-    assert "GlobalVariableCheck(m_killLatchKey)" in emergency
+    assert "FileOpen(tempName,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON)" in emergency
+    assert "FileMove(tempName,FILE_COMMON,m_killLatchKey,FILE_COMMON|FILE_REWRITE)" in emergency
+    assert "FileIsExist(m_killLatchKey,FILE_COMMON)" in emergency
+    assert "ValidatePersistedKillLatch()" in emergency
+    assert "AXKILL1" in emergency
     assert "PERSISTED_OPERATOR_KILL_LATCH_ACTIVE" in emergency
     assert "KILL_LATCH_IDENTITY_OR_PERSISTENCE_UNVERIFIED" in emergency
     assert "bool              ResetEmergencyStop(void)" in emergency
