@@ -8226,25 +8226,25 @@ int OnInit(void)
       double migratedExternalFlows=0.0;
       bool migrationVerified=false;
       if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
-         v2Migration.AcquireMigrationLock())
+         g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
         {
-         if(v2Migration.LoadLegacyV1JournalReadOnly(
+         if(g_accountFlipCapitalLedgerV2.LoadLegacyV1JournalReadOnly(
                g_accountFlipCapitalLedger.JournalFileName(),
                migrationIdentity,migratedRecords,
                migratedStrategyNet,migratedExternalFlows) &&
-            v2Migration.BuildMigrationArtifactNames(
+            g_accountFlipCapitalLedgerV2.BuildMigrationArtifactNames(
                migrationIdentity,stageFileName,markerFileName) &&
-            v2Migration.WriteLegacyV2StageExclusive(
+            g_accountFlipCapitalLedgerV2.WriteLegacyV2StageExclusive(
                stageFileName,migrationIdentity,migratedRecords,
                migratedStrategyNet,migratedExternalFlows) &&
-            v2Migration.PublishLegacyV2MigrationMarker(
+            g_accountFlipCapitalLedgerV2.PublishLegacyV2MigrationMarker(
                stageFileName,markerFileName,migrationIdentity,migratedRecords,
                migratedStrategyNet,migratedExternalFlows) &&
-            v2Migration.VerifyLegacyV2MigrationPublicationReadOnly(
+            g_accountFlipCapitalLedgerV2.VerifyLegacyV2MigrationPublicationReadOnly(
                stageFileName,markerFileName,migrationIdentity,migratedRecords,
                migratedStrategyNet,migratedExternalFlows))
             migrationVerified=true;
-         v2Migration.ReleaseMigrationLock();
+         g_accountFlipCapitalLedgerV2.ReleaseMigrationLock();
         }
       if(migrationVerified)
          PrintFormat("FLIPDEMON CAPITAL LEDGER V2: startup migration preflight verified. records=%d realised_net=%.17g external_flows=%.17g. V1 remains active.",
