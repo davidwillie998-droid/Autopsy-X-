@@ -8235,6 +8235,10 @@ int OnInit(void)
        double restartStrategyNet=0.0;
        double restartExternalFlows=0.0;
        bool activeShadowReady=false;
+       long activeSequence=0;
+       double activeStrategyNet=0.0;
+       double activeExternalFlows=0.0;
+       double activeStandaloneCosts=0.0;
        if(g_accountFlipCapitalLedgerV2.Configure(migrationLogin,InpMagicNumber,migrationServer) &&
           g_accountFlipCapitalLedgerV2.AcquireMigrationLock())
          {
@@ -8264,11 +8268,15 @@ int OnInit(void)
              g_accountFlipCapitalLedgerV2.InitializeActiveJournal(
                 restartMigrationIdentity,restartVerifiedRecords,
                 restartStrategyNet,restartExternalFlows,0.0) &&
-             g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0))
+             g_accountFlipCapitalLedgerV2.ReconcileActiveHistory(0) &&
+             g_accountFlipCapitalLedgerV2.BuildActiveJournalFileName(
+                restartMigrationIdentity,activeFileName))
             {
              activeShadowReady=true;
-             g_accountFlipCapitalLedgerV2.BuildActiveJournalFileName(
-                restartMigrationIdentity,activeFileName);
+             activeSequence=g_accountFlipCapitalLedgerV2.ActiveJournalSequence();
+             activeStrategyNet=g_accountFlipCapitalLedgerV2.ActiveStrategyNet();
+             activeExternalFlows=g_accountFlipCapitalLedgerV2.ActiveExternalFlows();
+             activeStandaloneCosts=g_accountFlipCapitalLedgerV2.ActiveStandaloneCosts();
             }
           if(!activeShadowReady)
              g_accountFlipCapitalLedgerV2.CloseActiveJournal();
@@ -8279,10 +8287,7 @@ int OnInit(void)
           g_accountFlipCapitalLedgerV2ShadowReady=true;
           PrintFormat("FLIPDEMON CAPITAL LEDGER V2: active shadow journal initialized and broker history reconciled. identity=%s file=%s sequence=%I64d realised_net=%.17g external_flows=%.17g standalone_costs=%.17g. V1 remains authoritative.",
                       restartMigrationIdentity,activeFileName,
-                      g_accountFlipCapitalLedgerV2.ActiveJournalSequence(),
-                      g_accountFlipCapitalLedgerV2.ActiveStrategyNet(),
-                      g_accountFlipCapitalLedgerV2.ActiveExternalFlows(),
-                      g_accountFlipCapitalLedgerV2.ActiveStandaloneCosts());
+                      activeSequence,activeStrategyNet,activeExternalFlows,activeStandaloneCosts);
          }
        else
           Print("FLIPDEMON CAPITAL LEDGER V2: active shadow initialization or broker reconciliation failed; V1 remains active and authoritative.");
