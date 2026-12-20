@@ -7574,7 +7574,13 @@ bool AxRefreshPeriodCashFlowBaselines(void)
       g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);
       return(false);
      }
-   datetime now=TimeCurrent(); if(now<=0) return(false);
+   datetime now=TimeCurrent();
+   if(now<=0)
+     {
+      g_risk.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      g_multiSymbolRiskRegistry.SetPeriodCashFlows(0,0.0,0,0.0,false);
+      return(false);
+     }
    MqlDateTime dt; TimeToStruct(now,dt);
    datetime dayStart=now-(dt.hour*3600+dt.min*60+dt.sec);
    datetime weekStart=dayStart-((dt.day_of_week+6)%7)*86400;
