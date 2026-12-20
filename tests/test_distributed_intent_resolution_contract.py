@@ -70,6 +70,15 @@ class DistributedIntentResolutionContract(unittest.TestCase):
         self.assertIn("input.concentrationReserveKnown=false", capacity)
 
 
+    def test_live_capacity_wrapper_requires_complete_survival_policy(self):
+        ea = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = ea.index("bool AxAdaptiveSurvivalBudgetWithinCapacity(")
+        end = ea.index("// Attach the current gross adaptive monetary allowance", start)
+        wrapper = ea[start:end]
+        self.assertIn("(InpExecutionMode==AX_EXEC_LIVE)));", wrapper)
+        self.assertIn("CalculateKnownRemainingRiskMoney(", wrapper)
+
+
     def test_execution_and_concentration_are_deducted_as_reserves_not_capacity_limits(self):
         budget = (ROOT / "MQL5/Include/AutopsyX/AccountSurvivalBudget.mqh").read_text(encoding="utf-8")
         self.assertIn("input.stressedExecutionReserveMoney+", budget)
