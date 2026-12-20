@@ -582,8 +582,8 @@ survival_capacity = SURVIVAL_CAPACITY.read_text(encoding="utf-8")
 require("const bool requireCompletePolicy=false" in survival_capacity
         and "completeBudget.Calculate(input,completeDecision)" in survival_capacity
         and "COMPLETE_SURVIVAL_POLICY_REQUIRED:" in survival_capacity
-        and "stressedExecutionCapacityKnown=false" in survival_capacity
-        and "concentrationCapacityKnown=false" in survival_capacity
+        and "stressedExecutionReserveKnown=false" in survival_capacity
+        and "concentrationReserveKnown=false" in survival_capacity
         and "CalculateKnownRemainingRiskMoney(" in ea
         and ea.count("CalculateKnownRemainingRiskMoney(")==8
         and ea.count("(InpExecutionMode==AX_EXEC_LIVE)))")>=6
