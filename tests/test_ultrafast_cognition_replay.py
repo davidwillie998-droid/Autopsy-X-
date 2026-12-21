@@ -124,6 +124,29 @@ def test_capture_replay_rejects_sequence_gaps_and_unverified_footer(tmp_path):
             raise AssertionError("invalid capture integrity was accepted")
 
 
+def test_capture_replay_rejects_missing_duplicate_and_unsupported_start(tmp_path):
+    header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
+    start = "START,2,XAUUSD,123456,1500015,987654321\n"
+    tick = "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+    footer = "SUMMARY,2,XAUUSD,1,0,0,1,\n"
+    cases = (
+        (tick + footer, "before START"),
+        (start + start + tick + footer, "duplicated or out of order"),
+        (start.replace("START,2,", "START,1,") + tick + footer, "START metadata is invalid"),
+        (start + tick[:-5], "invalid tick at CSV line"),
+    )
+    for index, (records, expected) in enumerate(cases):
+        source = tmp_path / f"session-invalid-{index}.csv"
+        destination = tmp_path / f"session-invalid-{index}-replay.csv"
+        source.write_text(header + records, encoding="utf-8")
+        try:
+            REPLAY.replay_file(source, destination)
+        except ValueError as exc:
+            assert expected in str(exc)
+        else:
+            raise AssertionError("invalid session metadata or row was accepted")
+
+
 def test_capture_replay_rejects_mixed_symbol_stream(tmp_path):
     source = tmp_path / "mixed.csv"
     destination = tmp_path / "mixed-replay.csv"
