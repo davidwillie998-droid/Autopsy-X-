@@ -9,6 +9,8 @@ import { openRiskLedger, RiskLedgerError } from './risk-ledger.js';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || '';
+const OPENAI_JOB_JOURNAL_PATH = process.env.OPENAI_JOB_JOURNAL_PATH || '';
+const OPENAI_JOB_JOURNAL_PERSISTENCE_ACK = process.env.OPENAI_JOB_JOURNAL_PERSISTENCE_ACK || '';
 const BRIDGE_KEY = process.env.BRIDGE_KEY || '';
 const PORT = process.env.PORT || 8787;
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
@@ -61,6 +63,102 @@ const OPENAI_JOB_MAX = 128;
 const OPENAI_ACTIVE_MAX = 4;
 const OPENAI_REQUEST_TIMEOUT_MS = 12000;
 let openAiActiveJobs = 0;
+let openAiJobJournalReady = false;
+let openAiJobWriteQueue = Promise.resolve();
+
+
+function validateStoredOpenAiJobs(stored, now = Date.now()) {
+  if (!stored || typeof stored !== 'object' || stored.schemaVersion !== 1 ||
+      !Array.isArray(stored.jobs) || stored.jobs.length > OPENAI_JOB_MAX) {
+    throw new Error('Stored OpenAI advisory journal schema is invalid.');
+  }
+  const seen = new Set();
+  const restored = [];
+  for (const job of stored.jobs) {
+    if (!job || typeof job !== 'object' || typeof job.requestId !== 'string' ||
+        !/^[A-Za-z0-9._:-]{16,128}$/.test(job.requestId) || seen.has(job.requestId) ||
+        !Number.isSafeInteger(job.createdAtMs) || job.createdAtMs <= 0 ||
+        job.createdAtMs > now + 60000 || now - job.createdAtMs > OPENAI_JOB_TTL_MS ||
+        !['queued', 'processing', 'completed', 'failed'].includes(job.status) ||
+        validateOpenAiSnapshot({ schemaVersion: 1, requestId: job.requestId,
+          publishedAtMs: job.snapshot?.publishedAtMs, snapshot: job.snapshot }, now)) {
+      throw new Error('Stored OpenAI advisory journal contains an invalid or expired job.');
+    }
+    if (job.status === 'completed' && (!job.assessment ||
+        job.assessment.requestId !== job.requestId ||
+        job.assessment.authority !== 'ADVISORY_ONLY' ||
+        !Number.isSafeInteger(job.assessment.expiryAtMs) ||
+        job.assessment.expiryAtMs <= now)) {
+      throw new Error('Stored OpenAI advisory journal contains an invalid or expired assessment.');
+    }
+    seen.add(job.requestId);
+    const recovered = { ...job };
+    if (recovered.status === 'processing') {
+      recovered.status = 'failed';
+      recovered.error = 'Bridge restarted while this request was processing. Submit a fresh advisory request; automatic retry is disabled to avoid duplicate upstream calls.';
+      recovered.completedAtMs = now;
+      recovered.updatedAtMs = now;
+      recovered.assessment = null;
+    }
+    restored.push(recovered);
+  }
+  return restored;
+}
+
+async function persistOpenAiJobJournal() {
+  if (!openAiJobJournalReady) return;
+  const snapshot = {
+    schemaVersion: 1,
+    jobs: [...openAiJobs.values()].map(job => ({ ...job })),
+  };
+  openAiJobWriteQueue = openAiJobWriteQueue.then(async () => {
+    const temporaryPath = OPENAI_JOB_JOURNAL_PATH + '.' + process.pid + '.tmp';
+    const file = await open(temporaryPath, 'w', 0o600);
+    try {
+      await file.writeFile(JSON.stringify(snapshot), { encoding: 'utf8' });
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await rename(temporaryPath, OPENAI_JOB_JOURNAL_PATH);
+    let directory;
+    try {
+      directory = await open(dirname(OPENAI_JOB_JOURNAL_PATH), 'r');
+      await directory.sync();
+    } catch (error) {
+      if (!['EINVAL', 'ENOTSUP', 'EISDIR', 'EPERM'].includes(error.code)) throw error;
+    } finally {
+      if (directory) await directory.close();
+    }
+  });
+  return openAiJobWriteQueue;
+}
+
+async function initializeOpenAiJobJournal() {
+  if (!isAbsolute(OPENAI_JOB_JOURNAL_PATH) ||
+      OPENAI_JOB_JOURNAL_PERSISTENCE_ACK !== 'CONFIRMED') {
+    console.warn('OpenAI advisory job persistence disabled: configure an absolute path on durable storage and OPENAI_JOB_JOURNAL_PERSISTENCE_ACK=CONFIRMED after verifying the mount.');
+    return;
+  }
+  try {
+    await mkdir(dirname(OPENAI_JOB_JOURNAL_PATH), { recursive: true });
+    let restored = [];
+    try {
+      restored = validateStoredOpenAiJobs(
+        JSON.parse(await readFile(OPENAI_JOB_JOURNAL_PATH, 'utf8')));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    for (const job of restored) openAiJobs.set(job.requestId, job);
+    openAiJobJournalReady = true;
+    await persistOpenAiJobJournal();
+    console.log('Persistent OpenAI advisory job journal initialized.');
+  } catch (error) {
+    openAiJobJournalReady = false;
+    openAiJobs.clear();
+    console.error('OpenAI advisory job journal initialization failed; advisory submission will remain unavailable:', error.message);
+  }
+}
 
 function validateOpenAiSnapshot(body, now = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -164,6 +262,7 @@ async function runOpenAiAdvisory(job) {
   job.status = 'processing';
   job.updatedAtMs = Date.now();
   try {
+    await persistOpenAiJobJournal();
     const schema = {
       type: 'object',
       additionalProperties: false,
@@ -229,11 +328,14 @@ async function runOpenAiAdvisory(job) {
     job.status = 'completed';
     job.completedAtMs = Date.now();
     job.updatedAtMs = job.completedAtMs;
+    await persistOpenAiJobJournal();
   } catch (error) {
     job.status = 'failed';
     job.error = String(error?.message || 'OpenAI advisory request failed.').slice(0, 500);
     job.completedAtMs = Date.now();
     job.updatedAtMs = job.completedAtMs;
+    try { await persistOpenAiJobJournal(); }
+    catch (persistError) { console.error('OpenAI advisory failure-state persistence failed:', persistError.message); }
   }
 }
 
@@ -797,7 +899,7 @@ app.post('/risk/settle', requireRiskCoordinator, (req, res) => {
  * by request ID. The upstream model call runs in the bridge, never in MT5's
  * tick or trade-transaction callbacks. Results are advisory only.
  */
-app.post('/ai/submit', requireBridgeKey, analysisRateLimit, (req, res) => {
+app.post('/ai/submit', requireBridgeKey, analysisRateLimit, async (req, res) => {
   if (!OPENAI_API_KEY || !OPENAI_MODEL) {
     return res.status(503).json({ error: 'OpenAI advisory is not configured. Set OPENAI_API_KEY and OPENAI_MODEL on the bridge host.' });
   }
@@ -821,6 +923,11 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, (req, res) => {
     error: null,
   };
   openAiJobs.set(requestId, job);
+  try { await persistOpenAiJobJournal(); }
+  catch (error) {
+    openAiJobs.delete(requestId);
+    return res.status(503).json({ error: 'OpenAI advisory journal could not durably accept this request.' });
+  }
   dispatchOpenAiJobs();
   return res.status(202).json({ accepted: true, requestId, status: 'queued' });
 });
@@ -885,9 +992,11 @@ app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
 
 await initializeMacroEvidence();
 await initializeTradeEventJournal();
+await initializeOpenAiJobJournal();
 
 app.listen(PORT, HOST, () => {
   console.log(`AUTOPSY X bridge listening on http://${HOST}:${PORT}`);
   console.log(`Anthropic key configured: ${Boolean(ANTHROPIC_API_KEY)}`);
   console.log(`Bridge key configured: ${Boolean(BRIDGE_KEY)}`);
+  console.log(`OpenAI advisory job journal ready: ${openAiJobJournalReady}`);
 });
