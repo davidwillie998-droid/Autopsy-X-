@@ -75,7 +75,8 @@ public:
              const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
-             const double precisionCloseLocation)
+             const double precisionCloseLocation,
+             const bool captureFastTicks=false)
      {
       Release();
       string tokens[];
@@ -109,7 +110,7 @@ public:
                                               regimeTimeframe,minScoreToAct,minGapToAct,
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
-                                              precisionCloseLocation);
+                                              precisionCloseLocation,captureFastTicks);
          // Init can return false while history is still loading even though the
          // symbol-owned context is valid and can recover on later updates. Keep
          // those contexts. Do not retain a context whose own initialization failed:
@@ -160,6 +161,15 @@ public:
             m_readyCount++;
         }
       return(m_readyCount);
+     }
+
+   int FlushFastTickCaptureAll(const int maxRowsPerSymbol=128)
+     {
+      if(!m_initialized) return(0);
+      int flushed=0;
+      for(int i=0;i<m_count;i++)
+         flushed+=m_contexts[i].FlushFastTickCapture(maxRowsPerSymbol);
+      return(flushed);
      }
 
    int PollFastCognitionAll(void)
