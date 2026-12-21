@@ -12355,8 +12355,12 @@ void AxProcessOpenAIAdvisory(void)
       // iTime uses broker-server time; the bridge validates UTC epoch milliseconds.
       datetime closedBarUtc=closedBar-(TimeCurrent()-TimeGMT());
       if(closedBarUtc<=0) continue;
+      MqlRates aiClosedBars[];
+      ArraySetAsSeries(aiClosedBars,false);
+      if(CopyRates(snapshot.symbol,PERIOD_M15,1,12,aiClosedBars)!=12)
+         continue;
       if(g_openAiBridge.Submit(snapshot.symbol,PERIOD_M15,closedBarUtc,
-                               snapshot.score,snapshot.bid,snapshot.ask,
+                               snapshot.score,aiClosedBars,snapshot.bid,snapshot.ask,
                                snapshot.spreadPoints,snapshot.signalReady,
                                snapshot.directionReady,snapshot.allowsBuy,
                                snapshot.allowsSell,snapshot.trendAllowsBuy,
