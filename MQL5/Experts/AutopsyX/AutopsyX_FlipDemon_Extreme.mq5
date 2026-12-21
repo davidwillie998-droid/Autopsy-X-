@@ -400,7 +400,7 @@ input group "=== MACRO SWING HOLDING (ADVISORY ONLY) ===";
 input string InpMacroBridgeUrl = ""; // HTTPS bridge base URL; add exact host to MT5 WebRequest allowlist
 input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the risk-coordinator key
 input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
-input int InpMacroRequestTimeoutMs = 5000;
+input int InpMacroRequestTimeoutMs = 1000; // One bounded advisory request per timer cycle; never stack per-symbol timeouts
 input bool InpEnableDashboardTelemetry = true; // Authenticated, read-only portfolio snapshots to the dashboard bridge
 input string InpDashboardTelemetryUrl = ""; // Optional dedicated dashboard bridge URL; blank uses the macro bridge URL for backward compatibility
 input string InpDashboardTelemetryKey = ""; // Optional dedicated dashboard bridge key; blank uses the macro bridge key for backward compatibility
