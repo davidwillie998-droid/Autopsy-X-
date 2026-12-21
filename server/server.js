@@ -301,7 +301,20 @@ function requireBridgeKey(req, res, next) {
 }
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
+  const telemetryAgeMs = state.portfolio
+    ? Math.max(0, Date.now() - state.portfolio.receivedAtMs)
+    : null;
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    hasAnthropicKey: Boolean(ANTHROPIC_API_KEY),
+    bridgeAuthReady: Boolean(BRIDGE_KEY),
+    mt5TelemetryReceived: telemetryAgeMs !== null,
+    mt5TelemetryFresh: telemetryAgeMs !== null && telemetryAgeMs <= 15000,
+    telemetryAgeMs,
+    riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY),
+    macroEvidenceReady
+  });
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
