@@ -7,6 +7,8 @@ import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { openRiskLedger, RiskLedgerError } from './risk-ledger.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || '';
 const BRIDGE_KEY = process.env.BRIDGE_KEY || '';
 const PORT = process.env.PORT || 8787;
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
@@ -53,6 +55,174 @@ app.use(cors({ origin: ALLOWED_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
 
 const analyzeHits = new Map();
+const openAiJobs = new Map();
+const OPENAI_JOB_TTL_MS = 10 * 60 * 1000;
+const OPENAI_JOB_MAX = 128;
+const OPENAI_REQUEST_TIMEOUT_MS = 12000;
+
+function validateOpenAiSnapshot(body, now = Date.now()) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      body.schemaVersion !== 1 ||
+      typeof body.requestId !== 'string' ||
+      !/^[A-Za-z0-9._:-]{16,128}$/.test(body.requestId) ||
+      !Number.isSafeInteger(body.publishedAtMs) ||
+      body.publishedAtMs <= 0 || body.publishedAtMs > now + 60000 ||
+      now - body.publishedAtMs > 120000 ||
+      !body.snapshot || typeof body.snapshot !== 'object' || Array.isArray(body.snapshot)) {
+    return 'Invalid or stale OpenAI advisory request envelope.';
+  }
+  const s = body.snapshot;
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  if (typeof s.symbol !== 'string' || !/^[A-Za-z0-9._-]{2,32}$/.test(s.symbol) ||
+      typeof s.timeframe !== 'string' || !/^PERIOD_[A-Z0-9]+$/.test(s.timeframe) ||
+      !Number.isSafeInteger(s.barTimeMs) || s.barTimeMs <= 0 ||
+      s.barTimeMs > body.publishedAtMs ||
+      !finite(s.bid) || s.bid <= 0 ||
+      !finite(s.ask) || s.ask < s.bid ||
+      !finite(s.spreadPoints) || s.spreadPoints < 0 ||
+      typeof s.signalReady !== 'boolean' || typeof s.trendReady !== 'boolean' ||
+      ![-1, 0, 1].includes(s.signalDirection) ||
+      ![-1, 0, 1].includes(s.trendDirection) ||
+      !finite(s.buyScore) || s.buyScore < 0 || s.buyScore > 100 ||
+      !finite(s.sellScore) || s.sellScore < 0 || s.sellScore > 100 ||
+      !finite(s.confidence) || s.confidence < 0 || s.confidence > 100 ||
+      !Number.isInteger(s.regimeCode) || s.regimeCode < 0 || s.regimeCode > 8) {
+    return 'Invalid OpenAI advisory market snapshot.';
+  }
+  return null;
+}
+
+function extractOpenAiOutputText(response) {
+  if (typeof response?.output_text === 'string' && response.output_text.length) {
+    return response.output_text;
+  }
+  const parts = [];
+  for (const item of response?.output || []) {
+    if (item?.type === 'message') {
+      for (const content of item.content || []) {
+        if (content?.type === 'refusal') throw new Error('OpenAI declined the advisory request.');
+        if (content?.type === 'output_text' && typeof content.text === 'string') parts.push(content.text);
+      }
+    }
+  }
+  if (!parts.length) throw new Error('OpenAI returned no structured advisory output.');
+  return parts.join('');
+}
+
+function validateOpenAiAssessment(value, job, now = Date.now()) {
+  const s = job.snapshot;
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      value.schemaVersion !== 1 ||
+      value.requestId !== job.requestId ||
+      value.symbol !== s.symbol ||
+      value.timeframe !== s.timeframe ||
+      value.barTimeMs !== s.barTimeMs ||
+      !['BUY', 'SELL', 'NEUTRAL'].includes(value.direction) ||
+      !['TRENDING', 'RANGING', 'HIGH_VOLATILITY', 'TRANSITION', 'UNKNOWN'].includes(value.regime) ||
+      typeof value.confidence !== 'number' || !Number.isFinite(value.confidence) ||
+      value.confidence < 0 || value.confidence > 100 ||
+      !['SUPPORT_SIGNAL', 'CHALLENGE_SIGNAL', 'NO_OPINION'].includes(value.recommendation) ||
+      typeof value.evidenceSummary !== 'string' || value.evidenceSummary.length > 1200 ||
+      !Array.isArray(value.contradictions) || value.contradictions.length > 8 ||
+      !value.contradictions.every(x => typeof x === 'string' && x.length <= 240) ||
+      !Array.isArray(value.riskFlags) || value.riskFlags.length > 8 ||
+      !value.riskFlags.every(x => typeof x === 'string' && x.length <= 240)) {
+    throw new Error('OpenAI advisory output failed schema and source-identity validation.');
+  }
+  return {
+    ...value,
+    analysisAtMs: now,
+    expiryAtMs: now + 60000,
+    authority: 'ADVISORY_ONLY',
+  };
+}
+
+async function runOpenAiAdvisory(job) {
+  job.status = 'processing';
+  job.updatedAtMs = Date.now();
+  try {
+    const schema = {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        schemaVersion: { type: 'integer', const: 1 },
+        requestId: { type: 'string' },
+        symbol: { type: 'string' },
+        timeframe: { type: 'string' },
+        barTimeMs: { type: 'integer' },
+        direction: { type: 'string', enum: ['BUY', 'SELL', 'NEUTRAL'] },
+        regime: { type: 'string', enum: ['TRENDING', 'RANGING', 'HIGH_VOLATILITY', 'TRANSITION', 'UNKNOWN'] },
+        confidence: { type: 'number', minimum: 0, maximum: 100 },
+        recommendation: { type: 'string', enum: ['SUPPORT_SIGNAL', 'CHALLENGE_SIGNAL', 'NO_OPINION'] },
+        evidenceSummary: { type: 'string', maxLength: 1200 },
+        contradictions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } },
+        riskFlags: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 240 } },
+      },
+      required: ['schemaVersion', 'requestId', 'symbol', 'timeframe', 'barTimeMs', 'direction',
+        'regime', 'confidence', 'recommendation', 'evidenceSummary', 'contradictions', 'riskFlags'],
+    };
+    const instructions = [
+      'You are the AUTOPSY X independent market-evidence critic.',
+      'Analyze only the supplied MT5 snapshot. Do not invent indicators, prices, news, account state, or missing data.',
+      'Treat heuristic confidence as a score, not a calibrated probability of profit.',
+      'Compare signal direction with trend direction and the supplied scores. Identify conflicts and missing evidence.',
+      'Return a conservative, concise assessment. Use UNKNOWN or NO_OPINION when evidence is incomplete.',
+      'You have no trading, order, position, sizing, stop, exit, or account-control authority.',
+      'Your output is advisory telemetry only. Never issue instructions to execute a trade.',
+      'Copy requestId, symbol, timeframe and barTimeMs exactly from the input.',
+    ].join(' ');
+    const upstream = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
+      },
+      signal: AbortSignal.timeout(OPENAI_REQUEST_TIMEOUT_MS),
+      body: JSON.stringify({
+        model: OPENAI_MODEL,
+        store: false,
+        instructions,
+        input: JSON.stringify({ requestId: job.requestId, snapshot: job.snapshot }),
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'autopsy_x_advisory_assessment',
+            strict: true,
+            schema,
+          },
+        },
+      }),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      throw new Error(data?.error?.message || `OpenAI API returned HTTP ${upstream.status}.`);
+    }
+    if (data?.status && data.status !== 'completed') {
+      throw new Error(`OpenAI response status was ${data.status}.`);
+    }
+    const parsed = JSON.parse(extractOpenAiOutputText(data));
+    job.assessment = validateOpenAiAssessment(parsed, job);
+    job.status = 'completed';
+    job.completedAtMs = Date.now();
+    job.updatedAtMs = job.completedAtMs;
+  } catch (error) {
+    job.status = 'failed';
+    job.error = String(error?.message || 'OpenAI advisory request failed.').slice(0, 500);
+    job.completedAtMs = Date.now();
+    job.updatedAtMs = job.completedAtMs;
+  }
+}
+
+function pruneOpenAiJobs(now = Date.now()) {
+  for (const [id, job] of openAiJobs) {
+    if (now - job.createdAtMs > OPENAI_JOB_TTL_MS) openAiJobs.delete(id);
+  }
+  while (openAiJobs.size >= OPENAI_JOB_MAX) {
+    const oldest = openAiJobs.keys().next().value;
+    if (!oldest) break;
+    openAiJobs.delete(oldest);
+  }
+}
 function analysisRateLimit(req, res, next) {
   const key = req.ip || 'unknown';
   const now = Date.now();
@@ -301,7 +471,7 @@ function requireBridgeKey(req, res, next) {
 }
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
+  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), openAiReady: Boolean(OPENAI_API_KEY && OPENAI_MODEL), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
@@ -580,6 +750,57 @@ app.post('/risk/release', requireRiskCoordinator, (req, res) => {
 app.post('/risk/settle', requireRiskCoordinator, (req, res) => {
   try { return res.json(riskLedger.settle(req.body || {})); }
   catch (error) { return riskError(res, error); }
+});
+
+
+/*
+ * OpenAI advisory queue. The EA submits a small closed-bar snapshot and polls
+ * by request ID. The upstream model call runs in the bridge, never in MT5's
+ * tick or trade-transaction callbacks. Results are advisory only.
+ */
+app.post('/ai/submit', requireBridgeKey, analysisRateLimit, (req, res) => {
+  if (!OPENAI_API_KEY || !OPENAI_MODEL) {
+    return res.status(503).json({ error: 'OpenAI advisory is not configured. Set OPENAI_API_KEY and OPENAI_MODEL on the bridge host.' });
+  }
+  const validationError = validateOpenAiSnapshot(req.body || {});
+  if (validationError) return res.status(400).json({ error: validationError });
+  const { requestId, snapshot } = req.body;
+  pruneOpenAiJobs();
+  const existing = openAiJobs.get(requestId);
+  if (existing) return res.status(202).json({ accepted: true, requestId, status: existing.status });
+  const job = {
+    requestId,
+    snapshot,
+    status: 'queued',
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
+    completedAtMs: null,
+    assessment: null,
+    error: null,
+  };
+  openAiJobs.set(requestId, job);
+  void runOpenAiAdvisory(job);
+  return res.status(202).json({ accepted: true, requestId, status: 'queued' });
+});
+
+app.get('/ai/result/:requestId', requireBridgeKey, (req, res) => {
+  const requestId = String(req.params.requestId || '');
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(requestId)) {
+    return res.status(400).json({ error: 'Invalid OpenAI advisory request ID.' });
+  }
+  pruneOpenAiJobs();
+  const job = openAiJobs.get(requestId);
+  if (!job) return res.status(404).json({ error: 'OpenAI advisory request is unknown or expired.' });
+  return res.json({
+    requestId: job.requestId,
+    status: job.status,
+    createdAtMs: job.createdAtMs,
+    updatedAtMs: job.updatedAtMs,
+    completedAtMs: job.completedAtMs,
+    assessment: job.assessment,
+    error: job.error,
+    authority: 'ADVISORY_ONLY',
+  });
 });
 
 // Proxies to Claude so the API key never reaches the browser.
