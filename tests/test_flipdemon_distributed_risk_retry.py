@@ -108,7 +108,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertIn("outcomeUncertain=true;", method[method.index("RegisterConfirmedLeg("):])
         uncertain = method[method.index("if(outcomeUncertain)") : method.index("else", method.index("if(outcomeUncertain)"))]
         self.assertIn("g_distributedRecoveryPending=true;", uncertain)
-        self.assertIn("EventSetTimer(1)", uncertain)
+        self.assertIn("EventSetMillisecondTimer(100)", uncertain)
         self.assertLess(method.index("MarkExecutionUncertain(uncertaintyError)"),
                         method.index("g_multiSymbolExecutionRouter.OpenMarket("))
         self.assertLess(method.index("g_multiSymbolExecutionRouter.OpenMarket("),
@@ -173,7 +173,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertNotIn("unresolved prior reservation; LIVE mode refused", init)
         # The one-second timer is always active for broker recovery and IQ200 telemetry,
         # even when the optional dashboard is hidden.
-        self.assertIn("if(!EventSetTimer(1))", init)
+        self.assertIn("if(!EventSetMillisecondTimer(100))", init)
         self.assertNotIn("if(InpShowDashboard || g_distributedRecoveryPending)", init)
 
     def test_timer_retries_recovery_without_dashboard(self):
@@ -273,7 +273,7 @@ class DistributedRiskRestartJournalTests(unittest.TestCase):
         self.assertNotIn("g_distributedRecoveryPending=false", retry)
         self.assertLess(timer.index("g_distributedRiskCoordinator.Reconcile(recoverySnapshot"), timer.index("g_distributedRecoveryPending=false"))
         self.assertIn("next timer retry will reconcile again", timer)
-        self.assertIn("EventSetTimer(1)", self.expert)
+        self.assertIn("EventSetMillisecondTimer(100)", self.expert)
 
     def test_recovery_retries_replay_the_persisted_reservation_identity(self):
         recovery = self.coordinator[self.coordinator.index("   bool RecoverPending("):self.coordinator.index("   string InstanceId(")]
@@ -398,7 +398,7 @@ class BrokerExecutionReservationContractTests(unittest.TestCase):
                          method.index("ulong newTicket=0,newPositionId=0,orderTicket=0;")]
         self.assertIn("g_accountRiskIntegrityLock=true", failure)
         self.assertIn("g_distributedRecoveryPending=true", failure)
-        self.assertIn("EventSetTimer(1)", failure)
+        self.assertIn("EventSetMillisecondTimer(100)", failure)
         self.assertIn("return(false);", failure)
 
     def test_ambiguous_market_retcode_is_not_retried(self):
@@ -542,7 +542,7 @@ class DelayedBrokerRejectionContractTests(unittest.TestCase):
         self.assertIn("MarkExecutionRejected(rejectionError)", pyramid)
         self.assertIn("ResolveDefinitiveRejection(", pyramid)
         self.assertIn("g_distributedRecoveryPending=true", pyramid)
-        self.assertIn("EventSetTimer(1)", pyramid)
+        self.assertIn("EventSetMillisecondTimer(100)", pyramid)
         self.assertLess(pyramid.index("MarkExecutionRejected(rejectionError)"),
                         pyramid.index("ResolveDefinitiveRejection("))
 
@@ -704,7 +704,7 @@ class NettingPyramidFillReconciliationTests(unittest.TestCase):
             "if(!reservationReleased)",
             "g_accountRiskIntegrityLock=true;",
             "g_distributedRecoveryPending=true;",
-            "EventSetTimer(1)",
+            "EventSetMillisecondTimer(100)",
             "CAMPAIGN_GUARD_FAILURE_RELEASE_SNAPSHOT_OR_RELEASE_FAILED",
         ):
             self.assertIn(token, guard)
@@ -720,7 +720,7 @@ class NettingPyramidFillReconciliationTests(unittest.TestCase):
         for token in (
             "g_accountRiskIntegrityLock=true;",
             "g_distributedRecoveryPending=true;",
-            "if(!EventSetTimer(1))",
+            "if(!EventSetMillisecondTimer(100))",
             "PYRAMID_POST_FILL_BROKER_EXPOSURE_UNKNOWN_RESERVATION_RETAINED",
         ):
             self.assertIn(token, method[unknown:])
