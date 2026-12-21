@@ -36,7 +36,7 @@ private:
    CMomentumEngine              m_momentum;
    CMicrostructureEngine         m_microstructure;
    CUltraFastCognitiveEngine     m_fastCognition;
-   ulong                         m_lastFastPollTimeMsc;
+   long                          m_lastFastPollTimeMsc;
    double                        m_lastFastBid;
    double                        m_lastFastAsk;
    double                        m_lastFastLast;
@@ -406,7 +406,7 @@ public:
 
    bool ObserveFastTick(const MqlTick &tick,const double point)
      {
-      if(tick.time_msc==0 || tick.time_msc<m_lastFastPollTimeMsc ||
+      if(tick.time_msc<=0 || tick.time_msc<m_lastFastPollTimeMsc ||
          point<=0.0)
          return(false);
       if(tick.time_msc==m_lastFastPollTimeMsc &&
