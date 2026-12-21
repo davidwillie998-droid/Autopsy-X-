@@ -17,7 +17,7 @@ def test_replay_is_chronological_and_matches_live_ema_equations():
     assert first.accepted_ticks == 1
     assert second.accepted_ticks == 2
     assert math.isclose(second.mid_price, 100.04, rel_tol=0.0, abs_tol=1e-12)
-    assert second.velocity_points_per_second == 7.5
+    assert math.isclose(second.velocity_points_per_second, 7.5, rel_tol=0.0, abs_tol=1e-12)
     assert second.directional_imbalance == 0.2
     assert second.tick_rate_per_second == 2.0
 
