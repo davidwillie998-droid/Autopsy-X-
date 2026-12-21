@@ -95,6 +95,7 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
         job.assessment.requestId !== job.requestId ||
         job.assessment.authority !== 'ADVISORY_ONLY' ||
         !Number.isSafeInteger(job.assessment.expiryAtMs) ||
+        job.assessment.expiryAtMs <= now ||
         job.assessment.symbol !== job.snapshot.symbol ||
         job.assessment.timeframe !== job.snapshot.timeframe ||
         job.assessment.barTimeMs !== job.snapshot.barTimeMs)) {
@@ -124,7 +125,7 @@ async function persistOpenAiJobJournal() {
     schemaVersion: 1,
     jobs: [...openAiJobs.values()].map(job => ({ ...job })),
   };
-  openAiJobWriteQueue = openAiJobWriteQueue.then(async () => {
+  openAiJobWriteQueue = openAiJobWriteQueue.catch(() => {}).then(async () => {
     const temporaryPath = OPENAI_JOB_JOURNAL_PATH + '.' + process.pid + '.tmp';
     const file = await open(temporaryPath, 'w', 0o600);
     try {
