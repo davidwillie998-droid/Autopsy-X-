@@ -58,7 +58,9 @@ const analyzeHits = new Map();
 const openAiJobs = new Map();
 const OPENAI_JOB_TTL_MS = 10 * 60 * 1000;
 const OPENAI_JOB_MAX = 128;
+const OPENAI_ACTIVE_MAX = 4;
 const OPENAI_REQUEST_TIMEOUT_MS = 12000;
+let openAiActiveJobs = 0;
 
 function validateOpenAiSnapshot(body, now = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -235,14 +237,29 @@ async function runOpenAiAdvisory(job) {
   }
 }
 
+
+function dispatchOpenAiJobs() {
+  while (openAiActiveJobs < OPENAI_ACTIVE_MAX) {
+    const next = [...openAiJobs.values()].find(job => job.status === 'queued');
+    if (!next) return;
+    openAiActiveJobs += 1;
+    void runOpenAiAdvisory(next).finally(() => {
+      openAiActiveJobs = Math.max(0, openAiActiveJobs - 1);
+      dispatchOpenAiJobs();
+    });
+  }
+}
+
 function pruneOpenAiJobs(now = Date.now()) {
   for (const [id, job] of openAiJobs) {
-    if (now - job.createdAtMs > OPENAI_JOB_TTL_MS) openAiJobs.delete(id);
+    const terminal = job.status === 'completed' || job.status === 'failed';
+    if (terminal && now - job.createdAtMs > OPENAI_JOB_TTL_MS) openAiJobs.delete(id);
   }
   while (openAiJobs.size >= OPENAI_JOB_MAX) {
-    const oldest = openAiJobs.keys().next().value;
-    if (!oldest) break;
-    openAiJobs.delete(oldest);
+    const oldestTerminal = [...openAiJobs.entries()].find(([, job]) =>
+      job.status === 'completed' || job.status === 'failed');
+    if (!oldestTerminal) break;
+    openAiJobs.delete(oldestTerminal[0]);
   }
 }
 function analysisRateLimit(req, res, next) {
@@ -790,6 +807,9 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, (req, res) => {
   pruneOpenAiJobs();
   const existing = openAiJobs.get(requestId);
   if (existing) return res.status(202).json({ accepted: true, requestId, status: existing.status });
+  if (openAiJobs.size >= OPENAI_JOB_MAX) {
+    return res.status(503).json({ error: 'OpenAI advisory queue is full. Retry after an existing job completes.' });
+  }
   const job = {
     requestId,
     snapshot,
@@ -801,7 +821,7 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, (req, res) => {
     error: null,
   };
   openAiJobs.set(requestId, job);
-  void runOpenAiAdvisory(job);
+  dispatchOpenAiJobs();
   return res.status(202).json({ accepted: true, requestId, status: 'queued' });
 });
 
