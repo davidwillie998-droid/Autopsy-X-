@@ -22,6 +22,24 @@ bridge's /analyze" so the Run Autopsy / Scanner / Research Mode calls go
 through here instead of failing against `api.anthropic.com` directly from
 the browser.
 
+## Local-only operation (no external AI API)
+
+For a private Windows VPS installation, set `LOCAL_ONLY_MODE=true` in `server/.env`. The server then:
+
+- binds exclusively to `127.0.0.1`, regardless of the `HOST` setting;
+- serves the dashboard at `http://127.0.0.1:8787`;
+- continues to accept authenticated, read-only MT5 telemetry;
+- reports `localOnlyMode: true` from `/health`;
+- blocks `/analyze` before any external request, even if an Anthropic key is present.
+
+Set a long random `BRIDGE_KEY` in the local, untracked `.env` file. Open the dashboard on the VPS itself and enter that key in the Live Bridge panel. Do not expose this local service through a public reverse proxy or port-forward. The browser and MT5 terminal must run on the same Windows VPS for this loopback configuration.
+
+**Local cognition status:** this mode deliberately blocks cloud analysis. The deterministic local cognition engine is a separate implementation boundary and is not yet enabled by this switch. Until that engine is installed and validated, analysis requests return `LOCAL_COGNITION_NOT_READY`; no cloud fallback is attempted. This prevents the dashboard from silently making external API calls.
+
+To restore the existing hosted/API bridge mode, set `LOCAL_ONLY_MODE=false` and configure the hosted deployment as documented below.
+
+---
+
 ## Deploy (Render)
 
 `render.yaml` at the repo root is a Render Blueprint for this service.
