@@ -112,6 +112,39 @@ test('OpenAI advisory fails closed when server-side credentials are absent', asy
   }
 });
 
+test('OpenAI advisory rejects valid requests when durable job storage is not configured', async () => {
+  const bridge = await startBridge({ bridgeKey: KEY, openAiKey: 'test-only-key', openAiModel: 'test-model' });
+  try {
+    const publishedAtMs = Date.now();
+    const bars = Array.from({ length: 8 }, (_, index) => {
+      const timeMs = publishedAtMs - (7 - index) * 15 * 60 * 1000;
+      return { timeMs, open: 2000, high: 2002, low: 1998, close: 2001, tickVolume: 100 };
+    });
+    const response = await fetch(`${bridge.baseUrl}/ai/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': KEY },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        requestId: 'durable-journal-required-12345',
+        publishedAtMs,
+        snapshot: {
+          symbol: 'XAUUSD', timeframe: 'PERIOD_M15',
+          barTimeMs: bars[bars.length - 1].timeMs,
+          bid: 2000, ask: 2001, spreadPoints: 10,
+          signalReady: true, trendReady: true,
+          signalDirection: 1, trendDirection: 1,
+          buyScore: 80, sellScore: 20, confidence: 60,
+          regimeCode: 0, recentBars: bars,
+        },
+      }),
+    });
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /durable job journal/);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test('OpenAI advisory validates the closed-bar envelope before upstream access', async () => {
   const bridge = await startBridge({ bridgeKey: KEY, openAiKey: 'test-only-key', openAiModel: 'test-model' });
   try {
