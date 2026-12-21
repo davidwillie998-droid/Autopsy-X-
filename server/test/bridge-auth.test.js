@@ -572,3 +572,21 @@ test('/health reports the risk coordinator ready only after ledger initializatio
 });
 
 
+
+
+test('/health reports bridge authentication readiness without exposing credentials', async () => {
+  const bridge = await startBridge({ bridgeKey: 'test-bridge-secret-32-characters-minimum' });
+  try {
+    const response = await fetch(`${bridge.baseUrl}/health`);
+    assert.equal(response.status, 200);
+    const health = await response.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.bridgeAuthReady, true);
+    assert.equal(health.mt5TelemetryReceived, false);
+    assert.equal(health.mt5TelemetryFresh, false);
+    assert.equal(health.telemetryAgeMs, null);
+    assert.equal(JSON.stringify(health).includes('test-bridge-secret'), false);
+  } finally {
+    await bridge.close();
+  }
+});
