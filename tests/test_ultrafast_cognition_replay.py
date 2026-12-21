@@ -1,5 +1,6 @@
 from pathlib import Path
 import importlib.util
+import math
 import sys
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "ultrafast_cognition_replay.py"
@@ -15,7 +16,7 @@ def test_replay_is_chronological_and_matches_live_ema_equations():
     second = engine.observe(REPLAY.Tick(1100, 100.03, 100.05, 0.01))
     assert first.accepted_ticks == 1
     assert second.accepted_ticks == 2
-    assert second.mid_price == 100.04
+    assert math.isclose(second.mid_price, 100.04, rel_tol=0.0, abs_tol=1e-12)
     assert second.velocity_points_per_second == 7.5
     assert second.directional_imbalance == 0.2
     assert second.tick_rate_per_second == 2.0
@@ -101,13 +102,13 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
 
 
 def test_capture_replay_rejects_sequence_gaps_and_unverified_footer(tmp_path):
-    header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\\n"
-    first = "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\\n"
-    valid_footer = "SUMMARY,1,XAUUSD,1,0,0,1,\\n"
+    header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
+    first = "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+    valid_footer = "SUMMARY,1,XAUUSD,1,0,0,1,\n"
     cases = (
         (first.replace("TICK,1,0,", "TICK,1,1,") + valid_footer, "sequence gap"),
         (first, "SUMMARY footer missing"),
-        (first + "SUMMARY,1,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\\n", "capture integrity failed"),
+        (first + "SUMMARY,1,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\n", "capture integrity failed"),
     )
     for index, (records, expected) in enumerate(cases):
         source = tmp_path / f"bad-{index}.csv"
@@ -125,10 +126,10 @@ def test_capture_replay_rejects_mixed_symbol_stream(tmp_path):
     source = tmp_path / "mixed.csv"
     destination = tmp_path / "mixed-replay.csv"
     source.write_text(
-        "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\\n"
-        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\\n"
-        "TICK,1,1,EURUSD,1100,1100000,1.10,1.11,1.105,2,2.0,6,0.0001,4\\n"
-        "SUMMARY,1,XAUUSD,2,0,0,1,\\n",
+        "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
+        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+        "TICK,1,1,EURUSD,1100,1100000,1.10,1.11,1.105,2,2.0,6,0.0001,4\n"
+        "SUMMARY,1,XAUUSD,2,0,0,1,\n",
         encoding="utf-8",
     )
     try:
