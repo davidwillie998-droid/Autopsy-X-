@@ -37,6 +37,24 @@ the browser.
    `https://autopsy-x-bridge.onrender.com`.
 4. In the page's Live Bridge panel: that URL, and the `BRIDGE_KEY` value
    from Render's dashboard (Environment tab).
+5. Keep `ALLOWED_ORIGIN` set to the exact dashboard origin:
+   `https://autopsy-x-dashboard.onrender.com`. The Blueprint now configures
+   `/health` as Render's service health check.
+6. In MT5, add the bridge's HTTPS origin to Tools → Options → Expert Advisors →
+   "Allow WebRequest for listed URL". In the AUTOPSY X EA inputs, set
+   `InpEnableDashboardTelemetry=true`, `InpMacroBridgeUrl` to the bridge base
+   URL, and `InpMacroBridgeKey` to the exact Render `BRIDGE_KEY`. These two
+   inputs are also used by the macro-evidence bridge client. Restart the EA
+   after changing them. The EA publishes only read-only snapshots from
+   `OnTimer`, never from `OnTick`.
+
+The dashboard reports "BRIDGE ONLINE" only after the authenticated `/state`
+request succeeds. It reports "MT5 TELEMETRY FRESH" only when an EA portfolio
+snapshot was received within 15 seconds. "WAITING FOR MT5 EA" means the web
+service is reachable but no valid portfolio snapshot has arrived. "MT5
+TELEMETRY STALE" means the EA stopped publishing or the bridge cache is no
+longer receiving snapshots. Render's free service may sleep; the first request
+can take a minute or more to wake it.
 
 Free-tier Render services spin down after inactivity and take ~30-60s to
 wake on the next request — the first analysis call after idle time will be
@@ -65,6 +83,8 @@ slow, not broken.
 The authenticated event API remains disabled unless `TRADE_EVENT_JOURNAL_PATH` points to an absolute path on verified persistent storage and `TRADE_EVENT_JOURNAL_PERSISTENCE_ACK=CONFIRMED`. `GET /health` and the EA publisher must treat an unconfigured journal as unavailable. The server validates schema, timestamps, event type, session identity, symbol, magic and decimal-string order/deal/position identifiers. Terminal-generated timestamps use UTC; broker-sourced timestamps retain broker clock provenance and allow a bounded 24-hour clock-zone offset, while estimated timestamps retain a one-minute future tolerance. Duplicate event IDs are acknowledged without adding another record. The JSON journal is written to a temporary file, flushed with file sync, atomically renamed, and followed by a directory sync where the host filesystem supports it before the API acknowledges a batch. The event writer queue is process-local, so run exactly one bridge instance against a given event-journal path. The journal survives process restarts when the configured disk is persistent, and fails closed at its 50,000-event capacity rather than silently deleting history. This is an event observation store, not a broker ledger and not an order authority. The EA now tails its durable IQ200 CSV journal, whose filename is scoped by symbol, account login, broker server and magic number to prevent cross-account event attribution. Legacy unscoped journal files are not auto-imported, because their account provenance cannot be proven. The EA posts bounded batches to `/ingest/events` and advances a terminal-persistent delivery cursor only after a valid bridge acknowledgement. A crash between server commit and cursor persistence safely replays the same terminal/session/event IDs, which the bridge deduplicates. The dashboard polls authenticated `/events` pages and renders the persisted event history as read-only observations. Configure the persistent path and acknowledgement only after verifying the host disk survives restarts and redeploys. The EA publisher still requires MT5 HTTPS allowlisting, a native MetaEditor compile, and broker-terminal verification.
 
 ## MT5 telemetry publisher
+
+The dashboard's MetaAPI panel is a separate connection path from the self-hosted bridge. Create or import the MT5 account in MetaApi, deploy it, wait until the account is connected to its broker, then use the account ID and a read-only account access token in the panel. The browser SDK waits for `account.waitConnected()`, opens an RPC connection, waits for synchronization, and periodically refreshes account and position snapshots. It does not use the self-hosted bridge key. A successful bridge connection does not imply MetaAPI is connected, and vice versa.
 
 The FlipDemon EA includes `DashboardTelemetryPublisher.mqh` and publishes an authenticated, read-only portfolio snapshot from its timer. It reuses the bridge URL/key configured for macro evidence. The publisher sends account equity/margin, per-symbol bid/ask and signal/trend readiness, and broker-selected open positions with exact ticket and `POSITION_IDENTIFIER` strings. A campaign ID, setup ID and entry evidence are included only when the position identifier, ticket, symbol, magic and active durable lifecycle record all match; otherwise the row is explicitly marked `lifecycleKnown: false` and no campaign identity is fabricated. It does not submit or manage orders. Configure the bridge HTTPS host in MT5's WebRequest allowlist and set `InpEnableDashboardTelemetry=true`; the default publish interval is five seconds with a one-second HTTP timeout. Publishing occurs after the timer's campaign reconciliation and entry/exit decisions, not in `OnTick`. The dashboard displays the last received snapshot and its age. The bridge cache remains in-memory and is cleared on service restart, so the EA must republish after reconnect. This telemetry is observational and must never be used as the execution-risk ledger or as proof of a campaign lifecycle record.
 
