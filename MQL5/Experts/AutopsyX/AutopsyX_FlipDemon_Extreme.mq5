@@ -12480,14 +12480,20 @@ void OnTimer(void)
             int symbolDigits=(int)SymbolInfoInteger(symbolSnapshot.symbol,SYMBOL_DIGITS);
             string bidText=DoubleToString(symbolSnapshot.bid,symbolDigits);
             string askText=DoubleToString(symbolSnapshot.ask,symbolDigits);
-            PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%s ask=%s spread=%.1f signal_ready=%s direction_ready=%s candidate=%s signal_gate=%s execution=OBSERVATION_ONLY buy=%.1f sell=%.1f confidence=%.1f reason=%s",
+            PrintFormat("FLIPDEMON PORTFOLIO SCAN symbol=%s bid=%s ask=%s spread=%.1f signal_ready=%s direction_ready=%s candidate=%s signal_gate=%s execution=OBSERVATION_ONLY buy=%.1f sell=%.1f confidence=%.1f fast_ready=%s velocity=%.2f acceleration=%.2f tick_rate=%.2f fast_events=%d reason=%s",
                         symbolSnapshot.symbol,bidText,askText,
                         symbolSnapshot.spreadPoints,
                         symbolSnapshot.signalReady?"YES":"NO",
                         symbolSnapshot.directionReady?"YES":"NO",
                         candidate,signalGate,
                         symbolSnapshot.score.buyScore,symbolSnapshot.score.sellScore,
-                        symbolSnapshot.score.confidence,symbolSnapshot.failureReason);
+                        symbolSnapshot.score.confidence,
+                        symbolSnapshot.fastCognition.available?"YES":"NO",
+                        symbolSnapshot.fastCognition.velocityPointsPerSecond,
+                        symbolSnapshot.fastCognition.accelerationPointsPerSecond2,
+                        symbolSnapshot.fastCognition.tickRatePerSecond,
+                        symbolSnapshot.fastCognition.eventFlags,
+                        symbolSnapshot.failureReason);
            }
         }
      }
