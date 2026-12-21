@@ -12308,7 +12308,7 @@ void AxProcessOpenAIAdvisory(void)
   {
    if(!InpEnableOpenAIAdvisory || !g_openAiReady)
       return;
-   datetime now=TimeCurrent();
+   datetime now=TimeGMT();
    if(g_openAiBridge.HasPending())
      {
       if(InpOpenAIPollSeconds>0 &&
@@ -12352,7 +12352,10 @@ void AxProcessOpenAIAdvisory(void)
       datetime closedBar=iTime(snapshot.symbol,PERIOD_M15,1);
       if(closedBar<=0 || AxOpenAIWasSubmitted(snapshot.symbol,closedBar))
          continue;
-      if(g_openAiBridge.Submit(snapshot.symbol,PERIOD_M15,closedBar,
+      // iTime uses broker-server time; the bridge validates UTC epoch milliseconds.
+      datetime closedBarUtc=closedBar-(TimeCurrent()-TimeGMT());
+      if(closedBarUtc<=0) continue;
+      if(g_openAiBridge.Submit(snapshot.symbol,PERIOD_M15,closedBarUtc,
                                snapshot.score,snapshot.bid,snapshot.ask,
                                snapshot.spreadPoints,snapshot.signalReady,
                                snapshot.directionReady,snapshot.allowsBuy,
