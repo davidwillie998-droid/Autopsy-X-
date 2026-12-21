@@ -193,11 +193,6 @@ public:
      {
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
-      // Off-chart symbols have no independent OnTick callback in this EA.
-      // Poll their own latest quote here and feed only genuinely newer broker ticks.
-      MqlTick symbolTick;
-      if(SymbolInfoTick(m_symbol,symbolTick))
-         ObserveFastTick(symbolTick,SymbolInfoDouble(m_symbol,SYMBOL_POINT));
       datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
       if(advancedBar>0 &&
          (force || advancedBar!=m_lastAdvancedTrendBar || !m_advancedTrendReady))
