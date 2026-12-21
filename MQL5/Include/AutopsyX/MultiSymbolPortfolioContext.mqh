@@ -162,6 +162,16 @@ public:
       return(m_readyCount);
      }
 
+   int PollFastCognitionAll(void)
+     {
+      if(!m_initialized) return(0);
+      int updated=0;
+      for(int i=0;i<m_count;i++)
+         if(m_contexts[i].PollFastCognition())
+            updated++;
+      return(updated);
+     }
+
    bool AllowsDirection(const string symbol,const ENUM_AX_DIR direction) const
      {
       int index=FindSymbol(symbol);
