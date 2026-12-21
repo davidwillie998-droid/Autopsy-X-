@@ -170,11 +170,28 @@ def read_ticks(path: Path) -> Iterable[Tick]:
         is_capture = "record_type" in columns
         expected_sequence = 0
         capture_symbol: str | None = None
+        saw_start = False
         saw_summary = False
         for line_number, values in enumerate(reader, start=2):
             if not values:
                 continue
             record_type = values[columns["record_type"]] if is_capture and len(values) > columns["record_type"] else ""
+            if is_capture and record_type == "START":
+                if saw_start or expected_sequence != 0 or saw_summary:
+                    raise ValueError("capture START record is duplicated or out of order")
+                try:
+                    schema_version = int(values[1])
+                    symbol = values[2]
+                    session_nonce = int(values[3])
+                    magic = int(values[4])
+                    chart_id = int(values[5])
+                except (IndexError, TypeError, ValueError) as exc:
+                    raise ValueError(f"invalid capture START at CSV line {line_number}") from exc
+                if schema_version != 2 or not symbol or session_nonce <= 0 or chart_id <= 0:
+                    raise ValueError("capture START metadata is invalid or unsupported")
+                capture_symbol = symbol
+                saw_start = True
+                continue
             if is_capture and record_type == "SUMMARY":
                 if saw_summary:
                     raise ValueError("capture contains duplicate SUMMARY footer")
@@ -186,6 +203,10 @@ def read_ticks(path: Path) -> Iterable[Tick]:
                     integrity = int(values[6])
                 except (IndexError, TypeError, ValueError) as exc:
                     raise ValueError(f"invalid capture SUMMARY at CSV line {line_number}") from exc
+                if not saw_start:
+                    raise ValueError("capture SUMMARY found without START record")
+                if int(values[1]) != 2:
+                    raise ValueError("unsupported capture SUMMARY schema version")
                 if capture_symbol is not None and symbol != capture_symbol:
                     raise ValueError("capture SUMMARY symbol does not match tick stream")
                 if written != expected_sequence or dropped != 0 or pending != 0 or integrity != 1:
@@ -197,10 +218,14 @@ def read_ticks(path: Path) -> Iterable[Tick]:
                 continue
             if is_capture and record_type != "TICK":
                 raise ValueError(f"unknown capture record type at CSV line {line_number}: {record_type}")
+            if is_capture and not saw_start:
+                raise ValueError("capture TICK found before START record")
             if saw_summary:
                 raise ValueError("tick record found after capture SUMMARY footer")
             try:
                 if is_capture:
+                    if int(values[columns["schema_version"]]) != 2:
+                        raise ValueError("unsupported capture TICK schema version")
                     sequence = int(values[columns["sequence"]])
                     symbol = values[columns["symbol"]]
                     if sequence != expected_sequence:
@@ -224,8 +249,10 @@ def read_ticks(path: Path) -> Iterable[Tick]:
                 )
             except (IndexError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid tick at CSV line {line_number}: {exc}") from exc
+        if is_capture and not saw_start:
+            raise ValueError("capture START record missing; session identity is unverified")
         if is_capture and not saw_summary:
-            raise ValueError("capture SUMMARY footer missing; file integrity is unverified")
+            raise ValueError("capture SUMMARY footer missing; session is incomplete")
 
 
 def replay_file(source: Path, destination: Path) -> tuple[int, float]:
