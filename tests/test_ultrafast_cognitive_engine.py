@@ -5,6 +5,7 @@ ENGINE = (ROOT / "MQL5/Include/AutopsyX/UltraFastCognitiveEngine.mqh").read_text
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
 CONTEXT = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
 PORTFOLIO = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+EA_SOURCE = EA
 
 
 def test_ultrafast_engine_is_integrated_after_accepted_market_tick():
@@ -75,3 +76,12 @@ def test_chart_ticks_and_off_chart_polling_share_the_symbol_owned_engine():
     assert "m_contexts[index].ObserveFastTick(tick,point)" in PORTFOLIO
     assert "symbolTick.time_msc>m_lastFastPollTimeMsc" not in CONTEXT
     assert "m_lastFastPollTimeMsc=tick.time_msc;" in CONTEXT
+
+
+def test_portfolio_scan_reports_fast_cognition_as_observation_only():
+    assert "fast_ready=%s velocity=%.2f acceleration=%.2f tick_rate=%.2f fast_events=%d" in EA_SOURCE
+    assert "symbolSnapshot.fastCognition.available" in EA_SOURCE
+    assert "symbolSnapshot.fastCognition.velocityPointsPerSecond" in EA_SOURCE
+    assert "symbolSnapshot.fastCognition.accelerationPointsPerSecond2" in EA_SOURCE
+    assert "symbolSnapshot.fastCognition.eventFlags" in EA_SOURCE
+    assert "execution=OBSERVATION_ONLY" in EA_SOURCE
