@@ -29,6 +29,9 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
     assert "GetMicrosecondCount()" in observe_body
+    assert "elapsedUs" not in observe_body
+    assert "timeMsc>m_lastTimeMsc" in observe_body
+    assert "elapsedMsc" in observe_body
     assert "elapsedUs" in observe_body
 
 
@@ -56,6 +59,8 @@ def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
     assert "ulong                         m_lastFastPollTimeMsc;" in CONTEXT
     assert "SymbolInfoTick(m_symbol,symbolTick)" in CONTEXT
     assert "ObserveFastTick(symbolTick,SymbolInfoDouble(m_symbol,SYMBOL_POINT))" in CONTEXT
+    assert "tick.bid==m_lastFastBid && tick.ask==m_lastFastAsk" in CONTEXT
+    assert "tick.flags==m_lastFastFlags" in CONTEXT
     assert "m_fastCognition.Reset();" in CONTEXT
     assert "bool ObserveFastTick(const MqlTick &tick,const double point)" in CONTEXT
     assert "GetFastCognitiveState" in CONTEXT
