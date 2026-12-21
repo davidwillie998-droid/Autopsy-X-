@@ -17,7 +17,7 @@ def test_ultrafast_engine_is_integrated_after_accepted_market_tick():
 
 
 def test_ultrafast_update_is_incremental_and_allocation_free():
-    observe_body = ENGINE.split("bool Observe(", 1)[1].split("\\n   bool GetState(", 1)[0]
+    observe_body = ENGINE.split("bool Observe(", 1)[1].split("bool GetState(", 1)[0]
     assert "ArrayResize" not in observe_body
     assert "CopyBuffer" not in observe_body
     assert "CopyRates" not in observe_body
