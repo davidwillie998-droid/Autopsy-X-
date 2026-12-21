@@ -24,6 +24,8 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertNotIn("CTrade", ADAPTER)
         self.assertNotIn("PositionClose(", ADAPTER)
         self.assertIn("expiryAtMs<=(long)now*1000", ADAPTER)
+        self.assertIn("(long)TimeGMT()*1000", ADAPTER)
+        self.assertIn("closedBarUtc=closedBar-(TimeCurrent()-TimeGMT())", EA)
         self.assertIn("requestId!=m_pendingRequestId", ADAPTER)
         self.assertIn("barTimeMs!=(long)m_pendingBarTime*1000", ADAPTER)
 
@@ -40,7 +42,7 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertNotIn("WebRequest(", transaction)
 
     def test_advisory_runs_after_timer_side_broker_reconciliation(self):
-        timer = EA[EA.index("void OnTimer(void)"):EA.index("bool AxPersistConfirmedNettingPyramidFills")]
+        timer = EA[EA.index("void OnTimer(void)"):EA.index("void OnTradeTransaction")]
         self.assertIn("AxProcessOpenAIAdvisory();", timer)
         self.assertIn("g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry)", timer)
         self.assertLess(
