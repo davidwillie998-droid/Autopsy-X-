@@ -44,7 +44,9 @@ cd C:\path\to\Autopsy-X-\server
 .\start-local.ps1
 ```
 
-The setup script creates an untracked `.env`, generates a strong `BRIDGE_KEY`, clears any Anthropic key, and forces local-only mode. Copy the displayed key into the dashboard's Bridge Key field and the EA's `InpMacroBridgeKey` input. In MT5, allow `http://127.0.0.1:8787` under Tools → Options → Expert Advisors → Allow WebRequest for listed URL. Set `InpMacroBridgeUrl` to `http://127.0.0.1:8787` and enable `InpEnableDashboardTelemetry`.
+The setup script creates an untracked `.env`, generates separate strong `BRIDGE_KEY` and `RISK_COORDINATOR_KEY` values, clears any Anthropic key, and forces local-only mode. Copy `BRIDGE_KEY` into the dashboard's Bridge Key field and the EA's `InpMacroBridgeKey` input. Copy `RISK_COORDINATOR_KEY` into the EA's `InpRiskCoordinatorKey` input. In MT5, allow `http://127.0.0.1:8787` under Tools → Options → Expert Advisors → Allow WebRequest for listed URL. Set both `InpMacroBridgeUrl` and `InpRiskCoordinatorUrl` to `http://127.0.0.1:8787`, enable `InpEnableDashboardTelemetry`, and configure the EA's distributed risk coordinator.
+
+The setup script creates the risk-ledger directory and path but deliberately leaves `RISK_LEDGER_PERSISTENCE_ACK` unset. Verify that the VPS `C:` drive is persistent across restarts before setting `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED` in `.env`. Until that acknowledgement is made, `/health` reports `riskCoordinatorReady: false` and the EA must keep live entries blocked.
 
 The browser, MT5 terminal and bridge must run on the same VPS because the listener is loopback-only. Node.js 26.15.1 or later is required by the existing server package.
 
