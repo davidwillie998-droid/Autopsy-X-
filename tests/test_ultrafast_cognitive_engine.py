@@ -126,6 +126,8 @@ def test_fast_tick_capture_is_per_symbol_bounded_and_timer_flushed():
     assert "m_contexts[i].FlushFastTickCapture(maxRowsPerSymbol)" in PORTFOLIO
     assert "g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);" in EA
     assert "m_enabled=false;" in capture.split("FILE_FLUSH_FAILED", 1)[0]
+    write_failure = capture.split("ROW_WRITE_FAILED", 1)[0].split("if(result==0 || writeError!=0)", 1)[1]
+    assert "m_enabled=false;" in write_failure
     assert EA.index("g_multiSymbolPortfolio.PollFastCognitionAll();") < EA.index("g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);")
 
 
