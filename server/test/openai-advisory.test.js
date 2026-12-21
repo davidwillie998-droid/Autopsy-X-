@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,9 +18,11 @@ async function reservePort() {
   return port;
 }
 
-async function startBridge({ bridgeKey, openAiKey = '', openAiModel = '' }) {
+async function startBridge({ bridgeKey, openAiKey = '', openAiModel = '', journalJobs = null }) {
   const directory = await mkdtemp(join(tmpdir(), 'autopsy-openai-'));
   const port = await reservePort();
+  const journalPath = join(directory, 'openai-jobs.json');
+  if (journalJobs) await writeFile(journalPath, JSON.stringify({ schemaVersion: 1, jobs: journalJobs }));
   const child = spawn(process.execPath, [SERVER_PATH.pathname], {
     env: {
       ...process.env,
@@ -29,6 +31,8 @@ async function startBridge({ bridgeKey, openAiKey = '', openAiModel = '' }) {
       BRIDGE_KEY: bridgeKey,
       OPENAI_API_KEY: openAiKey,
       OPENAI_MODEL: openAiModel,
+      OPENAI_JOB_JOURNAL_PATH: journalJobs ? journalPath : '',
+      OPENAI_JOB_JOURNAL_PERSISTENCE_ACK: journalJobs ? 'CONFIRMED' : '',
       ANTHROPIC_API_KEY: '',
       MACRO_EVIDENCE_PATH: join(directory, 'macro-evidence.json'),
       MACRO_EVIDENCE_PERSISTENCE_ACK: 'CONFIRMED',
@@ -70,6 +74,70 @@ async function startBridge({ bridgeKey, openAiKey = '', openAiModel = '' }) {
 }
 
 const KEY = 'test-bridge-secret-with-at-least-32-characters';
+
+test('durable advisory journal restores completed results and fails interrupted jobs safely', async () => {
+  const now = Date.now();
+  const publishedAtMs = now - 1000;
+  const recentBars = Array.from({ length: 8 }, (_, index) => {
+    const timeMs = publishedAtMs - (7 - index) * 15 * 60 * 1000;
+    return { timeMs, open: 2000, high: 2002, low: 1998, close: 2001, tickVolume: 100 };
+  });
+  const snapshot = {
+    symbol: 'XAUUSD', timeframe: 'PERIOD_M15',
+    barTimeMs: recentBars[recentBars.length - 1].timeMs,
+    bid: 2000, ask: 2001, spreadPoints: 10,
+    signalReady: true, trendReady: true,
+    signalDirection: 1, trendDirection: 1,
+    buyScore: 80, sellScore: 20, confidence: 60,
+    regimeCode: 0, recentBars,
+  };
+  const completedId = 'restored-completed-request-1234';
+  const interruptedId = 'restored-processing-request-1234';
+  const common = {
+    snapshot, publishedAtMs, createdAtMs: now - 900,
+    updatedAtMs: now - 800, completedAtMs: now - 700,
+    error: null,
+  };
+  const journalJobs = [
+    {
+      ...common, requestId: completedId, status: 'completed',
+      assessment: {
+        schemaVersion: 1, requestId: completedId, symbol: snapshot.symbol,
+        timeframe: snapshot.timeframe, barTimeMs: snapshot.barTimeMs,
+        direction: 'BUY', regime: 'TRENDING', confidence: 60,
+        recommendation: 'SUPPORT_SIGNAL', evidenceSummary: 'Restored fixture.',
+        contradictions: [], riskFlags: [], analysisAtMs: now - 800,
+        expiryAtMs: now + 60000, authority: 'ADVISORY_ONLY',
+      },
+    },
+    {
+      ...common, requestId: interruptedId, status: 'processing',
+      assessment: null, completedAtMs: null,
+    },
+  ];
+  const bridge = await startBridge({
+    bridgeKey: KEY, openAiKey: 'test-only-key', openAiModel: 'test-model', journalJobs,
+  });
+  try {
+    const health = await (await fetch(`${bridge.baseUrl}/health`)).json();
+    assert.equal(health.openAiReady, true);
+    const completed = await fetch(`${bridge.baseUrl}/ai/result/${completedId}`, {
+      headers: { 'x-bridge-key': KEY },
+    });
+    const completedBody = await completed.json();
+    assert.equal(completedBody.status, 'completed');
+    assert.equal(completedBody.assessment.authority, 'ADVISORY_ONLY');
+
+    const interrupted = await fetch(`${bridge.baseUrl}/ai/result/${interruptedId}`, {
+      headers: { 'x-bridge-key': KEY },
+    });
+    const interruptedBody = await interrupted.json();
+    assert.equal(interruptedBody.status, 'failed');
+    assert.match(interruptedBody.error, /Bridge restarted while this request was processing/);
+  } finally {
+    await bridge.close();
+  }
+});
 
 test('OpenAI advisory readiness is false when API credentials are absent', async () => {
   const bridge = await startBridge({ bridgeKey: KEY });
