@@ -29,7 +29,6 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
     assert "GetMicrosecondCount()" in observe_body
-    assert "elapsedUs" not in observe_body
     assert "timeMsc>m_lastTimeMsc" in observe_body
     assert "elapsedMsc" in observe_body
     assert "elapsedUs" in observe_body
