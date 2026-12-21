@@ -37,6 +37,22 @@ the browser.
    `https://autopsy-x-bridge.onrender.com`.
 4. In the page's Live Bridge panel: that URL, and the `BRIDGE_KEY` value
    from Render's dashboard (Environment tab).
+5. Keep `ALLOWED_ORIGIN` set to the exact dashboard origin:
+   `https://autopsy-x-dashboard.onrender.com`. The Blueprint configures
+   `/health` as the bridge service health check.
+6. In MT5, add the bridge HTTPS origin to Tools → Options → Expert Advisors →
+   "Allow WebRequest for listed URL". In the AUTOPSY X EA inputs, set
+   `InpEnableDashboardTelemetry=true`, `InpMacroBridgeUrl` to the bridge base
+   URL, and `InpMacroBridgeKey` to the exact Render `BRIDGE_KEY`. These inputs
+   are shared with the macro-evidence bridge client. Restart the EA after
+   changing them. The publisher sends read-only snapshots from `OnTimer`.
+
+The dashboard reports "BRIDGE ONLINE" only after authenticated `/state`
+succeeds. It reports "MT5 TELEMETRY FRESH" only when an EA portfolio snapshot
+arrived within 15 seconds. "WAITING FOR MT5 EA" means the service is reachable
+but no portfolio snapshot has arrived. "MT5 TELEMETRY STALE" means snapshots
+have stopped arriving. Render's free service may sleep; its first request can
+take a minute or more to wake.
 
 Free-tier Render services spin down after inactivity and take ~30-60s to
 wake on the next request — the first analysis call after idle time will be
