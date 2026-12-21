@@ -31,6 +31,16 @@ private:
    bool   m_pendingExecutionUncertain;
    int    m_journalLockHandle;
 
+   bool IsAllowedTransportUrl(const string url) const
+     {
+      if(StringFind(url,"https://")==0) return(true);
+      string prefix="http://127.0.0.1";
+      if(StringFind(url,prefix)!=0) return(false);
+      int prefixLength=StringLen(prefix);
+      if(StringLen(url)==prefixLength) return(true);
+      return(StringSubstr(url,prefixLength,1)==":");
+     }
+
    uint JournalChecksum(const string value) const
      {
       uint hash=2166136261;
@@ -515,10 +525,10 @@ public:
          error=StringFormat("DISTRIBUTED_RISK_JOURNAL_OWNED_BY_ANOTHER_TERMINAL_INSTANCE error=%d",GetLastError());
          return(false);
         }
-      if(StringFind(m_baseUrl,"https://")!=0 || StringLen(m_baseUrl)<12 ||
+      if(!IsAllowedTransportUrl(m_baseUrl) || StringLen(m_baseUrl)<12 ||
          StringLen(m_key)<32 || m_timeoutMs<500 || m_timeoutMs>10000)
         {
-         error="DISTRIBUTED_RISK_REQUIRES_HTTPS_URL_KEY_32_CHARS_AND_TIMEOUT_500_TO_10000MS";
+         error="DISTRIBUTED_RISK_REQUIRES_HTTPS_OR_LOOPBACK_HTTP_URL_KEY_32_CHARS_AND_TIMEOUT_500_TO_10000MS";
          Shutdown();
          return(false);
         }
