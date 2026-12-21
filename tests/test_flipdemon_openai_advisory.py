@@ -28,6 +28,9 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("closedBarUtc=closedBar-(TimeCurrent()-TimeGMT())", EA)
         self.assertIn("requestId!=m_pendingRequestId", ADAPTER)
         self.assertIn("barTimeMs!=(long)m_pendingBarTime*1000", ADAPTER)
+        self.assertIn("ArraySize(closedBars)<8", ADAPTER)
+        self.assertIn("recentBars", ADAPTER)
+        self.assertIn("CopyRates(snapshot.symbol,PERIOD_M15,1,12,aiClosedBars)", EA)
 
     def test_network_calls_are_confined_to_the_advisory_adapter(self):
         self.assertIn('WebRequest("POST",m_baseUrl+"/ai/submit"', ADAPTER)
