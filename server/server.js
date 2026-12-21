@@ -86,8 +86,29 @@ function validateOpenAiSnapshot(body, now = Date.now()) {
       !finite(s.buyScore) || s.buyScore < 0 || s.buyScore > 100 ||
       !finite(s.sellScore) || s.sellScore < 0 || s.sellScore > 100 ||
       !finite(s.confidence) || s.confidence < 0 || s.confidence > 100 ||
-      !Number.isInteger(s.regimeCode) || s.regimeCode < 0 || s.regimeCode > 8) {
+      !Number.isInteger(s.regimeCode) || s.regimeCode < 0 || s.regimeCode > 8 ||
+      !Array.isArray(s.recentBars) || s.recentBars.length < 8 || s.recentBars.length > 32) {
     return 'Invalid OpenAI advisory market snapshot.';
+  }
+  let previousBarTimeMs = 0;
+  for (const bar of s.recentBars) {
+    if (!bar || typeof bar !== 'object' || Array.isArray(bar) ||
+        !Number.isSafeInteger(bar.timeMs) || bar.timeMs <= previousBarTimeMs ||
+        bar.timeMs > s.barTimeMs ||
+        !finite(bar.open) || bar.open <= 0 ||
+        !finite(bar.high) || bar.high <= 0 ||
+        !finite(bar.low) || bar.low <= 0 ||
+        !finite(bar.close) || bar.close <= 0 ||
+        bar.high < Math.max(bar.open, bar.close) ||
+        bar.low > Math.min(bar.open, bar.close) ||
+        bar.high < bar.low ||
+        !Number.isSafeInteger(bar.tickVolume) || bar.tickVolume < 0) {
+      return 'Invalid or non-chronological OpenAI closed-bar history.';
+    }
+    previousBarTimeMs = bar.timeMs;
+  }
+  if (previousBarTimeMs !== s.barTimeMs) {
+    return 'OpenAI closed-bar history does not end on the declared signal bar.';
   }
   return null;
 }
@@ -167,7 +188,7 @@ async function runOpenAiAdvisory(job) {
       'Treat heuristic confidence as a score, not a calibrated probability of profit.',
       'Compare signal direction with trend direction and the supplied scores. Identify conflicts and missing evidence.',
       'Return a conservative, concise assessment. Use UNKNOWN or NO_OPINION when evidence is incomplete.',
-      'You have no trading, order, position, sizing, stop, exit, or account-control authority.',
+      'Use the supplied recentBars as chronological closed M15 OHLCV evidence. Do not infer data beyond the final closed bar. You have no trading, order, position, sizing, stop, exit, or account-control authority.',
       'Your output is advisory telemetry only. Never issue instructions to execute a trade.',
       'Copy requestId, symbol, timeframe and barTimeMs exactly from the input.',
     ].join(' ');
@@ -180,6 +201,7 @@ async function runOpenAiAdvisory(job) {
       signal: AbortSignal.timeout(OPENAI_REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
         model: OPENAI_MODEL,
+        max_output_tokens: 1000,
         store: false,
         instructions,
         input: JSON.stringify({ requestId: job.requestId, snapshot: job.snapshot }),
