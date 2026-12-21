@@ -111,13 +111,16 @@ public:
          return(false);
         }
       m_symbol=symbol;
-      if(captureFastTicks && !m_fastTickCapture.Init(m_symbol,captureMagic,true))
-         PrintFormat("AUTOPSY X FAST TICK CAPTURE: unavailable for %s (%s); cognition remains active.",m_symbol,m_fastTickCapture.LastError());
+      // Establish the symbol's market-data context before opening an
+      // observational capture stream. A failed market initialization must not
+      // leave a file handle or an empty capture artifact behind.
       if(!m_market.Init(m_symbol))
         {
          m_failureReason="MARKET_DATA_INIT_FAILED";
          return(false);
         }
+      if(captureFastTicks && !m_fastTickCapture.Init(m_symbol,captureMagic,true))
+         PrintFormat("AUTOPSY X FAST TICK CAPTURE: unavailable for %s (%s); cognition remains active.",m_symbol,m_fastTickCapture.LastError());
 
       // Each context owns its own symbol-bound indicator and structure engines.
       // A missing timeframe history leaves that symbol directionally unavailable;
