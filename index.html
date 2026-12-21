@@ -2090,7 +2090,15 @@ async function sendOrder(){
 
 window.addEventListener('DOMContentLoaded',()=>{
   const bridgeUrl=document.getElementById('bridgeUrl');
-  if(bridgeUrl && ['localhost','127.0.0.1'].includes(location.hostname)) bridgeUrl.value=location.origin;
+  const isLoopbackOrigin=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  if(isLoopbackOrigin){
+    localOnlyMode=true;
+    if(bridgeUrl) bridgeUrl.value=location.origin;
+    const toggle=document.getElementById('bridgeRouteAnalysis');
+    const label=document.querySelector('label[for="bridgeRouteAnalysis"]');
+    if(toggle){ toggle.checked=true; toggle.disabled=true; }
+    if(label) label.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
+  }
   setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250);
 });
 
