@@ -172,7 +172,7 @@ public:
      {
       if(!m_enabled || m_file==INVALID_HANDLE || maxRows<=0) return(0);
       int queuedWritten=0;
-      int limit=MathMin(maxRows,m_count);
+      int limit=(int)MathMin(maxRows,m_count);
       while(queuedWritten<limit)
         {
          int rowIndex=(m_head+queuedWritten)%AX_FAST_TICK_CAPTURE_CAPACITY;
