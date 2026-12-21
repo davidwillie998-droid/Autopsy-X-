@@ -397,6 +397,18 @@ public:
       return(true);
      }
 
+   bool PollFastCognition(void)
+     {
+      if(!m_initialized) return(false);
+      MqlTick symbolTick;
+      if(!SymbolInfoTick(m_symbol,symbolTick))
+         return(false);
+      double symbolPoint=SymbolInfoDouble(m_symbol,SYMBOL_POINT);
+      if(symbolPoint<=0.0)
+         return(false);
+      return(ObserveFastTick(symbolTick,symbolPoint));
+     }
+
    bool ObserveFastTick(const MqlTick &tick,const double point)
      {
       if(tick.time_msc==0 || tick.time_msc<m_lastFastPollTimeMsc ||
