@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The first integration maintains a compact, incremental view of the accepted chart-symbol tick stream. MT5's standard OnTick event is chart-symbol scoped, so off-chart portfolio symbols are not falsely described as receiving the same tick cadence. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
+The engine is owned by each registered symbol context. The chart symbol feeds its context directly from OnTick. Off-chart symbols are polled using their own SymbolInfoTick quote during the existing portfolio timer cycle, and duplicate broker timestamps are ignored. Off-chart cadence is therefore bounded by the timer and is not equivalent to the chart symbol's direct tick stream. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
 
 ## Features maintained
 
@@ -21,7 +21,7 @@ GPT remains on the asynchronous timer path. No GPT or HTTP operation is added to
 
 ## Performance and validation
 
-The update is O(1) and allocation-free by source design. The initial implementation is chart-symbol scoped; a true per-symbol fast stream requires a separate event-delivery mechanism for off-chart symbols. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
+The update is O(1) and allocation-free by source design. Per-symbol snapshots are exposed through the portfolio context. Chart-symbol updates are tick-driven; off-chart updates are timer-polled. No claim is made that timer-polled symbols receive every intermediate tick. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
 
 ## Next integration boundary
 
