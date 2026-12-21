@@ -108,12 +108,20 @@ public:
         }
 
       ulong observedUs=GetMicrosecondCount();
-      if(observedUs<=m_lastObservedUs)
+      double elapsedSeconds=0.0;
+      if(timeMsc>m_lastTimeMsc)
+        {
+         ulong elapsedMsc=timeMsc-m_lastTimeMsc;
+         elapsedSeconds=(double)elapsedMsc/1000.0;
+        }
+      else if(timeMsc==m_lastTimeMsc && observedUs>m_lastObservedUs)
+        {
+         // Multiple distinct quote updates can share the broker millisecond.
+         ulong elapsedUs=observedUs-m_lastObservedUs;
+         elapsedSeconds=(double)elapsedUs/1000000.0;
+        }
+      if(elapsedSeconds<=0.0 || !MathIsValidNumber(elapsedSeconds))
          return(false);
-      ulong elapsedUs=observedUs-m_lastObservedUs;
-      if(elapsedUs==0)
-         return(false);
-      double elapsedSeconds=(double)elapsedUs/1000000.0;
       double velocity=((mid-m_lastMid)/point)/elapsedSeconds;
       double alpha=0.25;
       double acceleration=(velocity-m_lastVelocity)/elapsedSeconds;
