@@ -29,7 +29,7 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_accelerationEma" in observe_body
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
-    assert "const ulong observedUs" in observe_body
+    assert "const ulong observedUs" in ENGINE.split("bool Observe(", 1)[1].split("{", 1)[0]
     assert "m_lastObservedUs=observedUs;" in observe_body
     assert "long timeMsc=tick.time_msc;" in observe_body
     assert "timeMsc>m_lastTimeMsc" in observe_body
