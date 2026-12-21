@@ -161,6 +161,8 @@ def read_ticks(path: Path) -> Iterable[Tick]:
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("CSV must contain time_msc,bid,ask,point columns")
         for line_number, row in enumerate(reader, start=2):
+            if row.get("record_type") not in (None, "", "TICK"):
+                continue
             try:
                 yield Tick(
                     time_msc=int(row["time_msc"]),
