@@ -78,11 +78,12 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
     if (!job || typeof job !== 'object' || typeof job.requestId !== 'string' ||
         !/^[A-Za-z0-9._:-]{16,128}$/.test(job.requestId) || seen.has(job.requestId) ||
         !Number.isSafeInteger(job.publishedAtMs) || job.publishedAtMs <= 0 ||
+        job.publishedAtMs > now + 60000 || now - job.publishedAtMs > OPENAI_JOB_TTL_MS ||
         !Number.isSafeInteger(job.createdAtMs) || job.createdAtMs <= 0 ||
         job.createdAtMs > now + 60000 || now - job.createdAtMs > OPENAI_JOB_TTL_MS ||
         !['queued', 'processing', 'completed', 'failed'].includes(job.status) ||
         validateOpenAiSnapshot({ schemaVersion: 1, requestId: job.requestId,
-          publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, now)) {
+          publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, job.publishedAtMs)) {
       throw new Error('Stored OpenAI advisory journal contains an invalid or expired job.');
     }
     if (job.status === 'completed' && (!job.assessment ||
@@ -102,6 +103,11 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
       recovered.completedAtMs = now;
       recovered.updatedAtMs = now;
       recovered.assessment = null;
+    } else if (recovered.status === 'queued' && now - recovered.publishedAtMs > 120000) {
+      recovered.status = 'failed';
+      recovered.error = 'Queued snapshot expired before restart recovery. Submit a fresh advisory request.';
+      recovered.completedAtMs = now;
+      recovered.updatedAtMs = now;
     }
     restored.push(recovered);
   }
