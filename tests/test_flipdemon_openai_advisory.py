@@ -113,6 +113,8 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("OPENAI_MODEL=", ENV)
         self.assertIn("OPENAI_JOB_JOURNAL_PATH=", ENV)
         self.assertIn("OPENAI_JOB_JOURNAL_PERSISTENCE_ACK=", ENV)
+        self.assertIn("durable advisory journal restores completed results", SERVER_TEST)
+        self.assertIn("Bridge restarted while this request was processing", SERVER_TEST)
 
     def test_adapter_is_advisory_only_and_has_no_trade_authority(self):
         self.assertIn("ADVISORY_ONLY", ADAPTER)
@@ -163,6 +165,8 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("job.status === 'queued'", SERVER)
         self.assertIn("initializeOpenAiJobJournal", SERVER)
         self.assertIn("validateStoredOpenAiJobs", SERVER)
+        self.assertIn("openAiJobWriteQueue.catch(() => {}).then", SERVER)
+        self.assertIn("job.assessment.expiryAtMs <= now", SERVER)
         self.assertIn("OPENAI_JOB_JOURNAL_PERSISTENCE_ACK", SERVER)
         self.assertIn("OpenAI advisory persistence is unavailable", SERVER)
         self.assertIn("Bridge restarted while this request was processing", SERVER)
