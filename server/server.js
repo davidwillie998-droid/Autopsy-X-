@@ -91,15 +91,17 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
       publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, job.publishedAtMs)) {
       throw new Error('Stored OpenAI advisory journal contains an invalid market snapshot.');
     }
+    if (job.status === 'completed' && job.assessment &&
+        Number.isSafeInteger(job.assessment.expiryAtMs) &&
+        job.assessment.expiryAtMs <= now) continue;
     if (job.status === 'completed' && (!job.assessment ||
         job.assessment.requestId !== job.requestId ||
         job.assessment.authority !== 'ADVISORY_ONLY' ||
         !Number.isSafeInteger(job.assessment.expiryAtMs) ||
-        job.assessment.expiryAtMs <= now ||
         job.assessment.symbol !== job.snapshot.symbol ||
         job.assessment.timeframe !== job.snapshot.timeframe ||
         job.assessment.barTimeMs !== job.snapshot.barTimeMs)) {
-      throw new Error('Stored OpenAI advisory journal contains an invalid or expired assessment.');
+      throw new Error('Stored OpenAI advisory journal contains an invalid assessment.');
     }
     const recovered = { ...job };
     if (recovered.status === 'processing') {
