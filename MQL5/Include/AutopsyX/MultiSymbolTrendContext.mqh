@@ -181,14 +181,8 @@ public:
       // Off-chart symbols have no independent OnTick callback in this EA.
       // Poll their own latest quote here and feed only genuinely newer broker ticks.
       MqlTick symbolTick;
-      if(SymbolInfoTick(m_symbol,symbolTick) &&
-         symbolTick.time_msc>m_lastFastPollTimeMsc)
-        {
-         double symbolPoint=SymbolInfoDouble(m_symbol,SYMBOL_POINT);
-         if(symbolPoint>0.0 &&
-            m_fastCognition.Observe(symbolTick,symbolPoint))
-            m_lastFastPollTimeMsc=symbolTick.time_msc;
-        }
+      if(SymbolInfoTick(m_symbol,symbolTick))
+         ObserveFastTick(symbolTick,SymbolInfoDouble(m_symbol,SYMBOL_POINT));
       datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
       if(advancedBar>0 &&
          (force || advancedBar!=m_lastAdvancedTrendBar || !m_advancedTrendReady))
@@ -385,6 +379,17 @@ public:
          decision.shouldExit=true;
          decision.reason=AX_EXIT_MACRO_STRUCTURE_REVERSAL;
         }
+      return(true);
+     }
+
+   bool ObserveFastTick(const MqlTick &tick,const double point)
+     {
+      if(tick.time_msc==0 || tick.time_msc<=m_lastFastPollTimeMsc ||
+         point<=0.0)
+         return(false);
+      if(!m_fastCognition.Observe(tick,point))
+         return(false);
+      m_lastFastPollTimeMsc=tick.time_msc;
       return(true);
      }
 
