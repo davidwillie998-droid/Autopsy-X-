@@ -101,7 +101,8 @@ public:
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
              const double precisionCloseLocation,
-             const bool captureFastTicks=false)
+             const bool captureFastTicks=false,
+             const long captureMagic=0)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -110,7 +111,7 @@ public:
          return(false);
         }
       m_symbol=symbol;
-      if(captureFastTicks && !m_fastTickCapture.Init(m_symbol,0,true))
+      if(captureFastTicks && !m_fastTickCapture.Init(m_symbol,captureMagic,true))
          PrintFormat("AUTOPSY X FAST TICK CAPTURE: unavailable for %s (%s); cognition remains active.",m_symbol,m_fastTickCapture.LastError());
       if(!m_market.Init(m_symbol))
         {
