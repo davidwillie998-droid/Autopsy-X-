@@ -35,7 +35,6 @@ class CUltraFastCognitiveEngine
   {
 private:
    bool     m_ready;
-   double   m_point;
    double   m_lastMid;
    double   m_lastSpreadPoints;
    double   m_lastVelocity;
@@ -45,6 +44,7 @@ private:
    double   m_spreadEma;
    double   m_tickRateEma;
    ulong    m_lastTimeMsc;
+   ulong    m_lastObservedUs;
    ulong    m_tickCount;
    int      m_spreadSamples;
    int      m_lastDirection;
@@ -59,7 +59,6 @@ public:
    void Reset(void)
      {
       m_ready=false;
-      m_point=0.0;
       m_lastMid=0.0;
       m_lastSpreadPoints=0.0;
       m_lastVelocity=0.0;
@@ -69,6 +68,7 @@ public:
       m_spreadEma=0.0;
       m_tickRateEma=0.0;
       m_lastTimeMsc=0;
+      m_lastObservedUs=0;
       m_tickCount=0;
       m_spreadSamples=0;
       m_lastDirection=0;
@@ -97,23 +97,23 @@ public:
       if(!m_ready)
         {
          m_ready=true;
-         m_point=point;
          m_lastMid=mid;
          m_lastSpreadPoints=spread;
          m_lastTimeMsc=timeMsc;
+         m_lastObservedUs=GetMicrosecondCount();
          m_spreadEma=spread;
          m_spreadSamples=1;
          m_tickCount=1;
          return(true);
         }
 
-      if(timeMsc<=m_lastTimeMsc)
+      ulong observedUs=GetMicrosecondCount();
+      if(observedUs<=m_lastObservedUs)
          return(false);
-
-      ulong elapsedMsc=timeMsc-m_lastTimeMsc;
-      if(elapsedMsc==0)
+      ulong elapsedUs=observedUs-m_lastObservedUs;
+      if(elapsedUs==0)
          return(false);
-      double elapsedSeconds=(double)elapsedMsc/1000.0;
+      double elapsedSeconds=(double)elapsedUs/1000000.0;
       double velocity=((mid-m_lastMid)/point)/elapsedSeconds;
       double alpha=0.25;
       double acceleration=(velocity-m_lastVelocity)/elapsedSeconds;
@@ -148,6 +148,7 @@ public:
       m_lastSpreadPoints=spread;
       m_lastVelocity=velocity;
       m_lastTimeMsc=timeMsc;
+      m_lastObservedUs=observedUs;
       m_tickCount++;
       return(true);
      }
