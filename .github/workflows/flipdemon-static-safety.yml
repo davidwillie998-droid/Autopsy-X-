@@ -241,6 +241,8 @@ jobs:
           python -m pytest -q tests/test_ultrafast_cognitive_engine.py tests/test_ultrafast_cognition_replay.py
       - name: Run distributed-risk journal and exact-intent recovery contracts
         run: python -m unittest discover -s tests -p 'test_distributed_*.py' -v
+      - name: Run AUTOPSY X architecture and module reachability invariants
+        run: python -m pytest -q python/tests/test_architecture_invariants.py
       - name: Run full MQL5 source hygiene checks
         run: python -m unittest discover -s tests -p 'test_flipdemon_mql5_hygiene.py' -v
       - name: Run account flip capital ledger migration and V2 accounting consumer contracts
