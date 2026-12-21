@@ -111,6 +111,8 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("OpenAI API key stays server-side", EA)
         self.assertIn("OPENAI_API_KEY=", ENV)
         self.assertIn("OPENAI_MODEL=", ENV)
+        self.assertIn("OPENAI_JOB_JOURNAL_PATH=", ENV)
+        self.assertIn("OPENAI_JOB_JOURNAL_PERSISTENCE_ACK=", ENV)
 
     def test_adapter_is_advisory_only_and_has_no_trade_authority(self):
         self.assertIn("ADVISORY_ONLY", ADAPTER)
