@@ -58,7 +58,8 @@ def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
     assert "CUltraFastCognitiveEngine     m_fastCognition;" in CONTEXT
     assert "ulong                         m_lastFastPollTimeMsc;" in CONTEXT
     assert "SymbolInfoTick(m_symbol,symbolTick)" in CONTEXT
-    assert "ObserveFastTick(symbolTick,SymbolInfoDouble(m_symbol,SYMBOL_POINT))" in CONTEXT
+    assert "double symbolPoint=SymbolInfoDouble(m_symbol,SYMBOL_POINT);" in CONTEXT
+    assert "ObserveFastTick(symbolTick,symbolPoint)" in CONTEXT
     assert "tick.bid==m_lastFastBid && tick.ask==m_lastFastAsk" in CONTEXT
     assert "tick.flags==m_lastFastFlags" in CONTEXT
     assert "m_fastCognition.Reset();" in CONTEXT
