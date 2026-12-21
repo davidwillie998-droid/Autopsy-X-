@@ -84,8 +84,13 @@ public:
       string safeSymbol=symbol;
       StringReplace(safeSymbol,"/","_");
       StringReplace(safeSymbol,"\\","_");
-      m_fileName=StringFormat("AutopsyX_FastTicks_%s_%I64d_%s.csv",
-                              safeSymbol,magic,stamp);
+      // Chart identity plus a monotonic nonce prevents same-second restarts or
+      // multiple chart instances from appending into one stream and resetting
+      // its sequence counter.
+      long chartId=ChartID();
+      ulong sessionNonce=GetMicrosecondCount();
+      m_fileName=StringFormat("AutopsyX_FastTicks_%s_%I64d_%I64d_%I64u_%s.csv",
+                              safeSymbol,magic,chartId,sessionNonce,stamp);
       ResetLastError();
       m_file=FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|
                       FILE_SHARE_READ|FILE_ANSI,',');
