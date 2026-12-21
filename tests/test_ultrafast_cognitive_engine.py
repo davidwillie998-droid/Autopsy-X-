@@ -27,6 +27,8 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_accelerationEma" in observe_body
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
+    assert "GetMicrosecondCount()" in observe_body
+    assert "elapsedUs" in observe_body
 
 
 def test_ultrafast_engine_has_no_execution_authority():
