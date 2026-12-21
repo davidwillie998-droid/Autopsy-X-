@@ -402,6 +402,8 @@ input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the 
 input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
 input int InpMacroRequestTimeoutMs = 5000;
 input bool InpEnableDashboardTelemetry = true; // Authenticated, read-only portfolio snapshots to the dashboard bridge
+input string InpDashboardTelemetryUrl = ""; // Optional dedicated dashboard bridge URL; blank uses the macro bridge URL for backward compatibility
+input string InpDashboardTelemetryKey = ""; // Optional dedicated dashboard bridge key; blank uses the macro bridge key for backward compatibility
 input int InpDashboardTelemetryRefreshSeconds = 5; // Timer-side publish interval; never runs in OnTick
 input int InpDashboardTelemetryTimeoutMs = 1000; // Short bounded timeout; publisher runs after campaign management
 input int InpMacroEvidenceMaxAgeSeconds = 1209600; // 14 days
@@ -8014,22 +8016,27 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
-   if(InpEnableDashboardTelemetry &&
-      (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
-      Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
-   else if(InpEnableDashboardTelemetry && InpMacroBridgeUrl!="" && InpMacroBridgeKey!="")
-     {
-      g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
-         InpMacroBridgeUrl,InpMacroBridgeKey,InpDashboardTelemetryTimeoutMs,
-         InpDashboardTelemetryRefreshSeconds);
-      if(!g_dashboardTelemetryReady)
-         PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publisher disabled (%s).",
-                     g_dashboardTelemetry.LastError());
-      else
-         Print("AUTOPSY X DASHBOARD TELEMETRY: authenticated read-only portfolio publisher ready. Add bridge HTTPS host to MT5 WebRequest allowlist.");
-     }
-   else if(InpEnableDashboardTelemetry)
-      Print("AUTOPSY X DASHBOARD TELEMETRY: waiting for the existing macro bridge URL and bridge key; no telemetry is sent.");
+    string dashboardTelemetryUrl=(InpDashboardTelemetryUrl!="" ?
+                                      InpDashboardTelemetryUrl : InpMacroBridgeUrl);
+    string dashboardTelemetryKey=(InpDashboardTelemetryKey!="" ?
+                                      InpDashboardTelemetryKey : InpMacroBridgeKey);
+    if(InpEnableDashboardTelemetry &&
+       (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
+       Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
+    else if(InpEnableDashboardTelemetry &&
+            dashboardTelemetryUrl!="" && dashboardTelemetryKey!="")
+      {
+       g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
+          dashboardTelemetryUrl,dashboardTelemetryKey,InpDashboardTelemetryTimeoutMs,
+          InpDashboardTelemetryRefreshSeconds);
+       if(!g_dashboardTelemetryReady)
+          PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publisher disabled (%s).",
+                      g_dashboardTelemetry.LastError());
+       else
+          Print("AUTOPSY X DASHBOARD TELEMETRY: authenticated read-only portfolio publisher ready. Add the dashboard bridge HTTPS host to MT5 WebRequest allowlist.");
+      }
+    else if(InpEnableDashboardTelemetry)
+       Print("AUTOPSY X DASHBOARD TELEMETRY: waiting for dashboard-specific or legacy macro bridge URL/key; no telemetry is sent.");
 
    if(InpMacroBridgeUrl!="" || InpMacroBridgeKey!="")
      {
