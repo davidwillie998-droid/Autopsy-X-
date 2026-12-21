@@ -13,6 +13,7 @@
 struct SAxMarketSnapshotRow
   {
    ulong       sequence;
+   ulong       observedUs;
    MqlTick     tick;
    SAxScore    score;
    bool        scoreUpdated;
@@ -69,7 +70,7 @@ private:
    bool WriteHeader(void)
      {
       uint written=FileWrite(m_file,
-         "record_type","schema_version","sequence","symbol","magic","time_msc",
+         "record_type","schema_version","sequence","symbol","magic","time_msc","observed_us",
          "bid","ask","last","tick_volume","real_volume","flags",
          "digits","point","tick_size","tick_value",
          "volume_min","volume_max","volume_step","spread_points",
@@ -222,6 +223,7 @@ public:
 
       int tail=(m_head+m_count)%AX_MARKET_SNAPSHOT_CAPACITY;
       m_rows[tail].sequence=m_sequence++;
+      m_rows[tail].observedUs=GetMicrosecondCount();
       m_rows[tail].tick=tick;
       m_rows[tail].score=score;
       m_rows[tail].scoreUpdated=false;
@@ -314,7 +316,7 @@ public:
          double spreadPts=(m_point>0.0)?(row.tick.ask-row.tick.bid)/m_point:0.0;
          ResetLastError();
          uint result=FileWrite(m_file,
-            "TICK",2,row.sequence,m_symbol,m_magic,row.tick.time_msc,
+            "TICK",3,row.sequence,m_symbol,m_magic,row.tick.time_msc,row.observedUs,
             row.tick.bid,row.tick.ask,row.tick.last,row.tick.volume,row.tick.volume_real,row.tick.flags,
             m_digits,m_point,m_tickSize,m_tickValue,
             m_volumeMin,m_volumeMax,m_volumeStep,spreadPts,
