@@ -906,6 +906,9 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, async (req, res) => 
   if (!OPENAI_API_KEY || !OPENAI_MODEL) {
     return res.status(503).json({ error: 'OpenAI advisory is not configured. Set OPENAI_API_KEY and OPENAI_MODEL on the bridge host.' });
   }
+  if (!openAiJobJournalReady) {
+    return res.status(503).json({ error: 'OpenAI advisory persistence is unavailable. Configure a verified durable job journal before accepting requests.' });
+  }
   const validationError = validateOpenAiSnapshot(req.body || {});
   if (validationError) return res.status(400).json({ error: validationError });
   const { requestId, snapshot } = req.body;
@@ -997,6 +1000,7 @@ app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
 await initializeMacroEvidence();
 await initializeTradeEventJournal();
 await initializeOpenAiJobJournal();
+if (openAiJobJournalReady) dispatchOpenAiJobs();
 
 app.listen(PORT, HOST, () => {
   console.log(`AUTOPSY X bridge listening on http://${HOST}:${PORT}`);
