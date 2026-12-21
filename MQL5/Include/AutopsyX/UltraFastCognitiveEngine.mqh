@@ -77,10 +77,10 @@ public:
 
    // O(1) update. No history copies, indicator handles, allocations or I/O.
    // The caller supplies an already accepted terminal tick and symbol point.
-   bool Observe(const MqlTick &tick,const double point)
+   bool Observe(const MqlTick &tick,const double point,const ulong observedUs)
      {
       m_eventFlags=AX_FAST_EVENT_NONE;
-      if(point<=0.0 || !MathIsValidNumber(point) ||
+      if(observedUs==0 || point<=0.0 || !MathIsValidNumber(point) ||
          tick.bid<=0.0 || tick.ask<tick.bid ||
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask))
          return(false);
@@ -100,14 +100,13 @@ public:
          m_lastMid=mid;
          m_lastSpreadPoints=spread;
          m_lastTimeMsc=timeMsc;
-         m_lastObservedUs=GetMicrosecondCount();
+         m_lastObservedUs=observedUs;
          m_spreadEma=spread;
          m_spreadSamples=1;
          m_tickCount=1;
          return(true);
         }
 
-      ulong observedUs=GetMicrosecondCount();
       double elapsedSeconds=0.0;
       if(timeMsc>m_lastTimeMsc)
         {
