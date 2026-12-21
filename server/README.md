@@ -48,8 +48,10 @@ the browser.
    changing them. The publisher sends read-only snapshots from `OnTimer`.
 
 The dashboard reports "BRIDGE ONLINE" only after authenticated `/state`
-succeeds. It reports "MT5 TELEMETRY FRESH" only when an EA portfolio snapshot
-arrived within 15 seconds. "WAITING FOR MT5 EA" means the service is reachable
+succeeds. The public `/health` endpoint separately reports whether the bridge
+authentication key is configured and whether an EA portfolio snapshot has
+arrived within the last 15 seconds. It reports "MT5 TELEMETRY FRESH" only when
+an EA portfolio snapshot arrived within that window. "WAITING FOR MT5 EA" means the service is reachable
 but no portfolio snapshot has arrived. "MT5 TELEMETRY STALE" means snapshots
 have stopped arriving. Render's free service may sleep; its first request can
 take a minute or more to wake.
@@ -60,8 +62,8 @@ slow, not broken.
 
 ## Endpoints
 
-- `GET /health` — `{ ok, hasAnthropicKey }`
-- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, macroEvidence, staleness_ms }`,
+- `GET /health` — `{ ok, hasAnthropicKey, bridgeAuthReady, mt5TelemetryReceived, mt5TelemetryFresh, telemetryAgeMs, riskCoordinatorReady, macroEvidenceReady }`. This endpoint is public and exposes readiness booleans only, never secret values. MT5 telemetry is fresh only when the most recent portfolio snapshot arrived within 15 seconds.
+- `GET /state` (requires `x-bridge-key`) — `{ symbols, account, portfolio, macroEvidence, staleness_ms }`,
   whatever the last `/ingest/*` calls pushed in. The dashboard sends its
   configured bridge key with each `pollBridgeOnce()` request.
 - `POST /analyze` (requires `x-bridge-key`) — `{ system, prompt, useSearch }`
