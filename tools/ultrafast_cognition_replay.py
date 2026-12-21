@@ -156,23 +156,74 @@ class FastCognitionReplay:
 
 def read_ticks(path: Path) -> Iterable[Tick]:
     with path.open("r", newline="", encoding="utf-8-sig") as handle:
-        reader = csv.DictReader(handle)
+        reader = csv.reader(handle)
+        try:
+            header = next(reader)
+        except StopIteration:
+            raise ValueError("CSV is empty")
+        columns = {name: index for index, name in enumerate(header)}
         required = {"time_msc", "bid", "ask", "point"}
-        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+        if not required.issubset(columns):
             raise ValueError("CSV must contain time_msc,bid,ask,point columns")
-        for line_number, row in enumerate(reader, start=2):
-            if row.get("record_type") not in (None, "", "TICK"):
+        is_capture = "record_type" in columns
+        expected_sequence = 0
+        capture_symbol: str | None = None
+        saw_summary = False
+        for line_number, values in enumerate(reader, start=2):
+            if not values:
                 continue
+            record_type = values[columns["record_type"]] if is_capture and len(values) > columns["record_type"] else ""
+            if is_capture and record_type == "SUMMARY":
+                if saw_summary:
+                    raise ValueError("capture contains duplicate SUMMARY footer")
+                try:
+                    symbol = values[2]
+                    written = int(values[3])
+                    dropped = int(values[4])
+                    pending = int(values[5])
+                    integrity = int(values[6])
+                except (IndexError, TypeError, ValueError) as exc:
+                    raise ValueError(f"invalid capture SUMMARY at CSV line {line_number}") from exc
+                if capture_symbol is not None and symbol != capture_symbol:
+                    raise ValueError("capture SUMMARY symbol does not match tick stream")
+                if written != expected_sequence or dropped != 0 or pending != 0 or integrity != 1:
+                    raise ValueError(
+                        f"capture integrity failed: written={written}, expected={expected_sequence}, "
+                        f"dropped={dropped}, pending={pending}, integrity={integrity}"
+                    )
+                saw_summary = True
+                continue
+            if is_capture and record_type != "TICK":
+                raise ValueError(f"unknown capture record type at CSV line {line_number}: {record_type}")
+            if saw_summary:
+                raise ValueError("tick record found after capture SUMMARY footer")
             try:
+                if is_capture:
+                    sequence = int(values[columns["sequence"]])
+                    symbol = values[columns["symbol"]]
+                    if sequence != expected_sequence:
+                        raise ValueError(
+                            f"capture sequence gap at CSV line {line_number}: "
+                            f"expected {expected_sequence}, got {sequence}"
+                        )
+                    if capture_symbol is None:
+                        capture_symbol = symbol
+                    elif symbol != capture_symbol:
+                        raise ValueError("capture file mixes multiple symbols")
+                    expected_sequence += 1
                 yield Tick(
-                    time_msc=int(row["time_msc"]),
-                    bid=float(row["bid"]),
-                    ask=float(row["ask"]),
-                    point=float(row["point"]),
-                    observed_us=int(row.get("observed_us") or 0),
+                    time_msc=int(values[columns["time_msc"]]),
+                    bid=float(values[columns["bid"]]),
+                    ask=float(values[columns["ask"]]),
+                    point=float(values[columns["point"]]),
+                    observed_us=int(values[columns["observed_us"]])
+                    if "observed_us" in columns and values[columns["observed_us"]]
+                    else 0,
                 )
-            except (TypeError, ValueError) as exc:
+            except (IndexError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid tick at CSV line {line_number}: {exc}") from exc
+        if is_capture and not saw_summary:
+            raise ValueError("capture SUMMARY footer missing; file integrity is unverified")
 
 
 def replay_file(source: Path, destination: Path) -> tuple[int, float]:
