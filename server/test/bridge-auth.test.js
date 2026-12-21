@@ -604,7 +604,7 @@ test('local-only mode serves the dashboard, reports its mode, and blocks cloud a
 
     const dashboardResponse = await fetch(bridge.baseUrl + '/');
     assert.equal(dashboardResponse.status, 200);
-    assert.match(dashboardResponse.headers.get('content-type') || '', /text\\/html/i);
+    assert.match(dashboardResponse.headers.get('content-type') || '', /text\/html/i);
     assert.match(await dashboardResponse.text(), /AUTOPSY X/i);
 
     const analysisResponse = await fetch(bridge.baseUrl + '/analyze', {
