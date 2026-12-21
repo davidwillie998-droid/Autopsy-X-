@@ -1,0 +1,58 @@
+from pathlib import Path
+import importlib.util
+import sys
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "ultrafast_cognition_replay.py"
+SPEC = importlib.util.spec_from_file_location("ultrafast_cognition_replay", MODULE_PATH)
+REPLAY = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = REPLAY
+SPEC.loader.exec_module(REPLAY)
+
+
+def test_replay_is_chronological_and_matches_live_ema_equations():
+    engine = REPLAY.FastCognitionReplay()
+    first = engine.observe(REPLAY.Tick(1000, 100.00, 100.02, 0.01))
+    second = engine.observe(REPLAY.Tick(1100, 100.03, 100.05, 0.01))
+    assert first.accepted_ticks == 1
+    assert second.accepted_ticks == 2
+    assert second.mid_price == 100.04
+    assert second.velocity_points_per_second == 7.5
+    assert second.directional_imbalance == 0.2
+    assert second.tick_rate_per_second == 2.0
+
+
+def test_replay_rejects_duplicate_or_out_of_order_timestamps():
+    engine = REPLAY.FastCognitionReplay()
+    engine.observe(REPLAY.Tick(2000, 1.0, 1.1, 0.01))
+    for timestamp in (2000, 1999):
+        try:
+            engine.observe(REPLAY.Tick(timestamp, 1.0, 1.1, 0.01))
+        except ValueError as exc:
+            assert "strictly increasing" in str(exc)
+        else:
+            raise AssertionError("non-chronological tick was accepted")
+
+
+def test_replay_rejects_invalid_quote_and_point():
+    engine = REPLAY.FastCognitionReplay()
+    invalid = (
+        REPLAY.Tick(1, 0.0, 1.0, 0.01),
+        REPLAY.Tick(1, 1.0, 0.9, 0.01),
+        REPLAY.Tick(1, 1.0, 1.1, 0.0),
+    )
+    for tick in invalid:
+        try:
+            engine.observe(tick)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid tick was accepted")
+
+
+def test_replay_has_no_lookahead_or_trading_authority():
+    source = MODULE_PATH.read_text(encoding="utf-8")
+    forbidden = ("OrderSend(", "OrderSendAsync(", "PositionClose(", "WebRequest(")
+    for token in forbidden:
+        assert token not in source
+    assert "strictly increasing" in source
+    assert "last_time_msc" in source
