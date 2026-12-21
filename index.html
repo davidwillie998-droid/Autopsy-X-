@@ -1038,7 +1038,7 @@
         <div class="mt5-title">Live Bridge (self-hosted server.js + MT5 EA)</div>
         <div class="mt5-status disconnected" id="bridgeStatusBadge"><span class="dot2"></span><span id="bridgeStatusText">DISCONNECTED</span></div>
       </div>
-      <div class="mt5-note" style="margin-top:0;margin-bottom:14px;">Only relevant if you're running the standalone server.js + AutopsyXBridge.mq5 EA outside this chat. Connects to your own local/VPS bridge, not MetaApi.</div>
+      <div class="mt5-note" style="margin-top:0;margin-bottom:14px;">Connects directly to your own MT5 terminal bridge. Local-only mode keeps telemetry and dashboard traffic on this VPS, without MetaAPI or cloud AI calls.</div>
 
       <div class="mt5-form" id="bridgeConnectForm">
         <div class="mt5-field">
@@ -1059,7 +1059,7 @@
         <div class="mt5-form" style="margin-top:16px;">
           <div class="mt5-field" style="flex-direction:row;align-items:center;gap:8px;">
             <input id="bridgeRouteAnalysis" type="checkbox" style="width:auto;" checked>
-            <label for="bridgeRouteAnalysis" style="font-size:11px;">Route analysis through this bridge's /analyze (keeps your Anthropic key server-side)</label>
+            <label for="bridgeRouteAnalysis" style="font-size:11px;">Route analysis through the configured bridge. Local-only mode blocks cloud analysis.</label>
           </div>
         </div>
         <button style="margin-top:12px;background:transparent;border:1px solid var(--hairline);color:var(--bone-dim);padding:8px 14px;cursor:pointer;font-family:'Inter',sans-serif;font-size:12px;" onclick="disconnectBridge()">Disconnect</button>
@@ -1643,6 +1643,7 @@ async function runMode(){
   }
 }
 
+let localOnlyMode=false;
 let bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
@@ -1689,6 +1690,11 @@ async function connectBridge(){
         health=await healthRes.json();
         if(health.ok!==true) throw new Error('Bridge health response is invalid.');
         if(health.bridgeAuthReady!==true) throw new Error('BRIDGE_KEY is missing on the bridge service. Configure it in the hosting environment.');
+        localOnlyMode=health.localOnlyMode===true;
+        const analysisToggle=document.getElementById('bridgeRouteAnalysis');
+        const analysisLabel=document.querySelector('label[for="bridgeRouteAnalysis"]');
+        if(analysisToggle){ analysisToggle.checked=localOnlyMode || analysisToggle.checked; analysisToggle.disabled=localOnlyMode; }
+        if(analysisLabel && localOnlyMode) analysisLabel.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
         break;
       }catch(err){
         lastError=err;
@@ -2082,7 +2088,11 @@ async function sendOrder(){
   return;
 }
 
-window.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250); });
+window.addEventListener('DOMContentLoaded',()=>{
+  const bridgeUrl=document.getElementById('bridgeUrl');
+  if(bridgeUrl && ['localhost','127.0.0.1'].includes(location.hostname)) bridgeUrl.value=location.origin;
+  setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250);
+});
 
 let runHistory=[];
 
@@ -2615,7 +2625,11 @@ async function analyzeAsset(asset, onStatus){
   status('Pulling current data for '+asset+'...');
 
   const useBridge = document.getElementById('bridgeRouteAnalysis') && document.getElementById('bridgeRouteAnalysis').checked;
-  if(useBridge && !bridge.connected) await connectBridge();
+  if(localOnlyMode && !useBridge) throw new Error('Local-only mode prohibits direct external AI requests.');
+  if(useBridge && !bridge.connected){
+    await connectBridge();
+    if(!bridge.connected) throw new Error('Bridge connection is unavailable. No cloud fallback is permitted.');
+  }
   const bridgeReady = useBridge && bridge.connected;
   const livePrice=getBridgeLivePrice(asset);
   const userContent = livePrice!==null
