@@ -23,12 +23,15 @@ def test_replay_is_chronological_and_matches_live_ema_equations():
 
 def test_replay_rejects_duplicate_or_out_of_order_timestamps():
     engine = REPLAY.FastCognitionReplay()
-    engine.observe(REPLAY.Tick(2000, 1.0, 1.1, 0.01))
-    for timestamp in (2000, 1999):
+    engine.observe(REPLAY.Tick(2000, 1.0, 1.1, 0.01, observed_us=1000))
+    for tick, expected in (
+        (REPLAY.Tick(2000, 1.0, 1.1, 0.01, observed_us=1000), "same-millisecond"),
+        (REPLAY.Tick(1999, 1.0, 1.1, 0.01, observed_us=2000), "moved backwards"),
+    ):
         try:
-            engine.observe(REPLAY.Tick(timestamp, 1.0, 1.1, 0.01))
+            engine.observe(tick)
         except ValueError as exc:
-            assert "same-millisecond ticks require increasing observed_us" in str(exc)
+            assert expected in str(exc)
         else:
             raise AssertionError("non-chronological tick was accepted")
 
