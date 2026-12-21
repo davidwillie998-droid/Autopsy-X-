@@ -305,8 +305,8 @@ public:
            }
          if(barIndex>0) barsJson+=",";
          barsJson+=StringFormat(
-            "{\\\"timeMs\\\":%I64d,\\\"open\\\":%.10f,\\\"high\\\":%.10f,"
-            "\\\"low\\\":%.10f,\\\"close\\\":%.10f,\\\"tickVolume\\\":%I64d}",
+            "{\"timeMs\":%I64d,\"open\":%.10f,\"high\":%.10f,"
+            "\"low\":%.10f,\"close\":%.10f,\"tickVolume\":%I64d}",
             utcBarTimeMs,closedBars[barIndex].open,closedBars[barIndex].high,
             closedBars[barIndex].low,closedBars[barIndex].close,
             closedBars[barIndex].tick_volume);
@@ -319,13 +319,13 @@ public:
         }
       barsJson+="]";
       string payload=StringFormat(
-         "{\\\"schemaVersion\\\":1,\\\"requestId\\\":\\\"%s\\\",\\\"publishedAtMs\\\":%I64d,"
-         "\\\"snapshot\\\":{\\\"symbol\\\":\\\"%s\\\",\\\"timeframe\\\":\\\"%s\\\","
-         "\\\"barTimeMs\\\":%I64d,\\\"bid\\\":%.10f,\\\"ask\\\":%.10f,"
-         "\\\"spreadPoints\\\":%.4f,\\\"signalReady\\\":%s,\\\"trendReady\\\":%s,"
-         "\\\"signalDirection\\\":%d,\\\"trendDirection\\\":%d,"
-         "\\\"buyScore\\\":%.4f,\\\"sellScore\\\":%.4f,\\\"confidence\\\":%.4f,"
-         "\\\"regimeCode\\\":%d,\\\"recentBars\\\":%s}}",
+         "{\"schemaVersion\":1,\"requestId\":\"%s\",\"publishedAtMs\":%I64d,"
+         "\"snapshot\":{\"symbol\":\"%s\",\"timeframe\":\"%s\","
+         "\"barTimeMs\":%I64d,\"bid\":%.10f,\"ask\":%.10f,"
+         "\"spreadPoints\":%.4f,\"signalReady\":%s,\"trendReady\":%s,"
+         "\"signalDirection\":%d,\"trendDirection\":%d,"
+         "\"buyScore\":%.4f,\"sellScore\":%.4f,\"confidence\":%.4f,"
+         "\"regimeCode\":%d,\"recentBars\":%s}}",
          requestId,publishedAtMs,symbol,timeframeName,barTimeMs,bid,ask,spreadPoints,
          signalReady?"true":"false",trendReady?"true":"false",
          signalDirection,trendDirection,score.buyScore,score.sellScore,
