@@ -8,6 +8,7 @@ on:
     branches:
       - 'claude/autopsy-flipdemon-extreme-l4ei3d'
       - 'claude/install-ui-ux-pro-max-ooxkv2'
+      - 'codex/standalone-mql5-ea'
     paths:
       - 'MQL5/**'
       - 'tests/test_account_flip_capital_ledger_v1_file_loader.py'
@@ -57,6 +58,8 @@ on:
       - 'tests/test_flipdemon_mql5_hygiene.py'
       - 'tests/test_flipdemon_partial_recovery.py'
       - 'tests/test_flipdemon_distributed_risk_retry.py'
+      - 'tests/test_distributed_risk_journal_crash.py'
+      - 'tests/test_distributed_intent_resolution_contract.py'
       - 'tests/test_flipdemon_score_evidence_contract.py'
       - 'tests/test_flipdemon_continuation_attribution_persistence.py'
       - 'tests/test_hedging_campaign_lifecycle_contract.py'
