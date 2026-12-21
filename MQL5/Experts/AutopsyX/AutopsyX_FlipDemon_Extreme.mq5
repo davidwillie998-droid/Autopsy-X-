@@ -5511,7 +5511,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
             g_campaignIntentRecoveryBlocked=true;
             g_recoveryReady=false;
            }
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; reservation could not be linked to durable intent (%s). No broker request was sent.",
                      g_multiSymbolCampaignIntentRegistry.FailureReason());
@@ -5522,7 +5522,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         {
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
          PrintFormat("FLIPDEMON DISTRIBUTED RISK: entry blocked; reservation intent identity was not persisted (%s).",
                      reservationError);
@@ -5534,7 +5534,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
         {
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
            {
             g_accountRiskIntegrityLock=true;
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -5619,7 +5619,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          // rejection. Keep the server reservation and durable journal active.
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
             {
              g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -5644,7 +5644,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
            {
             g_accountRiskIntegrityLock=true;
             g_distributedRecoveryPending=true;
-            if(!EventSetTimer(1))
+            if(!EventSetMillisecondTimer(100))
             {
              g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -6351,7 +6351,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          g_distributedRecoveryPending=true;
          if(!g_multiSymbolCampaignIntentRegistry.RejectIntent(campaign.symbol,pyramidIntentId))
             g_campaignIntentRecoveryBlocked=true;
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
          PrintFormat("FLIPDEMON PYRAMID BLOCKED: distributed reservation could not be linked to durable add intent (%s). No broker request was sent.",
                      g_multiSymbolCampaignIntentRegistry.FailureReason());
@@ -6366,7 +6366,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       g_accountRiskIntegrityLock=true;
       g_distributedRecoveryPending=true;
       g_pyramidReady=false;
-      if(!EventSetTimer(1))
+      if(!EventSetMillisecondTimer(100))
          Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
       PrintFormat("FLIPDEMON PYRAMID BLOCKED: reservation intent identity was not persisted (%s).",
                   reserveError);
@@ -6392,7 +6392,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             if(releaseError=="") releaseError="CAMPAIGN_GUARD_FAILURE_RELEASE_SNAPSHOT_OR_RELEASE_FAILED";
             g_accountRiskIntegrityLock=true;
             g_distributedRecoveryPending=true;
-            if(!EventSetTimer(1))
+            if(!EventSetMillisecondTimer(100))
                Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
             PrintFormat("FLIPDEMON PYRAMID: reservation retained after campaign guard persistence failure; recovery queued (%s).",
                         releaseError);
@@ -6412,7 +6412,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
      {
       g_accountRiskIntegrityLock=true;
       g_distributedRecoveryPending=true;
-      if(!EventSetTimer(1))
+      if(!EventSetMillisecondTimer(100))
             {
              g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -6558,7 +6558,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
          if(reservationActive)
            {
             g_distributedRecoveryPending=true;
-            if(!EventSetTimer(1))
+            if(!EventSetMillisecondTimer(100))
                Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
            }
          PrintFormat("FLIPDEMON PYRAMID UNCERTAIN: no retry permitted; broker reconciliation required (%s).",executionError);
@@ -6573,7 +6573,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
             g_accountRiskReconciliationPending=true;
             g_pyramidReady=false;
             g_distributedRecoveryPending=reservationActive;
-            if(!EventSetTimer(1))
+            if(!EventSetMillisecondTimer(100))
                Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
             PrintFormat("FLIPDEMON PYRAMID: definitive rejection could not close intent journal (%s).",
                         g_multiSymbolCampaignIntentRegistry.FailureReason());
@@ -6588,7 +6588,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
               {
                g_accountRiskIntegrityLock=true;
                g_distributedRecoveryPending=true;
-               if(!EventSetTimer(1))
+               if(!EventSetMillisecondTimer(100))
             {
              g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -6609,7 +6609,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
                  {
                   g_accountRiskIntegrityLock=true;
                   g_distributedRecoveryPending=true;
-                  if(!EventSetTimer(1))
+                  if(!EventSetMillisecondTimer(100))
             {
              g_accountRiskIntegrityLock=true;
              Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -6661,7 +6661,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
         {
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
-         if(!EventSetTimer(1))
+         if(!EventSetMillisecondTimer(100))
            {
             g_accountRiskIntegrityLock=true;
             Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -6675,7 +6675,7 @@ bool AxAttemptPyramidNettingAdd(SAxPyramidCampaignRecord &campaign,
       // rejection. Keep the uncertain reservation and explicitly schedule recovery.
       g_accountRiskIntegrityLock=true;
       g_distributedRecoveryPending=true;
-      if(!EventSetTimer(1))
+      if(!EventSetMillisecondTimer(100))
         {
          g_accountRiskIntegrityLock=true;
          Print("FLIPDEMON RECOVERY ERROR: timer could not be armed; account risk remains locked.");
@@ -8614,7 +8614,7 @@ g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHo
       g_dash.Init(_Symbol);
    // Recovery must keep running even when the optional dashboard is disabled.
    // IQ200 persistence and recovery require the timer even when the dashboard is hidden.
-   if(!EventSetTimer(1))
+   if(!EventSetMillisecondTimer(100))
      {
       Print("AUTOPSY X INITIALIZATION ERROR: recovery timer could not be started; initialization aborted.");
       return(INIT_FAILED);
@@ -11677,7 +11677,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
            {
             g_distributedRecoveryPending=true;
             g_accountRiskIntegrityLock=true;
-            EventSetTimer(1);
+            EventSetMillisecondTimer(100);
            }
         }
       else
@@ -11702,7 +11702,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                g_distributedNoSendPending=true;
                g_distributedRecoveryPending=true;
                g_accountRiskIntegrityLock=true;
-               EventSetTimer(1);
+               EventSetMillisecondTimer(100);
               }
            }
          if(failureReason=="" &&
@@ -11711,7 +11711,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
             failureReason="DISTRIBUTED_RISK_INTENT_IDENTITY_PERSISTENCE_FAILED:"+reservationError;
             g_distributedRecoveryPending=true;
             g_accountRiskIntegrityLock=true;
-            EventSetTimer(1);
+            EventSetMillisecondTimer(100);
            }
          if(failureReason=="" &&
             !g_distributedRiskCoordinator.MarkExecutionUncertain(reservationError))
@@ -11725,7 +11725,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                g_distributedNoSendPending=true;
                g_distributedRecoveryPending=true;
                g_accountRiskIntegrityLock=true;
-               EventSetTimer(1);
+               EventSetMillisecondTimer(100);
               }
             SAxCampaignIntent noSendIntent;
             if(g_multiSymbolCampaignIntentRegistry.FindByIntentId(symbol,intentId,noSendIntent) &&
@@ -11854,7 +11854,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
               {
                g_accountRiskIntegrityLock=true;
                g_distributedRecoveryPending=true;
-               EventSetTimer(1);
+               EventSetMillisecondTimer(100);
               }
            }
          else
@@ -11891,7 +11891,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
                g_accountRiskIntegrityLock=true;
                g_distributedRecoveryPending=true;
                failureReason+=" DISTRIBUTED_SETTLEMENT_PENDING:"+settlementError;
-               EventSetTimer(1);
+               EventSetMillisecondTimer(100);
               }
             else
               {
@@ -11954,7 +11954,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
          g_accountRiskIntegrityLock=true;
          g_distributedRecoveryPending=true;
          failureReason+=" RESERVATION_RELEASE_PENDING:"+releaseError;
-         EventSetTimer(1);
+         EventSetMillisecondTimer(100);
         }
       else
          reservationActive=false;
