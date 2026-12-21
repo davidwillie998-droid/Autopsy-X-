@@ -115,6 +115,9 @@ def test_fast_tick_capture_is_per_symbol_bounded_and_timer_flushed():
     enqueue_body = capture.split("bool Enqueue(", 1)[1].split("int Flush(", 1)[0]
     assert "AX_FAST_TICK_CAPTURE_CAPACITY 2048" in capture
     assert "m_count>=AX_FAST_TICK_CAPTURE_CAPACITY" in enqueue_body
+    assert "long chartId=ChartID();" in capture
+    assert "ulong sessionNonce=GetMicrosecondCount();" in capture
+    assert "chartId,sessionNonce,stamp" in capture
     assert "m_dropped++;" in enqueue_body
     assert "FileWrite" not in enqueue_body
     assert "FileOpen" not in enqueue_body
@@ -122,6 +125,7 @@ def test_fast_tick_capture_is_per_symbol_bounded_and_timer_flushed():
     assert "int Flush(const int maxRows=128)" in capture
     assert "m_contexts[i].FlushFastTickCapture(maxRowsPerSymbol)" in PORTFOLIO
     assert "g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);" in EA
+    assert "m_enabled=false;" in capture.split("FILE_FLUSH_FAILED", 1)[0]
     assert EA.index("g_multiSymbolPortfolio.PollFastCognitionAll();") < EA.index("g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);")
 
 
