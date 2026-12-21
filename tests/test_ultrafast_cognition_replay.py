@@ -93,4 +93,8 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
     assert count == 2
     rows = destination.read_text(encoding="utf-8").splitlines()
     assert len(rows) == 3
-    assert "2000.07" not in rows[-1] or "2000.07" in rows[-1]
+    import csv
+    with destination.open(newline="", encoding="utf-8") as handle:
+        replay_rows = list(csv.DictReader(handle))
+    assert replay_rows[-1]["time_msc"] == "1100"
+    assert replay_rows[-1]["accepted_ticks"] == "2"
