@@ -28,9 +28,17 @@ def test_replay_rejects_duplicate_or_out_of_order_timestamps():
         try:
             engine.observe(REPLAY.Tick(timestamp, 1.0, 1.1, 0.01))
         except ValueError as exc:
-            assert "strictly increasing" in str(exc)
+            assert "same-millisecond ticks require increasing observed_us" in str(exc)
         else:
             raise AssertionError("non-chronological tick was accepted")
+
+
+def test_replay_accepts_same_millisecond_ticks_with_monotonic_observation_clock():
+    engine = REPLAY.FastCognitionReplay()
+    engine.observe(REPLAY.Tick(3000, 1.000, 1.010, 0.001, observed_us=900000))
+    second = engine.observe(REPLAY.Tick(3000, 1.001, 1.011, 0.001, observed_us=900050))
+    assert second.accepted_ticks == 2
+    assert second.observed_us == 900050
 
 
 def test_replay_rejects_invalid_quote_and_point():
@@ -54,5 +62,5 @@ def test_replay_has_no_lookahead_or_trading_authority():
     forbidden = ("OrderSend(", "OrderSendAsync(", "PositionClose(", "WebRequest(")
     for token in forbidden:
         assert token not in source
-    assert "strictly increasing" in source
+    assert "same-millisecond ticks require increasing observed_us" in source
     assert "last_time_msc" in source
