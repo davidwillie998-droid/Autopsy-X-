@@ -138,3 +138,25 @@ def test_capture_replay_rejects_mixed_symbol_stream(tmp_path):
         assert "mixes multiple symbols" in str(exc)
     else:
         raise AssertionError("mixed-symbol capture was accepted")
+
+
+
+def test_failed_capture_replay_preserves_existing_output_and_removes_partial_file(tmp_path):
+    source = tmp_path / "interrupted.csv"
+    destination = tmp_path / "replay.csv"
+    source.write_text(
+        "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\\n"
+        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\\n",
+        encoding="utf-8",
+    )
+    destination.write_text("previous-valid-result\\n", encoding="utf-8")
+
+    try:
+        REPLAY.replay_file(source, destination)
+    except ValueError as exc:
+        assert "SUMMARY footer missing" in str(exc)
+    else:
+        raise AssertionError("interrupted capture was replayed as complete")
+
+    assert destination.read_text(encoding="utf-8") == "previous-valid-result\\n"
+    assert list(tmp_path.glob(".replay.csv.*.partial")) == []
