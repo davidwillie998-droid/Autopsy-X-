@@ -30,6 +30,7 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
     assert "GetMicrosecondCount()" in observe_body
+    assert "long timeMsc=tick.time_msc;" in observe_body
     assert "timeMsc>m_lastTimeMsc" in observe_body
     assert "elapsedMsc" in observe_body
     assert "elapsedUs" in observe_body
@@ -56,7 +57,7 @@ def test_ultrafast_engine_has_no_execution_authority():
 def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
     assert '#include "UltraFastCognitiveEngine.mqh"' in CONTEXT
     assert "CUltraFastCognitiveEngine     m_fastCognition;" in CONTEXT
-    assert "ulong                         m_lastFastPollTimeMsc;" in CONTEXT
+    assert "long                          m_lastFastPollTimeMsc;" in CONTEXT
     assert "SymbolInfoTick(m_symbol,symbolTick)" in CONTEXT
     assert "double symbolPoint=SymbolInfoDouble(m_symbol,SYMBOL_POINT);" in CONTEXT
     assert "ObserveFastTick(symbolTick,symbolPoint)" in CONTEXT
