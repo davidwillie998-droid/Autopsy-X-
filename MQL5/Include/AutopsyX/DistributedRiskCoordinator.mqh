@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //| DistributedRiskCoordinator.mqh                                    |
-//| Authenticated HTTPS adapter for the persistent account risk API. |
+//| Authenticated HTTPS or loopback-only HTTP account-risk adapter. |
 //| Live execution fails closed when the coordinator is unavailable. |
 //+------------------------------------------------------------------+
 #property strict
