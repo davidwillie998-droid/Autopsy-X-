@@ -1585,6 +1585,12 @@ function mdToHtml(md){
 }
 
 async function runMode(){
+  if(localOnlyMode){
+    const errorEl=document.getElementById('modeError');
+    errorEl.textContent='Local-only mode blocks cloud research calls. A local research engine is not installed yet; no external API request was made.';
+    errorEl.classList.add('active');
+    return;
+  }
   const modeKey=document.getElementById('modeSelect').value;
   const mode=MODE_PROMPTS[modeKey];
   const input=document.getElementById('modeInput').value.trim();
