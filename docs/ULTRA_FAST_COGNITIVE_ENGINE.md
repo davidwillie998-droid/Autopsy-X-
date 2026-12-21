@@ -30,8 +30,8 @@ After baseline profiling, expose the cognitive snapshot to the existing score/ev
 
 ## Chronological replay harness
 
-Use `python tools/ultrafast_cognition_replay.py INPUT.csv OUTPUT.csv` with a CSV containing `time_msc,bid,ask,point`. The harness applies the same EMA coefficients and event thresholds as the MQL5 engine, processes rows in file order, rejects duplicate or decreasing broker timestamps, and emits one feature row per accepted tick. It does not sort input or use future rows.
+Use `python tools/ultrafast_cognition_replay.py INPUT.csv OUTPUT.csv` with a CSV containing `time_msc,bid,ask,point`. Schema-version-3 market snapshots also include `observed_us`, the terminal monotonic microsecond observation clock captured by the existing buffered chart-symbol recorder. The replay uses broker milliseconds when they advance and uses `observed_us` only for distinct quote updates sharing one broker millisecond. It rejects backward broker timestamps and same-millisecond rows without a strictly increasing monotonic timestamp. Input is never sorted and no future rows are used.
 
-The reported processing rate and mean wall time are Python harness throughput only. They are not MQL5 callback latency, terminal scheduling latency, or order execution latency. Same-millisecond distinct quotes are rejected because ordinary historical CSV exports do not preserve the live engine's monotonic microsecond observation clock. For exact same-millisecond parity, a future capture format must record that clock at quote observation time.
+The existing market snapshot recorder captures the chart symbol. Off-chart cognition remains timer-polled and is not yet exported by this capture path. The reported processing rate and mean wall time are Python harness throughput only. They are not MQL5 callback latency, terminal scheduling latency, or order execution latency.
 
 Run `python -m pytest -q tests/test_ultrafast_cognition_replay.py tests/test_ultrafast_cognitive_engine.py` for replay and source-contract checks. These tests do not replace Strategy Tester replay, MetaEditor compilation, or broker-side measurement.
