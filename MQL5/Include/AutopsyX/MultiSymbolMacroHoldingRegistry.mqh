@@ -15,6 +15,7 @@ private:
    CMacroSwingBridgeAdapter m_adapters[];
    string                   m_symbols[];
    int                      m_count;
+   int                      m_nextRefreshIndex;
    bool                     m_configured;
    string                   m_lastError;
 
@@ -29,6 +30,7 @@ public:
    CMultiSymbolMacroHoldingRegistry(void)
      {
       m_count=0;
+      m_nextRefreshIndex=0;
       m_configured=false;
       m_lastError="NOT_CONFIGURED";
      }
@@ -38,6 +40,7 @@ public:
       ArrayResize(m_adapters,0);
       ArrayResize(m_symbols,0);
       m_count=0;
+      m_nextRefreshIndex=0;
       m_configured=false;
       m_lastError="RELEASED";
      }
@@ -105,22 +108,30 @@ public:
 
    int RefreshDue(const datetime now,const int refreshSeconds)
      {
-      if(!m_configured || now<=0 || refreshSeconds<=0)
+      if(!m_configured || now<=0 || refreshSeconds<=0 || m_count<=0)
          return(0);
-      int refreshed=0;
-      for(int i=0;i<m_count;i++)
+
+      // WebRequest is synchronous in MQL5. Refresh at most one symbol per
+      // timer invocation so a large watchlist cannot serialize N network
+      // timeouts into one long terminal event. The cursor prevents starvation.
+      int start=(m_nextRefreshIndex%m_count);
+      for(int offset=0;offset<m_count;offset++)
         {
-         datetime lastFetch=m_adapters[i].LastFetch();
+         int index=(start+offset)%m_count;
+         datetime lastFetch=m_adapters[index].LastFetch();
          if(lastFetch>0 && now>=lastFetch &&
             now-lastFetch<refreshSeconds)
             continue;
-         if(m_adapters[i].Refresh(m_symbols[i],now))
-            refreshed++;
-         else
-            PrintFormat("AUTOPSY X MACRO HOLDING: symbol=%s refresh unavailable (%s). Missing or stale evidence stays neutral.",
-                        m_symbols[i],m_adapters[i].Reason());
+
+         m_nextRefreshIndex=(index+1)%m_count;
+         if(m_adapters[index].Refresh(m_symbols[index],now))
+            return(1);
+
+         PrintFormat("AUTOPSY X MACRO HOLDING: symbol=%s refresh unavailable (%s). Missing or stale evidence stays neutral.",
+                     m_symbols[index],m_adapters[index].Reason());
+         return(0);
         }
-      return(refreshed);
+      return(0);
      }
 
    bool Evaluate(const string symbol,const int swingDirection,
