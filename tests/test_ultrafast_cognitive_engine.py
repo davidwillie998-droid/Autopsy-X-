@@ -29,7 +29,8 @@ def test_ultrafast_update_is_incremental_and_allocation_free():
     assert "m_accelerationEma" in observe_body
     assert "m_directionEma" in observe_body
     assert "m_tickRateEma" in observe_body
-    assert "GetMicrosecondCount()" in observe_body
+    assert "const ulong observedUs" in observe_body
+    assert "m_lastObservedUs=observedUs;" in observe_body
     assert "long timeMsc=tick.time_msc;" in observe_body
     assert "timeMsc>m_lastTimeMsc" in observe_body
     assert "elapsedMsc" in observe_body
@@ -64,6 +65,9 @@ def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
     assert "tick.bid==m_lastFastBid && tick.ask==m_lastFastAsk" in CONTEXT
     assert "tick.flags==m_lastFastFlags" in CONTEXT
     assert "m_fastCognition.Reset();" in CONTEXT
+    assert "CFastTickCapture              m_fastTickCapture;" in CONTEXT
+    assert "m_fastTickCapture.Enqueue(tick,point,observedUs);" in CONTEXT
+    assert "m_fastTickCapture.Deinit();" in CONTEXT
     assert "bool ObserveFastTick(const MqlTick &tick,const double point)" in CONTEXT
     assert "GetFastCognitiveState" in CONTEXT
     assert "GetFastCognitiveState" in PORTFOLIO
@@ -103,3 +107,28 @@ def test_off_chart_fast_polling_is_separated_from_slow_portfolio_maintenance():
     timer_body = EA.split("void OnTimer(void)", 1)[1]
     assert timer_body.index("g_multiSymbolPortfolio.PollFastCognitionAll();") < timer_body.index("g_multiSymbolPortfolio.UpdateAll(false);")
     assert "timerNowUs-g_lastPortfolioSlowTimerUs<1000000" in timer_body
+
+
+
+def test_fast_tick_capture_is_per_symbol_bounded_and_timer_flushed():
+    capture = (ROOT / "MQL5/Include/AutopsyX/FastTickCapture.mqh").read_text(encoding="utf-8")
+    enqueue_body = capture.split("bool Enqueue(", 1)[1].split("int Flush(", 1)[0]
+    assert "AX_FAST_TICK_CAPTURE_CAPACITY 2048" in capture
+    assert "m_count>=AX_FAST_TICK_CAPTURE_CAPACITY" in enqueue_body
+    assert "m_dropped++;" in enqueue_body
+    assert "FileWrite" not in enqueue_body
+    assert "FileOpen" not in enqueue_body
+    assert "GetMicrosecondCount" not in enqueue_body
+    assert "int Flush(const int maxRows=128)" in capture
+    assert "m_contexts[i].FlushFastTickCapture(maxRowsPerSymbol)" in PORTFOLIO
+    assert "g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);" in EA
+    assert EA.index("g_multiSymbolPortfolio.PollFastCognitionAll();") < EA.index("g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);")
+
+
+def test_engine_and_capture_share_one_observation_timestamp():
+    assert "bool Observe(const MqlTick &tick,const double point,const ulong observedUs)" in ENGINE
+    assert "ulong observedUs=GetMicrosecondCount();" in CONTEXT
+    assert "m_fastCognition.Observe(tick,point,observedUs)" in CONTEXT
+    assert "m_fastTickCapture.Enqueue(tick,point,observedUs);" in CONTEXT
+    assert "const bool captureFastTicks=false" in CONTEXT
+    assert "InpEnableMarketSnapshots))" in EA
