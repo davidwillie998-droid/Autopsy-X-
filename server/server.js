@@ -73,7 +73,7 @@ function validateOpenAiSnapshot(body, now = Date.now()) {
   }
   const s = body.snapshot;
   const finite = value => typeof value === 'number' && Number.isFinite(value);
-  if (typeof s.symbol !== 'string' || !/^[A-Za-z0-9._-]{2,32}$/.test(s.symbol) ||
+  if (typeof s.symbol !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ._#@+-]{1,63}$/.test(s.symbol) ||
       typeof s.timeframe !== 'string' || !/^PERIOD_[A-Z0-9]+$/.test(s.timeframe) ||
       !Number.isSafeInteger(s.barTimeMs) || s.barTimeMs <= 0 ||
       s.barTimeMs > body.publishedAtMs ||
@@ -145,7 +145,7 @@ async function runOpenAiAdvisory(job) {
       type: 'object',
       additionalProperties: false,
       properties: {
-        schemaVersion: { type: 'integer', const: 1 },
+        schemaVersion: { type: 'integer', enum: [1] },
         requestId: { type: 'string' },
         symbol: { type: 'string' },
         timeframe: { type: 'string' },
