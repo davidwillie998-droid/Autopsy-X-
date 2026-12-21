@@ -621,7 +621,7 @@ function requireBridgeKey(req, res, next) {
 }
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), openAiReady: Boolean(OPENAI_API_KEY && OPENAI_MODEL), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
+  res.json({ ok: true, hasAnthropicKey: Boolean(ANTHROPIC_API_KEY), openAiReady: Boolean(OPENAI_API_KEY && OPENAI_MODEL && openAiJobJournalReady), bridgeAuthReady: Boolean(BRIDGE_KEY), riskCoordinatorReady: Boolean(riskLedger && RISK_COORDINATOR_KEY), macroEvidenceReady });
 });
 
 // Matches the frontend's pollBridgeOnce()/renderBridgeTicker() shape.
@@ -912,11 +912,11 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, async (req, res) => 
   if (!OPENAI_API_KEY || !OPENAI_MODEL) {
     return res.status(503).json({ error: 'OpenAI advisory is not configured. Set OPENAI_API_KEY and OPENAI_MODEL on the bridge host.' });
   }
+  const validationError = validateOpenAiSnapshot(req.body || {});
+  if (validationError) return res.status(400).json({ error: validationError });
   if (!openAiJobJournalReady) {
     return res.status(503).json({ error: 'OpenAI advisory persistence is unavailable. Configure a verified durable job journal before accepting requests.' });
   }
-  const validationError = validateOpenAiSnapshot(req.body || {});
-  if (validationError) return res.status(400).json({ error: validationError });
   const { requestId, snapshot } = req.body;
   pruneOpenAiJobs();
   const existing = openAiJobs.get(requestId);
