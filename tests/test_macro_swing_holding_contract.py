@@ -56,6 +56,8 @@ class MacroSwingHoldingContractTests(unittest.TestCase):
     def test_bridge_adapter_uses_authenticated_https_or_loopback_http_and_expected_symbol_route(self):
         self.assertIn('IsAllowedTransportUrl(baseUrl)', self.adapter)
         self.assertIn('http://127.0.0.1', self.adapter)
+        self.assertIn('StringFind(url,prefix)!=0', self.adapter)
+        self.assertIn('StringSubstr(url,prefixLength,1)==":"', self.adapter)
         self.assertIn('"/macro/"+symbol', self.adapter)
         self.assertIn('"x-bridge-key: "+m_bridgeKey', self.adapter)
         self.assertIn('WebRequest("GET"', self.adapter)
