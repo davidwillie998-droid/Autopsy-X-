@@ -21,7 +21,7 @@ GPT remains on the asynchronous timer path. No GPT or HTTP operation is added to
 
 ## Performance and validation
 
-The update is O(1) and allocation-free by source design. Per-symbol snapshots are exposed through the portfolio context. Chart-symbol updates are tick-driven; off-chart updates are timer-polled. No claim is made that timer-polled symbols receive every intermediate tick. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
+The update is O(1) and allocation-free by source design. Per-symbol snapshots are exposed through `SAxPortfolioSymbolSnapshot.fastCognition`, so existing portfolio observers can inspect the state without reaching into engine internals. Chart-symbol updates are tick-driven; off-chart updates are timer-polled. No claim is made that timer-polled symbols receive every intermediate tick. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
 
 ## Next integration boundary
 
