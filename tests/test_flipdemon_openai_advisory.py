@@ -54,6 +54,55 @@ def extract_function_body(source: str, signature: str) -> str:
 
 
 
+def function_body(source, signature):
+    """Return one C-like function, using balanced braces rather than the next function name."""
+    start = source.find(signature)
+    if start < 0:
+        raise AssertionError(f"Missing function: {signature}")
+    opening = source.find("{", start)
+    if opening < 0:
+        raise AssertionError(f"Missing function body: {signature}")
+    depth = 0
+    quoted = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    i = opening
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\\\":
+                escaped = True
+            elif ch == quoted:
+                quoted = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ('"', "'"):
+            quoted = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[start:i + 1]
+        i += 1
+    raise AssertionError(f"Unclosed function body: {signature}")
+
+
 class OpenAIAdvisoryContractTests(unittest.TestCase):
     def test_openai_is_opt_in_and_uses_server_bridge_credentials(self):
         self.assertIn("input bool InpEnableOpenAIAdvisory = false", EA)
