@@ -166,6 +166,8 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("OPENAI_JOB_JOURNAL_PERSISTENCE_ACK", SERVER)
         self.assertIn("OpenAI advisory persistence is unavailable", SERVER)
         self.assertIn("Bridge restarted while this request was processing", SERVER)
+        self.assertIn("now - job.publishedAtMs > OPENAI_JOB_TTL_MS", SERVER)
+        self.assertIn("Queued snapshot expired before restart recovery", SERVER)
         self.assertIn("await persistOpenAiJobJournal()", SERVER)
         self.assertIn("if (openAiJobJournalReady) dispatchOpenAiJobs()", SERVER)
 
