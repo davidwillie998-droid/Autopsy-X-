@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The engine is owned by each registered symbol context. The chart symbol feeds its context directly from OnTick. Off-chart symbols are polled using their own SymbolInfoTick quote during the existing portfolio timer cycle, and duplicate broker timestamps are ignored. Off-chart cadence is therefore bounded by the timer and is not equivalent to the chart symbol's direct tick stream. Repeated polling of an unchanged quote is de-duplicated using timestamp and quote fields. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
+The engine is owned by each registered symbol context. The chart symbol feeds its context directly from OnTick. Off-chart symbols are polled using their own SymbolInfoTick quote during the existing portfolio timer cycle, and duplicate broker timestamps are ignored. Off-chart cadence is sampled by a 100 ms millisecond timer and is therefore not equivalent to the chart symbol's direct tick stream. The timer's fast lane only polls quotes and updates compact cognition state; heavier indicator, portfolio, and account maintenance remains throttled to one second. Repeated polling of an unchanged quote is de-duplicated using timestamp and quote fields. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
 
 ## Features maintained
 
@@ -17,7 +17,7 @@ The engine is owned by each registered symbol context. The chart symbol feeds it
 
 The engine is updated immediately after the existing market-data layer accepts a tick in `AxProcessTick()`. It is observational only. It does not modify scores, signal direction, lot size, campaign state, execution permission, orders, stops, or exits. Existing local execution gates remain the only authority.
 
-GPT remains on the asynchronous timer path. No GPT or HTTP operation is added to `OnTick()`.
+GPT remains on the asynchronous timer path. No GPT or HTTP operation is added to `OnTick()`. The millisecond timer does not run the full portfolio maintenance body ten times per second.
 
 ## Performance and validation
 
