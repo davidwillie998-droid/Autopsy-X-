@@ -1714,8 +1714,14 @@ async function connectBridge(){
     renderBridgeTicker(snapshot);
     await pollBridgeEvents(bridge);
 
-    const hasTelemetry=Boolean(snapshot.portfolio || snapshot.account || Object.keys(snapshot.symbols).length);
-    setBridgeStatus('connected',hasTelemetry?'BRIDGE ONLINE — MT5 DATA RECEIVED':'BRIDGE ONLINE — WAITING FOR MT5');
+    const telemetryAge=snapshot.portfolio && Number.isFinite(snapshot.portfolio.receivedAtMs)
+      ? Math.max(0,Date.now()-snapshot.portfolio.receivedAtMs) : null;
+    const telemetryFresh=telemetryAge!==null && telemetryAge<=15000;
+    setBridgeStatus('connected',telemetryFresh
+      ? 'BRIDGE ONLINE — MT5 TELEMETRY FRESH'
+      : telemetryAge!==null
+        ? 'BRIDGE ONLINE — MT5 TELEMETRY STALE'
+        : 'BRIDGE ONLINE — WAITING FOR MT5 EA');
     document.getElementById('bridgeConnectForm').style.display='none';
     document.getElementById('bridgeLivePanel').style.display='block';
     bridge.pollHandle=setInterval(pollBridgeOnce,2000);
@@ -1751,6 +1757,14 @@ async function pollBridgeOnce(){
     if(bridge!==activeBridge || !activeBridge.connected) return;
     activeBridge.lastState=state;
     renderBridgeTicker(state);
+    const telemetryAge=state.portfolio && Number.isFinite(state.portfolio.receivedAtMs)
+      ? Math.max(0,Date.now()-state.portfolio.receivedAtMs) : null;
+    if(telemetryAge===null)
+      setBridgeStatus('connected','BRIDGE ONLINE — WAITING FOR MT5 EA');
+    else if(telemetryAge>15000)
+      setBridgeStatus('error','MT5 TELEMETRY STALE — '+Math.round(telemetryAge/1000)+'s');
+    else
+      setBridgeStatus('connected','BRIDGE ONLINE — MT5 TELEMETRY FRESH');
     await pollBridgeEvents(activeBridge);
     if(bridge!==activeBridge || !activeBridge.connected) return;
 
@@ -1879,7 +1893,7 @@ function getBridgeLivePrice(asset){
   return entry.bid;
 }
 
-let mt5={api:null,account:null,connection:null,connected:false};
+let mt5={api:null,account:null,connection:null,connected:false,pollHandle:null,pollInFlight:false};
 
 function setMT5Status(state,text){
   const badge=document.getElementById('mt5StatusBadge');
@@ -1916,11 +1930,8 @@ async function connectMT5(){
     mt5.api=new MetaApi.default(token);
     mt5.account=await mt5.api.metatraderAccountApi.getAccount(accountId);
 
-    // A MetaApi account record can exist while its cloud terminal is stopped
-    // or still connecting. Do not treat an RPC socket as broker connectivity.
-    const accountState=String(mt5.account.state||'').toUpperCase();
-    if(accountState!=='DEPLOYED')
-      throw new Error('MetaApi account state is '+(accountState||'UNKNOWN')+'. Deploy the account in the MetaApi console, then retry.');
+    // waitConnected is the authoritative broker-connectivity gate. Account
+    // provisioning can report transitional states while deployment completes.
     setMT5Status('connecting','WAITING FOR BROKER');
     await mt5.account.waitConnected();
 
@@ -1938,6 +1949,7 @@ async function connectMT5(){
     document.getElementById('mt5AccountPanel').style.display='block';
     document.getElementById('mt5ConnectForm').style.display='none';
     document.getElementById('orderPanel').classList.add('active');
+    mt5.pollHandle=setInterval(pollMT5Snapshot,10000);
 
   }catch(err){
     mt5.connected=false;
@@ -1961,9 +1973,36 @@ async function connectMT5(){
   }
 }
 
+async function pollMT5Snapshot(){
+  if(!mt5.connected || !mt5.connection || mt5.pollInFlight) return;
+  const activeConnection=mt5.connection;
+  mt5.pollInFlight=true;
+  try{
+    const [accountInfo,positions]=await Promise.all([
+      activeConnection.getAccountInformation(),
+      activeConnection.getPositions()
+    ]);
+    if(mt5.connection!==activeConnection || !mt5.connected) return;
+    renderMT5Account(accountInfo,positions);
+    setMT5Status('connected','CONNECTED — '+(accountInfo.login||'ACCOUNT LIVE'));
+  }catch(err){
+    if(mt5.connection===activeConnection && mt5.connected){
+      setMT5Status('error','METAAPI DATA INTERRUPTED');
+      showMT5Error('MetaApi connection was established, but its live account snapshot failed: '+(err.message||String(err))+'. Reconnect after the broker terminal recovers.');
+      mt5.connected=false;
+      if(mt5.pollHandle){clearInterval(mt5.pollHandle);mt5.pollHandle=null;}
+      try{await activeConnection.close();}catch(closeError){}
+      mt5.connection=null;
+    }
+  }finally{
+    mt5.pollInFlight=false;
+  }
+}
+
 function disconnectMT5(){
+  if(mt5.pollHandle){clearInterval(mt5.pollHandle);mt5.pollHandle=null;}
   try{ if(mt5.connection) mt5.connection.close(); }catch(e){}
-  mt5={api:null,account:null,connection:null,connected:false};
+  mt5={api:null,account:null,connection:null,connected:false,pollHandle:null,pollInFlight:false};
   setMT5Status('disconnected','DISCONNECTED');
   document.getElementById('mt5AccountPanel').style.display='none';
   document.getElementById('mt5ConnectForm').style.display='flex';
