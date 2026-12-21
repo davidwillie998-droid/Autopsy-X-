@@ -260,7 +260,7 @@ public:
 
    bool Submit(const string symbol,const ENUM_TIMEFRAMES timeframe,
                const datetime closedBarTime,const SAxScore &score,
-               const double bid,const double ask,const double spreadPoints,
+               const MqlRates &closedBars[],const double bid,const double ask,const double spreadPoints,
                const bool signalReady,const bool trendReady,
                const bool allowsBuy,const bool allowsSell,
                const bool trendAllowsBuy,const bool trendAllowsSell)
@@ -269,6 +269,7 @@ public:
          bid<=0.0 || ask<bid || spreadPoints<0.0 ||
          !MathIsValidNumber(bid) || !MathIsValidNumber(ask) ||
          !MathIsValidNumber(spreadPoints) ||
+         ArraySize(closedBars)<8 || ArraySize(closedBars)>32 ||
          !MathIsValidNumber(score.buyScore) || !MathIsValidNumber(score.sellScore) ||
          !MathIsValidNumber(score.confidence))
         {
@@ -280,21 +281,55 @@ public:
       string timeframeName=EnumToString(timeframe);
       long publishedAtMs=(long)TimeGMT()*1000;
       long barTimeMs=(long)closedBarTime*1000;
+      long utcOffsetSeconds=(long)(TimeCurrent()-TimeGMT());
       string requestId=StringFormat("AX-%I64d-%I64u-%I64d",
                                     (long)TimeGMT(),(ulong)GetTickCount64(),
                                     (long)ChartID());
+      string barsJson="[";
+      int rateCount=ArraySize(closedBars);
+      long previousBarTimeMs=0;
+      for(int barIndex=0;barIndex<rateCount;barIndex++)
+        {
+         datetime utcBarTime=closedBars[barIndex].time-(datetime)utcOffsetSeconds;
+         long utcBarTimeMs=(long)utcBarTime*1000;
+         if(utcBarTime<=0 || utcBarTimeMs<=previousBarTimeMs ||
+            closedBars[barIndex].open<=0.0 || closedBars[barIndex].high<=0.0 ||
+            closedBars[barIndex].low<=0.0 || closedBars[barIndex].close<=0.0 ||
+            closedBars[barIndex].high<MathMax(closedBars[barIndex].open,closedBars[barIndex].close) ||
+            closedBars[barIndex].low>MathMin(closedBars[barIndex].open,closedBars[barIndex].close) ||
+            closedBars[barIndex].high<closedBars[barIndex].low ||
+            closedBars[barIndex].tick_volume<0)
+           {
+            m_lastReason="OPENAI_CLOSED_BAR_SERIES_INVALID";
+            return(false);
+           }
+         if(barIndex>0) barsJson+=",";
+         barsJson+=StringFormat(
+            "{\\\"timeMs\\\":%I64d,\\\"open\\\":%.10f,\\\"high\\\":%.10f,"
+            "\\\"low\\\":%.10f,\\\"close\\\":%.10f,\\\"tickVolume\\\":%I64d}",
+            utcBarTimeMs,closedBars[barIndex].open,closedBars[barIndex].high,
+            closedBars[barIndex].low,closedBars[barIndex].close,
+            closedBars[barIndex].tick_volume);
+         previousBarTimeMs=utcBarTimeMs;
+        }
+      if(previousBarTimeMs!=barTimeMs)
+        {
+         m_lastReason="OPENAI_LATEST_CLOSED_BAR_IDENTITY_MISMATCH";
+         return(false);
+        }
+      barsJson+="]";
       string payload=StringFormat(
-         "{\"schemaVersion\":1,\"requestId\":\"%s\",\"publishedAtMs\":%I64d,"
-         "\"snapshot\":{\"symbol\":\"%s\",\"timeframe\":\"%s\","
-         "\"barTimeMs\":%I64d,\"bid\":%.10f,\"ask\":%.10f,"
-         "\"spreadPoints\":%.4f,\"signalReady\":%s,\"trendReady\":%s,"
-         "\"signalDirection\":%d,\"trendDirection\":%d,"
-         "\"buyScore\":%.4f,\"sellScore\":%.4f,\"confidence\":%.4f,"
-         "\"regimeCode\":%d}}",
+         "{\\\"schemaVersion\\\":1,\\\"requestId\\\":\\\"%s\\\",\\\"publishedAtMs\\\":%I64d,"
+         "\\\"snapshot\\\":{\\\"symbol\\\":\\\"%s\\\",\\\"timeframe\\\":\\\"%s\\\","
+         "\\\"barTimeMs\\\":%I64d,\\\"bid\\\":%.10f,\\\"ask\\\":%.10f,"
+         "\\\"spreadPoints\\\":%.4f,\\\"signalReady\\\":%s,\\\"trendReady\\\":%s,"
+         "\\\"signalDirection\\\":%d,\\\"trendDirection\\\":%d,"
+         "\\\"buyScore\\\":%.4f,\\\"sellScore\\\":%.4f,\\\"confidence\\\":%.4f,"
+         "\\\"regimeCode\\\":%d,\\\"recentBars\\\":%s}}",
          requestId,publishedAtMs,symbol,timeframeName,barTimeMs,bid,ask,spreadPoints,
          signalReady?"true":"false",trendReady?"true":"false",
          signalDirection,trendDirection,score.buyScore,score.sellScore,
-         score.confidence,(int)score.regime);
+         score.confidence,(int)score.regime,barsJson);
       char requestData[];
       char responseData[];
       string responseHeaders="";
