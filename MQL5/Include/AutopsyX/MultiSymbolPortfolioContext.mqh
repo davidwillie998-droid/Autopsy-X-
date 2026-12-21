@@ -226,6 +226,15 @@ public:
       return(true);
      }
 
+   bool ObserveFastTick(const string symbol,const MqlTick &tick,
+                        const double point)
+     {
+      int index=FindSymbol(symbol);
+      if(index<0 || !m_initialized)
+         return(false);
+      return(m_contexts[index].ObserveFastTick(tick,point));
+     }
+
    bool GetFastCognitiveState(const string symbol,
                               SAxFastCognitiveState &state) const
      {
