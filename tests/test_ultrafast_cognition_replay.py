@@ -133,7 +133,7 @@ def test_capture_replay_rejects_missing_duplicate_and_unsupported_start(tmp_path
         (tick + footer, "before START"),
         (start + start + tick + footer, "duplicated or out of order"),
         (start.replace("START,2,", "START,1,") + tick + footer, "START metadata is invalid"),
-        (start + tick[:-5], "invalid tick at CSV line"),
+        (start + tick[:-5], "point must be finite and positive"),
     )
     for index, (records, expected) in enumerate(cases):
         source = tmp_path / f"session-invalid-{index}.csv"
