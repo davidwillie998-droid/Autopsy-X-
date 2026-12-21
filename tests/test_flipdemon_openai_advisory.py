@@ -154,6 +154,11 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout(OPENAI_REQUEST_TIMEOUT_MS)", SERVER)
         self.assertIn("authority: 'ADVISORY_ONLY'", SERVER)
         self.assertIn("validateOpenAiAssessment", SERVER)
+        self.assertIn("OPENAI_ACTIVE_MAX = 4", SERVER)
+        self.assertIn("dispatchOpenAiJobs();", SERVER)
+        self.assertIn("OpenAI advisory queue is full", SERVER)
+        self.assertIn("job.status === 'completed' || job.status === 'failed'", SERVER)
+        self.assertIn("job.status === 'queued'", SERVER)
 
     def test_gpt_output_never_enters_execution_authorization(self):
         entry = extract_function_body(EA, "bool AxAttemptEntry(")
