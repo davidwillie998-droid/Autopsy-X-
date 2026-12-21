@@ -22,12 +22,14 @@ Set these environment variables in the bridge host's secret configuration:
 
 The OpenAI API key must never be placed in MT5 inputs, EA source, dashboard JavaScript, or a `.set` file. API usage is billed separately from ChatGPT subscriptions.
 
+For durable job recovery, configure `OPENAI_JOB_JOURNAL_PATH` to an absolute path on a persistent disk and set `OPENAI_JOB_JOURNAL_PERSISTENCE_ACK=CONFIRMED` only after verifying that the disk survives redeploys and restarts. Without this configuration, `/ai/submit` remains unavailable. Do not point multiple bridge replicas at the same JSON file.
+
 The bridge exposes authenticated endpoints:
 
 - `POST /ai/submit`: validates and queues a closed-bar snapshot, returns HTTP 202.
 - `GET /ai/result/:requestId`: returns queued, processing, completed, or failed state.
 
-The queue is bounded and held in memory. A bridge restart invalidates pending jobs; the EA rejects unknown, mismatched, expired, and stale results. No result is replayed into execution.
+The queue is bounded and backed by an optional durable JSON job journal. Advisory submission fails closed with HTTP 503 unless `OPENAI_JOB_JOURNAL_PATH` points to verified persistent storage and `OPENAI_JOB_JOURNAL_PERSISTENCE_ACK=CONFIRMED` is set. The journal uses an atomic temporary-file write, file sync, rename, and directory sync where supported. Queued jobs resume after restart. Jobs that were already `processing` at restart are marked failed and are not automatically retried, avoiding duplicate upstream API calls. Completed results retain their original expiry and the EA must still reject stale results. The journal is a single-process file store, not a distributed queue, and must not be shared by multiple bridge replicas.
 
 ## MT5 configuration
 
