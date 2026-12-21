@@ -18,7 +18,7 @@ async function reservePort() {
   return port;
 }
 
-async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath = '', riskLedgerPersistenceAck = '', macroEvidencePath = '' }) {
+async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath = '', riskLedgerPersistenceAck = '', macroEvidencePath = '', localOnlyMode = false }) {
   const ownedMacroDirectory = macroEvidencePath ? '' : await mkdtemp(join(tmpdir(), 'flipdemon-macro-'));
   const effectiveMacroEvidencePath = macroEvidencePath || join(ownedMacroDirectory, 'macro-evidence.json');
   const port = await reservePort();
@@ -28,6 +28,7 @@ async function startBridge({ bridgeKey, riskCoordinatorKey = '', riskLedgerPath 
       PORT: String(port),
       HOST: '127.0.0.1',
       BRIDGE_KEY: bridgeKey,
+      LOCAL_ONLY_MODE: localOnlyMode ? 'true' : 'false',
       ANTHROPIC_API_KEY: '',
       RISK_COORDINATOR_KEY: riskCoordinatorKey,
       RISK_LEDGER_PATH: riskLedgerPath,
@@ -590,3 +591,33 @@ test('/health reports bridge authentication readiness without exposing credentia
     await bridge.close();
   }
 });
+
+test('local-only mode serves the dashboard, reports its mode, and blocks cloud analysis', async () => {
+  const key = 'test-bridge-secret-32-characters-minimum';
+  const bridge = await startBridge({ bridgeKey: key, localOnlyMode: true });
+  try {
+    const healthResponse = await fetch(`${bridge.baseUrl}/health`);
+    assert.equal(healthResponse.status, 200);
+    const health = await healthResponse.json();
+    assert.equal(health.localOnlyMode, true);
+    assert.equal(health.hasAnthropicKey, false);
+
+    const dashboardResponse = await fetch(bridge.baseUrl + '/');
+    assert.equal(dashboardResponse.status, 200);
+    assert.match(dashboardResponse.headers.get('content-type') || '', /text\\/html/i);
+    assert.match(await dashboardResponse.text(), /AUTOPSY X/i);
+
+    const analysisResponse = await fetch(bridge.baseUrl + '/analyze', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-bridge-key': key },
+      body: JSON.stringify({ system: 'test', prompt: 'test' }),
+    });
+    assert.equal(analysisResponse.status, 503);
+    const body = await analysisResponse.json();
+    assert.equal(body.code, 'LOCAL_COGNITION_NOT_READY');
+    assert.match(body.error, /cloud fallback is prohibited/i);
+  } finally {
+    await bridge.close();
+  }
+});
+
