@@ -26,3 +26,12 @@ The update is O(1) and allocation-free by source design. Per-symbol snapshots ar
 ## Next integration boundary
 
 After baseline profiling, expose the cognitive snapshot to the existing score/evidence layer as an explicitly observational feature first. Only consider bounded score integration after chronological replay demonstrates incremental predictive value and the feature's missing/stale states are tested.
+
+
+## Chronological replay harness
+
+Use `python tools/ultrafast_cognition_replay.py INPUT.csv OUTPUT.csv` with a CSV containing `time_msc,bid,ask,point`. The harness applies the same EMA coefficients and event thresholds as the MQL5 engine, processes rows in file order, rejects duplicate or decreasing broker timestamps, and emits one feature row per accepted tick. It does not sort input or use future rows.
+
+The reported processing rate and mean wall time are Python harness throughput only. They are not MQL5 callback latency, terminal scheduling latency, or order execution latency. Same-millisecond distinct quotes are rejected because ordinary historical CSV exports do not preserve the live engine's monotonic microsecond observation clock. For exact same-millisecond parity, a future capture format must record that clock at quote observation time.
+
+Run `python -m pytest -q tests/test_ultrafast_cognition_replay.py tests/test_ultrafast_cognitive_engine.py` for replay and source-contract checks. These tests do not replace Strategy Tester replay, MetaEditor compilation, or broker-side measurement.
