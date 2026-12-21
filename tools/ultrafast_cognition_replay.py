@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import csv
 import math
+import os
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -227,18 +229,45 @@ def read_ticks(path: Path) -> Iterable[Tick]:
 
 
 def replay_file(source: Path, destination: Path) -> tuple[int, float]:
+    """Replay into a sibling temporary file and publish only after full validation.
+
+    A crash-truncated capture or malformed late row must never leave a partial
+    replay looking like a complete result, nor destroy a previous good output.
+    """
     engine = FastCognitionReplay()
     count = 0
     started = time.perf_counter()
-    with destination.open("w", newline="", encoding="utf-8") as handle:
-        writer = None
-        for tick in read_ticks(source):
-            result = asdict(engine.observe(tick))
-            if writer is None:
-                writer = csv.DictWriter(handle, fieldnames=list(result))
-                writer.writeheader()
-            writer.writerow(result)
-            count += 1
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            newline="",
+            encoding="utf-8",
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".partial",
+            delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            writer = None
+            for tick in read_ticks(source):
+                result = asdict(engine.observe(tick))
+                if writer is None:
+                    writer = csv.DictWriter(handle, fieldnames=list(result))
+                    writer.writeheader()
+                writer.writerow(result)
+                count += 1
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, destination)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     elapsed = time.perf_counter() - started
     return count, elapsed
 
