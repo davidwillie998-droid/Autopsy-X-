@@ -64,6 +64,9 @@ def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
     assert "bool ObserveFastTick(const MqlTick &tick,const double point)" in CONTEXT
     assert "GetFastCognitiveState" in CONTEXT
     assert "GetFastCognitiveState" in PORTFOLIO
+    assert "SAxFastCognitiveState fastCognition;" in PORTFOLIO
+    assert "m_contexts[index].GetFastCognitiveState(snapshot.fastCognition);" in PORTFOLIO
+    assert "ZeroMemory(snapshot.fastCognition);" in PORTFOLIO
 
 
 def test_chart_ticks_and_off_chart_polling_share_the_symbol_owned_engine():
