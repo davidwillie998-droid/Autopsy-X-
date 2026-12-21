@@ -23,6 +23,16 @@ private:
    bool   m_ready;
    string m_lastError;
 
+   bool IsAllowedTransportUrl(const string url) const
+     {
+      if(StringFind(url,"https://")==0) return(true);
+      string prefix="http://127.0.0.1";
+      if(StringFind(url,prefix)!=0) return(false);
+      int prefixLength=StringLen(prefix);
+      if(StringLen(url)==prefixLength) return(true);
+      return(StringSubstr(url,prefixLength,1)==":");
+     }
+
    string JsonEscape(const string value) const
      {
       string out="";
@@ -200,7 +210,7 @@ public:
                   const int timeoutMs,const int refreshSeconds)
      {
       m_ready=false;
-      if(StringFind(baseUrl,"https://")!=0 || StringLen(bridgeKey)<16 ||
+      if(!IsAllowedTransportUrl(baseUrl) || StringLen(bridgeKey)<16 ||
          timeoutMs<500 || timeoutMs>30000 ||
          refreshSeconds<2 || refreshSeconds>300)
         {
