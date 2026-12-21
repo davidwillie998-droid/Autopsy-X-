@@ -7,7 +7,7 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 
 def test_ultrafast_engine_is_integrated_after_accepted_market_tick():
     assert '#include <AutopsyX/UltraFastCognitiveEngine.mqh>' in EA
-    assert 'CUltraFastCognitiveEngine g_fastCognition;' in EA
+    assert 'g_multiSymbolPortfolio.ObserveFastTick(_Symbol,fastCognitionTick,g_md.Point());' in EA
     accepted_tick = 'if(!g_md.OnTickUpdate()) return;'
     observe = 'g_fastCognition.Observe(fastCognitionTick,g_md.Point());'
     assert accepted_tick in EA
