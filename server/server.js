@@ -78,13 +78,18 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
     if (!job || typeof job !== 'object' || typeof job.requestId !== 'string' ||
         !/^[A-Za-z0-9._:-]{16,128}$/.test(job.requestId) || seen.has(job.requestId) ||
         !Number.isSafeInteger(job.publishedAtMs) || job.publishedAtMs <= 0 ||
-        job.publishedAtMs > now + 60000 || now - job.publishedAtMs > OPENAI_JOB_TTL_MS ||
+        job.publishedAtMs > now + 60000 ||
         !Number.isSafeInteger(job.createdAtMs) || job.createdAtMs <= 0 ||
-        job.createdAtMs > now + 60000 || now - job.createdAtMs > OPENAI_JOB_TTL_MS ||
-        !['queued', 'processing', 'completed', 'failed'].includes(job.status) ||
-        validateOpenAiSnapshot({ schemaVersion: 1, requestId: job.requestId,
-          publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, job.publishedAtMs)) {
-      throw new Error('Stored OpenAI advisory journal contains an invalid or expired job.');
+        job.createdAtMs > now + 60000 ||
+        !['queued', 'processing', 'completed', 'failed'].includes(job.status)) {
+      throw new Error('Stored OpenAI advisory journal contains an invalid job envelope.');
+    }
+    seen.add(job.requestId);
+    if (now - job.publishedAtMs > OPENAI_JOB_TTL_MS ||
+        now - job.createdAtMs > OPENAI_JOB_TTL_MS) continue;
+    if (validateOpenAiSnapshot({ schemaVersion: 1, requestId: job.requestId,
+      publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, job.publishedAtMs)) {
+      throw new Error('Stored OpenAI advisory journal contains an invalid market snapshot.');
     }
     if (job.status === 'completed' && (!job.assessment ||
         job.assessment.requestId !== job.requestId ||
@@ -95,7 +100,6 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
         job.assessment.barTimeMs !== job.snapshot.barTimeMs)) {
       throw new Error('Stored OpenAI advisory journal contains an invalid or expired assessment.');
     }
-    seen.add(job.requestId);
     const recovered = { ...job };
     if (recovered.status === 'processing') {
       recovered.status = 'failed';
