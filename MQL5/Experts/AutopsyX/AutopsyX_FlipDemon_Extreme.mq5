@@ -7770,7 +7770,7 @@ int OnInit(void)
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
                                    InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
                                    InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
-                                   InpPrecisionCloseLocation))
+                                   InpPrecisionCloseLocation,InpEnableMarketSnapshots))
      {
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);
@@ -12390,6 +12390,7 @@ void OnTimer(void)
   {
    // Fast lane: poll each off-chart symbol's latest quote without running indicators.
    g_multiSymbolPortfolio.PollFastCognitionAll();
+   g_multiSymbolPortfolio.FlushFastTickCaptureAll(128);
 
    // Keep the existing portfolio/account maintenance cadence at one second.
    // The 100 ms timer exists only to improve off-chart quote sampling.
