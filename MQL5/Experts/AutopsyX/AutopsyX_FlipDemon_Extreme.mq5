@@ -144,7 +144,7 @@ input string InpOpenAIBridgeUrl = ""; // HTTPS AUTOPSY X bridge URL, not the Ope
 input string InpOpenAIBridgeKey = ""; // Bridge authentication key only; OpenAI API key stays server-side
 input int InpOpenAIRefreshSeconds = 60; // Minimum interval between completed-bar advisory submissions
 input int InpOpenAIPollSeconds = 5; // Poll asynchronous AI jobs outside OnTick and OnTradeTransaction
-input int InpOpenAIRequestTimeoutMs = 1000; // Bounded bridge request timeout
+input int InpOpenAIRequestTimeoutMs = 500; // Advisory request timeout; AI never participates in execution authorization
 
 input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
 input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
@@ -405,7 +405,7 @@ input bool InpEnableDashboardTelemetry = true; // Authenticated, read-only portf
 input string InpDashboardTelemetryUrl = ""; // Optional dedicated dashboard bridge URL; blank uses the macro bridge URL for backward compatibility
 input string InpDashboardTelemetryKey = ""; // Optional dedicated dashboard bridge key; blank uses the macro bridge key for backward compatibility
 input int InpDashboardTelemetryRefreshSeconds = 5; // Timer-side publish interval; never runs in OnTick
-input int InpDashboardTelemetryTimeoutMs = 1000; // Short bounded timeout; publisher runs after campaign management
+input int InpDashboardTelemetryTimeoutMs = 500; // Short bounded timeout; publisher runs after campaign management
 input int InpMacroEvidenceMaxAgeSeconds = 1209600; // 14 days
 input int InpMacroMinimumHistorySamples = 8;
 input double InpMacroMinimumConfidence = 50.0;
