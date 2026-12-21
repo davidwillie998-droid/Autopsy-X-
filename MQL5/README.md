@@ -279,9 +279,11 @@ Market rules, broker/platform trading mechanics, and financial-regulatory
 frameworks that govern retail forex/CFD accounts.
 
 **External connectivity and Market publishing.** The EA uses authenticated
-HTTPS `WebRequest` adapters for the distributed account-risk coordinator
-and optional macro holding evidence bridge. Those endpoints must be
-explicitly allowlisted in MT5, and live execution remains blocked when its
+`WebRequest` adapters for the distributed account-risk coordinator, macro
+holding evidence bridge and read-only dashboard telemetry. Remote endpoints
+must use HTTPS. HTTP is accepted only for the exact loopback host
+`http://127.0.0.1` when all components run on the same machine. Every endpoint
+must be explicitly allowlisted in MT5, and live execution remains blocked when its
 required coordinator is unavailable. Any Market submission would need a
 separate review against MetaQuotes' current publishing rules, including
 its restrictions on external services and network dependencies. No claim

@@ -2,18 +2,20 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { timingSafeEqual } from 'node:crypto';
-import { isAbsolute, dirname } from 'node:path';
+import { isAbsolute, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises';
 import { openRiskLedger, RiskLedgerError } from './risk-ledger.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const BRIDGE_KEY = process.env.BRIDGE_KEY || '';
 const PORT = process.env.PORT || 8787;
+const LOCAL_ONLY_MODE = process.env.LOCAL_ONLY_MODE === 'true';
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
 // Bind to all interfaces by default so this reaches the outside world on a
 // host like Render/Railway (they route to the container's PORT, not just
 // localhost). Set HOST=127.0.0.1 to restrict to local-machine-only use.
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = LOCAL_ONLY_MODE ? '127.0.0.1' : (process.env.HOST || '0.0.0.0');
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://autopsy-x-dashboard.onrender.com';
 const RISK_COORDINATOR_KEY = process.env.RISK_COORDINATOR_KEY || '';
 const RISK_LEDGER_PATH = process.env.RISK_LEDGER_PATH || '';
@@ -49,8 +51,15 @@ if (RISK_COORDINATOR_KEY.length >= 32 && isAbsolute(RISK_LEDGER_PATH) &&
 }
 
 const app = express();
-app.use(cors({ origin: ALLOWED_ORIGIN }));
+app.use(cors({ origin: LOCAL_ONLY_MODE
+  ? [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]
+  : ALLOWED_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
+
+if (LOCAL_ONLY_MODE) {
+  const dashboardPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'index.html');
+  app.get('/', (req, res) => res.sendFile(dashboardPath));
+}
 
 const analyzeHits = new Map();
 function analysisRateLimit(req, res, next) {
@@ -307,7 +316,8 @@ app.get('/health', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
     ok: true,
-    hasAnthropicKey: Boolean(ANTHROPIC_API_KEY),
+    localOnlyMode: LOCAL_ONLY_MODE,
+    hasAnthropicKey: LOCAL_ONLY_MODE ? false : Boolean(ANTHROPIC_API_KEY),
     bridgeAuthReady: Boolean(BRIDGE_KEY),
     mt5TelemetryReceived: telemetryAgeMs !== null,
     mt5TelemetryFresh: telemetryAgeMs !== null && telemetryAgeMs <= 15000,
@@ -598,6 +608,12 @@ app.post('/risk/settle', requireRiskCoordinator, (req, res) => {
 // Proxies to Claude so the API key never reaches the browser.
 // Body: { system, prompt, useSearch }
 app.post('/analyze', requireBridgeKey, analysisRateLimit, async (req, res) => {
+  if (LOCAL_ONLY_MODE) {
+    return res.status(503).json({
+      error: 'Local-only mode blocks external AI services. The local cognition engine is not enabled yet; cloud fallback is prohibited.',
+      code: 'LOCAL_COGNITION_NOT_READY',
+    });
+  }
   if (!ANTHROPIC_API_KEY) {
     return res.status(500).json({ error: 'Server has no ANTHROPIC_API_KEY configured.' });
   }
@@ -638,6 +654,7 @@ await initializeTradeEventJournal();
 
 app.listen(PORT, HOST, () => {
   console.log(`AUTOPSY X bridge listening on http://${HOST}:${PORT}`);
-  console.log(`Anthropic key configured: ${Boolean(ANTHROPIC_API_KEY)}`);
+  console.log(`Local-only mode: ${LOCAL_ONLY_MODE}`);
+  console.log(`Anthropic key configured: ${LOCAL_ONLY_MODE ? false : Boolean(ANTHROPIC_API_KEY)}`);
   console.log(`Bridge key configured: ${Boolean(BRIDGE_KEY)}`);
 });

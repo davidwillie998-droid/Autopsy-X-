@@ -22,6 +22,40 @@ bridge's /analyze" so the Run Autopsy / Scanner / Research Mode calls go
 through here instead of failing against `api.anthropic.com` directly from
 the browser.
 
+## Local-only operation (no external AI API)
+
+For a private Windows VPS installation, set `LOCAL_ONLY_MODE=true` in `server/.env`. The server then:
+
+- binds exclusively to `127.0.0.1`, regardless of the `HOST` setting;
+- serves the dashboard at `http://127.0.0.1:8787`;
+- continues to accept authenticated, read-only MT5 telemetry;
+- reports `localOnlyMode: true` from `/health`;
+- blocks `/analyze` before any external request, even if an Anthropic key is present.
+
+Set a long random `BRIDGE_KEY` in the local, untracked `.env` file. Open the dashboard on the VPS itself and enter that key in the Live Bridge panel. Do not expose this local service through a public reverse proxy or port-forward. The browser and MT5 terminal must run on the same Windows VPS for this loopback configuration.
+
+### Windows VPS quick start
+
+From PowerShell on the Windows VPS:
+
+```powershell
+cd C:\path\to\Autopsy-X-\server
+.\setup-local.ps1
+.\start-local.ps1
+```
+
+The setup script creates an untracked `.env`, generates separate strong `BRIDGE_KEY` and `RISK_COORDINATOR_KEY` values, clears any Anthropic key, and forces local-only mode. Copy `BRIDGE_KEY` into the dashboard's Bridge Key field and the EA's `InpMacroBridgeKey` input. Copy `RISK_COORDINATOR_KEY` into the EA's `InpRiskCoordinatorKey` input. In MT5, allow `http://127.0.0.1:8787` under Tools → Options → Expert Advisors → Allow WebRequest for listed URL. Set both `InpMacroBridgeUrl` and `InpRiskCoordinatorUrl` to `http://127.0.0.1:8787`, enable `InpEnableDashboardTelemetry`, and configure the EA's distributed risk coordinator.
+
+The setup script creates the risk-ledger directory and path but deliberately leaves `RISK_LEDGER_PERSISTENCE_ACK` unset. Verify that the VPS `C:` drive is persistent across restarts before setting `RISK_LEDGER_PERSISTENCE_ACK=CONFIRMED` in `.env`. Until that acknowledgement is made, `/health` reports `riskCoordinatorReady: false` and the EA must keep live entries blocked.
+
+The browser, MT5 terminal and bridge must run on the same VPS because the listener is loopback-only. Node.js 26.15.1 or later is required by the existing server package.
+
+**Local cognition status:** this mode deliberately blocks cloud analysis. The deterministic local cognition engine is a separate implementation boundary and is not yet enabled by this switch. Until that engine is installed and validated, analysis requests return `LOCAL_COGNITION_NOT_READY`; no cloud fallback is attempted. This prevents the dashboard from silently making external API calls.
+
+To restore the existing hosted/API bridge mode, set `LOCAL_ONLY_MODE=false` and configure the hosted deployment as documented below.
+
+---
+
 ## Deploy (Render)
 
 `render.yaml` at the repo root is a Render Blueprint for this service.
@@ -84,7 +118,7 @@ The authenticated event API remains disabled unless `TRADE_EVENT_JOURNAL_PATH` p
 
 ## MT5 telemetry publisher
 
-The FlipDemon EA includes `DashboardTelemetryPublisher.mqh` and publishes an authenticated, read-only portfolio snapshot from its timer. It reuses the bridge URL/key configured for macro evidence. The publisher sends account equity/margin, per-symbol bid/ask and signal/trend readiness, and broker-selected open positions with exact ticket and `POSITION_IDENTIFIER` strings. A campaign ID, setup ID and entry evidence are included only when the position identifier, ticket, symbol, magic and active durable lifecycle record all match; otherwise the row is explicitly marked `lifecycleKnown: false` and no campaign identity is fabricated. It does not submit or manage orders. Configure the bridge HTTPS host in MT5's WebRequest allowlist and set `InpEnableDashboardTelemetry=true`; the default publish interval is five seconds with a one-second HTTP timeout. Publishing occurs after the timer's campaign reconciliation and entry/exit decisions, not in `OnTick`. The dashboard displays the last received snapshot and its age. The bridge cache remains in-memory and is cleared on service restart, so the EA must republish after reconnect. This telemetry is observational and must never be used as the execution-risk ledger or as proof of a campaign lifecycle record.
+The FlipDemon EA includes `DashboardTelemetryPublisher.mqh` and publishes an authenticated, read-only portfolio snapshot from its timer. It reuses the bridge URL/key configured for macro evidence. The publisher sends account equity/margin, per-symbol bid/ask and signal/trend readiness, and broker-selected open positions with exact ticket and `POSITION_IDENTIFIER` strings. A campaign ID, setup ID and entry evidence are included only when the position identifier, ticket, symbol, magic and active durable lifecycle record all match; otherwise the row is explicitly marked `lifecycleKnown: false` and no campaign identity is fabricated. It does not submit or manage orders. For a remote bridge, configure its HTTPS host in MT5's WebRequest allowlist. In local-only mode, allow only `http://127.0.0.1:8787`. Set `InpEnableDashboardTelemetry=true`; the default publish interval is five seconds with a one-second HTTP timeout. Publishing occurs after the timer's campaign reconciliation and entry/exit decisions, not in `OnTick`. The dashboard displays the last received snapshot and its age. The bridge cache remains in-memory and is cleared on service restart, so the EA must republish after reconnect. This telemetry is observational and must never be used as the execution-risk ledger or as proof of a campaign lifecycle record.
 
 If `BRIDGE_KEY` is unset, `/analyze` and `/ingest/*` fail closed with HTTP
 503 until a key is configured. An incorrect or missing request key returns

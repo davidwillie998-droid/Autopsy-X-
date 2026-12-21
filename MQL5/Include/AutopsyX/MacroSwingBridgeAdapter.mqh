@@ -23,6 +23,16 @@ private:
    SAxMacroSwingObservation m_observations[4];
    CMacroSwingHoldingIntelligence m_assessor;
 
+   bool IsAllowedTransportUrl(const string url) const
+     {
+      if(StringFind(url,"https://")==0) return(true);
+      string prefix="http://127.0.0.1";
+      if(StringFind(url,prefix)!=0) return(false);
+      int prefixLength=StringLen(prefix);
+      if(StringLen(url)==prefixLength) return(true);
+      return(StringSubstr(url,prefixLength,1)==":");
+     }
+
    void ResetObservation(SAxMacroSwingObservation &item) const
      {
       item.source="";
@@ -214,7 +224,7 @@ public:
                   const int timeoutMs,const int maxAgeSeconds,
                   const int minSamples,const double minConfidence)
      {
-      if(StringFind(baseUrl,"https://")!=0 ||
+      if(!IsAllowedTransportUrl(baseUrl) ||
          StringLen(bridgeKey)<16 || timeoutMs<500 || timeoutMs>30000 ||
          maxAgeSeconds<=0 || minSamples<2 || minSamples>1000 ||
          !MathIsValidNumber(minConfidence) || minConfidence<0.0 || minConfidence>100.0)

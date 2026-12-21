@@ -678,7 +678,8 @@ require('#include <AutopsyX/DistributedRiskCoordinator.mqh>' in ea
         and "CDistributedRiskCoordinator g_distributedRiskCoordinator;" in ea,
         "EA includes and instantiates the distributed coordinator adapter")
 require("WebRequest(" in distributed and "x-risk-coordinator-key:" in distributed
-        and 'StringFind(m_baseUrl,"https://")!=0' in distributed,
+        and 'IsAllowedTransportUrl(m_baseUrl)' in distributed
+        and 'http://127.0.0.1' in distributed,
         "distributed adapter uses authenticated HTTPS WebRequest and rejects non-HTTPS endpoints")
 require("TERMINAL_DATA_PATH" in distributed and "BuildInstanceId" in distributed
         and "g_distributedRiskCoordinator.InstanceId()" in ea,
@@ -1240,7 +1241,8 @@ require('#include <AutopsyX/DashboardTelemetryPublisher.mqh>' in EA_SOURCE
         "EA initializes, timer-publishes and releases the dashboard telemetry adapter")
 require('WebRequest("POST",m_baseUrl+"/ingest/portfolio"' in TELEMETRY_SOURCE
         and 'x-bridge-key:' in TELEMETRY_SOURCE
-        and 'StringFind(baseUrl,"https://")!=0' in TELEMETRY_SOURCE
+        and 'IsAllowedTransportUrl(baseUrl)' in TELEMETRY_SOURCE
+        and 'http://127.0.0.1' in TELEMETRY_SOURCE
         and 'POSITION_IDENTIFIER' in TELEMETRY_SOURCE
         and 'TELEMETRY_POSITION_SYMBOL_QUOTE_UNAVAILABLE' in TELEMETRY_SOURCE,
         "publisher sends authenticated HTTPS account, symbol and exact broker-position snapshots and fails closed on incomplete position quotes")

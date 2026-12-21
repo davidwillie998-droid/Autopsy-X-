@@ -4,9 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AUTOPSY X — Institutional Trade Intelligence</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/metaapi.cloud-sdk"></script>
 <style>
   :root{
     /* core palette — same hues throughout; --grey and --oxblood-bright below are
@@ -1038,7 +1035,7 @@
         <div class="mt5-title">Live Bridge (self-hosted server.js + MT5 EA)</div>
         <div class="mt5-status disconnected" id="bridgeStatusBadge"><span class="dot2"></span><span id="bridgeStatusText">DISCONNECTED</span></div>
       </div>
-      <div class="mt5-note" style="margin-top:0;margin-bottom:14px;">Only relevant if you're running the standalone server.js + AutopsyXBridge.mq5 EA outside this chat. Connects to your own local/VPS bridge, not MetaApi.</div>
+      <div class="mt5-note" style="margin-top:0;margin-bottom:14px;">Connects directly to your own MT5 terminal bridge. Local-only mode keeps telemetry and dashboard traffic on this VPS, without MetaAPI or cloud AI calls.</div>
 
       <div class="mt5-form" id="bridgeConnectForm">
         <div class="mt5-field">
@@ -1059,7 +1056,7 @@
         <div class="mt5-form" style="margin-top:16px;">
           <div class="mt5-field" style="flex-direction:row;align-items:center;gap:8px;">
             <input id="bridgeRouteAnalysis" type="checkbox" style="width:auto;" checked>
-            <label for="bridgeRouteAnalysis" style="font-size:11px;">Route analysis through this bridge's /analyze (keeps your Anthropic key server-side)</label>
+            <label for="bridgeRouteAnalysis" style="font-size:11px;">Route analysis through the configured bridge. Local-only mode blocks cloud analysis.</label>
           </div>
         </div>
         <button style="margin-top:12px;background:transparent;border:1px solid var(--hairline);color:var(--bone-dim);padding:8px 14px;cursor:pointer;font-family:'Inter',sans-serif;font-size:12px;" onclick="disconnectBridge()">Disconnect</button>
@@ -1588,6 +1585,12 @@ function mdToHtml(md){
 }
 
 async function runMode(){
+  if(localOnlyMode){
+    const errorEl=document.getElementById('modeError');
+    errorEl.textContent='Local-only mode blocks cloud research calls. A local research engine is not installed yet; no external API request was made.';
+    errorEl.classList.add('active');
+    return;
+  }
   const modeKey=document.getElementById('modeSelect').value;
   const mode=MODE_PROMPTS[modeKey];
   const input=document.getElementById('modeInput').value.trim();
@@ -1643,6 +1646,26 @@ async function runMode(){
   }
 }
 
+let localOnlyMode=false;
+function applyLocalOnlyUi(enabled){
+  const panel=document.getElementById('mt5ConnectForm');
+  const mt5Panel=panel ? panel.closest('.mt5-panel') : null;
+  if(mt5Panel) mt5Panel.style.display=enabled?'none':'';
+  const toggle=document.getElementById('bridgeRouteAnalysis');
+  const label=document.querySelector('label[for="bridgeRouteAnalysis"]');
+  if(toggle && enabled){ toggle.checked=true; toggle.disabled=true; }
+  if(label && enabled) label.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
+}
+function loadMetaApiSdk(){
+  if(typeof MetaApi!=='undefined') return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://unpkg.com/metaapi.cloud-sdk';
+    script.onload=()=>typeof MetaApi!=='undefined'?resolve():reject(new Error('MetaApi SDK did not initialize.'));
+    script.onerror=()=>reject(new Error('MetaApi SDK could not be loaded.'));
+    document.head.appendChild(script);
+  });
+}
 let bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
@@ -1689,6 +1712,8 @@ async function connectBridge(){
         health=await healthRes.json();
         if(health.ok!==true) throw new Error('Bridge health response is invalid.');
         if(health.bridgeAuthReady!==true) throw new Error('BRIDGE_KEY is missing on the bridge service. Configure it in the hosting environment.');
+        localOnlyMode=health.localOnlyMode===true;
+        applyLocalOnlyUi(localOnlyMode);
         break;
       }catch(err){
         lastError=err;
@@ -1918,6 +1943,7 @@ function withMT5Timeout(promise,timeoutMs,label){
 }
 
 async function connectMT5(){
+  if(localOnlyMode){ showMT5Error('MetaAPI is disabled in local-only mode. The native MT5 bridge is the only account-data connection.'); return; }
   const token=document.getElementById('mt5Token').value.trim();
   const accountId=document.getElementById('mt5AccountId').value.trim();
   const btn=document.getElementById('mt5ConnectBtn');
@@ -1928,15 +1954,11 @@ async function connectMT5(){
     showMT5Error('Both a MetaApi token and account id are required.');
     return;
   }
-  if(typeof MetaApi==='undefined'){
-    showMT5Error('MetaApi SDK did not load. Check your internet connection and reload this file.');
-    return;
-  }
-
   btn.disabled=true;
   setMT5Status('connecting','CONNECTING');
 
   try{
+    await loadMetaApiSdk();
     mt5.api=new MetaApi.default(token);
     mt5.account=await withMT5Timeout(mt5.api.metatraderAccountApi.getAccount(accountId),20000,'MetaApi account lookup');
 
@@ -2082,7 +2104,17 @@ async function sendOrder(){
   return;
 }
 
-window.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250); });
+window.addEventListener('DOMContentLoaded',()=>{
+  const bridgeUrl=document.getElementById('bridgeUrl');
+  const isLoopbackOrigin=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  if(isLoopbackOrigin){
+    localOnlyMode=true;
+    if(bridgeUrl) bridgeUrl.value=location.origin;
+    const toggle=document.getElementById('bridgeRouteAnalysis');
+    applyLocalOnlyUi(true);
+  }
+  setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250);
+});
 
 let runHistory=[];
 
@@ -2615,7 +2647,11 @@ async function analyzeAsset(asset, onStatus){
   status('Pulling current data for '+asset+'...');
 
   const useBridge = document.getElementById('bridgeRouteAnalysis') && document.getElementById('bridgeRouteAnalysis').checked;
-  if(useBridge && !bridge.connected) await connectBridge();
+  if(localOnlyMode && !useBridge) throw new Error('Local-only mode prohibits direct external AI requests.');
+  if(useBridge && !bridge.connected){
+    await connectBridge();
+    if(!bridge.connected) throw new Error('Bridge connection is unavailable. No cloud fallback is permitted.');
+  }
   const bridgeReady = useBridge && bridge.connected;
   const livePrice=getBridgeLivePrice(asset);
   const userContent = livePrice!==null
