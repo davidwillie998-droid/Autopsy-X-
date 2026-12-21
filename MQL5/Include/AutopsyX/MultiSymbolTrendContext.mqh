@@ -37,6 +37,11 @@ private:
    CMicrostructureEngine         m_microstructure;
    CUltraFastCognitiveEngine     m_fastCognition;
    ulong                         m_lastFastPollTimeMsc;
+   double                        m_lastFastBid;
+   double                        m_lastFastAsk;
+   double                        m_lastFastLast;
+   ulong                         m_lastFastVolume;
+   uint                          m_lastFastFlags;
    CLiquidityEngine              m_liquidity;
    CRegimeEngine                 m_regime;
    CSignalScorer                 m_scorer;
@@ -64,6 +69,11 @@ public:
      {
       m_symbol="";
       m_lastFastPollTimeMsc=0;
+      m_lastFastBid=0.0;
+      m_lastFastAsk=0.0;
+      m_lastFastLast=0.0;
+      m_lastFastVolume=0;
+      m_lastFastFlags=0;
       m_initialized=false;
       m_w1Ready=false;
       m_d1Ready=false;
@@ -163,6 +173,11 @@ public:
       m_microstructure.Clear();
       m_fastCognition.Reset();
       m_lastFastPollTimeMsc=0;
+      m_lastFastBid=0.0;
+      m_lastFastAsk=0.0;
+      m_lastFastLast=0.0;
+      m_lastFastVolume=0;
+      m_lastFastFlags=0;
       m_lastSignalBar=0;
       m_signalReady=false;
       m_initialized=false;
@@ -384,12 +399,22 @@ public:
 
    bool ObserveFastTick(const MqlTick &tick,const double point)
      {
-      if(tick.time_msc==0 || tick.time_msc<=m_lastFastPollTimeMsc ||
+      if(tick.time_msc==0 || tick.time_msc<m_lastFastPollTimeMsc ||
          point<=0.0)
+         return(false);
+      if(tick.time_msc==m_lastFastPollTimeMsc &&
+         tick.bid==m_lastFastBid && tick.ask==m_lastFastAsk &&
+         tick.last==m_lastFastLast && tick.volume==m_lastFastVolume &&
+         tick.flags==m_lastFastFlags)
          return(false);
       if(!m_fastCognition.Observe(tick,point))
          return(false);
       m_lastFastPollTimeMsc=tick.time_msc;
+      m_lastFastBid=tick.bid;
+      m_lastFastAsk=tick.ask;
+      m_lastFastLast=tick.last;
+      m_lastFastVolume=tick.volume;
+      m_lastFastFlags=tick.flags;
       return(true);
      }
 
