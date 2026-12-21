@@ -1666,31 +1666,65 @@ async function connectBridge(){
 
   if(!url){ showBridgeError('Bridge server URL is required.'); return; }
   if(!key){ showBridgeError('A bridge key is required. Public unauthenticated access is disabled.'); return; }
+  if(!/^https:\/\//i.test(url) && location.protocol==='https:')
+    { showBridgeError('The dashboard is HTTPS. The bridge must also use an HTTPS URL.'); return; }
 
   btn.disabled=true;
-  setBridgeStatus('connecting','CONNECTING');
+  setBridgeStatus('connecting','WAKING BRIDGE');
+
+  const requestWithTimeout=async (target,options={},timeoutMs=20000)=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),timeoutMs);
+    try{return await fetch(target,{...options,signal:controller.signal});}
+    finally{clearTimeout(timer);}
+  };
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
   try{
-    const healthRes=await fetch(url+'/health');
-    if(!healthRes.ok) throw new Error('Health check failed with status '+healthRes.status);
-    const health=await healthRes.json();
-    if(health.bridgeAuthReady===false) throw new Error('Bridge authentication is not configured on the server.');
+    let health=null,lastError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const healthRes=await requestWithTimeout(url+'/health',{},25000);
+        if(!healthRes.ok) throw new Error('Health endpoint returned HTTP '+healthRes.status);
+        health=await healthRes.json();
+        if(health.ok!==true) throw new Error('Bridge health response is invalid.');
+        if(health.bridgeAuthReady!==true) throw new Error('BRIDGE_KEY is missing on the bridge service. Configure it in the hosting environment.');
+        break;
+      }catch(err){
+        lastError=err;
+        if(attempt===2) throw err;
+        setBridgeStatus('connecting','RETRYING BRIDGE '+(attempt+2)+'/3');
+        await pause(4000*(attempt+1));
+      }
+    }
+
+    setBridgeStatus('connecting','VERIFYING MT5 TELEMETRY');
+    const stateRes=await requestWithTimeout(url+'/state',{headers:{'x-bridge-key':key}},15000);
+    if(stateRes.status===401) throw new Error('Bridge reached, but the BRIDGE_KEY is incorrect.');
+    if(stateRes.status===503) throw new Error('Bridge reached, but bridge authentication is not configured.');
+    if(!stateRes.ok) throw new Error('Authenticated /state check returned HTTP '+stateRes.status);
+    const snapshot=await stateRes.json();
+    if(!snapshot || typeof snapshot!=='object' || !snapshot.symbols || typeof snapshot.symbols!=='object')
+      throw new Error('Bridge returned an invalid /state payload.');
 
     bridge.url=url;
     bridge.key=key;
     bridge.connected=true;
+    bridge.lastState=snapshot;
+    renderBridgeTicker(snapshot);
+    await pollBridgeEvents(bridge);
 
-    setBridgeStatus('connected', health.hasAnthropicKey ? 'CONNECTED — ANALYSIS READY' : 'CONNECTED — NO SERVER KEY SET');
+    const hasTelemetry=Boolean(snapshot.portfolio || snapshot.account || Object.keys(snapshot.symbols).length);
+    setBridgeStatus('connected',hasTelemetry?'BRIDGE ONLINE — MT5 DATA RECEIVED':'BRIDGE ONLINE — WAITING FOR MT5');
     document.getElementById('bridgeConnectForm').style.display='none';
     document.getElementById('bridgeLivePanel').style.display='block';
-
-    await pollBridgeOnce();
-    bridge.pollHandle=setInterval(pollBridgeOnce, 2000);
+    bridge.pollHandle=setInterval(pollBridgeOnce,2000);
 
   }catch(err){
     bridge.connected=false;
     setBridgeStatus('error','CONNECTION FAILED');
-    showBridgeError('Connect failed: '+err.message+'. Check the URL, that server.js is running, and that this page can reach it (mixed http/https or CORS can block this).');
+    const message=err.name==='AbortError'?'The bridge did not respond before the connection timeout.':err.message;
+    showBridgeError('Connect failed: '+message+'. Confirm the Render service is deployed and awake, BRIDGE_KEY is configured, and the dashboard origin is allowed by CORS.');
   }finally{
     btn.disabled=false;
   }
@@ -1881,8 +1915,18 @@ async function connectMT5(){
   try{
     mt5.api=new MetaApi.default(token);
     mt5.account=await mt5.api.metatraderAccountApi.getAccount(accountId);
+
+    // A MetaApi account record can exist while its cloud terminal is stopped
+    // or still connecting. Do not treat an RPC socket as broker connectivity.
+    const accountState=String(mt5.account.state||'').toUpperCase();
+    if(accountState!=='DEPLOYED')
+      throw new Error('MetaApi account state is '+(accountState||'UNKNOWN')+'. Deploy the account in the MetaApi console, then retry.');
+    setMT5Status('connecting','WAITING FOR BROKER');
+    await mt5.account.waitConnected();
+
     mt5.connection=mt5.account.getRPCConnection();
     await mt5.connection.connect();
+    setMT5Status('connecting','SYNCHRONIZING TERMINAL');
     await mt5.connection.waitSynchronized();
 
     const accountInfo=await mt5.connection.getAccountInformation();
@@ -1898,7 +1942,20 @@ async function connectMT5(){
   }catch(err){
     mt5.connected=false;
     setMT5Status('error','CONNECTION FAILED');
-    showMT5Error('Connect failed: '+(err.message||String(err))+'. Double-check the token, account id, and that the account is deployed on MetaApi.');
+    const detail=err && err.message ? err.message : String(err);
+    const lower=detail.toLowerCase();
+    let guidance='Check the MetaApi token and account ID.';
+    if(lower.includes('401')||lower.includes('unauthorized')||lower.includes('token'))
+      guidance='MetaApi rejected the token. Use a valid account-access token with read permissions.';
+    else if(lower.includes('403')||lower.includes('forbidden'))
+      guidance='The token does not have permission to access this account.';
+    else if(lower.includes('deploy')||lower.includes('state is'))
+      guidance='Open MetaApi, deploy this account, and wait until its broker connection is healthy.';
+    else if(lower.includes('synchron'))
+      guidance='The broker terminal connected, but its initial terminal synchronization did not complete.';
+    showMT5Error('MetaApi connection failed: '+detail+' '+guidance);
+    if(mt5.connection){try{await mt5.connection.close();}catch(closeError){}}
+    mt5.connection=null;
   }finally{
     btn.disabled=false;
   }
