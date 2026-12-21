@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The local cognitive engine maintains a compact, incremental view of the accepted chart-symbol tick stream. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
+The first integration maintains a compact, incremental view of the accepted chart-symbol tick stream. MT5's standard OnTick event is chart-symbol scoped, so off-chart portfolio symbols are not falsely described as receiving the same tick cadence. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
 
 ## Features maintained
 
 - Mid-price and spread.
 - Exponentially smoothed price velocity and acceleration.
 - Directional tick imbalance.
-- Tick arrival rate.
+- Tick arrival rate measured with the terminal's monotonic microsecond counter, rather than millisecond market timestamps.
 - Smoothed spread baseline.
 - Event flags for price acceleration, spread shock, tick burst, and direction reversal.
 
@@ -21,7 +21,7 @@ GPT remains on the asynchronous timer path. No GPT or HTTP operation is added to
 
 ## Performance and validation
 
-The update is O(1) and allocation-free by source design. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
+The update is O(1) and allocation-free by source design. The initial implementation is chart-symbol scoped; a true per-symbol fast stream requires a separate event-delivery mechanism for off-chart symbols. The sub-millisecond objective is not a measured benchmark. Actual latency must be measured in MetaTrader under representative broker tick rates and multi-symbol loads. Python source-contract tests do not replace MetaEditor compilation, Strategy Tester replay, or broker execution tests.
 
 ## Next integration boundary
 
