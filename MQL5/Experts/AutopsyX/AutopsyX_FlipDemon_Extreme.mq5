@@ -8016,15 +8016,25 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
-    string dashboardTelemetryUrl=(InpDashboardTelemetryUrl!="" ?
-                                      InpDashboardTelemetryUrl : InpMacroBridgeUrl);
-    string dashboardTelemetryKey=(InpDashboardTelemetryKey!="" ?
-                                      InpDashboardTelemetryKey : InpMacroBridgeKey);
-    if(InpEnableDashboardTelemetry &&
-       (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
-       Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
-    else if(InpEnableDashboardTelemetry &&
-            dashboardTelemetryUrl!="" && dashboardTelemetryKey!="")
+   bool dashboardDedicatedConfigRequested=(InpDashboardTelemetryUrl!="" ||
+                                               InpDashboardTelemetryKey!="");
+   bool dashboardDedicatedConfigValid=(!dashboardDedicatedConfigRequested ||
+                                       (InpDashboardTelemetryUrl!="" &&
+                                        InpDashboardTelemetryKey!=""));
+   string dashboardTelemetryUrl=InpMacroBridgeUrl;
+   string dashboardTelemetryKey=InpMacroBridgeKey;
+   if(dashboardDedicatedConfigValid && dashboardDedicatedConfigRequested)
+     {
+      dashboardTelemetryUrl=InpDashboardTelemetryUrl;
+      dashboardTelemetryKey=InpDashboardTelemetryKey;
+     }
+   if(InpEnableDashboardTelemetry &&
+      (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
+      Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
+   else if(InpEnableDashboardTelemetry && !dashboardDedicatedConfigValid)
+      Print("AUTOPSY X DASHBOARD TELEMETRY: dedicated URL and key must both be supplied; legacy macro credentials were not mixed with partial dashboard credentials.");
+   else if(InpEnableDashboardTelemetry &&
+           dashboardTelemetryUrl!="" && dashboardTelemetryKey!="")
       {
        g_dashboardTelemetryReady=g_dashboardTelemetry.Configure(
           dashboardTelemetryUrl,dashboardTelemetryKey,InpDashboardTelemetryTimeoutMs,
