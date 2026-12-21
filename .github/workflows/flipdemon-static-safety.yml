@@ -133,6 +133,9 @@ on:
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
       - 'docs/FLIPDEMON_PYRAMID_DEMO_FORWARD_TEST.md'
       - 'tests/test_flipdemon_pyramid_demo_protocol.py'
+      - 'tests/test_ultrafast_cognitive_engine.py'
+      - 'tests/test_ultrafast_cognition_replay.py'
+      - 'tools/ultrafast_cognition_replay.py'
       - '.github/workflows/flipdemon-static-safety.yml'
   pull_request:
     paths:
@@ -194,6 +197,9 @@ on:
       - 'tests/test_flipdemon_ornstein_uhlenbeck_contract.py'
       - 'tests/test_statistical_validation.py'
       - 'docs/OVERNIGHT_DRIFT_RESEARCH.md'
+      - 'tests/test_ultrafast_cognitive_engine.py'
+      - 'tests/test_ultrafast_cognition_replay.py'
+      - 'tools/ultrafast_cognition_replay.py'
       - '.github/workflows/flipdemon-static-safety.yml'
 
 permissions:
@@ -226,6 +232,10 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Run ultra-fast cognition and chronological capture replay tests
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests/test_ultrafast_cognitive_engine.py tests/test_ultrafast_cognition_replay.py
       - name: Run full MQL5 source hygiene checks
         run: python -m unittest discover -s tests -p 'test_flipdemon_mql5_hygiene.py' -v
       - name: Run account flip capital ledger migration and V2 accounting consumer contracts
