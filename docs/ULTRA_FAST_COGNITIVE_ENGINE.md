@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The engine is owned by each registered symbol context. The chart symbol feeds its context directly from OnTick. Off-chart symbols are polled using their own SymbolInfoTick quote during the existing portfolio timer cycle, and duplicate broker timestamps are ignored. Off-chart cadence is therefore bounded by the timer and is not equivalent to the chart symbol's direct tick stream. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
+The engine is owned by each registered symbol context. The chart symbol feeds its context directly from OnTick. Off-chart symbols are polled using their own SymbolInfoTick quote during the existing portfolio timer cycle, and duplicate broker timestamps are ignored. Off-chart cadence is therefore bounded by the timer and is not equivalent to the chart symbol's direct tick stream. Repeated polling of an unchanged quote is de-duplicated using timestamp and quote fields. It is designed for bounded constant-time updates and does not perform history copies, indicator-buffer reads, network requests, dynamic allocation, or file I/O in its update method.
 
 ## Features maintained
 
 - Mid-price and spread.
 - Exponentially smoothed price velocity and acceleration.
 - Directional tick imbalance.
-- Tick arrival rate measured with the terminal's monotonic microsecond counter, rather than millisecond market timestamps.
+- Tick arrival rate and velocity use broker tick timestamps; distinct quote updates sharing one broker millisecond fall back to the terminal's monotonic microsecond counter.
 - Smoothed spread baseline.
 - Event flags for price acceleration, spread shock, tick burst, and direction reversal.
 
