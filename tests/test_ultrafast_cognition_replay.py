@@ -104,13 +104,13 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
 
 def test_capture_replay_rejects_sequence_gaps_and_unverified_footer(tmp_path):
     header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
-    first = "START,2,XAUUSD,123456,1500015,987654321\n"
-    "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+    start = "START,2,XAUUSD,123456,1500015,987654321\n"
+    first = "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
     valid_footer = "SUMMARY,2,XAUUSD,1,0,0,1,\n"
     cases = (
-        ("START,2,XAUUSD,123456,1500015,987654321\n" + first.replace("TICK,2,0,", "TICK,2,1,") + valid_footer, "sequence gap"),
+        (start + first.replace("TICK,2,0,", "TICK,2,1,") + valid_footer, "sequence gap"),
         ("START,2,XAUUSD,123456,1500015,987654321\n" + first, "SUMMARY footer missing"),
-        ("START,2,XAUUSD,123456,1500015,987654321\n" + first + "SUMMARY,2,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\n", "capture integrity failed"),
+        (start + first + "SUMMARY,2,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\n", "capture integrity failed"),
     )
     for index, (records, expected) in enumerate(cases):
         source = tmp_path / f"bad-{index}.csv"
