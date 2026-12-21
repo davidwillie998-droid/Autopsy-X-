@@ -7770,7 +7770,7 @@ int OnInit(void)
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
                                    InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
                                    InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
-                                   InpPrecisionCloseLocation,InpEnableMarketSnapshots))
+                                   InpPrecisionCloseLocation,InpEnableMarketSnapshots,InpMagicNumber))
      {
       PrintFormat("AUTOPSY X MULTI-SYMBOL SCAN: initialization failed (%s).",g_multiSymbolPortfolio.LastError());
       return(INIT_FAILED);
