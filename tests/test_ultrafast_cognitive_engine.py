@@ -3,20 +3,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = (ROOT / "MQL5/Include/AutopsyX/UltraFastCognitiveEngine.mqh").read_text(encoding="utf-8")
 EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+CONTEXT = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
+PORTFOLIO = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
 
 
 def test_ultrafast_engine_is_integrated_after_accepted_market_tick():
     assert '#include <AutopsyX/UltraFastCognitiveEngine.mqh>' in EA
-    assert 'g_multiSymbolPortfolio.ObserveFastTick(_Symbol,fastCognitionTick,g_md.Point());' in EA
     accepted_tick = 'if(!g_md.OnTickUpdate()) return;'
-    observe = 'g_fastCognition.Observe(fastCognitionTick,g_md.Point());'
+    observe = 'g_multiSymbolPortfolio.ObserveFastTick(_Symbol,fastCognitionTick,g_md.Point());'
     assert accepted_tick in EA
     assert observe in EA
     assert EA.index(accepted_tick) < EA.index(observe)
 
 
 def test_ultrafast_update_is_incremental_and_allocation_free():
-    observe_body = ENGINE.split("bool Observe(", 1)[1].split("\n   bool GetState(", 1)[0]
+    observe_body = ENGINE.split("bool Observe(", 1)[1].split("\\n   bool GetState(", 1)[0]
     assert "ArrayResize" not in observe_body
     assert "CopyBuffer" not in observe_body
     assert "CopyRates" not in observe_body
@@ -50,22 +51,20 @@ def test_ultrafast_engine_has_no_execution_authority():
 
 
 def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
-    context = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
-    portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
-    assert '#include "UltraFastCognitiveEngine.mqh"' in context
-    assert "CUltraFastCognitiveEngine     m_fastCognition;" in context
-    assert "ulong                         m_lastFastPollTimeMsc;" in context
-    assert "SymbolInfoTick(m_symbol,symbolTick)" in context
-    assert "symbolTick.time_msc>m_lastFastPollTimeMsc" in context
-    assert "m_fastCognition.Observe(symbolTick,symbolPoint)" in context
-    assert "m_fastCognition.Reset();" in context
-    assert "GetFastCognitiveState" in context
-    assert "GetFastCognitiveState" in portfolio
+    assert '#include "UltraFastCognitiveEngine.mqh"' in CONTEXT
+    assert "CUltraFastCognitiveEngine     m_fastCognition;" in CONTEXT
+    assert "ulong                         m_lastFastPollTimeMsc;" in CONTEXT
+    assert "SymbolInfoTick(m_symbol,symbolTick)" in CONTEXT
+    assert "ObserveFastTick(symbolTick,SymbolInfoDouble(m_symbol,SYMBOL_POINT))" in CONTEXT
+    assert "m_fastCognition.Reset();" in CONTEXT
+    assert "bool ObserveFastTick(const MqlTick &tick,const double point)" in CONTEXT
+    assert "GetFastCognitiveState" in CONTEXT
+    assert "GetFastCognitiveState" in PORTFOLIO
 
 
-def test_off_chart_cognition_uses_symbol_owned_quotes_not_chart_quote():
-    context = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
-    update_body = context.split("bool Update(const bool force=false)", 1)[1].split("\n   ", 1)[0]
-    assert "SymbolInfoTick(m_symbol,symbolTick)" in context
-    assert "SymbolInfoDouble(m_symbol,SYMBOL_POINT)" in context
-    assert "_Symbol" not in update_body
+def test_chart_ticks_and_off_chart_polling_share_the_symbol_owned_engine():
+    assert "g_multiSymbolPortfolio.ObserveFastTick(_Symbol,fastCognitionTick,g_md.Point());" in EA
+    assert "bool ObserveFastTick(const string symbol,const MqlTick &tick," in PORTFOLIO
+    assert "m_contexts[index].ObserveFastTick(tick,point)" in PORTFOLIO
+    assert "symbolTick.time_msc>m_lastFastPollTimeMsc" not in CONTEXT
+    assert "m_lastFastPollTimeMsc=tick.time_msc;" in CONTEXT
