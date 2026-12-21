@@ -37,6 +37,7 @@ private:
    bool     m_ready;
    double   m_point;
    double   m_lastMid;
+   double   m_lastSpreadPoints;
    double   m_lastVelocity;
    double   m_velocityEma;
    double   m_accelerationEma;
@@ -60,6 +61,7 @@ public:
       m_ready=false;
       m_point=0.0;
       m_lastMid=0.0;
+      m_lastSpreadPoints=0.0;
       m_lastVelocity=0.0;
       m_velocityEma=0.0;
       m_accelerationEma=0.0;
@@ -97,6 +99,7 @@ public:
          m_ready=true;
          m_point=point;
          m_lastMid=mid;
+         m_lastSpreadPoints=spread;
          m_lastTimeMsc=timeMsc;
          m_spreadEma=spread;
          m_spreadSamples=1;
@@ -142,9 +145,10 @@ public:
       if(currentDirection!=0) m_lastDirection=currentDirection;
 
       m_lastMid=mid;
+      m_lastSpreadPoints=spread;
       m_lastVelocity=velocity;
       m_lastTimeMsc=timeMsc;
-      if(m_tickCount<ULONG_MAX) m_tickCount++;
+      m_tickCount++;
       return(true);
      }
 
@@ -154,7 +158,7 @@ public:
       if(!m_ready) return(false);
       state.available=true;
       state.midPrice=m_lastMid;
-      state.spreadPoints=(m_point>0.0)?0.0:0.0;
+      state.spreadPoints=m_lastSpreadPoints;
       state.velocityPointsPerSecond=m_velocityEma;
       state.accelerationPointsPerSecond2=m_accelerationEma;
       state.directionalImbalance=m_directionEma;
