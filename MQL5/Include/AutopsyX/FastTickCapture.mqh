@@ -55,6 +55,14 @@ public:
    bool Init(const string symbol,const long magic,const bool enabled)
      {
       Deinit();
+      m_integrity=true;
+      m_head=0;
+      m_count=0;
+      m_sequence=0;
+      m_written=0;
+      m_dropped=0;
+      m_lastError="";
+      m_fileName="";
       m_symbol=symbol;
       m_magic=magic;
       m_enabled=enabled;
