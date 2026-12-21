@@ -9,6 +9,51 @@ SERVER = (ROOT / "server/server.js").read_text(encoding="utf-8")
 ENV = (ROOT / "server/.env.example").read_text(encoding="utf-8")
 
 
+def extract_function_body(source: str, signature: str) -> str:
+    start = source.index(signature)
+    opening = source.index("{", start)
+    depth = 0
+    quote = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    index = opening
+    while index < len(source):
+        char = source[index]
+        following = source[index + 1] if index + 1 < len(source) else ""
+        if line_comment:
+            if char == "\\n":
+                line_comment = False
+        elif block_comment:
+            if char == "*" and following == "/":
+                block_comment = False
+                index += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char == "/" and following == "/":
+            line_comment = True
+            index += 1
+        elif char == "/" and following == "*":
+            block_comment = True
+            index += 1
+        elif char in ('"', "'"):
+            quote = char
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[start:index + 1]
+        index += 1
+    raise AssertionError("Unterminated function: " + signature)
+
+
+
 class OpenAIAdvisoryContractTests(unittest.TestCase):
     def test_openai_is_opt_in_and_uses_server_bridge_credentials(self):
         self.assertIn("input bool InpEnableOpenAIAdvisory = false", EA)
@@ -35,17 +80,15 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
     def test_network_calls_are_confined_to_the_advisory_adapter(self):
         self.assertIn('WebRequest("POST",m_baseUrl+"/ai/submit"', ADAPTER)
         self.assertIn('WebRequest("GET",url', ADAPTER)
-        tick = EA[EA.index("void OnTick(void)"):EA.index("void OnTimer(void)")]
+        tick = extract_function_body(EA, "void OnTick(void)")
         self.assertNotIn("AxProcessOpenAIAdvisory", tick)
         self.assertNotIn("WebRequest(", tick)
-        transaction_start = EA.find("void OnTradeTransaction(")
-        self.assertGreaterEqual(transaction_start, 0)
-        transaction = EA[transaction_start:transaction_start + 18000]
+        transaction = extract_function_body(EA, "void OnTradeTransaction(")
         self.assertNotIn("AxProcessOpenAIAdvisory", transaction)
         self.assertNotIn("WebRequest(", transaction)
 
     def test_advisory_runs_after_timer_side_broker_reconciliation(self):
-        timer = EA[EA.index("void OnTimer(void)"):EA.index("void OnTradeTransaction")]
+        timer = extract_function_body(EA, "void OnTimer(void)")
         self.assertIn("AxProcessOpenAIAdvisory();", timer)
         self.assertIn("g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry)", timer)
         self.assertLess(
@@ -64,7 +107,7 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("validateOpenAiAssessment", SERVER)
 
     def test_gpt_output_never_enters_execution_authorization(self):
-        entry = EA[EA.index("bool AxAttemptEntry("):EA.index("void AxProcessTick(void)")]
+        entry = extract_function_body(EA, "bool AxAttemptEntry(")
         self.assertNotIn("g_openAiBridge", entry)
         self.assertNotIn("OpenAI", entry)
         self.assertIn("AX_EXEC_ANALYSIS_ONLY", EA)
