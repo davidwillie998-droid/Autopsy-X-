@@ -28,7 +28,7 @@ struct SAxFastCognitiveState
    double   spreadBaselinePoints;
    int      eventFlags;
    ulong    acceptedTicks;
-   ulong    lastTickTimeMsc;
+   long     lastTickTimeMsc;
   };
 
 class CUltraFastCognitiveEngine
@@ -43,7 +43,7 @@ private:
    double   m_directionEma;
    double   m_spreadEma;
    double   m_tickRateEma;
-   ulong    m_lastTimeMsc;
+   long     m_lastTimeMsc;
    ulong    m_lastObservedUs;
    ulong    m_tickCount;
    int      m_spreadSamples;
@@ -90,8 +90,8 @@ public:
       if(!MathIsValidNumber(mid) || !MathIsValidNumber(spread) || spread<0.0)
          return(false);
 
-      ulong timeMsc=tick.time_msc;
-      if(timeMsc==0)
+      long timeMsc=tick.time_msc;
+      if(timeMsc<=0)
          return(false);
 
       if(!m_ready)
@@ -111,7 +111,7 @@ public:
       double elapsedSeconds=0.0;
       if(timeMsc>m_lastTimeMsc)
         {
-         ulong elapsedMsc=timeMsc-m_lastTimeMsc;
+         long elapsedMsc=timeMsc-m_lastTimeMsc;
          elapsedSeconds=(double)elapsedMsc/1000.0;
         }
       else if(timeMsc==m_lastTimeMsc && observedUs>m_lastObservedUs)
