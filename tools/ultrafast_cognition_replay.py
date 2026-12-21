@@ -2,9 +2,9 @@
 """Chronological offline replay for AUTOPSY X fast-cognition tick features.
 
 Input CSV columns: time_msc,bid,ask,point
-Rows must already be in broker arrival order with strictly increasing timestamps.
-Same-millisecond updates are rejected because CSV history does not contain the
-terminal monotonic observation clock used by the live engine's fallback.
+Rows must already be in broker arrival order. Optional observed_us carries the
+terminal monotonic observation clock and permits distinct updates within one
+broker millisecond, matching the live engine's elapsed-time fallback.
 """
 from __future__ import annotations
 
@@ -28,11 +28,13 @@ class Tick:
     bid: float
     ask: float
     point: float
+    observed_us: int = 0
 
 
 @dataclass
 class ReplayRow:
     time_msc: int
+    observed_us: int
     mid_price: float
     spread_points: float
     velocity_points_per_second: float
@@ -57,6 +59,7 @@ class FastCognitionReplay:
         self.spread_ema = 0.0
         self.tick_rate_ema = 0.0
         self.last_time_msc = 0
+        self.last_observed_us = 0
         self.tick_count = 0
         self.spread_samples = 0
         self.last_direction = 0
@@ -82,17 +85,22 @@ class FastCognitionReplay:
             self.ready = True
             self.last_mid = mid
             self.last_time_msc = tick.time_msc
+            self.last_observed_us = tick.observed_us
             self.spread_ema = spread
             self.spread_samples = 1
             self.tick_count = 1
             return self._row(tick.time_msc, mid, spread, 0)
 
-        if tick.time_msc <= self.last_time_msc:
+        if tick.time_msc < self.last_time_msc:
             raise ValueError(
-                f"timestamps must be strictly increasing: {tick.time_msc} <= {self.last_time_msc}"
+                f"broker timestamps moved backwards: {tick.time_msc} < {self.last_time_msc}"
             )
-
-        elapsed_seconds = (tick.time_msc - self.last_time_msc) / 1000.0
+        if tick.time_msc > self.last_time_msc:
+            elapsed_seconds = (tick.time_msc - self.last_time_msc) / 1000.0
+        else:
+            if tick.observed_us <= self.last_observed_us:
+                raise ValueError("same-millisecond ticks require increasing observed_us")
+            elapsed_seconds = (tick.observed_us - self.last_observed_us) / 1_000_000.0
         velocity = ((mid - self.last_mid) / tick.point) / elapsed_seconds
         acceleration = (velocity - self.last_velocity) / elapsed_seconds
         if not math.isfinite(velocity) or not math.isfinite(acceleration):
@@ -126,12 +134,14 @@ class FastCognitionReplay:
         self.last_mid = mid
         self.last_velocity = velocity
         self.last_time_msc = tick.time_msc
+        self.last_observed_us = tick.observed_us
         self.tick_count += 1
         return self._row(tick.time_msc, mid, spread, flags)
 
     def _row(self, time_msc: int, mid: float, spread: float, flags: int) -> ReplayRow:
         return ReplayRow(
             time_msc=time_msc,
+            observed_us=self.last_observed_us,
             mid_price=mid,
             spread_points=spread,
             velocity_points_per_second=self.velocity_ema,
@@ -157,6 +167,7 @@ def read_ticks(path: Path) -> Iterable[Tick]:
                     bid=float(row["bid"]),
                     ask=float(row["ask"]),
                     point=float(row["point"]),
+                    observed_us=int(row.get("observed_us") or 0),
                 )
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"invalid tick at CSV line {line_number}: {exc}") from exc
@@ -192,7 +203,7 @@ def main() -> int:
     mean_us = elapsed * 1_000_000.0 / count if count else 0.0
     print(f"ticks={count} replay_rows={count} end_to_end_ticks_per_second={rate:.1f} end_to_end_wall_us_per_tick={mean_us:.2f}")
     print("NOTE: Python replay throughput is not MetaTrader tick-to-decision latency.")
-    print("NOTE: chronological CSV replay excludes same-millisecond updates without a captured monotonic arrival clock.")
+    print("NOTE: same-millisecond updates require the optional observed_us column from schema-version-3 market snapshots.")
     return 0
 
 
