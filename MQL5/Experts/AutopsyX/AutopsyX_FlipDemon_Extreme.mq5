@@ -48,6 +48,7 @@
 #include <AutopsyX/MarketMakerModelEngine.mqh>
 #include <AutopsyX/OnnxIntelligenceEngine.mqh>
 #include <AutopsyX/OpenAIIntelligenceBridge.mqh>
+#include <AutopsyX/UltraFastCognitiveEngine.mqh>
 #include <AutopsyX/DailyExtremeProjectionEngine.mqh>
 #include <AutopsyX/H4TrendBreakoutEngine.mqh>
 #include <AutopsyX/ShadowRiverEngine.mqh>
@@ -558,6 +559,7 @@ datetime g_gapReopenUntil=0;
 bool g_gapObservationInitialized=false;
 CMomentumEngine       g_mom;
 CMicrostructureEngine g_micro;
+CUltraFastCognitiveEngine g_fastCognition;
 CHawkesEventIntensityEngine g_hawkesEventIntensity;
 SAxHawkesSnapshot g_hawkesSnapshot;
 CLiquidityEngine      g_liq;
@@ -9053,6 +9055,9 @@ void AxProcessTick(void)
    bool snapshotCaptured=false;
    bool multiPositionLifecycleActive=false;
    if(!g_md.OnTickUpdate()) return;
+   MqlTick fastCognitionTick;
+   if(SymbolInfoTick(_Symbol,fastCognitionTick))
+      g_fastCognition.Observe(fastCognitionTick,g_md.Point());
    AxUpdateOnnxShadowPortfolio();
 
    // Resolve broker-confirmed fill markouts from the accepted quote stream.
