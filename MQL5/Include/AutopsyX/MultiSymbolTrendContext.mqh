@@ -22,6 +22,7 @@
 #include "MultiSymbolRiskRegistry.mqh"
 #include "AdvancedTrendSuite.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
+#include "UltraFastCognitiveEngine.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -34,6 +35,8 @@ private:
    CPrecisionEntryEngine        m_precision;
    CMomentumEngine              m_momentum;
    CMicrostructureEngine         m_microstructure;
+   CUltraFastCognitiveEngine     m_fastCognition;
+   ulong                         m_lastFastPollTimeMsc;
    CLiquidityEngine              m_liquidity;
    CRegimeEngine                 m_regime;
    CSignalScorer                 m_scorer;
@@ -60,6 +63,7 @@ public:
                               CMultiSymbolTrendContext(void)
      {
       m_symbol="";
+      m_lastFastPollTimeMsc=0;
       m_initialized=false;
       m_w1Ready=false;
       m_d1Ready=false;
@@ -157,6 +161,8 @@ public:
       m_regime.Deinit();
       m_momentum.Clear();
       m_microstructure.Clear();
+      m_fastCognition.Reset();
+      m_lastFastPollTimeMsc=0;
       m_lastSignalBar=0;
       m_signalReady=false;
       m_initialized=false;
@@ -172,6 +178,17 @@ public:
      {
       if(!m_initialized) return(false);
       bool newTick=m_market.OnTickUpdate();
+      // Off-chart symbols have no independent OnTick callback in this EA.
+      // Poll their own latest quote here and feed only genuinely newer broker ticks.
+      MqlTick symbolTick;
+      if(SymbolInfoTick(m_symbol,symbolTick) &&
+         symbolTick.time_msc>m_lastFastPollTimeMsc)
+        {
+         double symbolPoint=SymbolInfoDouble(m_symbol,SYMBOL_POINT);
+         if(symbolPoint>0.0 &&
+            m_fastCognition.Observe(symbolTick,symbolPoint))
+            m_lastFastPollTimeMsc=symbolTick.time_msc;
+        }
       datetime advancedBar=iTime(m_symbol,PERIOD_H1,1);
       if(advancedBar>0 &&
          (force || advancedBar!=m_lastAdvancedTrendBar || !m_advancedTrendReady))
@@ -381,6 +398,10 @@ public:
    double Bid(void) const { return(m_market.CurrentBid()); }
    double Ask(void) const { return(m_market.CurrentAsk()); }
    double SpreadPoints(void) const { return(m_market.CurrentSpreadPts()); }
+   bool GetFastCognitiveState(SAxFastCognitiveState &state) const
+     {
+      return(m_fastCognition.GetState(state));
+     }
    string FailureReason(void) const { return(m_failureReason); }
    string DirectionSummary(void) const
      {
