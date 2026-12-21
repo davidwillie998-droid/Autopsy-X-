@@ -38,7 +38,7 @@ The queue is bounded and held in memory. A bridge restart invalidates pending jo
 5. Keep the OpenAI API key only in the bridge host's environment.
 6. Start in `ANALYSIS_ONLY` and inspect the `AUTOPSY X GPT ADVISORY` journal messages.
 
-The EA submits at most one symbol snapshot at a time, uses completed M15 bars, polls on the timer, and never performs network I/O in `OnTick` or `OnTradeTransaction`. Timer-side WebRequest calls have a bounded timeout and occur after broker reconciliation, campaign management, execution decisions, and durable telemetry.
+The EA submits at most one symbol snapshot at a time, includes twelve chronologically validated completed M15 OHLCV bars, polls on the timer, and never performs network I/O in `OnTick` or `OnTradeTransaction`. Timer-side WebRequest calls have a bounded timeout and occur after broker reconciliation, campaign management, execution decisions, and durable telemetry.
 
 ## Assessment contract
 
