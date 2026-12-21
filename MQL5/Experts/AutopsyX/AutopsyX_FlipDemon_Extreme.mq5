@@ -47,6 +47,7 @@
 #include <AutopsyX/OrderBlockEngine.mqh>
 #include <AutopsyX/MarketMakerModelEngine.mqh>
 #include <AutopsyX/OnnxIntelligenceEngine.mqh>
+#include <AutopsyX/OpenAIIntelligenceBridge.mqh>
 #include <AutopsyX/DailyExtremeProjectionEngine.mqh>
 #include <AutopsyX/H4TrendBreakoutEngine.mqh>
 #include <AutopsyX/ShadowRiverEngine.mqh>
@@ -136,6 +137,14 @@
 input group "=== MODE ===";
 input bool InpEnableOnnxShadowInference = false; // Requires a validated model file; shadow inference only
 input string InpOnnxModelFile = "AutopsyX_Directional_v3.onnx"; // Trained [1,12]->[1,2] model in MQL5\\Files
+input group "=== OPENAI MARKET INTELLIGENCE (ADVISORY ONLY) ===";
+input bool InpEnableOpenAIAdvisory = false; // GPT analysis only; never grants execution permission
+input string InpOpenAIBridgeUrl = ""; // HTTPS AUTOPSY X bridge URL, not the OpenAI API URL
+input string InpOpenAIBridgeKey = ""; // Bridge authentication key only; OpenAI API key stays server-side
+input int InpOpenAIRefreshSeconds = 60; // Minimum interval between completed-bar advisory submissions
+input int InpOpenAIPollSeconds = 5; // Poll asynchronous AI jobs outside OnTick and OnTradeTransaction
+input int InpOpenAIRequestTimeoutMs = 1000; // Bounded bridge request timeout
+
 input string InpPortfolioSymbols = ""; // Comma-separated MT5 symbols; blank uses the chart symbol. Multi-symbol universe is chart-independent and routes through per-symbol execution.
 input group "=== PORTFOLIO CORRELATION OBSERVATION ===";
 input ENUM_TIMEFRAMES InpPortfolioCorrelationTimeframe = PERIOD_M15; // Completed-bar synchronized returns, observation only
@@ -597,6 +606,13 @@ CEvidenceArbitrationEngine g_evidenceArbitrator;
 CPremiumDiscountEngine g_premiumDiscount;
 CMarketMakerModelEngine g_marketMakerModel;
 CAxOnnxIntelligenceEngine g_onnxIntelligence;
+COpenAIIntelligenceBridge g_openAiBridge;
+bool g_openAiReady=false;
+datetime g_openAiLastSubmitAt=0;
+datetime g_openAiLastPollAt=0;
+int g_openAiNextSymbolIndex=0;
+string g_openAiSubmittedSymbols[];
+datetime g_openAiSubmittedBars[];
 CFairValueGapEngine g_fvg;
 COrderBlockEngine g_orderBlock;
 CDailyExtremeProjectionEngine g_dailyExtremeProjection;
@@ -7608,6 +7624,19 @@ int OnInit(void)
       if(!g_onnxIntelligence.InitFromFile(InpOnnxModelFile,AX_ONNX_MODEL_VERSION))
          Print("AUTOPSY X ONNX: model unavailable or incompatible; continuing without inference. Core EA initialization is unaffected.");
      }
+   if(InpEnableOpenAIAdvisory)
+     {
+      if(InpOpenAIRefreshSeconds<=0 || InpOpenAIPollSeconds<=0 ||
+         !g_openAiBridge.Configure(InpOpenAIBridgeUrl,InpOpenAIBridgeKey,
+                                  InpOpenAIRequestTimeoutMs))
+         PrintFormat("AUTOPSY X GPT ADVISORY DISABLED: invalid bridge configuration (%s). Trading policy is unchanged.",
+                     g_openAiBridge.LastReason());
+      else
+        {
+         g_openAiReady=true;
+         Print("AUTOPSY X GPT ADVISORY configured. Results are observational only; local execution gates remain authoritative.");
+        }
+     }
    // Configure the account-wide calculator before startup reconciliation or any Scan call.
 
    // Account-wide order approval is serialized across every FLIPDEMON instance
@@ -8596,6 +8625,10 @@ g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHo
 
 void OnDeinit(const int reason)
   {
+   g_openAiBridge.Release();
+   g_openAiReady=false;
+   ArrayResize(g_openAiSubmittedSymbols,0);
+   ArrayResize(g_openAiSubmittedBars,0);
    g_onnxIntelligence.Release();
    g_multiSymbolMacroHolding.Release();
    g_accountFlip.Deinit();
@@ -12241,6 +12274,106 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
              true,zeroFillTerminal,snapshot,withinCap,error));
   }
 
+
+bool AxOpenAIWasSubmitted(const string symbol,const datetime barTime)
+  {
+   for(int i=0;i<ArraySize(g_openAiSubmittedSymbols);i++)
+      if(g_openAiSubmittedSymbols[i]==symbol &&
+         i<ArraySize(g_openAiSubmittedBars) &&
+         g_openAiSubmittedBars[i]==barTime)
+         return(true);
+   return(false);
+  }
+
+void AxOpenAIRecordSubmitted(const string symbol,const datetime barTime)
+  {
+   int count=ArraySize(g_openAiSubmittedSymbols);
+   for(int i=0;i<count;i++)
+      if(g_openAiSubmittedSymbols[i]==symbol)
+        {
+         if(i>=ArraySize(g_openAiSubmittedBars)) return;
+         g_openAiSubmittedBars[i]=barTime;
+         return;
+        }
+   if(ArrayResize(g_openAiSubmittedSymbols,count+1)!=count+1 ||
+      ArrayResize(g_openAiSubmittedBars,count+1)!=count+1)
+      return;
+   g_openAiSubmittedSymbols[count]=symbol;
+   g_openAiSubmittedBars[count]=barTime;
+  }
+
+// GPT is a slow-path critic. It only sees a bounded, completed-bar snapshot.
+// Its result is logged for research and cannot authorize or veto broker actions.
+void AxProcessOpenAIAdvisory(void)
+  {
+   if(!InpEnableOpenAIAdvisory || !g_openAiReady)
+      return;
+   datetime now=TimeCurrent();
+   if(g_openAiBridge.HasPending())
+     {
+      if(InpOpenAIPollSeconds>0 &&
+         (g_openAiLastPollAt==0 || now-g_openAiLastPollAt>=InpOpenAIPollSeconds))
+        {
+         g_openAiLastPollAt=now;
+         if(g_openAiBridge.Poll(now))
+           {
+            SAxOpenAIAssessment assessment;
+            if(g_openAiBridge.GetLatest(assessment,now))
+               PrintFormat("AUTOPSY X GPT ADVISORY: symbol=%s timeframe=%s direction=%s regime=%s confidence=%.1f recommendation=%s bar=%s authority=ADVISORY_ONLY summary=%s",
+                           assessment.symbol,assessment.timeframe,
+                           assessment.direction,assessment.regime,
+                           assessment.confidence,assessment.recommendation,
+                           TimeToString(assessment.barTime,TIME_DATE|TIME_MINUTES),
+                           assessment.evidenceSummary);
+           }
+         else if(StringFind(g_openAiBridge.LastReason(),"FAILED")>=0 ||
+                 StringFind(g_openAiBridge.LastReason(),"INVALID")>=0)
+            PrintFormat("AUTOPSY X GPT ADVISORY: result rejected or unavailable (%s). No execution permission is created.",
+                        g_openAiBridge.LastReason());
+        }
+      return;
+     }
+
+   if(InpOpenAIRefreshSeconds<=0 ||
+      (g_openAiLastSubmitAt>0 && now-g_openAiLastSubmitAt<InpOpenAIRefreshSeconds))
+      return;
+   int symbolCount=g_multiSymbolPortfolio.SymbolCount();
+   if(symbolCount<=0) return;
+   int startIndex=g_openAiNextSymbolIndex%symbolCount;
+   for(int attempt=0;attempt<symbolCount;attempt++)
+     {
+      int index=(startIndex+attempt)%symbolCount;
+      SAxPortfolioSymbolSnapshot snapshot;
+      if(!g_multiSymbolPortfolio.GetSnapshotAt(index,snapshot) ||
+         !snapshot.initialized || !snapshot.directionReady ||
+         snapshot.bid<=0.0 || snapshot.ask<snapshot.bid ||
+         snapshot.score.time<=0)
+         continue;
+      datetime closedBar=iTime(snapshot.symbol,PERIOD_M15,1);
+      if(closedBar<=0 || AxOpenAIWasSubmitted(snapshot.symbol,closedBar))
+         continue;
+      if(g_openAiBridge.Submit(snapshot.symbol,PERIOD_M15,closedBar,
+                               snapshot.score,snapshot.bid,snapshot.ask,
+                               snapshot.spreadPoints,snapshot.signalReady,
+                               snapshot.directionReady,snapshot.allowsBuy,
+                               snapshot.allowsSell,snapshot.trendAllowsBuy,
+                               snapshot.trendAllowsSell))
+        {
+         g_openAiLastSubmitAt=now;
+         g_openAiNextSymbolIndex=(index+1)%symbolCount;
+         AxOpenAIRecordSubmitted(snapshot.symbol,closedBar);
+         if(InpVerboseLogging)
+            PrintFormat("AUTOPSY X GPT ADVISORY: queued symbol=%s bar=%s request=%s; no execution authority.",
+                        snapshot.symbol,TimeToString(closedBar,TIME_DATE|TIME_MINUTES),
+                        g_openAiBridge.PendingRequestId());
+         return;
+        }
+      if(InpVerboseLogging)
+         PrintFormat("AUTOPSY X GPT ADVISORY: submission deferred for %s (%s).",
+                     snapshot.symbol,g_openAiBridge.LastReason());
+     }
+  }
+
 void OnTimer(void)
   {
    g_multiSymbolPortfolio.UpdateAll(false);
@@ -12734,6 +12867,10 @@ void OnTimer(void)
       !g_dashboardTelemetry.Publish(g_multiSymbolPortfolio,g_positionStateRegistry) && InpVerboseLogging)
       PrintFormat("AUTOPSY X DASHBOARD TELEMETRY: publish failed (%s); next timer cycle will retry.",
                   g_dashboardTelemetry.LastError());
+
+   // OpenAI polling/submission is deliberately after campaign reconciliation,
+   // exits, entries and durable telemetry. Never call the model from the hot path.
+   AxProcessOpenAIAdvisory();
 
    if(!InpShowDashboard) return;
 
