@@ -399,7 +399,7 @@ input int InpMacroMinimumHistorySamples = 8;
 input double InpMacroMinimumConfidence = 50.0;
 
 input group "=== DISTRIBUTED ACCOUNT RISK COORDINATOR ===";
-input string InpRiskCoordinatorUrl = ""; // HTTPS base URL for the persistent risk service
+input string InpRiskCoordinatorUrl = ""; // HTTPS remote service or http://127.0.0.1 loopback risk service
 input string InpRiskCoordinatorKey = ""; // Secret from the server environment; never share .set files containing this value
 input int    InpRiskCoordinatorTimeoutMs = 3000; // Fail-closed request timeout, milliseconds
 input bool           InpEnableTrading           = true;    // Master trading switch - false blocks ALL new entries (existing positions still managed)
