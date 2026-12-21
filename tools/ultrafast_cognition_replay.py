@@ -190,7 +190,7 @@ def main() -> int:
         parser.error(str(exc))
     rate = count / elapsed if elapsed > 0.0 else 0.0
     mean_us = elapsed * 1_000_000.0 / count if count else 0.0
-    print(f"ticks={count} replay_rows={count} processing_ticks_per_second={rate:.1f} mean_wall_us_per_tick={mean_us:.2f}")
+    print(f"ticks={count} replay_rows={count} end_to_end_ticks_per_second={rate:.1f} end_to_end_wall_us_per_tick={mean_us:.2f}")
     print("NOTE: Python replay throughput is not MetaTrader tick-to-decision latency.")
     print("NOTE: chronological CSV replay excludes same-millisecond updates without a captured monotonic arrival clock.")
     return 0
