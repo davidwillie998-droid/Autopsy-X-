@@ -67,3 +67,12 @@ def test_replay_has_no_lookahead_or_trading_authority():
         assert token not in source
     assert "same-millisecond ticks require increasing observed_us" in source
     assert "last_time_msc" in source
+
+
+
+def test_market_snapshot_schema_captures_monotonic_observation_clock():
+    recorder = MODULE_PATH.parents[1] / "MQL5" / "Include" / "AutopsyX" / "MarketSnapshotRecorder.mqh"
+    source = recorder.read_text(encoding="utf-8")
+    assert '"time_msc","observed_us"' in source
+    assert 'm_rows[tail].observedUs=GetMicrosecondCount();' in source
+    assert '"TICK",3,row.sequence,m_symbol,m_magic,row.tick.time_msc,row.observedUs' in source
