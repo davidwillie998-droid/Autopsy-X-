@@ -226,6 +226,15 @@ public:
       return(true);
      }
 
+   bool GetFastCognitiveState(const string symbol,
+                              SAxFastCognitiveState &state) const
+     {
+      int index=FindSymbol(symbol);
+      if(index<0 || !m_initialized)
+         return(false);
+      return(m_contexts[index].GetFastCognitiveState(state));
+     }
+
    bool GetSnapshotAt(const int index,SAxPortfolioSymbolSnapshot &snapshot) const
      {
       snapshot.symbol="";
