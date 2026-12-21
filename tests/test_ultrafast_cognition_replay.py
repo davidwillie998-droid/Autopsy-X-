@@ -85,9 +85,10 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
     destination = tmp_path / "replay.csv"
     source.write_text(
         "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
-        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
-        "TICK,1,1,XAUUSD,1100,1100000,2000.02,2000.12,2000.07,2,2.0,6,0.01,2\n"
-        "SUMMARY,1,XAUUSD,2,0,0,1,\n",
+        "START,2,XAUUSD,123456,1500015,987654321\n"
+        "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+        "TICK,2,1,XAUUSD,1100,1100000,2000.02,2000.12,2000.07,2,2.0,6,0.01,2\n"
+        "SUMMARY,2,XAUUSD,2,0,0,1,\n",
         encoding="utf-8",
     )
     count, _ = REPLAY.replay_file(source, destination)
@@ -103,12 +104,13 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
 
 def test_capture_replay_rejects_sequence_gaps_and_unverified_footer(tmp_path):
     header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
-    first = "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
-    valid_footer = "SUMMARY,1,XAUUSD,1,0,0,1,\n"
+    first = "START,2,XAUUSD,123456,1500015,987654321\n"
+    "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+    valid_footer = "SUMMARY,2,XAUUSD,1,0,0,1,\n"
     cases = (
-        (first.replace("TICK,1,0,", "TICK,1,1,") + valid_footer, "sequence gap"),
-        (first, "SUMMARY footer missing"),
-        (first + "SUMMARY,1,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\n", "capture integrity failed"),
+        ("START,2,XAUUSD,123456,1500015,987654321\n" + first.replace("TICK,2,0,", "TICK,2,1,") + valid_footer, "sequence gap"),
+        ("START,2,XAUUSD,123456,1500015,987654321\n" + first, "SUMMARY footer missing"),
+        ("START,2,XAUUSD,123456,1500015,987654321\n" + first + "SUMMARY,2,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\n", "capture integrity failed"),
     )
     for index, (records, expected) in enumerate(cases):
         source = tmp_path / f"bad-{index}.csv"
@@ -127,9 +129,10 @@ def test_capture_replay_rejects_mixed_symbol_stream(tmp_path):
     destination = tmp_path / "mixed-replay.csv"
     source.write_text(
         "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
-        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
-        "TICK,1,1,EURUSD,1100,1100000,1.10,1.11,1.105,2,2.0,6,0.0001,4\n"
-        "SUMMARY,1,XAUUSD,2,0,0,1,\n",
+        "START,2,XAUUSD,123456,1500015,987654321\n"
+        "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+        "TICK,2,1,EURUSD,1100,1100000,1.10,1.11,1.105,2,2.0,6,0.0001,4\n"
+        "SUMMARY,2,XAUUSD,2,0,0,1,\n",
         encoding="utf-8",
     )
     try:
@@ -146,7 +149,8 @@ def test_failed_capture_replay_preserves_existing_output_and_removes_partial_fil
     destination = tmp_path / "replay.csv"
     source.write_text(
         "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
-        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n",
+        "START,2,XAUUSD,123456,1500015,987654321\n"
+        "TICK,2,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n",
         encoding="utf-8",
     )
     destination.write_text("previous-valid-result\n", encoding="utf-8")
