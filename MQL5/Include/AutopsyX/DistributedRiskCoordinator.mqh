@@ -64,14 +64,21 @@ private:
       int first=StringFind(line,"|");
       int second=(first>=0)?StringFind(line,"|",first+1):-1;
       int third=(second>=0)?StringFind(line,"|",second+1):-1;
-      if(first!=5 || second<0 || third<0 || StringSubstr(line,0,first)!="AXRJ2")
+      string format=StringSubstr(line,0,first);
+      if(first!=5 || second<0 || third<0 ||
+         (format!="AXRJ2" && format!="AXRJ3"))
          return(false);
-      long parsedGeneration=StringToInteger(StringSubstr(line,first+1,second-first-1));
+      string generationText=StringSubstr(line,first+1,second-first-1);
+      long parsedGeneration=StringToInteger(generationText);
       string checksumText=StringSubstr(line,second+1,third-second-1);
       payload=StringSubstr(line,third+1);
       if(parsedGeneration<=0 || StringLen(checksumText)!=8 || StringLen(payload)==0)
          return(false);
-      if(checksumText!=StringFormat("%08X",JournalChecksum(payload)))
+      // AXRJ2 remains readable for existing terminals. AXRJ3 binds the
+      // generation and payload together so slot-generation corruption cannot
+      // promote an older record or hide the newest committed state.
+      string checksumInput=(format=="AXRJ3")?(generationText+"|"+payload):payload;
+      if(checksumText!=StringFormat("%08X",JournalChecksum(checksumInput)))
          return(false);
       generation=parsedGeneration;
       return(true);
@@ -85,8 +92,10 @@ private:
       if(nextGeneration<=0) return(false);
       string targetName=m_journalFile+StringFormat(".slot%d",targetSlot);
       string tempName=targetName+".tmp";
-      string line="AXRJ2|"+(string)nextGeneration+"|"+
-                  StringFormat("%08X",JournalChecksum(payload))+"|"+payload+"\r\n";
+      string generationText=(string)nextGeneration;
+      string checksumInput=generationText+"|"+payload;
+      string line="AXRJ3|"+generationText+"|"+
+                  StringFormat("%08X",JournalChecksum(checksumInput))+"|"+payload+"\r\n";
 
       ResetLastError();
       int handle=FileOpen(tempName,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ);
