@@ -93,6 +93,7 @@ test('durable advisory journal restores completed results and fails interrupted 
   };
   const completedId = 'restored-completed-request-1234';
   const interruptedId = 'restored-processing-request-1234';
+  const expiredId = 'restored-expired-request-12345';
   const common = {
     snapshot, publishedAtMs, createdAtMs: now - 900,
     updatedAtMs: now - 800, completedAtMs: now - 700,
@@ -114,6 +115,17 @@ test('durable advisory journal restores completed results and fails interrupted 
       ...common, requestId: interruptedId, status: 'processing',
       assessment: null, completedAtMs: null,
     },
+    {
+      ...common, requestId: expiredId, status: 'completed',
+      assessment: {
+        schemaVersion: 1, requestId: expiredId, symbol: snapshot.symbol,
+        timeframe: snapshot.timeframe, barTimeMs: snapshot.barTimeMs,
+        direction: 'BUY', regime: 'TRENDING', confidence: 60,
+        recommendation: 'SUPPORT_SIGNAL', evidenceSummary: 'Expired fixture.',
+        contradictions: [], riskFlags: [], analysisAtMs: now - 120000,
+        expiryAtMs: now - 1, authority: 'ADVISORY_ONLY',
+      },
+    },
   ];
   const bridge = await startBridge({
     bridgeKey: KEY, openAiKey: 'test-only-key', openAiModel: 'test-model', journalJobs,
@@ -127,6 +139,10 @@ test('durable advisory journal restores completed results and fails interrupted 
     const completedBody = await completed.json();
     assert.equal(completedBody.status, 'completed');
     assert.equal(completedBody.assessment.authority, 'ADVISORY_ONLY');
+    const expired = await fetch(`${bridge.baseUrl}/ai/result/${expiredId}`, {
+      headers: { 'x-bridge-key': KEY },
+    });
+    assert.equal(expired.status, 404);
 
     const interrupted = await fetch(`${bridge.baseUrl}/ai/result/${interruptedId}`, {
       headers: { 'x-bridge-key': KEY },
