@@ -47,3 +47,25 @@ def test_ultrafast_engine_has_no_execution_authority():
     assert "AX_FAST_EVENT_PRICE_ACCELERATION" in ENGINE
     assert "AX_FAST_EVENT_TICK_BURST" in ENGINE
     assert "AX_FAST_EVENT_DIRECTION_REVERSAL" in ENGINE
+
+
+def test_every_portfolio_symbol_owns_an_independent_fast_cognition_engine():
+    context = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
+    portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+    assert '#include "UltraFastCognitiveEngine.mqh"' in context
+    assert "CUltraFastCognitiveEngine     m_fastCognition;" in context
+    assert "ulong                         m_lastFastPollTimeMsc;" in context
+    assert "SymbolInfoTick(m_symbol,symbolTick)" in context
+    assert "symbolTick.time_msc>m_lastFastPollTimeMsc" in context
+    assert "m_fastCognition.Observe(symbolTick,symbolPoint)" in context
+    assert "m_fastCognition.Reset();" in context
+    assert "GetFastCognitiveState" in context
+    assert "GetFastCognitiveState" in portfolio
+
+
+def test_off_chart_cognition_uses_symbol_owned_quotes_not_chart_quote():
+    context = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh").read_text(encoding="utf-8")
+    update_body = context.split("bool Update(const bool force=false)", 1)[1].split("\n   ", 1)[0]
+    assert "SymbolInfoTick(m_symbol,symbolTick)" in context
+    assert "SymbolInfoDouble(m_symbol,SYMBOL_POINT)" in context
+    assert "_Symbol" not in update_body
