@@ -192,6 +192,7 @@ public:
          if(result==0 || writeError!=0)
            {
             m_integrity=false;
+            m_enabled=false;
             m_lastError=StringFormat("ROW_WRITE_FAILED_%d",writeError);
             break;
            }
