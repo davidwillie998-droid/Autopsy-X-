@@ -1907,6 +1907,16 @@ function showMT5Error(msg){
   box.classList.add('active');
 }
 
+function withMT5Timeout(promise,timeoutMs,label){
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error(label+' timed out after '+Math.round(timeoutMs/1000)+' seconds.')),timeoutMs);
+    })
+  ]).finally(()=>clearTimeout(timer));
+}
+
 async function connectMT5(){
   const token=document.getElementById('mt5Token').value.trim();
   const accountId=document.getElementById('mt5AccountId').value.trim();
@@ -1928,20 +1938,21 @@ async function connectMT5(){
 
   try{
     mt5.api=new MetaApi.default(token);
-    mt5.account=await mt5.api.metatraderAccountApi.getAccount(accountId);
+    mt5.account=await withMT5Timeout(mt5.api.metatraderAccountApi.getAccount(accountId),20000,'MetaApi account lookup');
 
     // waitConnected is the authoritative broker-connectivity gate. Account
     // provisioning can report transitional states while deployment completes.
     setMT5Status('connecting','WAITING FOR BROKER');
-    await mt5.account.waitConnected();
+    await withMT5Timeout(mt5.account.waitConnected(),90000,'MetaApi broker connection');
 
     mt5.connection=mt5.account.getRPCConnection();
-    await mt5.connection.connect();
+    await withMT5Timeout(mt5.connection.connect(),30000,'MetaApi RPC connection');
     setMT5Status('connecting','SYNCHRONIZING TERMINAL');
-    await mt5.connection.waitSynchronized();
+    await withMT5Timeout(mt5.connection.waitSynchronized(),90000,'MetaApi terminal synchronization');
 
-    const accountInfo=await mt5.connection.getAccountInformation();
-    const positions=await mt5.connection.getPositions();
+    const [accountInfo,positions]=await withMT5Timeout(Promise.all([
+      mt5.connection.getAccountInformation(),mt5.connection.getPositions()
+    ]),20000,'MetaApi initial account snapshot');
 
     mt5.connected=true;
     setMT5Status('connected','CONNECTED — '+(accountInfo.login||accountId));
