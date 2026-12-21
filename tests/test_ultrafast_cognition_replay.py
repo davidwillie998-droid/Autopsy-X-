@@ -98,3 +98,42 @@ def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
         replay_rows = list(csv.DictReader(handle))
     assert replay_rows[-1]["time_msc"] == "1100"
     assert replay_rows[-1]["accepted_ticks"] == "2"
+
+
+def test_capture_replay_rejects_sequence_gaps_and_unverified_footer(tmp_path):
+    header = "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\\n"
+    first = "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\\n"
+    valid_footer = "SUMMARY,1,XAUUSD,1,0,0,1,\\n"
+    cases = (
+        (first.replace("TICK,1,0,", "TICK,1,1,") + valid_footer, "sequence gap"),
+        (first, "SUMMARY footer missing"),
+        (first + "SUMMARY,1,XAUUSD,1,1,0,0,RING_BUFFER_OVERFLOW\\n", "capture integrity failed"),
+    )
+    for index, (records, expected) in enumerate(cases):
+        source = tmp_path / f"bad-{index}.csv"
+        destination = tmp_path / f"bad-{index}-replay.csv"
+        source.write_text(header + records, encoding="utf-8")
+        try:
+            REPLAY.replay_file(source, destination)
+        except ValueError as exc:
+            assert expected in str(exc)
+        else:
+            raise AssertionError("invalid capture integrity was accepted")
+
+
+def test_capture_replay_rejects_mixed_symbol_stream(tmp_path):
+    source = tmp_path / "mixed.csv"
+    destination = tmp_path / "mixed-replay.csv"
+    source.write_text(
+        "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\\n"
+        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\\n"
+        "TICK,1,1,EURUSD,1100,1100000,1.10,1.11,1.105,2,2.0,6,0.0001,4\\n"
+        "SUMMARY,1,XAUUSD,2,0,0,1,\\n",
+        encoding="utf-8",
+    )
+    try:
+        REPLAY.replay_file(source, destination)
+    except ValueError as exc:
+        assert "mixes multiple symbols" in str(exc)
+    else:
+        raise AssertionError("mixed-symbol capture was accepted")
