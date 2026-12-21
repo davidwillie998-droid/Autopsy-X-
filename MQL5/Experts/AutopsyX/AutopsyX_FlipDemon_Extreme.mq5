@@ -524,6 +524,7 @@ input double          InpOpenCloseCrossScoreWeight = 4.0;
 // GLOBAL ENGINE OBJECTS
 //====================================================================
 CMultiSymbolPortfolioContext g_multiSymbolPortfolio;
+ulong g_lastPortfolioSlowTimerUs=0;
 CMultiSymbolExecutionRouter g_multiSymbolExecutionRouter;
 CMultiSymbolPaperExecution g_multiSymbolPaperExecution;
 datetime g_multiSymbolLastScanReport=0;
@@ -12387,6 +12388,18 @@ void AxProcessOpenAIAdvisory(void)
 
 void OnTimer(void)
   {
+   // Fast lane: poll each off-chart symbol's latest quote without running indicators.
+   g_multiSymbolPortfolio.PollFastCognitionAll();
+
+   // Keep the existing portfolio/account maintenance cadence at one second.
+   // The 100 ms timer exists only to improve off-chart quote sampling.
+   ulong timerNowUs=GetMicrosecondCount();
+   if(g_lastPortfolioSlowTimerUs>0 &&
+      timerNowUs>=g_lastPortfolioSlowTimerUs &&
+      timerNowUs-g_lastPortfolioSlowTimerUs<1000000)
+      return;
+   g_lastPortfolioSlowTimerUs=timerNowUs;
+
    g_multiSymbolPortfolio.UpdateAll(false);
    AxObservePortfolioSpreadCosts();
 
