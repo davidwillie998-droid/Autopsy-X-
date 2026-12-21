@@ -184,7 +184,7 @@ private:
          !ExtractScalar(json,"evidenceSummary",summary) ||
          !ExtractScalar(json,"authority",authority))
         {
-         m_lastReason="OPENAI_ASSESSMENT_SCHEMA_INCOMPLETE";
+         ClearPending("OPENAI_ASSESSMENT_SCHEMA_INCOMPLETE");
          return(false);
         }
       if(requestId!=m_pendingRequestId || symbol!=m_pendingSymbol ||
@@ -201,7 +201,7 @@ private:
           recommendation!="NO_OPINION") ||
          authority!="ADVISORY_ONLY")
         {
-         m_lastReason="OPENAI_ASSESSMENT_IDENTITY_OR_FRESHNESS_INVALID";
+         ClearPending("OPENAI_ASSESSMENT_IDENTITY_OR_FRESHNESS_INVALID");
          return(false);
         }
       parsed.available=true;
@@ -278,11 +278,11 @@ public:
       int signalDirection=signalReady?(allowsBuy?1:(allowsSell?-1:0)):0;
       int trendDirection=trendReady?(trendAllowsBuy?1:(trendAllowsSell?-1:0)):0;
       string timeframeName=EnumToString(timeframe);
-      long publishedAtMs=(long)TimeCurrent()*1000;
+      long publishedAtMs=(long)TimeGMT()*1000;
       long barTimeMs=(long)closedBarTime*1000;
-      string requestId=StringFormat("%s-%d-%I64d-%I64u",
-                                    symbol,(int)timeframe,barTimeMs,
-                                    (ulong)GetTickCount64());
+      string requestId=StringFormat("AX-%I64d-%I64u-%I64d",
+                                    (long)TimeGMT(),(ulong)GetTickCount64(),
+                                    (long)ChartID());
       string payload=StringFormat(
          "{\"schemaVersion\":1,\"requestId\":\"%s\",\"publishedAtMs\":%I64d,"
          "\"snapshot\":{\"symbol\":\"%s\",\"timeframe\":\"%s\","
@@ -350,9 +350,9 @@ public:
       ResetLastError();
       int status=WebRequest("GET",url,headers,m_timeoutMs,
                             requestData,responseData,responseHeaders);
-      if(status==404)
+      if(status==400 || status==401 || status==403 || status==404 || status==410)
         {
-         ClearPending("OPENAI_REQUEST_UNKNOWN_OR_EXPIRED");
+         ClearPending(StringFormat("OPENAI_POLL_TERMINAL_HTTP_%d",status));
          return(false);
         }
       if(status!=200)
