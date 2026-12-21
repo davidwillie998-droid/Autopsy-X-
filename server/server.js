@@ -77,18 +77,21 @@ function validateStoredOpenAiJobs(stored, now = Date.now()) {
   for (const job of stored.jobs) {
     if (!job || typeof job !== 'object' || typeof job.requestId !== 'string' ||
         !/^[A-Za-z0-9._:-]{16,128}$/.test(job.requestId) || seen.has(job.requestId) ||
+        !Number.isSafeInteger(job.publishedAtMs) || job.publishedAtMs <= 0 ||
         !Number.isSafeInteger(job.createdAtMs) || job.createdAtMs <= 0 ||
         job.createdAtMs > now + 60000 || now - job.createdAtMs > OPENAI_JOB_TTL_MS ||
         !['queued', 'processing', 'completed', 'failed'].includes(job.status) ||
         validateOpenAiSnapshot({ schemaVersion: 1, requestId: job.requestId,
-          publishedAtMs: job.snapshot?.publishedAtMs, snapshot: job.snapshot }, now)) {
+          publishedAtMs: job.publishedAtMs, snapshot: job.snapshot }, now)) {
       throw new Error('Stored OpenAI advisory journal contains an invalid or expired job.');
     }
     if (job.status === 'completed' && (!job.assessment ||
         job.assessment.requestId !== job.requestId ||
         job.assessment.authority !== 'ADVISORY_ONLY' ||
         !Number.isSafeInteger(job.assessment.expiryAtMs) ||
-        job.assessment.expiryAtMs <= now)) {
+        job.assessment.symbol !== job.snapshot.symbol ||
+        job.assessment.timeframe !== job.snapshot.timeframe ||
+        job.assessment.barTimeMs !== job.snapshot.barTimeMs)) {
       throw new Error('Stored OpenAI advisory journal contains an invalid or expired assessment.');
     }
     seen.add(job.requestId);
@@ -915,6 +918,7 @@ app.post('/ai/submit', requireBridgeKey, analysisRateLimit, async (req, res) => 
   const job = {
     requestId,
     snapshot,
+    publishedAtMs: req.body.publishedAtMs,
     status: 'queued',
     createdAtMs: Date.now(),
     updatedAtMs: Date.now(),
