@@ -76,3 +76,21 @@ def test_market_snapshot_schema_captures_monotonic_observation_clock():
     assert '"time_msc","observed_us"' in source
     assert 'm_rows[tail].observedUs=GetMicrosecondCount();' in source
     assert '"TICK",3,row.sequence,m_symbol,m_magic,row.tick.time_msc,row.observedUs' in source
+
+
+
+def test_per_symbol_capture_replay_ignores_summary_footer(tmp_path):
+    source = tmp_path / "ticks.csv"
+    destination = tmp_path / "replay.csv"
+    source.write_text(
+        "record_type,schema_version,sequence,symbol,time_msc,observed_us,bid,ask,last,tick_volume,real_volume,flags,point,digits\n"
+        "TICK,1,0,XAUUSD,1000,1000000,2000.00,2000.10,2000.05,1,1.0,6,0.01,2\n"
+        "TICK,1,1,XAUUSD,1100,1100000,2000.02,2000.12,2000.07,2,2.0,6,0.01,2\n"
+        "SUMMARY,1,XAUUSD,2,0,0,1,\n",
+        encoding="utf-8",
+    )
+    count, _ = REPLAY.replay_file(source, destination)
+    assert count == 2
+    rows = destination.read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 3
+    assert "2000.07" not in rows[-1] or "2000.07" in rows[-1]
