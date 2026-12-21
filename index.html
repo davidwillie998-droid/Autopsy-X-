@@ -4,9 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AUTOPSY X — Institutional Trade Intelligence</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/metaapi.cloud-sdk"></script>
 <style>
   :root{
     /* core palette — same hues throughout; --grey and --oxblood-bright below are
@@ -1644,6 +1641,25 @@ async function runMode(){
 }
 
 let localOnlyMode=false;
+function applyLocalOnlyUi(enabled){
+  const panel=document.getElementById('mt5ConnectForm');
+  const mt5Panel=panel ? panel.closest('.mt5-panel') : null;
+  if(mt5Panel) mt5Panel.style.display=enabled?'none':'';
+  const toggle=document.getElementById('bridgeRouteAnalysis');
+  const label=document.querySelector('label[for="bridgeRouteAnalysis"]');
+  if(toggle && enabled){ toggle.checked=true; toggle.disabled=true; }
+  if(label && enabled) label.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
+}
+function loadMetaApiSdk(){
+  if(typeof MetaApi!=='undefined') return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://unpkg.com/metaapi.cloud-sdk';
+    script.onload=()=>typeof MetaApi!=='undefined'?resolve():reject(new Error('MetaApi SDK did not initialize.'));
+    script.onerror=()=>reject(new Error('MetaApi SDK could not be loaded.'));
+    document.head.appendChild(script);
+  });
+}
 let bridge={url:'', key:'', connected:false, pollHandle:null, pollInFlight:false, lastState:null, eventOffset:0, events:[]};
 
 function setBridgeStatus(state,text){
@@ -1691,10 +1707,7 @@ async function connectBridge(){
         if(health.ok!==true) throw new Error('Bridge health response is invalid.');
         if(health.bridgeAuthReady!==true) throw new Error('BRIDGE_KEY is missing on the bridge service. Configure it in the hosting environment.');
         localOnlyMode=health.localOnlyMode===true;
-        const analysisToggle=document.getElementById('bridgeRouteAnalysis');
-        const analysisLabel=document.querySelector('label[for="bridgeRouteAnalysis"]');
-        if(analysisToggle){ analysisToggle.checked=localOnlyMode || analysisToggle.checked; analysisToggle.disabled=localOnlyMode; }
-        if(analysisLabel && localOnlyMode) analysisLabel.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
+        applyLocalOnlyUi(localOnlyMode);
         break;
       }catch(err){
         lastError=err;
@@ -1924,6 +1937,7 @@ function withMT5Timeout(promise,timeoutMs,label){
 }
 
 async function connectMT5(){
+  if(localOnlyMode){ showMT5Error('MetaAPI is disabled in local-only mode. The native MT5 bridge is the only account-data connection.'); return; }
   const token=document.getElementById('mt5Token').value.trim();
   const accountId=document.getElementById('mt5AccountId').value.trim();
   const btn=document.getElementById('mt5ConnectBtn');
@@ -1934,15 +1948,11 @@ async function connectMT5(){
     showMT5Error('Both a MetaApi token and account id are required.');
     return;
   }
-  if(typeof MetaApi==='undefined'){
-    showMT5Error('MetaApi SDK did not load. Check your internet connection and reload this file.');
-    return;
-  }
-
   btn.disabled=true;
   setMT5Status('connecting','CONNECTING');
 
   try{
+    await loadMetaApiSdk();
     mt5.api=new MetaApi.default(token);
     mt5.account=await withMT5Timeout(mt5.api.metatraderAccountApi.getAccount(accountId),20000,'MetaApi account lookup');
 
@@ -2095,9 +2105,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     localOnlyMode=true;
     if(bridgeUrl) bridgeUrl.value=location.origin;
     const toggle=document.getElementById('bridgeRouteAnalysis');
-    const label=document.querySelector('label[for="bridgeRouteAnalysis"]');
-    if(toggle){ toggle.checked=true; toggle.disabled=true; }
-    if(label) label.textContent='LOCAL-ONLY: external AI analysis is disabled. Local cognition must be installed separately.';
+    applyLocalOnlyUi(true);
   }
   setTimeout(()=>{ if(!bridge.connected) connectBridge().catch(()=>{}); },250);
 });
