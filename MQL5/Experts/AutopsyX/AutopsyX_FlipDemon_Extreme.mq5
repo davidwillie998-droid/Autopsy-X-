@@ -387,7 +387,7 @@ input group "=== EXECUTION MODE & EMERGENCY CONTROLS ===";
 input ENUM_AX_EXECUTION_MODE InpExecutionMode = AX_EXEC_ANALYSIS_ONLY; // ANALYSIS_ONLY sends no orders at all - see EmergencyControls.mqh
 input bool InpEnableAsyncPortfolioSubmission = false; // Diagnostic override for non-live execution only. LIVE always uses asynchronous submission.
 input group "=== MACRO SWING HOLDING (ADVISORY ONLY) ===";
-input string InpMacroBridgeUrl = ""; // HTTPS bridge base URL; add exact host to MT5 WebRequest allowlist
+input string InpMacroBridgeUrl = ""; // HTTPS remote bridge or http://127.0.0.1 loopback bridge; allowlist exact URL
 input string InpMacroBridgeKey = ""; // Dedicated x-bridge-key, never reuse the risk-coordinator key
 input int InpMacroRefreshSeconds = 300; // Poll outside the tick path
 input int InpMacroRequestTimeoutMs = 5000;
