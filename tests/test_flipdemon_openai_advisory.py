@@ -7,6 +7,7 @@ EA = (ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(e
 ADAPTER = (ROOT / "MQL5/Include/AutopsyX/OpenAIIntelligenceBridge.mqh").read_text(encoding="utf-8")
 SERVER = (ROOT / "server/server.js").read_text(encoding="utf-8")
 ENV = (ROOT / "server/.env.example").read_text(encoding="utf-8")
+SERVER_TEST = (ROOT / "server/test/openai-advisory.test.js").read_text(encoding="utf-8")
 
 
 def extract_function_body(source: str, signature: str) -> str:
