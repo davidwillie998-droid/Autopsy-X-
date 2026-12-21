@@ -23,6 +23,7 @@
 #include "AdvancedTrendSuite.mqh"
 #include "MacroSwingHoldingIntelligence.mqh"
 #include "UltraFastCognitiveEngine.mqh"
+#include "FastTickCapture.mqh"
 
 class CMultiSymbolTrendContext
   {
@@ -36,6 +37,7 @@ private:
    CMomentumEngine              m_momentum;
    CMicrostructureEngine         m_microstructure;
    CUltraFastCognitiveEngine     m_fastCognition;
+   CFastTickCapture              m_fastTickCapture;
    long                          m_lastFastPollTimeMsc;
    double                        m_lastFastBid;
    double                        m_lastFastAsk;
@@ -98,7 +100,8 @@ public:
              const double minConfidenceToEnter,
              const double precisionMinBodyRatio,
              const double precisionMinRangeAtr,
-             const double precisionCloseLocation)
+             const double precisionCloseLocation,
+             const bool captureFastTicks=false)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -107,6 +110,8 @@ public:
          return(false);
         }
       m_symbol=symbol;
+      if(captureFastTicks && !m_fastTickCapture.Init(m_symbol,0,true))
+         PrintFormat("AUTOPSY X FAST TICK CAPTURE: unavailable for %s (%s); cognition remains active.",m_symbol,m_fastTickCapture.LastError());
       if(!m_market.Init(m_symbol))
         {
          m_failureReason="MARKET_DATA_INIT_FAILED";
@@ -172,6 +177,7 @@ public:
       m_momentum.Clear();
       m_microstructure.Clear();
       m_fastCognition.Reset();
+      m_fastTickCapture.Deinit();
       m_lastFastPollTimeMsc=0;
       m_lastFastBid=0.0;
       m_lastFastAsk=0.0;
@@ -414,8 +420,10 @@ public:
          tick.last==m_lastFastLast && tick.volume==m_lastFastVolume &&
          tick.flags==m_lastFastFlags)
          return(false);
-      if(!m_fastCognition.Observe(tick,point))
+      ulong observedUs=GetMicrosecondCount();
+      if(!m_fastCognition.Observe(tick,point,observedUs))
          return(false);
+      m_fastTickCapture.Enqueue(tick,point,observedUs);
       m_lastFastPollTimeMsc=tick.time_msc;
       m_lastFastBid=tick.bid;
       m_lastFastAsk=tick.ask;
@@ -425,6 +433,10 @@ public:
       return(true);
      }
 
+   int FlushFastTickCapture(const int maxRows=128)
+     {
+      return(m_fastTickCapture.Flush(maxRows));
+     }
    string Symbol(void) const { return(m_symbol); }
    bool IsInitialized(void) const { return(m_initialized); }
    bool IsDirectionReady(void) const
