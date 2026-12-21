@@ -127,10 +127,13 @@ def test_mql_source_keeps_readback_and_peer_slot_recovery_guards():
     loader = source[source.index("bool LoadPendingJournal"):
                     source.index("bool ClearPendingJournal")]
     assert "FileFlush(handle);" in commit
+    assert '"AXRJ3|"' in commit
+    assert 'generationText+"|"+payload' in commit
     assert "FileClose(handle);" in commit
     assert "ReadJournalSlot(tempName" in commit
     assert "verifiedGeneration!=nextGeneration" in commit
     assert "verifiedPayload!=payload" in commit
+    assert 'format!="AXRJ2" && format!="AXRJ3"' in commit or 'format!="AXRJ2" && format!="AXRJ3"' in source
     assert "FileMove(tempName,0,targetName,FILE_REWRITE)" in commit
     assert "m_journalSlot=targetSlot;" in commit
     assert "DISTRIBUTED_RISK_JOURNAL_NO_VALID_COMMITTED_SLOT" in loader
