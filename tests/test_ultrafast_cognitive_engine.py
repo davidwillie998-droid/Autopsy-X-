@@ -131,4 +131,4 @@ def test_engine_and_capture_share_one_observation_timestamp():
     assert "m_fastCognition.Observe(tick,point,observedUs)" in CONTEXT
     assert "m_fastTickCapture.Enqueue(tick,point,observedUs);" in CONTEXT
     assert "const bool captureFastTicks=false" in CONTEXT
-    assert "InpEnableMarketSnapshots))" in EA
+    assert "InpEnableMarketSnapshots,InpMagicNumber))" in EA
