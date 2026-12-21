@@ -85,3 +85,19 @@ def test_portfolio_scan_reports_fast_cognition_as_observation_only():
     assert "symbolSnapshot.fastCognition.accelerationPointsPerSecond2" in EA_SOURCE
     assert "symbolSnapshot.fastCognition.eventFlags" in EA_SOURCE
     assert "execution=OBSERVATION_ONLY" in EA_SOURCE
+
+
+def test_off_chart_fast_polling_is_separated_from_slow_portfolio_maintenance():
+    assert "int PollFastCognitionAll(void)" in PORTFOLIO
+    assert "m_contexts[i].PollFastCognition()" in PORTFOLIO
+    assert "bool PollFastCognition(void)" in CONTEXT
+    poll_body = CONTEXT.split("bool PollFastCognition(void)", 1)[1].split("bool ObserveFastTick(", 1)[0]
+    assert "SymbolInfoTick(m_symbol,symbolTick)" in poll_body
+    assert "ObserveFastTick(symbolTick,symbolPoint)" in poll_body
+    assert "CopyBuffer" not in poll_body
+    assert "CopyRates" not in poll_body
+    assert "EventSetMillisecondTimer(100)" in EA
+    assert "EventSetTimer(1)" not in EA
+    timer_body = EA.split("void OnTimer(void)", 1)[1]
+    assert timer_body.index("g_multiSymbolPortfolio.PollFastCognitionAll();") < timer_body.index("g_multiSymbolPortfolio.UpdateAll(false);")
+    assert "timerNowUs-g_lastPortfolioSlowTimerUs<1000000" in timer_body
