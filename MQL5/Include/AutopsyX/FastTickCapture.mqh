@@ -171,10 +171,12 @@ public:
    int Flush(const int maxRows=128)
      {
       if(!m_enabled || m_file==INVALID_HANDLE || maxRows<=0) return(0);
-      int written=0;
-      while(written<maxRows && m_count>0)
+      int queuedWritten=0;
+      int limit=MathMin(maxRows,m_count);
+      while(queuedWritten<limit)
         {
-         SAxFastTickCaptureRow row=m_rows[m_head];
+         int rowIndex=(m_head+queuedWritten)%AX_FAST_TICK_CAPTURE_CAPACITY;
+         SAxFastTickCaptureRow row=m_rows[rowIndex];
          ResetLastError();
          uint result=FileWrite(m_file,"TICK",1,row.sequence,m_symbol,
                                row.tick.time_msc,row.observedUs,
@@ -188,23 +190,27 @@ public:
             m_lastError=StringFormat("ROW_WRITE_FAILED_%d",writeError);
             break;
            }
-         m_head=(m_head+1)%AX_FAST_TICK_CAPTURE_CAPACITY;
-         m_count--;
-         m_written++;
-         written++;
+         queuedWritten++;
         }
-      if(written>0)
+      if(queuedWritten>0)
         {
          ResetLastError();
          FileFlush(m_file);
          int flushError=GetLastError();
          if(flushError!=0)
            {
+            // Keep every uncertain row in the ring and stop capture. The footer
+            // records the pending count; no automatic retry can duplicate rows.
             m_integrity=false;
+            m_enabled=false;
             m_lastError=StringFormat("FILE_FLUSH_FAILED_%d",flushError);
+            return(0);
            }
+         m_head=(m_head+queuedWritten)%AX_FAST_TICK_CAPTURE_CAPACITY;
+         m_count-=queuedWritten;
+         m_written+=(ulong)queuedWritten;
         }
-      return(written);
+      return(queuedWritten);
      }
 
    void Deinit(void)
