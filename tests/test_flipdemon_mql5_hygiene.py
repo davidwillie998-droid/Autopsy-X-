@@ -698,7 +698,8 @@ class AdaptiveVolatilityClusterHygieneTests(unittest.TestCase):
             "supertrend_value",
             "supertrend_multiplier",
             "supertrend_bar_time",
-            '"TICK",2,row.sequence',
+            '"TICK",3,row.sequence',
+            '"time_msc","observed_us"',
         ):
             self.assertIn(token, recorder)
         ea = (MQL_ROOT / "Experts" / "AutopsyX" / "AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8-sig")
