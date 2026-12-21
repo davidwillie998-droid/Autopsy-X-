@@ -605,7 +605,12 @@ test('local-only mode serves the dashboard, reports its mode, and blocks cloud a
     const dashboardResponse = await fetch(bridge.baseUrl + '/');
     assert.equal(dashboardResponse.status, 200);
     assert.match(dashboardResponse.headers.get('content-type') || '', /text\/html/i);
-    assert.match(await dashboardResponse.text(), /AUTOPSY X/i);
+    const dashboardHtml = await dashboardResponse.text();
+    assert.match(dashboardHtml, /AUTOPSY X/i);
+    assert.equal(dashboardHtml.includes('<script src="https://unpkg.com/metaapi.cloud-sdk"></script>'), false);
+    assert.equal(dashboardHtml.includes('fonts.googleapis.com'), false);
+    assert.match(dashboardHtml, /Local-only mode blocks cloud research calls/i);
+    assert.match(dashboardHtml, /No cloud fallback is permitted/i);
 
     const analysisResponse = await fetch(bridge.baseUrl + '/analyze', {
       method: 'POST',
