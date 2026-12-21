@@ -159,6 +159,13 @@ class OpenAIAdvisoryContractTests(unittest.TestCase):
         self.assertIn("OpenAI advisory queue is full", SERVER)
         self.assertIn("job.status === 'completed' || job.status === 'failed'", SERVER)
         self.assertIn("job.status === 'queued'", SERVER)
+        self.assertIn("initializeOpenAiJobJournal", SERVER)
+        self.assertIn("validateStoredOpenAiJobs", SERVER)
+        self.assertIn("OPENAI_JOB_JOURNAL_PERSISTENCE_ACK", SERVER)
+        self.assertIn("OpenAI advisory persistence is unavailable", SERVER)
+        self.assertIn("Bridge restarted while this request was processing", SERVER)
+        self.assertIn("await persistOpenAiJobJournal()", SERVER)
+        self.assertIn("if (openAiJobJournalReady) dispatchOpenAiJobs()", SERVER)
 
     def test_gpt_output_never_enters_execution_authorization(self):
         entry = extract_function_body(EA, "bool AxAttemptEntry(")
