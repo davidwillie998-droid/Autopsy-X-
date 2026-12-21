@@ -132,6 +132,33 @@ public:
             return(false);
            }
         }
+      // A flushed START record distinguishes a terminal-crash session
+      // from a cleanly closed stream. Only SUMMARY can mark it complete.
+      ResetLastError();
+      uint startRecord=FileWrite(m_file,"START",2,m_symbol,
+                                 sessionNonce,magic,chartId);
+      int startError=GetLastError();
+      if(startRecord==0 || startError!=0)
+        {
+         m_integrity=false;
+         m_enabled=false;
+         m_lastError=StringFormat("SESSION_START_WRITE_FAILED_%d",startError);
+         FileClose(m_file);
+         m_file=INVALID_HANDLE;
+         return(false);
+        }
+      ResetLastError();
+      FileFlush(m_file);
+      int startFlushError=GetLastError();
+      if(startFlushError!=0)
+        {
+         m_integrity=false;
+         m_enabled=false;
+         m_lastError=StringFormat("SESSION_START_FLUSH_FAILED_%d",startFlushError);
+         FileClose(m_file);
+         m_file=INVALID_HANDLE;
+         return(false);
+        }
       ResetLastError();
       bool seek=FileSeek(m_file,0,SEEK_END);
       int seekError=GetLastError();
@@ -183,7 +210,7 @@ public:
          int rowIndex=(m_head+queuedWritten)%AX_FAST_TICK_CAPTURE_CAPACITY;
          SAxFastTickCaptureRow row=m_rows[rowIndex];
          ResetLastError();
-         uint result=FileWrite(m_file,"TICK",1,row.sequence,m_symbol,
+         uint result=FileWrite(m_file,"TICK",2,row.sequence,m_symbol,
                                row.tick.time_msc,row.observedUs,
                                row.tick.bid,row.tick.ask,row.tick.last,
                                row.tick.volume,row.tick.volume_real,
@@ -225,7 +252,7 @@ public:
         {
          Flush(AX_FAST_TICK_CAPTURE_CAPACITY);
          ResetLastError();
-         uint footer=FileWrite(m_file,"SUMMARY",1,m_symbol,m_written,
+         uint footer=FileWrite(m_file,"SUMMARY",2,m_symbol,m_written,
                                m_dropped,m_count,(int)m_integrity,m_lastError);
          int footerError=GetLastError();
          if(footer==0 || footerError!=0) m_integrity=false;
