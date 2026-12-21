@@ -26,6 +26,7 @@ struct SAxPortfolioSymbolSnapshot
    double bid;
    double ask;
    double spreadPoints;
+   SAxFastCognitiveState fastCognition;
    string failureReason;
   };
 
@@ -258,6 +259,7 @@ public:
       snapshot.bid=0.0;
       snapshot.ask=0.0;
       snapshot.spreadPoints=0.0;
+      ZeroMemory(snapshot.fastCognition);
       snapshot.failureReason="INVALID_SYMBOL_INDEX";
       if(index<0 || index>=m_count) return(false);
       snapshot.symbol=m_symbols[index];
@@ -271,6 +273,7 @@ public:
       snapshot.bid=m_contexts[index].Bid();
       snapshot.ask=m_contexts[index].Ask();
       snapshot.spreadPoints=m_contexts[index].SpreadPoints();
+      m_contexts[index].GetFastCognitiveState(snapshot.fastCognition);
       snapshot.failureReason=m_contexts[index].FailureReason();
       return(true);
      }
@@ -292,6 +295,7 @@ public:
          snapshot.bid=0.0;
          snapshot.ask=0.0;
          snapshot.spreadPoints=0.0;
+         ZeroMemory(snapshot.fastCognition);
          snapshot.failureReason="SYMBOL_NOT_IN_CONFIGURED_PORTFOLIO";
          return(false);
         }
