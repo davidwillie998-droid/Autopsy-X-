@@ -235,5 +235,63 @@ class AsyncIntentFoundationTests(unittest.TestCase):
 
 
 
+    def test_restart_recovery_can_match_broker_token_without_persisted_request_id(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split(
+            "bool CreateIntent(", 1)[0]
+        self.assertIn("string token=BrokerToken(intent.intentId);", recovery)
+        self.assertIn("CommentContainsToken(brokerComment,token)", recovery)
+        self.assertNotIn("if(intent.requestId==0)", recovery)
+        self.assertIn("if(intent.requestOrderTicket>0 && matchedTicket!=intent.requestOrderTicket)",
+                      recovery)
+
+    def test_recovery_requires_unique_token_owner_and_exact_order_metadata(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split(
+            "bool CreateIntent(", 1)[0]
+        self.assertIn("if(CountTokenOwners(token)!=1)", recovery)
+        for condition in ("magic==(long)m_magic", "symbol==intent.symbol", "sideMatches",
+                          "MathAbs(volume-intent.requestedVolume)<=volumeStep*0.51",
+                          "MathAbs(stop-intent.intendedStop)<=tickSize*0.51",
+                          "setupTime>=intent.createdAt-10",
+                          "setupTime<=intent.createdAt+300"):
+            self.assertIn(condition, recovery)
+        self.assertIn("if(tokenMatches!=1 || matchedTicket==0 || metadataMismatch)", recovery)
+
+    def test_recovery_aggregates_partial_deals_only_for_one_exact_position(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split(
+            "bool CreateIntent(", 1)[0]
+        deal_scan = recovery.split("for(int d=0;d<HistoryDealsTotal();d++)", 1)[1].split(
+            "bool brokerOrderStillActive=", 1)[0]
+        self.assertIn("DEAL_ORDER)!=matchedTicket", deal_scan)
+        self.assertIn("dealEntry!=DEAL_ENTRY_IN", deal_scan)
+        self.assertIn("dealMagic!=(long)m_magic", deal_scan)
+        self.assertIn("dealSymbol!=intent.symbol", deal_scan)
+        self.assertIn("(matchingPositionId>0 && matchingPositionId!=dealPositionId)", deal_scan)
+        self.assertIn("matchingDealVolume+=dealVolume;", deal_scan)
+        self.assertIn("matchingDealVolume<=intent.requestedVolume+dealTolerance", recovery)
+
+    def test_partial_fill_binds_only_after_residual_order_is_terminal(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split(
+            "bool CreateIntent(", 1)[0]
+        gate = recovery.split("bool brokerOrderStillActive=", 1)[1].split(
+            "bool exactOpeningFill=", 1)[0]
+        self.assertIn("OrderSelect(matchedTicket)", gate)
+        self.assertIn("ORDER_STATE_FILLED", gate)
+        self.assertIn("ORDER_STATE_CANCELED", gate)
+        self.assertIn("ORDER_STATE_REJECTED", gate)
+        self.assertIn("ORDER_STATE_EXPIRED", gate)
+        self.assertIn("if(brokerOrderStillActive || !brokerOrderTerminal)", gate)
+
+    def test_no_fill_rejection_requires_terminal_rejected_canceled_or_expired_order(self):
+        recovery = self.journal.split("bool ReconcilePreparedOrders(", 1)[1].split(
+            "bool CreateIntent(", 1)[0]
+        terminal = recovery.split("bool exactOpeningFill=", 1)[1]
+        self.assertIn("if(exactOpeningFill)", terminal)
+        self.assertIn("else if(dealMetadataMismatch ||", terminal)
+        self.assertIn("matchedState==ORDER_STATE_REJECTED", terminal)
+        self.assertIn("matchedState==ORDER_STATE_CANCELED", terminal)
+        self.assertIn("matchedState==ORDER_STATE_EXPIRED", terminal)
+        self.assertIn("if(RejectIntent(intent.intentId))", terminal)
+
+
 if __name__ == "__main__":
     unittest.main()
