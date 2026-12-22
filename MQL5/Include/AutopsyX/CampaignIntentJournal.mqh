@@ -326,7 +326,12 @@ public:
                     item.benchmarkAsk!=old.benchmarkAsk ||
                     item.benchmarkPoint!=old.benchmarkPoint ||
                     item.benchmarkTimeMsc!=old.benchmarkTimeMsc ||
-                    item.benchmarkExecutablePrice!=old.benchmarkExecutablePrice)
+                    item.benchmarkExecutablePrice!=old.benchmarkExecutablePrice ||
+                    (eventType!="REQUEST" && item.requestId!=old.requestId) ||
+                    (eventType!="ACK" &&
+                     (item.requestRetcode!=old.requestRetcode ||
+                      item.requestOrderTicket!=old.requestOrderTicket ||
+                      item.requestResponseRecorded!=old.requestResponseRecorded)))
               { Deinit(); return(false); }
             else if(eventType=="RESERVE")
               {
