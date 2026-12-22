@@ -35,6 +35,7 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("recordSchema==3 && fieldCount!=23", self.journal)
         self.assertIn("recordSchema==4 && fieldCount!=26", self.journal)
         self.assertIn("recordSchema==5 && fieldCount!=31", self.journal)
+        self.assertIn("recordSchema==6 && fieldCount!=32", self.journal)
         self.assertIn("uint     requestId;", self.journal)
         self.assertIn('WriteEvent(item,"REQUEST")', self.journal)
         self.assertIn("FindByRequestId(const uint requestId", self.journal)
