@@ -174,7 +174,7 @@ private:
       item.benchmarkTimeMsc=(recordSchema>=5)?StringToInteger(f[28]):0;
       item.benchmarkExecutablePrice=(recordSchema>=5)?StringToDouble(f[29]):0.0;
        item.requestResponseRecorded=(recordSchema>=6)?(StringToInteger(f[30])!=0):
-                                    (recordSchema>=3 && item.requestRetcode!=0);
+                                    (eventType=="ACK" || (recordSchema>=3 && item.requestRetcode!=0));
       if(sequence<=0 || !Safe(item.intentId) || !Safe(item.campaignId) ||
          !Safe(item.signalKey) || item.symbol!=m_symbol ||
          (item.direction!="BUY" && item.direction!="SELL") ||
@@ -350,9 +350,9 @@ public:
                if(item.status!="PREPARED" || item.orderTicket!=old.orderTicket ||
                   item.reservationId!=old.reservationId || item.requestId==0 ||
                   item.requestId!=old.requestId || !item.requestResponseRecorded ||
-                  old.requestResponseRecorded ||
-                  item.requestRetcode!=old.requestRetcode ||
-                  item.requestOrderTicket!=old.requestOrderTicket)
+                  (old.requestResponseRecorded &&
+                   (item.requestRetcode!=old.requestRetcode ||
+                    item.requestOrderTicket!=old.requestOrderTicket)))
                  { Deinit(); return(false); }
                m_items[index]=item;
               }
