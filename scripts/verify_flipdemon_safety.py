@@ -1122,13 +1122,13 @@ require('metaeditor64.exe' in NATIVE_VALIDATION_SOURCE
         and '0 errors' not in NATIVE_VALIDATION_SOURCE,
         "native validation runner invokes MetaEditor and persists compiler evidence")
 
-# Campaign intent schema v5: execution benchmark is added while fresh entries and pyramid additions have distinct,
+# Campaign intent schema v6: durable request acknowledgement state is added while fresh entries and pyramid additions have distinct,
 # immutable parent identity. Legacy unresolved rows fail closed because v1-v3
 # did not persist enough information to distinguish the two lifecycles.
 INTENT_JOURNAL = MQL5_ROOT / "Include/AutopsyX/CampaignIntentJournal.mqh"
 require(INTENT_JOURNAL.is_file(), "durable campaign intent journal exists")
 INTENT_JOURNAL_SOURCE = INTENT_JOURNAL.read_text(encoding="utf-8")
-require("#define AX_CAMPAIGN_INTENT_SCHEMA 5" in INTENT_JOURNAL_SOURCE
+require("#define AX_CAMPAIGN_INTENT_SCHEMA 6" in INTENT_JOURNAL_SOURCE
         and "parentCampaignId" in INTENT_JOURNAL_SOURCE
         and "parentPositionIdentifier" in INTENT_JOURNAL_SOURCE
         and "intentKind" in INTENT_JOURNAL_SOURCE,
@@ -1136,14 +1136,15 @@ require("#define AX_CAMPAIGN_INTENT_SCHEMA 5" in INTENT_JOURNAL_SOURCE
 require("(recordSchema==3 && fieldCount!=23)" in INTENT_JOURNAL_SOURCE
         and "(recordSchema==4 && fieldCount!=26)" in INTENT_JOURNAL_SOURCE
         and "(recordSchema==5 && fieldCount!=31)" in INTENT_JOURNAL_SOURCE
+        and "(recordSchema==6 && fieldCount!=32)" in INTENT_JOURNAL_SOURCE
         and "fileHeader!=Header(3)" in INTENT_JOURNAL_SOURCE
         and "fileHeader!=Header(4)" in INTENT_JOURNAL_SOURCE,
-        "campaign intent journal accepts legacy schemas and validates schema 5 benchmark row width")
+        "campaign intent journal accepts legacy schemas and validates schema 6 acknowledgement row width")
 require('?f[22]:"LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE
         and 'intent.intentKind=="LEGACY_UNCLASSIFIED"' in INTENT_JOURNAL_SOURCE,
         "ambiguous legacy pending intents remain unresolved instead of being guessed as fresh entries")
 require('item.intentKind!="LEGACY_UNCLASSIFIED") ||' in INTENT_JOURNAL_SOURCE,
-        "schema v5 can append and replay legacy unclassified intent events without reclassifying them")
+        "schema v6 can append and replay legacy unclassified intent events without reclassifying them")
 EXECUTION_ENGINE = MQL5_ROOT / "Include/AutopsyX/ExecutionEngine.mqh"
 EXECUTION_ENGINE_SOURCE = EXECUTION_ENGINE.read_text(encoding="utf-8")
 require(all(field in INTENT_JOURNAL_SOURCE for field in
