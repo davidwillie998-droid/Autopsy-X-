@@ -187,6 +187,115 @@ public:
       out.rejectionReason="";
       return(true);
      }
+
+   // Existing positions have no new entry leg. Estimate only the remaining
+   // adverse liquidation cost, using fresh broker-confirmed exit samples.
+   bool EstimateOpenPositionExit(const string symbol,const ENUM_ORDER_TYPE positionType,
+                                 const double volume,const int minimumSamples,
+                                 const int maximumSampleAgeSeconds,
+                                 const CSpreadCostIntelligence &spreadCost,
+                                 SAxExecutionStressEstimate &out) const
+     {
+      Reject(out,"UNSET");
+      if(symbol=="" ||
+         (positionType!=ORDER_TYPE_BUY && positionType!=ORDER_TYPE_SELL) ||
+         !MathIsValidNumber(volume) || volume<=0.0 ||
+         minimumSamples<1 || maximumSampleAgeSeconds<=0)
+        {
+         out.rejectionReason="INVALID_OPEN_POSITION_OR_EXIT_SAMPLE_POLICY";
+         return(false);
+        }
+      if(spreadCost.BoundSymbol()!=symbol)
+        {
+         out.rejectionReason="EXECUTION_OBSERVATION_SYMBOL_MISMATCH_OR_UNBOUND";
+         return(false);
+        }
+      datetime now=TimeCurrent();
+      datetime exitAt=spreadCost.LastExitSlippageAt();
+      if(now<=0 || exitAt<=0 || exitAt>now)
+        {
+         out.rejectionReason="EXECUTION_EXIT_SLIPPAGE_SAMPLES_STALE_OR_CLOCK_INVALID";
+         return(false);
+        }
+      datetime sampleCutoff=now-maximumSampleAgeSeconds;
+      double exitP95=0.0;
+      int exitCount=0;
+      if(!spreadCost.RecentExitSlippagePercentile(
+            0.95,sampleCutoff,now,exitP95,exitCount) ||
+         exitCount<minimumSamples)
+        {
+         out.rejectionReason="INSUFFICIENT_FRESH_CONFIRMED_EXIT_SLIPPAGE_SAMPLES";
+         return(false);
+        }
+      if(!MathIsValidNumber(exitP95) || exitP95<0.0)
+        {
+         out.rejectionReason="EMPIRICAL_EXIT_SLIPPAGE_PERCENTILE_UNAVAILABLE";
+         return(false);
+        }
+      MqlTick quote;
+      if(!SymbolInfoTick(symbol,quote) || !ValidPrice(quote.bid) ||
+         !ValidPrice(quote.ask) || quote.ask<quote.bid)
+        {
+         out.rejectionReason="CURRENT_BROKER_QUOTE_INVALID";
+         return(false);
+        }
+      double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+      if(!MathIsValidNumber(point) || point<=0.0)
+        {
+         out.rejectionReason="BROKER_POINT_METADATA_INVALID";
+         return(false);
+        }
+      double baseEntry=(positionType==ORDER_TYPE_BUY)?quote.ask:quote.bid;
+      double baseExit=(positionType==ORDER_TYPE_BUY)?quote.bid:quote.ask;
+      double adverseExit=(positionType==ORDER_TYPE_BUY)
+                         ?baseExit-exitP95*point
+                         :baseExit+exitP95*point;
+      if(!ValidPrice(baseEntry) || !ValidPrice(baseExit) ||
+         !ValidPrice(adverseExit))
+        {
+         out.rejectionReason="ADVERSE_EXECUTION_PRICE_INVALID";
+         return(false);
+        }
+      double exitProfit=0.0;
+      ResetLastError();
+      if(!OrderCalcProfit(positionType,symbol,volume,baseEntry,
+                          adverseExit,exitProfit))
+        {
+         out.rejectionReason=StringFormat("EXIT_STRESS_CONVERSION_FAILED_%d",GetLastError());
+         return(false);
+        }
+      if(!MathIsValidNumber(exitProfit))
+        {
+         out.rejectionReason="EXECUTION_STRESS_CONVERSION_NONFINITE";
+         return(false);
+        }
+      double exitCost=MathMax(0.0,-exitProfit);
+      if(!MathIsValidNumber(exitCost))
+        {
+         out.rejectionReason="EXECUTION_STRESS_MONEY_INVALID";
+         return(false);
+        }
+      string accountCurrency=AccountInfoString(ACCOUNT_CURRENCY);
+      if(accountCurrency=="")
+        {
+         out.rejectionReason="ACCOUNT_CURRENCY_UNAVAILABLE";
+         return(false);
+        }
+      out.valid=true;
+      out.accountCurrency=accountCurrency;
+      out.entrySlippageP95Points=0.0;
+      out.exitSlippageP95Points=exitP95;
+      out.entrySamples=0;
+      out.exitSamples=exitCount;
+      out.entrySampleTime=0;
+      out.exitSampleTime=exitAt;
+      out.entryStressMoney=0.0;
+      out.exitStressMoney=exitCost;
+      out.totalStressMoney=exitCost;
+      out.rejectionReason="";
+      return(true);
+     }
+
   };
 
 #endif // AX_EXECUTIONSTRESSESTIMATOR_MQH
