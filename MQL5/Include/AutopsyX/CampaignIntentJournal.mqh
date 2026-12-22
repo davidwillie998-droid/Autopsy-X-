@@ -317,7 +317,7 @@ public:
                   item.reservationId!=old.reservationId || old.benchmarkTimeMsc!=0 ||
                   item.benchmarkTimeMsc<=0 || item.requestId!=old.requestId ||
                   item.requestRetcode!=old.requestRetcode ||
-                  item.requestOrderTicket!=old.requestOrderTicket) ||
+                  item.requestOrderTicket!=old.requestOrderTicket ||
                   item.requestResponseRecorded!=old.requestResponseRecorded)
                  { Deinit(); return(false); }
                m_items[index]=item;
