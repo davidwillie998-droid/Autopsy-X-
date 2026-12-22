@@ -197,5 +197,23 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("item.requestOrderTicket==orderTicket", self.journal)
 
 
+    def test_ack_replay_rejects_conflicting_or_unrecorded_responses(self):
+        replay = self.journal.split('else if(eventType=="ACK")', 1)[1].split('else if(eventType=="BIND")', 1)[0]
+        self.assertIn('!item.requestResponseRecorded', replay)
+        self.assertIn('item.requestId!=old.requestId', replay)
+        self.assertIn('old.requestResponseRecorded', replay)
+        self.assertIn('item.requestRetcode!=old.requestRetcode', replay)
+        self.assertIn('item.requestOrderTicket!=old.requestOrderTicket', replay)
+
+    def test_later_request_and_terminal_events_cannot_rewrite_ack_state(self):
+        request = self.journal.split('else if(eventType=="REQUEST")', 1)[1].split('else if(eventType=="ACK")', 1)[0]
+        bind = self.journal.split('else if(eventType=="BIND")', 1)[1].split('else if(eventType=="REJECT")', 1)[0]
+        reject = self.journal.split('else if(eventType=="REJECT")', 1)[1].split('           }', 1)[0]
+        self.assertIn('item.requestResponseRecorded!=old.requestResponseRecorded', request)
+        self.assertIn('item.requestResponseRecorded!=old.requestResponseRecorded', bind)
+        self.assertIn('item.requestResponseRecorded!=old.requestResponseRecorded', reject)
+
+
+
 if __name__ == "__main__":
     unittest.main()
