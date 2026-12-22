@@ -225,5 +225,15 @@ class AsyncIntentFoundationTests(unittest.TestCase):
 
 
 
+    def test_request_id_cannot_be_owned_by_multiple_campaign_intents(self):
+        attach = self.journal.split("bool AttachRequestId(", 1)[1].split(
+            "bool AttachRequestResponse(", 1)[0]
+        self.assertIn("for(int n=0;n<ArraySize(m_items);n++)", attach)
+        self.assertIn("n!=i && m_items[n].requestId==requestId", attach)
+        self.assertLess(attach.index("m_items[n].requestId==requestId"),
+                        attach.index('item.requestId=requestId;'))
+
+
+
 if __name__ == "__main__":
     unittest.main()
