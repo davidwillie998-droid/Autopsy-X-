@@ -215,5 +215,15 @@ class AsyncIntentFoundationTests(unittest.TestCase):
 
 
 
+    def test_non_ack_replay_events_cannot_mutate_request_response_fields(self):
+        replay = self.journal.split('else if(eventType=="BENCHMARK")', 1)[1].split('else if(eventType=="RESERVE")', 1)[0]
+        self.assertIn('(eventType!="REQUEST" && item.requestId!=old.requestId)', replay)
+        self.assertIn('(eventType!="ACK" &&', replay)
+        self.assertIn('item.requestRetcode!=old.requestRetcode', replay)
+        self.assertIn('item.requestOrderTicket!=old.requestOrderTicket', replay)
+        self.assertIn('item.requestResponseRecorded!=old.requestResponseRecorded', replay)
+
+
+
 if __name__ == "__main__":
     unittest.main()
