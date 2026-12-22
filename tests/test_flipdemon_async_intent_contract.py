@@ -30,7 +30,7 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertLess(create, submit)
 
     def test_request_id_is_durable_and_recoverable(self):
-        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 5", self.journal)
+        self.assertIn("#define AX_CAMPAIGN_INTENT_SCHEMA 6", self.journal)
         self.assertIn("(recordSchema>=2)?(uint)StringToInteger(f[18]):0", self.journal)
         self.assertIn("recordSchema==3 && fieldCount!=23", self.journal)
         self.assertIn("recordSchema==4 && fieldCount!=26", self.journal)
@@ -119,12 +119,13 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn("ASYNC_EXECUTION_BENCHMARK_NOT_DURABLE; ORDER_NOT_SENT", engine)
         self.assertIn("quote.time_msc,request.price))", engine[benchmark:send])
 
-    def test_schema_five_serializer_has_one_format_slot_per_persisted_field(self):
+    def test_schema_six_serializer_has_one_format_slot_per_persisted_field(self):
         match = re.search(r'string payload=StringFormat\("([^"]+)"', self.journal)
         self.assertIsNotNone(match)
         specifiers = re.findall(r'%I64[du]|%[dus]', match.group(1))
-        self.assertEqual(len(specifiers), 29)
+        self.assertEqual(len(specifiers), 30)
         self.assertIn("item.benchmarkTimeMsc", self.journal)
+        self.assertIn("item.requestResponseRecorded", self.journal)
 
     def test_benchmark_is_single_assignment_and_side_correct(self):
         self.assertIn('double expectedExecutable=(item.direction=="BUY")?ask:bid;', self.journal)
@@ -180,6 +181,17 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         self.assertIn('(fill.benchmarkBid-fill.price)/fill.benchmarkPoint', recovery[:record_at])
         self.assertLess(recovery[:record_at].index(
             "fill.benchmarkExecutablePrice=intent.benchmarkExecutablePrice;"), record_at)
+
+    def test_zero_retcode_async_acknowledgement_is_durable_and_idempotent(self):
+        record = self.journal.split("struct SAxCampaignIntent", 1)[1].split("};", 1)[0]
+        self.assertIn("bool     requestResponseRecorded;", record)
+        self.assertIn("item.requestResponseRecorded=(recordSchema>=6)", self.journal)
+        self.assertIn("(recordSchema==6 && fieldCount!=32)", self.journal)
+        self.assertIn("prepared.requestResponseRecorded=false;", self.journal)
+        self.assertIn("if(item.requestResponseRecorded)", self.journal)
+        self.assertIn("item.requestResponseRecorded=true;", self.journal)
+        self.assertIn("old.requestResponseRecorded ||", self.journal)
+        self.assertIn("item.requestOrderTicket==orderTicket", self.journal)
 
 
 if __name__ == "__main__":
