@@ -696,6 +696,11 @@ public:
       SAxCampaignIntent item=m_items[i];
       if(item.status!="PREPARED") return(false);
       if(item.requestId!=0) return(item.requestId==requestId);
+      // MT5 request IDs are the callback correlation key. Never allow one
+      // request ID to be owned by two durable campaign intents.
+      for(int n=0;n<ArraySize(m_items);n++)
+         if(n!=i && m_items[n].requestId==requestId)
+            return(false);
       item.requestId=requestId;
       if(!WriteEvent(item,"REQUEST")) return(false);
       m_items[i]=item;
