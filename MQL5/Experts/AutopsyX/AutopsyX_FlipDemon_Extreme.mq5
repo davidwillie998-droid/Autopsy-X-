@@ -4111,6 +4111,25 @@ bool AxEstimatePortfolioExecutionStress(const string symbol,
       g_portfolioSpreadCostStreams[index],out));
   }
 
+bool AxEstimatePortfolioExitStress(const string symbol,
+                                   const ENUM_ORDER_TYPE positionType,
+                                   const double volume,
+                                   const int minimumSamples,
+                                   const int maximumSampleAgeSeconds,
+                                   SAxExecutionStressEstimate &out)
+  {
+   int index=AxPortfolioSpreadCostIndex(symbol);
+   if(index<0)
+     {
+      out.valid=false;
+      out.rejectionReason="SYMBOL_EXECUTION_CALIBRATION_NOT_REGISTERED";
+      return(false);
+     }
+   return(g_executionStressEstimator.EstimateOpenPositionExit(
+      symbol,positionType,volume,minimumSamples,maximumSampleAgeSeconds,
+      g_portfolioSpreadCostStreams[index],out));
+  }
+
 // Account-wide calibrated execution cost across live positions, pending
 // remainders and the proposed candidate. Unresolved distributed reservations
 // invalidate the snapshot because their symbol/volume attribution is not
@@ -4185,7 +4204,7 @@ bool AxEstimateAccountPortfolioExecutionStress(
       ENUM_ORDER_TYPE side=(positionType==POSITION_TYPE_BUY)
                            ?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
       SAxExecutionStressEstimate estimate;
-      if(!AxEstimatePortfolioExecutionStress(symbol,side,volume,
+      if(!AxEstimatePortfolioExitStress(symbol,side,volume,
              minimumSamples,maximumSampleAgeSeconds,estimate))
         {
          reason=StringFormat("PORTFOLIO_EXECUTION_STRESS_POSITION_UNAVAILABLE symbol=%s reason=%s",
