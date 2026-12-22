@@ -186,6 +186,8 @@ class AsyncIntentFoundationTests(unittest.TestCase):
         record = self.journal.split("struct SAxCampaignIntent", 1)[1].split("};", 1)[0]
         self.assertIn("bool     requestResponseRecorded;", record)
         self.assertIn("item.requestResponseRecorded=(recordSchema>=6)", self.journal)
+        self.assertIn('(eventType=="ACK" || (recordSchema>=3 && item.requestRetcode!=0))', self.journal)
+        self.assertIn("old.requestResponseRecorded &&", self.journal)
         self.assertIn("(recordSchema==6 && fieldCount!=32)", self.journal)
         self.assertIn("prepared.requestResponseRecorded=false;", self.journal)
         self.assertIn("if(item.requestResponseRecorded)", self.journal)
