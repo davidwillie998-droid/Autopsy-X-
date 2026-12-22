@@ -131,6 +131,16 @@ class ExecutionStressEstimatorContractTests(unittest.TestCase):
         self.assertIn("ADVERSE_EXECUTION_PRICE_INVALID", ESTIMATOR)
         self.assertIn("EXECUTION_STRESS_CONVERSION_NONFINITE", ESTIMATOR)
 
+    def test_existing_positions_require_only_fresh_exit_slippage_samples(self):
+        self.assertIn("EstimateOpenPositionExit(", ESTIMATOR)
+        method = ESTIMATOR[ESTIMATOR.index("bool EstimateOpenPositionExit("):]
+        self.assertIn("RecentExitSlippagePercentile(", method)
+        self.assertIn("INSUFFICIENT_FRESH_CONFIRMED_EXIT_SLIPPAGE_SAMPLES", method)
+        self.assertNotIn("RecentFillSlippagePercentile(", method)
+        self.assertIn("AxEstimatePortfolioExitStress(symbol,side,volume,", EA)
+        self.assertIn("EstimateOpenPositionExit(", EA)
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
