@@ -20,7 +20,11 @@ def arbitrate_reference(evidence, regime, now, progression_approved=False):
     progression_present = False
     for item in evidence:
         if item["strategy"] == "GRID_MARTINGALE":
-            progression_present = True
+            if (item["qualified"] and item["direction"] == "NONE"
+                    and item["source_time"] > 0 and now >= item["source_time"]
+                    and item["source_interval"] > 0.0
+                    and now - item["source_time"] <= item["source_interval"] + 180):
+                progression_present = True
             continue
         if item["strategy"] not in allowed or not item["qualified"]:
             continue
@@ -126,12 +130,21 @@ class StrategyArbitrationContractTests(unittest.TestCase):
 
     def test_grid_progression_never_changes_directional_vote(self):
         directional = [signal("MOMENTUM", "BUY")]
-        with_grid = directional + [signal("GRID_MARTINGALE", "SELL")]
+        with_grid = directional + [signal("GRID_MARTINGALE", "NONE")]
         plain = arbitrate_reference(directional, "TREND", 1050)
         grid = arbitrate_reference(with_grid, "TREND", 1050, progression_approved=True)
         self.assertEqual(plain[0], grid[0])
         self.assertTrue(grid[1])
         self.assertTrue(grid[2])
+
+    def test_stale_grid_evidence_cannot_enable_progression(self):
+        stale_grid = signal("GRID_MARTINGALE", "NONE", source_time=1000, interval=60.0)
+        result, present, approved = arbitrate_reference(
+            [signal("MOMENTUM", "BUY"), stale_grid],
+            "TREND", 2000, progression_approved=True)
+        self.assertEqual(result, "BUY")
+        self.assertFalse(present)
+        self.assertFalse(approved)
 
     def test_source_age_scales_to_higher_timeframe(self):
         h4 = signal("TREND_FOLLOWING", "BUY", source_time=1000, interval=14400)
