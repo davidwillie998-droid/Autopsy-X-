@@ -118,6 +118,17 @@ class AdaptiveSizingPolicyTests(unittest.TestCase):
         self.assertIn("OrderCalcProfit(orderType,symbol,lots", sizing)
         self.assertNotIn("OrderCalcProfit(orderType,_Symbol", sizing)
 
+    def test_signal_confidence_does_not_directly_amplify_monetary_risk(self):
+        from pathlib import Path
+        ea = Path("MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        start = ea.index("// Confidence is a strategy-strength score")
+        end = ea.index("SAxRiskSizingDecision sizingDecision;", start)
+        sizing_policy = ea[start:end]
+        self.assertIn("opportunityMultiplier = (score.action==dir) ? 1.0 : 0.0", sizing_policy)
+        self.assertNotIn("score.confidence/", sizing_policy)
+        self.assertIn("realised, cost-adjusted", sizing_policy)
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
