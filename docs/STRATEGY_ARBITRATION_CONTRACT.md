@@ -17,7 +17,7 @@ The resolver accepts already-qualified evidence records. It does not calculate i
 | Pairs trading | Range, mean reversion | Relative-value residual evidence |
 | Grid/martingale | Separate progression gate | Never votes on direction |
 
-Grid/martingale is deliberately excluded from directional voting. Its permission must come from campaign progression, account-wide exposure, margin and solvency checks, and the existing execution confirmation gate. A grid or martingale state must never manufacture a buy/sell thesis.
+Grid/martingale is deliberately excluded from directional voting. Its proposal must be explicitly qualified, non-directional, and fresh; its permission must still come from the separate campaign progression, account-wide exposure, margin and solvency checks, and the existing execution confirmation gate. A grid or martingale state must never manufacture a buy/sell thesis.
 
 ## Evidence contract
 
