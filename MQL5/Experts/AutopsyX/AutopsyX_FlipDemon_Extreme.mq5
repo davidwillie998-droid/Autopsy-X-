@@ -1141,7 +1141,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                   portfolioSnapshot.positionCount,portfolioSnapshot.pendingOrderCount,
                   portfolioSnapshot.instrumentsIncluded,portfolioSnapshot.unsupportedInstruments,
                   portfolioSnapshot.invalidInstruments,portfolioSnapshot.currencyCount,
-                  portfolioSnapshot.fxCoverageComplete?"COMPLETE":"PARTIAL");
+                  portfolioSnapshot.factorCoverageComplete?"COMPLETE":"PARTIAL");
       for(int currencyIndex=0;currencyIndex<portfolioSnapshot.currencyCount;currencyIndex++)
          PrintFormat("FLIPDEMON CURRENCY EXPOSURE: %s net_units=%.2f gross_units=%.2f contributors=%d",
                      portfolioSnapshot.currency[currencyIndex],
