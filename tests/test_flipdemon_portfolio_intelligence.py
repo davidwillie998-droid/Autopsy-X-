@@ -112,6 +112,11 @@ class PortfolioIntelligenceSourceContractTests(unittest.TestCase):
         self.assertLess(acquire, scan)
         self.assertLess(scan, account_risk)
 
+    def test_live_entry_uses_declared_factor_coverage_field(self):
+        self.assertIn("portfolioSnapshot.factorCoverageComplete", self.ea)
+        self.assertNotIn("portfolioSnapshot.fxCoverageComplete", self.ea)
+        self.assertIn("bool   factorCoverageComplete;", self.module)
+
 
     def test_restart_recovery_has_no_fixed_position_record_ceiling(self):
         recovery = (ROOT / "MQL5/Include/AutopsyX/RestartRecovery.mqh").read_text(encoding="utf-8")
