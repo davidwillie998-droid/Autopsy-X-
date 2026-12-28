@@ -105,8 +105,21 @@ public:
         }
       if(!MathIsValidNumber(intervalSeconds) || intervalSeconds<=0.0 ||
          !MathIsValidNumber(residualCostZ) || residualCostZ<0.0 ||
-         sourceBarTime<=0 || now<sourceBarTime ||
-         (now-sourceBarTime)>m_maxSourceAgeSeconds)
+         sourceBarTime<=0 || now<sourceBarTime)
+        {
+         decision.reason="MEAN_REVERSION_INPUT_STALE_OR_INVALID";
+         return(false);
+        }
+
+      // MQL5 bar timestamps identify the bar OPEN, not its close. Permit
+      // one full source interval plus the configured delivery tolerance.
+      // A fixed 180-second ceiling would incorrectly reject every H1/H4
+      // completed-bar observation once the next bar had started.
+      const double maximumSourceAge=intervalSeconds+(double)m_maxSourceAgeSeconds;
+      const double sourceAge=(double)(now-sourceBarTime);
+      if(!MathIsValidNumber(maximumSourceAge) ||
+         !MathIsValidNumber(sourceAge) ||
+         sourceAge>maximumSourceAge)
         {
          decision.reason="MEAN_REVERSION_INPUT_STALE_OR_INVALID";
          return(false);
@@ -117,6 +130,9 @@ public:
          !MathIsValidNumber(ou.rSquared) ||
          !MathIsValidNumber(ou.betaDrift) ||
          !MathIsValidNumber(ou.autoregressiveCoefficient) ||
+         ou.halfLifeSeconds<=0.0 ||
+         ou.rSquared<0.0 || ou.rSquared>1.0 ||
+         ou.betaDrift<0.0 ||
          ou.autoregressiveCoefficient<=0.0 ||
          ou.autoregressiveCoefficient>=1.0 ||
          ou.rSquared<m_minRSquared ||
