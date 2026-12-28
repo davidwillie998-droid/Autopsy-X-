@@ -28,7 +28,7 @@ def arbitrate_reference(evidence, regime, now, progression_approved=False):
             continue
         if not (0.0 <= item["confidence"] <= 100.0):
             continue
-        if item["confidence"] < 55.0 or item["net_edge"] < 0.0:
+        if item["confidence"] < 55.0 or not (0.0 <= item["edge_quality"] <= 1.0):
             continue
         if item["source_time"] <= 0 or now < item["source_time"]:
             continue
@@ -36,7 +36,7 @@ def arbitrate_reference(evidence, regime, now, progression_approved=False):
             continue
         if now - item["source_time"] > item["source_interval"] + 180:
             continue
-        weight = (item["confidence"] / 100.0) * (1.0 + min(item["net_edge"], 5.0))
+        weight = (item["confidence"] / 100.0) * (1.0 + item["edge_quality"])
         if not math.isfinite(weight) or weight <= 0.0:
             continue
         if item["direction"] == "BUY":
@@ -58,7 +58,7 @@ def signal(strategy, direction, *, confidence=80.0, edge=1.0,
            source_time=1000, interval=60.0, qualified=True):
     return {
         "strategy": strategy, "direction": direction, "confidence": confidence,
-        "net_edge": edge, "source_time": source_time,
+        "edge_quality": edge, "source_time": source_time,
         "source_interval": interval, "qualified": qualified,
     }
 
