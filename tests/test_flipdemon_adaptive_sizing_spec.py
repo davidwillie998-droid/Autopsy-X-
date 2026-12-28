@@ -138,6 +138,16 @@ class AdaptiveSizingPolicyTests(unittest.TestCase):
         self.assertIn("sumNetR/s.validRTrades", stats)
         self.assertIn("s.avgNetR              = (s.validRTrades>0)?", stats)
 
+    def test_regime_attribution_filters_trade_records_before_aggregation(self):
+        from pathlib import Path
+        stats = Path("MQL5/Include/AutopsyX/Statistics.mqh").read_text(encoding="utf-8")
+        self.assertIn("const int regimeFilter=-1", stats)
+        self.assertIn("if(regimeFilter>=0 && (int)r.regime!=regimeFilter) continue;", stats)
+        self.assertIn("ComputeForRegime", stats)
+        self.assertIn("return(Compute(autopsy,startingEquity,(int)regime));", stats)
+        self.assertIn("not proof of strategy-family", stats)
+
+
 
 
 
