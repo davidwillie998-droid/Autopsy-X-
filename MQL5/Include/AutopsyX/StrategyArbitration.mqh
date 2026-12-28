@@ -145,8 +145,7 @@ public:
       out.progressionEvidencePresent=false;
       out.progressionApproved=false;
       double totalWeight=0.0;
-      double bestBuy=-1.0;
-      double bestSell=-1.0;
+      double bestOverall=-1.0;
 
       for(int i=0;i<ArraySize(evidence);i++)
         {
@@ -201,21 +200,19 @@ public:
          if(item.direction==AX_DIR_BUY)
            {
             out.buyWeight+=weight;
-            if(weight>bestBuy)
+            if(weight>bestOverall)
               {
-               bestBuy=weight;
-               if(out.acceptedSignals==0 || out.primaryStrategy==AX_STRATEGY_MOMENTUM)
-                  out.primaryStrategy=item.strategy;
+               bestOverall=weight;
+               out.primaryStrategy=item.strategy;
               }
            }
          else
            {
             out.sellWeight+=weight;
-            if(weight>bestSell)
+            if(weight>bestOverall)
               {
-               bestSell=weight;
-               if(out.acceptedSignals==0 || out.primaryStrategy==AX_STRATEGY_MOMENTUM)
-                  out.primaryStrategy=item.strategy;
+               bestOverall=weight;
+               out.primaryStrategy=item.strategy;
               }
            }
          out.acceptedSignals++;
