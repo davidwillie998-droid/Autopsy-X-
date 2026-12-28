@@ -24,7 +24,7 @@ struct SAxStrategyEvidence
    ENUM_AX_DIR direction;
    bool qualified;
    double confidence;
-   double netEdge;
+   double edgeQuality;
    datetime sourceBarTime;
    double sourceIntervalSeconds;
    string reason;
@@ -49,7 +49,7 @@ class CStrategyArbitration
   {
 private:
    double m_minConfidence;
-   double m_minNetEdge;
+   double m_minEdgeQuality;
    double m_minDirectionalMargin;
    double m_minAgreement;
    int    m_sourceAgeToleranceSeconds;
@@ -103,25 +103,25 @@ public:
    CStrategyArbitration(void)
      {
       m_minConfidence=55.0;
-      m_minNetEdge=0.0;
+      m_minEdgeQuality=0.0;
       m_minDirectionalMargin=0.15;
       m_minAgreement=0.60;
       m_sourceAgeToleranceSeconds=180;
      }
 
-   bool Configure(const double minConfidence,const double minNetEdge,
+   bool Configure(const double minConfidence,const double minEdgeQuality,
                   const double minDirectionalMargin,const double minAgreement,
                   const int sourceAgeToleranceSeconds)
      {
       if(!MathIsValidNumber(minConfidence) || minConfidence<0.0 || minConfidence>100.0 ||
-         !MathIsValidNumber(minNetEdge) || minNetEdge<0.0 ||
+         !MathIsValidNumber(minEdgeQuality) || minEdgeQuality<0.0 || minEdgeQuality>1.0 ||
          !MathIsValidNumber(minDirectionalMargin) || minDirectionalMargin<0.0 ||
          !MathIsValidNumber(minAgreement) || minAgreement<0.0 || minAgreement>1.0 ||
          sourceAgeToleranceSeconds<=0)
          return(false);
 
       m_minConfidence=minConfidence;
-      m_minNetEdge=minNetEdge;
+      m_minEdgeQuality=minEdgeQuality;
       m_minDirectionalMargin=minDirectionalMargin;
       m_minAgreement=minAgreement;
       m_sourceAgeToleranceSeconds=sourceAgeToleranceSeconds;
@@ -165,11 +165,11 @@ public:
             !item.qualified ||
             (item.direction!=AX_DIR_BUY && item.direction!=AX_DIR_SELL) ||
             !MathIsValidNumber(item.confidence) ||
-            !MathIsValidNumber(item.netEdge) ||
+            !MathIsValidNumber(item.edgeQuality) || item.edgeQuality<0.0 || item.edgeQuality>1.0 ||
             !MathIsValidNumber(item.sourceIntervalSeconds) ||
             item.confidence<m_minConfidence ||
             item.confidence>100.0 ||
-            item.netEdge<m_minNetEdge ||
+            item.edgeQuality<m_minEdgeQuality ||
             item.sourceBarTime<=0 ||
             item.sourceIntervalSeconds<=0.0 ||
             now<item.sourceBarTime ||
@@ -193,7 +193,7 @@ public:
            }
 
          const double weight=(item.confidence/100.0)*
-                             (1.0+MathMin(item.netEdge,5.0));
+                             (1.0+item.edgeQuality);
          if(!MathIsValidNumber(weight) || weight<=0.0)
            {
             out.rejectedSignals++;
