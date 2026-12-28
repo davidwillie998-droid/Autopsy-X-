@@ -128,6 +128,17 @@ class AdaptiveSizingPolicyTests(unittest.TestCase):
         self.assertNotIn("score.confidence/", sizing_policy)
         self.assertIn("realised, cost-adjusted", sizing_policy)
 
+    def test_realised_r_statistics_exclude_missing_or_zero_r_records(self):
+        from pathlib import Path
+        stats = Path("MQL5/Include/AutopsyX/Statistics.mqh").read_text(encoding="utf-8")
+        self.assertIn("double avgNetR;", stats)
+        self.assertIn("int    validRTrades;", stats)
+        self.assertIn("MathIsValidNumber(r.rMultiple)", stats)
+        self.assertIn("MathAbs(r.rMultiple)>1.0e-8", stats)
+        self.assertIn("sumNetR/s.validRTrades", stats)
+        self.assertIn("s.avgNetR              = (s.validRTrades>0)?", stats)
+
+
 
 
 if __name__ == "__main__":
