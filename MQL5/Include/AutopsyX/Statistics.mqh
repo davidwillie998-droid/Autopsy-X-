@@ -107,6 +107,8 @@ struct SAxStatsSnapshot
    double grossProfitFactor;   // gross win sum / |gross loss sum| - before-cost figure only,
                                 // used to distinguish the profitability gate's WEAK case
    double netExpectancy;       // avg net profit per trade (after ALL costs)
+   double avgNetR;              // average realised net R; excludes records without valid original risk
+   int    validRTrades;         // count of full trades with a finite, non-zero realised R-multiple
    double grossExpectancy;     // avg gross profit per trade (before commission/swap)
    double avgWin;
    double avgLoss;
@@ -132,6 +134,7 @@ public:
       s.netWinSum=0; s.netLossSum=0; s.profitFactor=0;
       s.grossWinSum=0; s.grossLossSum=0; s.grossProfitFactor=0;
       s.netExpectancy=0; s.grossExpectancy=0; s.avgWin=0; s.avgLoss=0;
+      s.avgNetR=0.0; s.validRTrades=0;
       s.maxDrawdownCurrency=0; s.maxDrawdownPercent=0; s.avgHoldSeconds=0;
       s.entryAccuracyPct=0; s.exitEfficiencyPct=0; s.dailyPnL=0; s.netProfitTotal=0;
 
@@ -141,7 +144,7 @@ public:
       double equity = startingEquity;
       double peak = startingEquity;
       double maxDd = 0;
-      double sumHold=0, sumNetFull=0, sumGrossFull=0;
+      double sumHold=0, sumNetFull=0, sumGrossFull=0, sumNetR=0.0;
       int entryOk=0;
       double exitEffSum=0; int exitEffCount=0;
       double netProfitAll=0;
@@ -171,6 +174,11 @@ public:
          if(r.isPartial) continue;
 
          s.totalTrades++;
+         if(MathIsValidNumber(r.rMultiple) && MathAbs(r.rMultiple)>1.0e-8)
+           {
+            sumNetR += r.rMultiple;
+            s.validRTrades++;
+           }
          sumNetFull   += r.netProfit;
          sumGrossFull += r.grossProfit;
          sumHold      += r.holdSeconds;
@@ -204,6 +212,7 @@ public:
       s.profitFactor       = (MathAbs(s.netLossSum)>1e-8)? s.netWinSum/MathAbs(s.netLossSum) : ((s.netWinSum>0)?999.0:0.0);
       s.grossProfitFactor   = (MathAbs(s.grossLossSum)>1e-8)? s.grossWinSum/MathAbs(s.grossLossSum) : ((s.grossWinSum>0)?999.0:0.0);
       s.netExpectancy       = (s.totalTrades>0)? sumNetFull/s.totalTrades : 0;
+      s.avgNetR              = (s.validRTrades>0)? sumNetR/s.validRTrades : 0.0;
       s.grossExpectancy      = (s.totalTrades>0)? sumGrossFull/s.totalTrades : 0;
       s.avgWin               = (s.wins>0)? s.netWinSum/s.wins : 0;
       s.avgLoss               = (s.losses>0)? s.netLossSum/s.losses : 0;
