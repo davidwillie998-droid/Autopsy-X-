@@ -120,12 +120,16 @@ def test_scope_audit_does_not_attribute_ea_only_commits_to_phase3c():
         assert ea_commit not in phase3c_scope_commits()
 
 def test_dashboard_bridge_state_request_includes_auth_header():
-    """Keep the bridge authentication contract while allowing reviewed UI evolution."""
+    """Both initial and recurring bridge state reads must carry the bridge key."""
     source = (ROOT / "index.html").read_text()
-    authenticated = "const res=await fetch(bridge.url+'/state',{headers:{'x-bridge-key':bridge.key}});"
-    unauthenticated = "const res=await fetch(bridge.url+'/state');"
-    assert authenticated in source
-    assert unauthenticated not in source
+    initial_authenticated = "requestWithTimeout(url+'/state',{headers:{'x-bridge-key':key}},15000);"
+    polling_authenticated = "fetch(activeBridge.url+'/state',{headers:{'x-bridge-key':activeBridge.key}});"
+    unauthenticated_initial = "requestWithTimeout(url+'/state',{},15000);"
+    unauthenticated_polling = "fetch(activeBridge.url+'/state');"
+    assert initial_authenticated in source
+    assert polling_authenticated in source
+    assert unauthenticated_initial not in source
+    assert unauthenticated_polling not in source
 
 def test_phase3c_workflow_mirrors_phase3a_workflow_procedure():
     """The new workflow changes only the watched path and archive directory;
