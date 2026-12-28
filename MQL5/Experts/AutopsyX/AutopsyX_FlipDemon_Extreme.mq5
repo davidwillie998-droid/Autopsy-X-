@@ -974,12 +974,11 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
    // one-lot and normalized-volume loss calculation and rejects invalid sizing itself.
    double actualSlDistPts = (point>0) ? MathAbs(intendedPrice-slPrice)/point : InpEmergencySlPoints;
 
-   // Confidence is a bounded strategy-strength score, not a win-probability estimate.
-   // At the configured entry threshold it preserves the baseline size; stronger qualified
-   // signals scale the sizing budget proportionally. No 2% ceiling or position-count cap.
-   double confidenceThreshold = MathMax(1.0,InpMinConfidenceToEnter);
-   double opportunityMultiplier = (score.action==dir) ?
-                                  AxClampD(score.confidence,0.0,100.0)/confidenceThreshold : 0.0;
+   // Confidence is a strategy-strength score, not calibrated expectancy or win probability.
+   // It qualifies the entry upstream; it must not independently increase monetary exposure.
+   // Opportunity growth requires a separately validated allocator using realised, cost-adjusted
+   // outcomes. Until that producer is integrated, qualified signals receive baseline sizing.
+   double opportunityMultiplier = (score.action==dir) ? 1.0 : 0.0;
    SAxRiskSizingDecision sizingDecision;
    double lots = g_risk.CalculateLotSize(_Symbol,g_md,intendedPrice,slPrice,dir,
                                          opportunityMultiplier,sizingDecision);
