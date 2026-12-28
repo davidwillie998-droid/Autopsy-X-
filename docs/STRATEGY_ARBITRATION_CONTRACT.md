@@ -26,14 +26,14 @@ Each directional strategy supplies:
 - a known strategy identifier and BUY/SELL direction;
 - an explicit qualified flag;
 - finite confidence in [0, 100];
-- a finite non-negative net edge in the strategy's normalized units;
+- a finite non-negative normalized edge quality in the strategy's normalized units;
 - the timestamp of the completed source bar;
 - the source timeframe interval in seconds;
 - a diagnostic reason.
 
 The arbiter rejects unqualified, invalid, future-dated, stale, or regime-incompatible evidence. Since MQL5 bar timestamps normally refer to bar-open times, the maximum evidence age is one full source interval plus a bounded delivery tolerance. This avoids falsely rejecting H1/H4 observations after a fixed 180-second threshold.
 
-Accepted evidence is weighted by confidence and capped net edge. The resolver returns a direction only when the dominant side satisfies both the configured agreement fraction and directional margin. Otherwise it returns unresolved. The output is a signal decision only, never trade permission.
+Accepted evidence is weighted by confidence and capped normalized edge quality. The resolver returns a direction only when the dominant side satisfies both the configured agreement fraction and directional margin. Otherwise it returns unresolved. The output is a signal decision only, never trade permission.
 
 ## Required next integration work
 
