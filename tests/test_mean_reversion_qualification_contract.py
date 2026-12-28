@@ -48,6 +48,9 @@ class MeanReversionQualificationContractTests(unittest.TestCase):
         self.assertIn("ou.autoregressiveCoefficient>=1.0", self.module)
         self.assertIn("ou.rSquared<m_minRSquared", self.module)
         self.assertIn("ou.betaDrift>m_maxBetaDrift", self.module)
+        self.assertIn("ou.rSquared<0.0 || ou.rSquared>1.0", self.module)
+        self.assertIn("ou.betaDrift<0.0", self.module)
+        self.assertIn("ou.halfLifeSeconds<=0.0", self.module)
 
     def test_execution_costs_are_subtracted_from_edge(self):
         self.assertIn("const double netEdgeZ=absZ-residualCostZ", self.module)
@@ -55,7 +58,19 @@ class MeanReversionQualificationContractTests(unittest.TestCase):
 
     def test_completed_bar_freshness_is_required(self):
         self.assertIn("sourceBarTime<=0", self.module)
-        self.assertIn("(now-sourceBarTime)>m_maxSourceAgeSeconds", self.module)
+        self.assertIn("const double maximumSourceAge=intervalSeconds+(double)m_maxSourceAgeSeconds", self.module)
+        self.assertIn("sourceAge>maximumSourceAge", self.module)
+        self.assertIn("one full source interval", self.module)
+
+    def test_higher_timeframe_bar_timestamp_is_not_rejected_after_180_seconds(self):
+        # MQL5 bar timestamps are bar-open times. A completed H4 bar is
+        # expected to be older than 180 seconds after the next bar opens.
+        h4_interval_seconds = 4 * 60 * 60
+        source_age_seconds = 2 * 60 * 60
+        configured_delivery_tolerance = 180
+        maximum_age = h4_interval_seconds + configured_delivery_tolerance
+        self.assertLessEqual(source_age_seconds, maximum_age)
+        self.assertIn("intervalSeconds+(double)m_maxSourceAgeSeconds", self.module)
 
     def test_direction_is_contrarian_to_residual_deviation(self):
         self.assertIn("ou.currentZScore>0.0 ? AX_DIR_SELL : AX_DIR_BUY", self.module)
