@@ -127,7 +127,7 @@ struct SAxStatsSnapshot
 class CStatistics
   {
 public:
-   SAxStatsSnapshot  Compute(const CTradeAutopsy &autopsy,const double startingEquity) const
+   SAxStatsSnapshot  Compute(const CTradeAutopsy &autopsy,const double startingEquity,const int regimeFilter=-1) const
      {
       SAxStatsSnapshot s;
       s.totalTrades=0; s.wins=0; s.losses=0; s.winRate=0;
@@ -156,6 +156,8 @@ public:
         {
          SAxTradeRecord r;
          if(!autopsy.GetRecord(i,r)) continue;
+         // Optional regime attribution. -1 preserves the account-wide aggregate.
+         if(regimeFilter>=0 && (int)r.regime!=regimeFilter) continue;
 
          // every record moves real money - reflected in net P&L and the drawdown curve
          // regardless of whether it's a full close or a scale-out slice
@@ -223,6 +225,16 @@ public:
       s.exitEfficiencyPct          = (exitEffCount>0)? 100.0*exitEffSum/exitEffCount : 0;
       s.dailyPnL = dailyProfit;
       return(s);
+     }
+
+   // Regime-level performance is an attribution view, not proof of strategy-family
+   // expectancy. A strategy-family key must be captured at entry before this can
+   // safely drive independent lot allocation.
+   SAxStatsSnapshot ComputeForRegime(const CTradeAutopsy &autopsy,
+                                     const double startingEquity,
+                                     const ENUM_AX_REGIME regime) const
+     {
+      return(Compute(autopsy,startingEquity,(int)regime));
      }
 
    //--- Profitability Gate (spec section 20). This is a LIVE-SESSION heuristic only -
