@@ -156,8 +156,28 @@ public:
 
          if(item.strategy==AX_STRATEGY_GRID_MARTINGALE)
            {
-            out.progressionEvidencePresent=true;
-            out.progressionApproved=progressionGateApproved;
+            // Progression evidence must be explicitly qualified, non-directional,
+            // and fresh. The separate campaign/risk gate remains the authority.
+            if(item.qualified && item.direction==AX_DIR_NONE &&
+               item.sourceBarTime>0 && item.sourceIntervalSeconds>0.0 &&
+               MathIsValidNumber(item.sourceIntervalSeconds) &&
+               now>=item.sourceBarTime)
+              {
+               const double progressionMaxAge=item.sourceIntervalSeconds+
+                                              (double)m_sourceAgeToleranceSeconds;
+               const double progressionAge=(double)(now-item.sourceBarTime);
+               if(MathIsValidNumber(progressionMaxAge) &&
+                  MathIsValidNumber(progressionAge) &&
+                  progressionAge<=progressionMaxAge)
+                 {
+                  out.progressionEvidencePresent=true;
+                  out.progressionApproved=progressionGateApproved;
+                 }
+               else
+                  out.rejectedSignals++;
+              }
+            else
+               out.rejectedSignals++;
             continue;
            }
 
