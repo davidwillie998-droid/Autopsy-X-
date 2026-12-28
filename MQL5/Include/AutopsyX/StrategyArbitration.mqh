@@ -145,7 +145,10 @@ public:
       out.progressionEvidencePresent=false;
       out.progressionApproved=false;
       double totalWeight=0.0;
-      double bestOverall=-1.0;
+      double bestBuy=-1.0;
+      double bestSell=-1.0;
+      ENUM_AX_STRATEGY_ID bestBuyStrategy=AX_STRATEGY_MOMENTUM;
+      ENUM_AX_STRATEGY_ID bestSellStrategy=AX_STRATEGY_MOMENTUM;
 
       for(int i=0;i<ArraySize(evidence);i++)
         {
@@ -200,19 +203,19 @@ public:
          if(item.direction==AX_DIR_BUY)
            {
             out.buyWeight+=weight;
-            if(weight>bestOverall)
+            if(weight>bestBuy)
               {
-               bestOverall=weight;
-               out.primaryStrategy=item.strategy;
+               bestBuy=weight;
+               bestBuyStrategy=item.strategy;
               }
            }
          else
            {
             out.sellWeight+=weight;
-            if(weight>bestOverall)
+            if(weight>bestSell)
               {
-               bestOverall=weight;
-               out.primaryStrategy=item.strategy;
+               bestSell=weight;
+               bestSellStrategy=item.strategy;
               }
            }
          out.acceptedSignals++;
@@ -237,6 +240,7 @@ public:
         }
 
       out.direction=(out.buyWeight>out.sellWeight ? AX_DIR_BUY : AX_DIR_SELL);
+      out.primaryStrategy=(out.direction==AX_DIR_BUY ? bestBuyStrategy : bestSellStrategy);
       out.resolved=true;
       out.reason="STRATEGY_EVIDENCE_RESOLVED_EXECUTION_PERMISSION_NOT_GRANTED";
       return(true);
