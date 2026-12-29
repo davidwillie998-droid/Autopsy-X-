@@ -4568,6 +4568,16 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
          Print("FLIPDEMON LEGACY ENTRY FUNNEL: chart entry suppressed; portfolio controller owns new multi-symbol entries.");
       return(false);
      }
+   // The chart engine must supply a fresh completed-bar structural snapshot
+   // whenever this confirmation module is enabled. Missing/stale evidence blocks
+   // new exposure, while position management and analysis continue.
+   if(InpEnableStructuralMomentumIntelligence &&
+      (!g_structuralMomentumReady || !g_structuralMomentum.IsCurrent()))
+     {
+      if(InpVerboseLogging)
+         Print("FLIPDEMON ENTRY HOLD: structural momentum evidence is unavailable or stale.");
+      return(false);
+     }
    string executionGuardReason="";
    if(!AxHftExecutionCanSubmit(executionGuardReason))
      {
