@@ -1,0 +1,477 @@
+//+------------------------------------------------------------------+
+//| StructuralMomentumIntelligence.mqh                               |
+//| Closed-bar reconstruction of three public TradingView concepts. |
+//| Signal evidence only. No order, risk, or position-management API. |
+//+------------------------------------------------------------------+
+#property strict
+#ifndef AX_STRUCTURAL_MOMENTUM_INTELLIGENCE_MQH
+#define AX_STRUCTURAL_MOMENTUM_INTELLIGENCE_MQH
+
+#include "Defs.mqh"
+
+#define AX_SMI_DEFAULT_LOOKBACK       300
+#define AX_SMI_DEFAULT_RSI_PERIOD     14
+#define AX_SMI_DEFAULT_ATR_PERIOD     14
+#define AX_SMI_DEFAULT_PIVOT_LEFT     2
+#define AX_SMI_DEFAULT_PIVOT_RIGHT    2
+#define AX_SMI_DEFAULT_MIN_TOUCHES    3
+#define AX_SMI_DEFAULT_MAX_LINE_AGE   150
+#define AX_SMI_DEFAULT_MIN_LINE_BARS  10
+#define AX_SMI_DEFAULT_REG_WINDOW     20
+#define AX_SMI_MAX_PIVOTS             64
+
+struct SAxStructuralMomentumSnapshot
+  {
+   bool     available;
+   datetime barTime;
+   double   rsi;
+   double   atr;
+   double   volumeRatio;
+   bool     supportValid;
+   bool     resistanceValid;
+   double   supportLine;
+   double   resistanceLine;
+   int      supportTouches;
+   int      resistanceTouches;
+   bool     filteredBullBreak;
+   bool     filteredBearBreak;
+   bool     dynamicBullBreak;
+   bool     dynamicBearBreak;
+   bool     rsiBullBreak;
+   bool     rsiBearBreak;
+   bool     pivotBullDivergence;
+   bool     pivotBearDivergence;
+   bool     regressionBullDivergence;
+   bool     regressionBearDivergence;
+   string   status;
+  };
+
+class CStructuralMomentumIntelligence
+  {
+private:
+   string          m_symbol;
+   ENUM_TIMEFRAMES m_timeframe;
+   int             m_rsiHandle;
+   int             m_atrHandle;
+   datetime        m_lastBarTime;
+   bool            m_alertsEnabled;
+   datetime        m_lastAlertBar;
+   SAxStructuralMomentumSnapshot m_snapshot;
+
+   bool Valid(const double value) const
+     {
+      return(MathIsValidNumber(value));
+     }
+
+   bool PivotHigh(const double &values[],const int index,const int count,
+                  const int leftBars,const int rightBars) const
+     {
+      if(index<rightBars || index+leftBars>=count) return(false);
+      double value=values[index];
+      if(!Valid(value)) return(false);
+      for(int wing=1;wing<=rightBars;wing++)
+         if(value<=values[index-wing]) return(false);
+      for(int wing=1;wing<=leftBars;wing++)
+         if(value<values[index+wing]) return(false);
+      return(true);
+     }
+
+   bool PivotLow(const double &values[],const int index,const int count,
+                 const int leftBars,const int rightBars) const
+     {
+      if(index<rightBars || index+leftBars>=count) return(false);
+      double value=values[index];
+      if(!Valid(value)) return(false);
+      for(int wing=1;wing<=rightBars;wing++)
+         if(value>=values[index-wing]) return(false);
+      for(int wing=1;wing<=leftBars;wing++)
+         if(value>values[index+wing]) return(false);
+      return(true);
+     }
+
+   void CollectPivots(const double &values[],const int count,
+                      const bool wantHigh,const int leftBars,const int rightBars,
+                      int &indices[]) const
+     {
+      ArrayResize(indices,0);
+      for(int index=rightBars;index+leftBars<count;index++)
+        {
+         bool pivot=wantHigh ? PivotHigh(values,index,count,leftBars,rightBars)
+                             : PivotLow(values,index,count,leftBars,rightBars);
+         if(!pivot) continue;
+         int size=ArraySize(indices);
+         if(size>=AX_SMI_MAX_PIVOTS) break;
+         if(ArrayResize(indices,size+1)!=size+1) break;
+         indices[size]=index; // series order: newest confirmed pivot first
+        }
+     }
+
+   double ProjectLine(const int newerIndex,const double newerPrice,
+                      const int olderIndex,const double olderPrice,
+                      const int targetIndex) const
+     {
+      if(olderIndex<=newerIndex) return(0.0);
+      double slope=(olderPrice-newerPrice)/(double)(olderIndex-newerIndex);
+      return(newerPrice+slope*(double)(targetIndex-newerIndex));
+     }
+
+   bool FindFilteredLine(const MqlRates &rates[],const int count,
+                         const int &pivots[],const bool support,const double atr,
+                         double &lineOut,int &touchesOut) const
+     {
+      lineOut=0.0;
+      touchesOut=0;
+      if(count<20 || atr<=0.0) return(false);
+      int pivotCount=ArraySize(pivots);
+      if(pivotCount<2) return(false);
+
+      const double touchBand=0.5*atr;
+      const double violationBand=0.5*atr;
+      int bestTouches=0;
+      int bestNewestAge=2147483647;
+      double bestLine=0.0;
+
+      for(int a=0;a<pivotCount-1;a++)
+        {
+         int newer=pivots[a];
+         if(newer>AX_SMI_DEFAULT_MAX_LINE_AGE) continue;
+         for(int b=a+1;b<pivotCount;b++)
+           {
+            int older=pivots[b];
+            int span=older-newer;
+            if(span<AX_SMI_DEFAULT_MIN_LINE_BARS) continue;
+            double newerPrice=support?rates[newer].low:rates[newer].high;
+            double olderPrice=support?rates[older].low:rates[older].high;
+            if(!Valid(newerPrice) || !Valid(olderPrice) || newerPrice<=0.0 || olderPrice<=0.0)
+               continue;
+
+            bool valid=true;
+            int touches=0;
+            for(int bar=newer;bar<=older;bar++)
+              {
+               double projected=ProjectLine(newer,newerPrice,older,olderPrice,bar);
+               if(!Valid(projected) || projected<=0.0)
+                 {
+                  valid=false;
+                  break;
+                 }
+               if(support)
+                 {
+                  if(rates[bar].close<projected-violationBand)
+                    {
+                     valid=false;
+                     break;
+                    }
+                  if(MathAbs(rates[bar].low-projected)<=touchBand)
+                     touches++;
+                 }
+               else
+                 {
+                  if(rates[bar].close>projected+violationBand)
+                    {
+                     valid=false;
+                     break;
+                    }
+                  if(MathAbs(rates[bar].high-projected)<=touchBand)
+                     touches++;
+                 }
+              }
+            if(!valid || touches<AX_SMI_DEFAULT_MIN_TOUCHES) continue;
+            if(touches>bestTouches || (touches==bestTouches && newer<bestNewestAge))
+              {
+               bestTouches=touches;
+               bestNewestAge=newer;
+               bestLine=ProjectLine(newer,newerPrice,older,olderPrice,0);
+              }
+           }
+        }
+      if(bestTouches<AX_SMI_DEFAULT_MIN_TOUCHES || !Valid(bestLine) || bestLine<=0.0)
+         return(false);
+      lineOut=bestLine;
+      touchesOut=bestTouches;
+      return(true);
+     }
+
+   bool RegressionSlope(const double &values[],const int count,const int window,
+                        double &slopeOut) const
+     {
+      slopeOut=0.0;
+      if(count<window || window<5) return(false);
+      double sumX=0.0,sumY=0.0,sumXY=0.0,sumXX=0.0;
+      for(int i=0;i<window;i++)
+        {
+         double x=(double)i;
+         double y=values[i];
+         if(!Valid(y)) return(false);
+         sumX+=x;
+         sumY+=y;
+         sumXY+=x*y;
+         sumXX+=x*x;
+        }
+      double denominator=(double)window*sumXX-sumX*sumX;
+      if(MathAbs(denominator)<1e-12) return(false);
+      double backwardSlope=((double)window*sumXY-sumX*sumY)/denominator;
+      slopeOut=-backwardSlope; // forward-time slope, because arrays are series indexed
+      return(Valid(slopeOut));
+     }
+
+   void ResetSnapshot(const string status)
+     {
+      ZeroMemory(m_snapshot);
+      m_snapshot.available=false;
+      m_snapshot.status=status;
+     }
+
+   void EmitAlerts(void)
+     {
+      if(!m_alertsEnabled || m_snapshot.barTime<=0 ||
+         m_snapshot.barTime==m_lastAlertBar || MQLInfoInteger(MQL_TESTER)!=0)
+         return;
+      string events="";
+      if(m_snapshot.filteredBullBreak || m_snapshot.dynamicBullBreak) events+="BULLISH PRICE BREAK; ";
+      if(m_snapshot.filteredBearBreak || m_snapshot.dynamicBearBreak) events+="BEARISH PRICE BREAK; ";
+      if(m_snapshot.rsiBullBreak) events+="RSI RESISTANCE BREAK; ";
+      if(m_snapshot.rsiBearBreak) events+="RSI SUPPORT BREAK; ";
+      if(m_snapshot.pivotBullDivergence) events+="BULLISH PIVOT DIVERGENCE; ";
+      if(m_snapshot.pivotBearDivergence) events+="BEARISH PIVOT DIVERGENCE; ";
+      if(m_snapshot.regressionBullDivergence) events+="BULLISH REGRESSION DIVERGENCE; ";
+      if(m_snapshot.regressionBearDivergence) events+="BEARISH REGRESSION DIVERGENCE; ";
+      if(events!="")
+        {
+         Alert("AUTOPSY X ",m_symbol," ",EnumToString(m_timeframe)," ",events);
+         m_lastAlertBar=m_snapshot.barTime;
+        }
+     }
+
+public:
+                     CStructuralMomentumIntelligence(void)
+     {
+      m_symbol="";
+      m_timeframe=PERIOD_CURRENT;
+      m_rsiHandle=INVALID_HANDLE;
+      m_atrHandle=INVALID_HANDLE;
+      m_lastBarTime=0;
+      m_alertsEnabled=false;
+      m_lastAlertBar=0;
+      ResetSnapshot("NOT_INITIALIZED");
+     }
+
+   bool Init(const string symbol,const ENUM_TIMEFRAMES timeframe,
+             const bool alertsEnabled=false)
+     {
+      Release();
+      if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
+        {
+         ResetSnapshot("SYMBOL_SELECTION_FAILED");
+         return(false);
+        }
+      m_symbol=symbol;
+      m_timeframe=timeframe;
+      m_alertsEnabled=alertsEnabled;
+      m_rsiHandle=iRSI(m_symbol,m_timeframe,AX_SMI_DEFAULT_RSI_PERIOD,PRICE_CLOSE);
+      m_atrHandle=iATR(m_symbol,m_timeframe,AX_SMI_DEFAULT_ATR_PERIOD);
+      if(m_rsiHandle==INVALID_HANDLE || m_atrHandle==INVALID_HANDLE)
+        {
+         Release();
+         ResetSnapshot("INDICATOR_HANDLE_CREATION_FAILED");
+         return(false);
+        }
+      ResetSnapshot("HISTORY_PENDING");
+      return(true);
+     }
+
+   void Release(void)
+     {
+      if(m_rsiHandle!=INVALID_HANDLE)
+        {
+         IndicatorRelease(m_rsiHandle);
+         m_rsiHandle=INVALID_HANDLE;
+        }
+      if(m_atrHandle!=INVALID_HANDLE)
+        {
+         IndicatorRelease(m_atrHandle);
+         m_atrHandle=INVALID_HANDLE;
+        }
+      m_lastBarTime=0;
+      m_lastAlertBar=0;
+      m_symbol="";
+      ResetSnapshot("RELEASED");
+     }
+
+   bool Update(const bool force=false)
+     {
+      if(m_rsiHandle==INVALID_HANDLE || m_atrHandle==INVALID_HANDLE)
+        {
+         ResetSnapshot("INDICATOR_NOT_INITIALIZED");
+         return(false);
+        }
+
+      datetime latestClosedBar=iTime(m_symbol,m_timeframe,1);
+      if(latestClosedBar<=0)
+        {
+         ResetSnapshot("CLOSED_BAR_TIME_UNAVAILABLE");
+         return(false);
+        }
+      if(!force && latestClosedBar==m_lastBarTime)
+         return(m_snapshot.available);
+
+      MqlRates rates[];
+      double rsi[];
+      double atrBuffer[];
+      ArraySetAsSeries(rates,true);
+      ArraySetAsSeries(rsi,true);
+      ArraySetAsSeries(atrBuffer,true);
+      int copied=CopyRates(m_symbol,m_timeframe,1,AX_SMI_DEFAULT_LOOKBACK,rates);
+      if(copied<80)
+        {
+         ResetSnapshot("INSUFFICIENT_OHLC_HISTORY");
+         return(false);
+        }
+      int rsiCopied=CopyBuffer(m_rsiHandle,0,1,copied,rsi);
+      int atrCopied=CopyBuffer(m_atrHandle,0,1,copied,atrBuffer);
+      if(rsiCopied<copied || atrCopied<copied)
+        {
+         ResetSnapshot("INDICATOR_HISTORY_UNAVAILABLE");
+         return(false);
+        }
+
+      double currentAtr=atrBuffer[0];
+      double currentRsi=rsi[0];
+      if(!Valid(currentAtr) || currentAtr<=0.0 ||
+         !Valid(currentRsi) || currentRsi<0.0 || currentRsi>100.0)
+        {
+         ResetSnapshot("INVALID_ATR_OR_RSI");
+         return(false);
+        }
+
+      int highPivots[],lowPivots[],rsiHighPivots[],rsiLowPivots[];
+      CollectPivots(rates,copied,true,AX_SMI_DEFAULT_PIVOT_LEFT,
+                    AX_SMI_DEFAULT_PIVOT_RIGHT,highPivots);
+      CollectPivots(rates,copied,false,AX_SMI_DEFAULT_PIVOT_LEFT,
+                    AX_SMI_DEFAULT_PIVOT_RIGHT,lowPivots);
+      CollectPivots(rsi,copied,true,AX_SMI_DEFAULT_PIVOT_LEFT,
+                    AX_SMI_DEFAULT_PIVOT_RIGHT,rsiHighPivots);
+      CollectPivots(rsi,copied,false,AX_SMI_DEFAULT_PIVOT_LEFT,
+                    AX_SMI_DEFAULT_PIVOT_RIGHT,rsiLowPivots);
+
+      ResetSnapshot("READY");
+      m_snapshot.available=true;
+      m_snapshot.barTime=rates[0].time;
+      m_snapshot.rsi=currentRsi;
+      m_snapshot.atr=currentAtr;
+
+      m_snapshot.supportValid=FindFilteredLine(rates,copied,lowPivots,true,currentAtr,
+                                                m_snapshot.supportLine,m_snapshot.supportTouches);
+      m_snapshot.resistanceValid=FindFilteredLine(rates,copied,highPivots,false,currentAtr,
+                                                   m_snapshot.resistanceLine,m_snapshot.resistanceTouches);
+
+      const double breakBuffer=0.5*currentAtr;
+      m_snapshot.filteredBullBreak=(m_snapshot.resistanceValid &&
+                                    rates[0].close>m_snapshot.resistanceLine+breakBuffer);
+      m_snapshot.filteredBearBreak=(m_snapshot.supportValid &&
+                                    rates[0].close<m_snapshot.supportLine-breakBuffer);
+
+      // Dynamic Trendlines & Breakouts: a confirmed close through structure plus
+      // tick-volume greater than the preceding 20 completed bars' average.
+      double priorVolume=0.0;
+      int volumeSamples=MathMin(20,copied-1);
+      for(int i=1;i<=volumeSamples;i++)
+         priorVolume+=(double)rates[i].tick_volume;
+      double averageVolume=(volumeSamples>0)?priorVolume/(double)volumeSamples:0.0;
+      m_snapshot.volumeRatio=(averageVolume>0.0)?
+                             (double)rates[0].tick_volume/averageVolume:0.0;
+      bool volumeConfirmed=(Valid(m_snapshot.volumeRatio) && m_snapshot.volumeRatio>1.0);
+      m_snapshot.dynamicBullBreak=(m_snapshot.resistanceValid && volumeConfirmed &&
+                                   rates[0].close>m_snapshot.resistanceLine+breakBuffer);
+      m_snapshot.dynamicBearBreak=(m_snapshot.supportValid && volumeConfirmed &&
+                                   rates[0].close<m_snapshot.supportLine-breakBuffer);
+
+      // RSI trendline breaks. Only directionally meaningful lines are accepted:
+      // falling RSI highs for bullish breaks, rising RSI lows for bearish breaks.
+      if(ArraySize(rsiHighPivots)>=2)
+        {
+         int newer=rsiHighPivots[0],older=rsiHighPivots[1];
+         if(older>newer && rsi[newer]<rsi[older])
+           {
+            double projected=ProjectLine(newer,rsi[newer],older,rsi[older],0);
+            m_snapshot.rsiBullBreak=(currentRsi>projected+1.5);
+           }
+        }
+      if(ArraySize(rsiLowPivots)>=2)
+        {
+         int newer=rsiLowPivots[0],older=rsiLowPivots[1];
+         if(older>newer && rsi[newer]>rsi[older])
+           {
+            double projected=ProjectLine(newer,rsi[newer],older,rsi[older],0);
+            m_snapshot.rsiBearBreak=(currentRsi<projected-1.5);
+           }
+        }
+
+      // Classic regular price/RSI pivot divergence. Pivot confirmation is delayed
+      // by the right-wing bars, so the signal is timestamped on the current closed bar.
+      if(ArraySize(lowPivots)>=2)
+        {
+         int recent=lowPivots[0],prior=lowPivots[1];
+         m_snapshot.pivotBullDivergence=(rates[recent].low<rates[prior].low &&
+                                         rsi[recent]>rsi[prior]);
+        }
+      if(ArraySize(highPivots)>=2)
+        {
+         int recent=highPivots[0],prior=highPivots[1];
+         m_snapshot.pivotBearDivergence=(rates[recent].high>rates[prior].high &&
+                                         rsi[recent]<rsi[prior]);
+        }
+
+      // Independent regression divergence. Price slope is normalized by ATR
+      // per bar; RSI slope remains RSI points per bar. No pivot is required.
+      double priceSlope=0.0,rsiSlope=0.0;
+      bool priceRegression=RegressionSlope(ratesClosePlaceholder,copied,
+                                           AX_SMI_DEFAULT_REG_WINDOW,priceSlope);
+      return(false);
+     }
+
+   SAxStructuralMomentumSnapshot Read(void) const
+     {
+      return(m_snapshot);
+     }
+
+   // Confirmation only: never manufactures a direction when the base scorer
+   // has no action. The existing strategy, risk and execution gates remain final.
+   void ApplyConfirmation(SAxScore &score,const double maximumWeight=6.0) const
+     {
+      if(!m_snapshot.available || score.action==AX_DIR_NONE ||
+         !Valid(maximumWeight) || maximumWeight<=0.0)
+         return;
+      double evidence=0.0;
+      if(score.action==AX_DIR_BUY)
+        {
+         if(m_snapshot.filteredBullBreak) evidence+=2.5;
+         if(m_snapshot.dynamicBullBreak) evidence+=1.5;
+         if(m_snapshot.rsiBullBreak) evidence+=0.75;
+         if(m_snapshot.pivotBullDivergence) evidence+=0.50;
+         if(m_snapshot.regressionBullDivergence) evidence+=0.75;
+         score.buyScore=AxClampD(score.buyScore+MathMin(maximumWeight,evidence),0.0,100.0);
+        }
+      else if(score.action==AX_DIR_SELL)
+        {
+         if(m_snapshot.filteredBearBreak) evidence+=2.5;
+         if(m_snapshot.dynamicBearBreak) evidence+=1.5;
+         if(m_snapshot.rsiBearBreak) evidence+=0.75;
+         if(m_snapshot.pivotBearDivergence) evidence+=0.50;
+         if(m_snapshot.regressionBearDivergence) evidence+=0.75;
+         score.sellScore=AxClampD(score.sellScore+MathMin(maximumWeight,evidence),0.0,100.0);
+        }
+      score.scoreGap=MathAbs(score.buyScore-score.sellScore);
+      score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
+      score.action=AX_DIR_NONE;
+      if(score.scoreGap>=score.minimumGapToAct)
+        {
+         if(score.buyScore>score.sellScore && score.buyScore>=score.minimumScoreToAct)
+            score.action=AX_DIR_BUY;
+         else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct)
+            score.action=AX_DIR_SELL;
+        }
+     }
+  };
+
+#endif // AX_STRUCTURAL_MOMENTUM_INTELLIGENCE_MQH
