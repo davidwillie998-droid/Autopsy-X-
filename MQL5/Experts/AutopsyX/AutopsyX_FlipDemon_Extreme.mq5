@@ -476,6 +476,7 @@ input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newl
 input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
 input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar multi-symbol trendline, RSI divergence and volume-breakout analysis
+input ENUM_TIMEFRAMES InpStructuralMomentumTimeframe = PERIOD_M15; // Independent structure/momentum confirmation timeframe
 input bool InpStructuralMomentumVetoOpposingBreakout = true; // Require a fresh symbol-owned snapshot and veto opposing confirmed volume breaks
 input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input int InpStructuralMomentumLookback = 160;
@@ -4642,7 +4643,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
       {
-       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpStructuralMomentumTimeframe)*2);
        if(!g_structuralMomentumReady ||
           !g_structuralMomentum.AllowsEntry(_Symbol,dir,structuralMaxAge,gateReason))
          {
@@ -7775,7 +7776,7 @@ int OnInit(void)
 
     if(InpEnableStructuralMomentumIntelligence)
       {
-       g_structuralMomentumReady=g_structuralMomentum.Init(portfolioSymbols,InpRegimeTimeframe,
+       g_structuralMomentumReady=g_structuralMomentum.Init(portfolioSymbols,InpStructuralMomentumTimeframe,
        if(!g_structuralMomentumReady)
           PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: portfolio registry unavailable (%s).",g_structuralMomentum.Status());
        else
@@ -11282,7 +11283,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
      }
 
       {
-       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpStructuralMomentumTimeframe)*2);
        string structuralReason="";
        if(!g_structuralMomentumReady ||
           !g_structuralMomentum.AllowsEntry(symbol,direction,structuralMaxAge,structuralReason))
@@ -11301,7 +11302,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       double symbolVwap=-1.0;
       string symbolVwapTrend="NEUTRAL";
       datetime vwapBarTime=0;
-      int vwapMaxAge=MathMax(1,PeriodSeconds(InpRegimeTimeframe)*2);
+      int vwapMaxAge=MathMax(1,PeriodSeconds(InpStructuralMomentumTimeframe)*2);
       datetime vwapNow=TimeCurrent();
       if(!g_multiSymbolVwap.Read(symbol,InpRegimeTimeframe,
                                  symbolVwap,symbolVwapTrend,vwapBarTime) ||
