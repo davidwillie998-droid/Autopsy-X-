@@ -63,6 +63,8 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("m_structuralMomentum.Update(true)", source)
         self.assertIn("m_structuralMomentum.ApplyConfirmation(m_score,6.0)", source)
         self.assertIn("m_structuralMomentum.Release()", source)
+        self.assertIn("enableStructuralMomentum=true", source)
+        self.assertIn("m_structuralReady=(enableStructuralMomentum &&", source)
 
     def test_main_ea_initializes_updates_fuses_and_releases_engine(self):
         source = EA.read_text(encoding="utf-8")
@@ -72,6 +74,9 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("g_structuralMomentum.ApplyConfirmation(score,InpStructuralMomentumScoreWeight)", source)
         self.assertIn("g_structuralMomentum.Release()", source)
         self.assertIn("InpEnableStructuralMomentumIntelligence", source)
+        portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
+        self.assertIn("enableStructuralMomentum=true", portfolio)
+        self.assertIn("precisionCloseLocation,captureFastTicks,captureMagic,", portfolio)
 
     def test_confirmation_cannot_create_a_direction_from_no_base_signal(self):
         source = MODULE.read_text(encoding="utf-8")
