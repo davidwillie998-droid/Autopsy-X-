@@ -39,6 +39,7 @@
 #include <AutopsyX/RegimeClassifierEngine.mqh>
 #include <AutopsyX/RegimeResearchJournal.mqh>
 #include <AutopsyX/StructureEngine.mqh>
+#include <AutopsyX/StructuralMomentumIntelligence.mqh>
 #include <AutopsyX/PurePriceAction.mqh>
 #include <AutopsyX/W1InstitutionalDirection.mqh>
 #include <AutopsyX/D1InstitutionalLevels.mqh>
@@ -202,6 +203,11 @@ input double InpBrokenPegBoundaryToleranceAtr = 0.10;
 input double InpBrokenPegBreakoutBufferAtr = 0.10;
 input double InpBrokenPegMinTickVolumeRatio = 1.80;
 input double InpBrokenPegMinBodyRatio = 0.65;
+
+input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
+input bool InpEnableStructuralMomentumIntelligence = true; // Three closed-bar structural/momentum engines, confirmation only
+input bool InpStructuralMomentumAlerts = false; // Alerts are off by default; never used as execution permission
+input double InpStructuralMomentumScoreWeight = 6.0; // Maximum bounded confirmation bonus, only after a base direction exists
 
 input group "=== PURE PRICE ACTION DIAGNOSTICS (SHADOW ONLY) ===";
 input bool InpEnablePurePriceActionDiagnostics = true; // OHLC-only candle and impulse diagnostics; never affects entries or scores
@@ -586,6 +592,8 @@ bool                  g_regimeJournalReady = false;
 bool                  g_volatilityReady = false;
 bool                  g_regimeClassificationAvailable = false;
 CStructureEngine      g_structure;
+CStructuralMomentumIntelligence g_structuralMomentum;
+bool g_structuralMomentumReady=false;
 CStructureEngine      g_holdingStructureW1;
 CStructureEngine      g_holdingStructureD1;
 CStructureEngine      g_holdingStructureH4;
@@ -8032,6 +8040,12 @@ int OnInit(void)
       Print("AUTOPSY X: failed to initialize closed-bar structure readers for swing holding");
       return(INIT_FAILED);
      }
+   if(InpEnableStructuralMomentumIntelligence)
+     {
+      g_structuralMomentumReady=g_structuralMomentum.Init(_Symbol,InpRegimeTimeframe,InpStructuralMomentumAlerts);
+      if(!g_structuralMomentumReady)
+         Print("AUTOPSY X STRUCTURAL MOMENTUM: unavailable; existing signal engines remain active.");
+     }
    AxUpdateHoldingStructures();
    if(InpEnableDashboardTelemetry &&
       (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
@@ -8120,6 +8134,7 @@ int OnInit(void)
    g_regime.Update();
    g_regimeHtf.Update();
    g_structure.Update();
+   if(g_structuralMomentumReady) g_structuralMomentum.Update(true);
    if(g_purePriceActionReady)
      {
       g_purePriceAction.Update(true);
@@ -8646,6 +8661,8 @@ g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHo
 
 void OnDeinit(const int reason)
   {
+   g_structuralMomentum.Release();
+   g_structuralMomentumReady=false;
    g_openAiBridge.Release();
    g_openAiReady=false;
    ArrayResize(g_openAiSubmittedSymbols,0);
@@ -9582,6 +9599,7 @@ void AxProcessTick(void)
            }
         }
       g_structure.Update();
+      if(g_structuralMomentumReady) g_structuralMomentum.Update(true);
       AxUpdateHoldingStructures();
       if(g_purePriceActionReady)
         {
@@ -9826,6 +9844,8 @@ void AxProcessTick(void)
    AxApplyOrderBlockScoreBonus(score);
     AxApplyMarketMakerModelScoreBonus(score);
    AxApplyContinuationIntelligenceBonus(score);
+   if(g_structuralMomentumReady)
+      g_structuralMomentum.ApplyConfirmation(score,InpStructuralMomentumScoreWeight);
    g_lastScore = score; // dashboard reads this, not g_scorer.Last(), so it shows the blended score
    // Attach the exact same-tick blended decision to the raw snapshot captured at handler entry.
    if(snapshotCaptured)
