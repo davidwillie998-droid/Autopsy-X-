@@ -45,8 +45,9 @@ public:
 
    // Captures only values with existing, auditable account-currency producers.
    // A true return means the observed subset was collected, NOT that a complete
-   // survival budget is approved. Stress and concentration deliberately remain
-   // unknown until dedicated monetary producers and policies are validated.
+   // survival budget is approved. Concentration is known only after a valid
+   // synchronized portfolio stress sample (or verified flat exposure). Execution
+   // stress is bound separately to the exact final candidate volume and currency.
    bool CaptureKnownSources(CRiskEngine &risk,CAdaptiveFlipEngine &afe,
                             CAccountRiskCalculator &accountRisk,
                             CDistributedRiskCoordinator &coordinator,
