@@ -343,3 +343,12 @@ def test_grid_martingale_requires_persisted_full_sequence_and_antiblow():
     assert "GRID_MARTINGALE_ANTIBLOW_AUTHORITY_UNAVAILABLE" in module
     assert "CCampaignSequenceRiskModel riskModel" in module
     assert "riskModel.Evaluate(policy,levels,decision)" in module
+
+
+def test_grid_recovery_volume_cannot_be_approved_below_modeled_deficit():
+    module = (INCLUDE_DIR / "GridMartingaleIntelligence.mqh").read_text(errors="replace")
+    assert "RECOVERY_VOLUME_EXCEEDS_APPROVED_CAPACITY" in module
+    assert "RECOVERY_VOLUME_CANNOT_COVER_MODELED_DEFICIT" in module
+    assert "MathCeil(stepsAboveMinimum-1e-10)" in module
+    assert "input.brokerVolumeMinimum+\n                              stepCount*input.brokerVolumeStep" in module
+    assert "normalizedVolume+1e-10<recoveryVolume" in module
