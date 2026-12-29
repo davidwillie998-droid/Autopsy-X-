@@ -207,6 +207,7 @@ input double InpBrokenPegMinBodyRatio = 0.65;
 input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
 input bool InpEnableStructuralMomentumIntelligence = true; // Three closed-bar structural/momentum engines, confirmation only
 input bool InpStructuralMomentumAlerts = false; // Alerts are off by default; never used as execution permission
+input ENUM_TIMEFRAMES InpStructuralMomentumTimeframe = PERIOD_M15; // Independent closed-bar clock for RSI/trendline/divergence confirmation
 input double InpStructuralMomentumScoreWeight = 6.0; // Maximum bounded confirmation bonus, only after a base direction exists
 
 input group "=== PURE PRICE ACTION DIAGNOSTICS (SHADOW ONLY) ===";
@@ -7795,7 +7796,8 @@ int OnInit(void)
    string portfolioSymbols=InpPortfolioSymbols;
    if(StringLen(portfolioSymbols)==0) portfolioSymbols=_Symbol;
    if(!g_multiSymbolPortfolio.Init(portfolioSymbols,InpPrecisionTimeframe,
-                                   InpRegimeTimeframe,InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
+                                   InpRegimeTimeframe,InpStructuralMomentumTimeframe,
+                                   InpMinScoreToAct,InpMinGapToAct,InpMinConfidenceToEnter,
                                    InpPrecisionMinBodyRatio,InpPrecisionMinRangeAtr,
                                    InpPrecisionCloseLocation,InpEnableMarketSnapshots,InpMagicNumber,
                                    InpEnableStructuralMomentumIntelligence,
@@ -8044,7 +8046,7 @@ int OnInit(void)
      }
    if(InpEnableStructuralMomentumIntelligence)
      {
-      g_structuralMomentumReady=g_structuralMomentum.Init(_Symbol,InpRegimeTimeframe,InpStructuralMomentumAlerts);
+      g_structuralMomentumReady=g_structuralMomentum.Init(_Symbol,InpStructuralMomentumTimeframe,InpStructuralMomentumAlerts);
       if(!g_structuralMomentumReady)
          Print("AUTOPSY X STRUCTURAL MOMENTUM: unavailable; existing signal engines remain active.");
      }
@@ -9601,7 +9603,6 @@ void AxProcessTick(void)
            }
         }
       g_structure.Update();
-      if(g_structuralMomentumReady) g_structuralMomentum.Update(true);
       AxUpdateHoldingStructures();
       if(g_purePriceActionReady)
         {
@@ -10366,6 +10367,9 @@ void OnTick(void)
    AxQueueUnmanagedPortfolioOrdersFromBroker();
    AxCancelUnmanagedPortfolioOrders();
    g_multiSymbolPortfolio.UpdateAll(false);
+   // The engine self-throttles on its own completed-bar timestamp, so M15
+   // confirmation remains current even when the regime clock is slower/faster.
+   if(g_structuralMomentumReady) g_structuralMomentum.Update();
    if(g_advancedVwapReady)
       g_multiSymbolAdvancedVwap.UpdateAll();
    AxObservePortfolioSpreadCosts();
