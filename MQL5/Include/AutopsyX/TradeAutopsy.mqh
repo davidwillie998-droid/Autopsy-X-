@@ -29,7 +29,7 @@ private:
                 "NetProfit","RMultiple","Classification","FlipSeq","IsPartial",
                 "AfeCapitalState","AfeRiskOfRuinPct","AfeExpectedValueR","AfeWinProbability","AfeRiskMultiplier",
                 "ImpactCostPct","VWAPState","VPMACDState","OrderFlowState","StructureState","LiquidityState",
-                "NewsState","Session","Provenance","PositionIdentifier");
+                "NewsState","Session","Provenance","PositionIdentifier","StrategyFamily");
      }
 
  
@@ -87,7 +87,7 @@ public:
       //--- (spreadsheet import, Monte Carlo/Kelly's own CSV consumers). A distinct filename means      ---
       //--- the new schema always starts its own clean file rather than corrupting an old one          ---
       //--- (code-review finding). ---
-      m_fileName = StringFormat("%s_%s_TradeAutopsy_v3.csv",eaName,symbol);
+      m_fileName = StringFormat("%s_%s_TradeAutopsy_v4.csv",eaName,symbol);
       m_fileHandle = FileOpen(m_fileName,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
       if(m_fileHandle==INVALID_HANDLE) return(false);
       FileSeek(m_fileHandle,0,SEEK_END);
@@ -182,7 +182,7 @@ public:
                    DoubleToString(rec.afeRiskMultiplier,2),DoubleToString(rec.impactCostPct,3),
                    rec.vwapStateAtEntry,rec.vpMacdStateAtEntry,rec.orderFlowStateAtEntry,
                    rec.structureStateAtEntry,rec.liquidityStateAtEntry,rec.newsStateAtEntry,
-                   rec.sessionAtEntry,AxProvenanceToString(rec.provenance),rec.positionIdentifier);
+                   rec.sessionAtEntry,AxProvenanceToString(rec.provenance),rec.positionIdentifier,(int)rec.strategyFamily);
          FileFlush(m_fileHandle);
         }
 
