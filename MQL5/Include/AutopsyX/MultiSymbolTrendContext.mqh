@@ -101,6 +101,7 @@ public:
    bool Init(const string symbol,
              const ENUM_TIMEFRAMES precisionTimeframe,
              const ENUM_TIMEFRAMES regimeTimeframe,
+             const ENUM_TIMEFRAMES structuralMomentumTimeframe,
              const double minScoreToAct,
              const double minGapToAct,
              const double minConfidenceToEnter,
@@ -145,7 +146,7 @@ public:
       m_structuralMomentumScoreWeight=(MathIsValidNumber(structuralMomentumScoreWeight) ?
          AxClampD(structuralMomentumScoreWeight,0.0,6.0) : 0.0);
       m_structuralReady=(enableStructuralMomentum &&
-                         m_structuralMomentum.Init(m_symbol,regimeTimeframe,false));
+                         m_structuralMomentum.Init(m_symbol,structuralMomentumTimeframe,false));
       if(enableStructuralMomentum && !m_structuralReady)
          PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM UNAVAILABLE symbol=%s; base signal analysis continues.",m_symbol);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
@@ -232,12 +233,14 @@ public:
          // Retry failed history/buffer reads on subsequent updates. Entries
          // remain blocked until all three completed-bar readings are ready.
         }
+      // Structural momentum has its own clock. Update() self-throttles on its
+      // completed bar, independently of the regime timeframe selected above.
+      if(m_structuralReady) m_structuralMomentum.Update();
       datetime signalBar=iTime(m_symbol,m_regimeTimeframe,0);
       if(signalBar>0 && (force || signalBar!=m_lastSignalBar))
         {
          m_lastSignalBar=signalBar;
          if(m_regimeReady) m_regime.Update();
-         if(m_structuralReady) m_structuralMomentum.Update(true);
          if(m_liquidityReady)
            {
             m_liquidity.RefreshLevels();
