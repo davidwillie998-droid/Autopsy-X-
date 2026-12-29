@@ -63,7 +63,8 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("CStructuralMomentumIntelligence m_structuralMomentum;", source)
         self.assertIn("m_structuralMomentum.Init(m_symbol,regimeTimeframe,false)", source)
         self.assertIn("m_structuralMomentum.Update(true)", source)
-        self.assertIn("m_structuralMomentum.ApplyConfirmation(m_score,6.0)", source)
+        self.assertIn("m_structuralMomentum.ApplyConfirmation(m_score,m_structuralMomentumScoreWeight)", source)
+        self.assertIn("structuralMomentumScoreWeight=6.0", source)
         self.assertIn("m_structuralMomentum.Release()", source)
         self.assertIn("enableStructuralMomentum=true", source)
         self.assertIn("m_structuralReady=(enableStructuralMomentum &&", source)
@@ -79,6 +80,7 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
         self.assertIn("enableStructuralMomentum=true", portfolio)
         self.assertIn("precisionCloseLocation,captureFastTicks,captureMagic,", portfolio)
+        self.assertIn("structuralMomentumScoreWeight=6.0", portfolio)
 
     def test_confirmation_cannot_create_a_direction_from_no_base_signal(self):
         source = MODULE.read_text(encoding="utf-8")
