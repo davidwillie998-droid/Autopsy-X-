@@ -39,6 +39,7 @@
 #include <AutopsyX/RegimeClassifierEngine.mqh>
 #include <AutopsyX/RegimeResearchJournal.mqh>
 #include <AutopsyX/StructureEngine.mqh>
+#include <AutopsyX/StructuralMomentumIntelligence.mqh>
 #include <AutopsyX/PurePriceAction.mqh>
 #include <AutopsyX/W1InstitutionalDirection.mqh>
 #include <AutopsyX/D1InstitutionalLevels.mqh>
@@ -471,6 +472,16 @@ input int            InpMinTradesForValidation  = 100;     // Min trades before 
 input double         InpMaxAcceptableDrawdownPct= 15.0;    // Max drawdown % still compatible with VALIDATED
 
 input group "=== MISC ===";
+input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
+input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar trendline, RSI divergence and volume-breakout analysis
+input bool InpStructuralMomentumVetoOpposingBreakout = true; // Confirmed opposing, volume-backed trendline breaks veto fresh chart entries
+input int InpStructuralMomentumLookback = 160;
+input int InpStructuralMomentumPivotWing = 2;
+input int InpStructuralMomentumAtrPeriod = 14;
+input int InpStructuralMomentumVolumeLookback = 20;
+input double InpStructuralMomentumTouchAtr = 0.15;
+input double InpStructuralMomentumBreakAtr = 0.10;
+input double InpStructuralMomentumMinVolumeRatio = 1.20;
 input ENUM_TIMEFRAMES InpRegimeTimeframe        = PERIOD_M1; // Timeframe used for regime/liquidity structure
 input bool            InpShowDashboard          = true;      // Show on-chart dashboard
 input bool            InpCloseAllOnKill         = true;      // Close open position when kill switch activates
@@ -575,6 +586,8 @@ bool                  g_regimeJournalReady = false;
 bool                  g_volatilityReady = false;
 bool                  g_regimeClassificationAvailable = false;
 CStructureEngine      g_structure;
+CStructuralMomentumIntelligence g_structuralMomentum;
+bool g_structuralMomentumReady=false;
 CStructureEngine      g_holdingStructureW1;
 CStructureEngine      g_holdingStructureD1;
 CStructureEngine      g_holdingStructureH4;
@@ -4623,6 +4636,20 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                      AxDirToString(dir));
       return(false);
      }
+    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout &&
+       g_structuralMomentumReady && g_structuralMomentum.Ready())
+      {
+       ENUM_AX_DIR structuralBreakout=g_structuralMomentum.BreakoutDirection();
+       if(structuralBreakout!=AX_DIR_NONE && structuralBreakout!=dir)
+         {
+          if(InpVerboseLogging)
+             PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: requested=%s confirmed_breakout=%s volume_ratio=%.2f bar=%s.",
+                         AxDirToString(dir),AxDirToString(structuralBreakout),
+                         g_structuralMomentum.VolumeRatio(),
+                         TimeToString(g_structuralMomentum.BarTime(),TIME_DATE|TIME_MINUTES));
+          return(false);
+         }
+      }
    if(AxHasForeignPositionOnSymbol(gateReason))
      {
       if(InpVerboseLogging) PrintFormat("AUTOPSY X: entry blocked (%s)",gateReason);
@@ -7983,6 +8010,18 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
+    if(InpEnableStructuralMomentumIntelligence)
+      {
+       g_structuralMomentumReady=g_structuralMomentum.Init(_Symbol,InpRegimeTimeframe,
+          InpStructuralMomentumLookback,InpStructuralMomentumPivotWing,
+          InpStructuralMomentumAtrPeriod,InpStructuralMomentumVolumeLookback,
+          InpStructuralMomentumTouchAtr,InpStructuralMomentumBreakAtr,
+          InpStructuralMomentumMinVolumeRatio);
+       if(!g_structuralMomentumReady)
+          PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: initialization unavailable (%s).",g_structuralMomentum.Status());
+       else if(!g_structuralMomentum.Update())
+          PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: warming up (%s).",g_structuralMomentum.Status());
+      }
    if(InpEnableDashboardTelemetry &&
       (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
       Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
@@ -8597,6 +8636,8 @@ g_vwap.Configure(InpVWAPMode,InpVWAPRollingBars,InpVWAPSydneyHour,InpVWAPTokyoHo
 void OnDeinit(const int reason)
   {
    g_onnxIntelligence.Release();
+    g_structuralMomentum.Release();
+    g_structuralMomentumReady=false;
    g_multiSymbolMacroHolding.Release();
    g_accountFlip.Deinit();
    g_accountFlipCapitalLedgerV2.CloseActiveJournal();
@@ -9525,6 +9566,11 @@ void AxProcessTick(void)
            }
         }
       g_structure.Update();
+      if(g_structuralMomentumReady && g_structuralMomentum.Update() && InpVerboseLogging &&
+         (g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE ||
+          g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE ||
+          g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE))
+         PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: %s",g_structuralMomentum.Summary());
       AxUpdateHoldingStructures();
       if(g_purePriceActionReady)
         {
