@@ -50,6 +50,7 @@ private:
    CSignalScorer                 m_scorer;
    CStructuralMomentumIntelligence m_structuralMomentum;
    bool                           m_structuralReady;
+   bool                           m_structuralRequired;
    double                         m_structuralMomentumScoreWeight;
    CAlphaTrendEngine              m_alphaTrend;
    CMFIEngine                     m_mfi;
@@ -94,6 +95,7 @@ public:
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
       m_structuralReady=false;
+      m_structuralRequired=false;
       m_structuralMomentumScoreWeight=6.0;
       m_failureReason="NOT_INITIALIZED";
      }
@@ -143,6 +145,7 @@ public:
       m_regimeTimeframe=regimeTimeframe;
       m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
+      m_structuralRequired=enableStructuralMomentum;
       m_structuralMomentumScoreWeight=(MathIsValidNumber(structuralMomentumScoreWeight) ?
          AxClampD(structuralMomentumScoreWeight,0.0,6.0) : 0.0);
       m_structuralReady=(enableStructuralMomentum &&
@@ -192,6 +195,7 @@ public:
       m_slingshot.Deinit();
       m_structuralMomentum.Release();
       m_structuralReady=false;
+      m_structuralRequired=false;
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
@@ -266,6 +270,16 @@ public:
          m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
          if(m_structuralReady) m_structuralMomentum.ApplyConfirmation(m_score,m_structuralMomentumScoreWeight);
          m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
+        }
+      // Enabled structural momentum is a required confirmation, not a best-effort
+      // score bonus. Keep analysis running, but suppress this symbol's entry signal
+      // until a current completed-bar snapshot exists.
+      if(m_structuralRequired &&
+         (!m_structuralReady || !m_structuralMomentum.IsCurrent()))
+        {
+         m_signalReady=false;
+         m_failureReason="STRUCTURAL_MOMENTUM_SNAPSHOT_UNAVAILABLE_OR_STALE";
+         return(false);
         }
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
         {
