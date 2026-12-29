@@ -225,13 +225,35 @@ public:
          return(false);
         }
 
-      double boundedVolume=MathMin(recoveryVolume,limitingVolume);
-      double stepCount=MathFloor(boundedVolume/input.brokerVolumeStep);
-      double normalizedVolume=stepCount*input.brokerVolumeStep;
+      // A recovery proposal must cover its modeled deficit after broker
+      // volume-step normalization. Clipping an oversized requirement to a
+      // smaller survival ceiling and calling it valid would falsely approve
+      // a sequence that cannot meet its own recovery objective.
+      if(limitingVolume<input.brokerVolumeMinimum)
+        {
+         RejectRecovery(decision,"RECOVERY_LIMIT_BELOW_BROKER_MINIMUM");
+         return(false);
+        }
+      if(recoveryVolume>limitingVolume+1e-10)
+        {
+         RejectRecovery(decision,"RECOVERY_VOLUME_EXCEEDS_APPROVED_CAPACITY");
+         return(false);
+        }
+
+      // Broker volume grids are anchored at SYMBOL_VOLUME_MIN, not assumed
+      // to start at zero. Round upward only when the full required volume
+      // remains inside every independently supplied ceiling.
+      double stepsAboveMinimum=MathMax(0.0,
+         (recoveryVolume-input.brokerVolumeMinimum)/input.brokerVolumeStep);
+      double stepCount=MathCeil(stepsAboveMinimum-1e-10);
+      double normalizedVolume=input.brokerVolumeMinimum+
+                              stepCount*input.brokerVolumeStep;
+      normalizedVolume=NormalizeDouble(normalizedVolume,8);
       if(!ValidPositive(normalizedVolume) ||
-         normalizedVolume<input.brokerVolumeMinimum ||
-         normalizedVolume>input.brokerVolumeMaximum ||
-         normalizedVolume>limitingVolume)
+         normalizedVolume+1e-10<recoveryVolume ||
+         normalizedVolume<input.brokerVolumeMinimum-1e-10 ||
+         normalizedVolume>input.brokerVolumeMaximum+1e-10 ||
+         normalizedVolume>limitingVolume+1e-10)
         {
          RejectRecovery(decision,"RECOVERY_VOLUME_BELOW_MINIMUM_OR_NOT_FEASIBLE");
          return(false);
@@ -242,6 +264,12 @@ public:
       if(!MathIsValidNumber(contribution) || contribution<=0.0)
         {
          RejectRecovery(decision,"RECOVERY_CONTRIBUTION_INVALID");
+         return(false);
+        }
+      if(contribution+MathMax(0.01,input.recoveryDeficitMoney*1e-10)<
+         input.recoveryDeficitMoney)
+        {
+         RejectRecovery(decision,"RECOVERY_VOLUME_CANNOT_COVER_MODELED_DEFICIT");
          return(false);
         }
 
