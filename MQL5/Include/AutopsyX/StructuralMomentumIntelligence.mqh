@@ -424,10 +424,35 @@ public:
 
       // Independent regression divergence. Price slope is normalized by ATR
       // per bar; RSI slope remains RSI points per bar. No pivot is required.
+      double closes[];
+      if(ArrayResize(closes,copied)!=copied)
+        {
+         ResetSnapshot("REGRESSION_BUFFER_ALLOCATION_FAILED");
+         return(false);
+        }
+      ArraySetAsSeries(closes,true);
+      for(int i=0;i<copied;i++)
+         closes[i]=rates[i].close;
       double priceSlope=0.0,rsiSlope=0.0;
-      bool priceRegression=RegressionSlope(ratesClosePlaceholder,copied,
+      bool priceRegression=RegressionSlope(closes,copied,
                                            AX_SMI_DEFAULT_REG_WINDOW,priceSlope);
-      return(false);
+      bool rsiRegression=RegressionSlope(rsi,copied,
+                                         AX_SMI_DEFAULT_REG_WINDOW,rsiSlope);
+      if(priceRegression && rsiRegression)
+        {
+         double normalizedPriceSlope=MathAbs(priceSlope)/currentAtr;
+         m_snapshot.regressionBullDivergence=(priceSlope<0.0 && rsiSlope>0.0 &&
+                                               normalizedPriceSlope>=0.05 &&
+                                               MathAbs(rsiSlope)>=0.10);
+         m_snapshot.regressionBearDivergence=(priceSlope>0.0 && rsiSlope<0.0 &&
+                                               normalizedPriceSlope>=0.05 &&
+                                               MathAbs(rsiSlope)>=0.10);
+        }
+
+      m_lastBarTime=latestClosedBar;
+      m_snapshot.status="READY";
+      EmitAlerts();
+      return(true);
      }
 
    SAxStructuralMomentumSnapshot Read(void) const
