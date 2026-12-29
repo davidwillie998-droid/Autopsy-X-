@@ -314,6 +314,13 @@ private:
    double m_minVolumeRatio;
    string m_status;
 
+   string DirectionLabel(const ENUM_AX_DIR direction) const
+     {
+      if(direction==AX_DIR_BUY) return("BUY");
+      if(direction==AX_DIR_SELL) return("SELL");
+      return("NONE");
+     }
+
    int FindSymbol(const string symbol) const
      {
       for(int i=0;i<m_count;i++)
@@ -414,9 +421,13 @@ public:
       for(int i=0;i<m_count;i++)
         {
          if(!m_engineInitialized[i])
-            m_engineInitialized[i]=m_engines[i].Init(m_symbols[i],m_timeframe,
+           {
+            bool selected=SymbolSelect(m_symbols[i],true);
+            if(selected)
+               m_engineInitialized[i]=m_engines[i].Init(m_symbols[i],m_timeframe,
                m_lookback,m_wing,m_atrPeriod,m_volumeLookback,m_touchAtr,
                m_breakAtr,m_minVolumeRatio);
+           }
          if(!m_engineInitialized[i]) continue;
          if(!m_engines[i].Update()) 
            {
@@ -430,7 +441,7 @@ public:
             if(m_engines[i].BreakoutDirection()!=AX_DIR_NONE)
                Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
                      ": volume-confirmed trendline breakout ",
-                     AxDirToString(m_engines[i].BreakoutDirection()));
+                     DirectionLabel(m_engines[i].BreakoutDirection()));
             if(m_engines[i].RsiTrendlineDirection()!=AX_DIR_NONE)
                Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
                      ": RSI trendline break ",
