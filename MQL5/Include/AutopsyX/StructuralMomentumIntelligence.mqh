@@ -522,6 +522,17 @@ public:
       return(m_snapshot);
      }
 
+   // A snapshot is usable for entry only while it belongs to the latest
+   // completed bar on this symbol and timeframe. Old evidence never authorizes
+   // a fresh order after history or indicator updates fail.
+   bool IsCurrent(void) const
+     {
+      if(!m_snapshot.available || m_symbol=="" || m_snapshot.barTime<=0)
+         return(false);
+      datetime latestClosedBar=iTime(m_symbol,m_timeframe,1);
+      return(latestClosedBar>0 && latestClosedBar==m_snapshot.barTime);
+     }
+
    // Confirmation only: never manufactures a direction when the base scorer
    // has no action. The existing strategy, risk and execution gates remain final.
    void ApplyConfirmation(SAxScore &score,const double maximumWeight=6.0) const
