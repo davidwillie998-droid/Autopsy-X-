@@ -36,6 +36,20 @@ enum ENUM_AX_REGIME
    AX_REGIME_UNSAFE
   };
 
+// Strategy-family identity is distinct from market regime. UNKNOWN is deliberately
+// the default until the entry funnel supplies an explicit, auditable family decision.
+enum ENUM_AX_STRATEGY_FAMILY
+  {
+   AX_STRATEGY_UNKNOWN = 0,
+   AX_STRATEGY_TREND_FOLLOWING,
+   AX_STRATEGY_BREAKOUT,
+   AX_STRATEGY_MEAN_REVERSION,
+   AX_STRATEGY_PAIRS,
+   AX_STRATEGY_MOMENTUM,
+   AX_STRATEGY_GRID_PROGRESSION,
+   AX_STRATEGY_MARTINGALE_PROGRESSION
+  };
+
 //--- Engine state shown on dashboard ------------------------------------------
 enum ENUM_AX_ENGINE_STATE
   {
@@ -383,6 +397,7 @@ struct SAxTradeRecord
    double              sellScore;
    double              confidence;
    ENUM_AX_REGIME      regime;
+   ENUM_AX_STRATEGY_FAMILY strategyFamily;
    string              entryReason;
    ENUM_AX_EXIT_REASON exitReason;
    double              mfe;              // max favorable excursion, in account currency
@@ -832,6 +847,7 @@ struct SAxPositionState
    double         entrySellScore;
    double         entryConfidence;
    ENUM_AX_REGIME entryRegime;
+   ENUM_AX_STRATEGY_FAMILY strategyFamily;
    string         entryReason;
    double         entrySpreadPts;
    double         entrySlippagePts;
