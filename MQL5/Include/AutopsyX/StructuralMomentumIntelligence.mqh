@@ -76,6 +76,21 @@ private:
       return(touches);
      }
 
+   bool WasBrokenBeforeSignal(const MqlRates &rates[],const int olderIndex,
+                              const double olderPrice,const int newerIndex,
+                              const double newerPrice,const bool resistance,
+                              const double tolerance) const
+     {
+      for(int i=1;i<olderIndex && i<ArraySize(rates);i++)
+        {
+         double line=ProjectLine(olderIndex,olderPrice,newerIndex,newerPrice,i);
+         if(line<=0.0) continue;
+         if(resistance && rates[i].close>line+tolerance) return(true);
+         if(!resistance && rates[i].close<line-tolerance) return(true);
+        }
+      return(false);
+     }
+
 public:
                      CStructuralMomentumIntelligence(void)
      {
@@ -200,6 +215,8 @@ public:
          m_volumeRatio=(double)rates[0].tick_volume/averageVolume;
 
       int highRecent=-1,highOlder=-1,lowRecent=-1,lowOlder=-1;
+      bool bullishDivergence=false,bearishDivergence=false;
+      bool bullishRsiBreak=false,bearishRsiBreak=false;
       for(int i=m_wing+1;i<needed-m_wing;i++)
         {
          if(IsPivotHigh(rates,i,needed))
@@ -230,16 +247,18 @@ public:
          if(descending && m_resistanceTouches>=3 &&
             rates[0].close>lineNow+m_atr*m_breakAtr &&
             rates[1].close<=linePrev+m_atr*m_breakAtr &&
-            m_volumeRatio>=m_minVolumeRatio)
+            m_volumeRatio>=m_minVolumeRatio &&
+            !WasBrokenBeforeSignal(rates,highOlder,rates[highOlder].high,
+                                   highRecent,rates[highRecent].high,true,tolerance))
             m_breakoutDirection=AX_DIR_BUY;
 
          double rsiLineNow=ProjectLine(highOlder,rsi[highOlder],highRecent,rsi[highRecent],0);
          double rsiLinePrev=ProjectLine(highOlder,rsi[highOlder],highRecent,rsi[highRecent],1);
          if(descending && rsi[0]>rsiLineNow+1.0 && rsi[1]<=rsiLinePrev+1.0)
-            m_rsiTrendlineDirection=AX_DIR_BUY;
-         if(rates[highRecent].high>rates[highOlder].high &&
+            bullishRsiBreak=true;
+         if(rates[highRecent].high>rates[highOlder].high+m_atr*0.05 &&
             rsi[highRecent]<rsi[highOlder]-2.0)
-            m_divergenceDirection=AX_DIR_SELL;
+            bearishDivergence=true;
         }
 
       if(lowRecent>=0 && lowOlder>lowRecent && (lowOlder-lowRecent)>=5)
@@ -254,18 +273,24 @@ public:
          if(ascending && m_supportTouches>=3 &&
             rates[0].close<lineNow-m_atr*m_breakAtr &&
             rates[1].close>=linePrev-m_atr*m_breakAtr &&
-            m_volumeRatio>=m_minVolumeRatio)
+            m_volumeRatio>=m_minVolumeRatio &&
+            !WasBrokenBeforeSignal(rates,lowOlder,rates[lowOlder].low,
+                                   lowRecent,rates[lowRecent].low,false,tolerance))
             m_breakoutDirection=AX_DIR_SELL;
 
          double rsiLineNow=ProjectLine(lowOlder,rsi[lowOlder],lowRecent,rsi[lowRecent],0);
          double rsiLinePrev=ProjectLine(lowOlder,rsi[lowOlder],lowRecent,rsi[lowRecent],1);
          if(ascending && rsi[0]<rsiLineNow-1.0 && rsi[1]>=rsiLinePrev-1.0)
-            m_rsiTrendlineDirection=AX_DIR_SELL;
-         if(rates[lowRecent].low<rates[lowOlder].low &&
+            bearishRsiBreak=true;
+         if(rates[lowRecent].low<rates[lowOlder].low-m_atr*0.05 &&
             rsi[lowRecent]>rsi[lowOlder]+2.0)
-            m_divergenceDirection=AX_DIR_BUY;
+            bullishDivergence=true;
         }
 
+      if(bullishDivergence!=bearishDivergence)
+         m_divergenceDirection=bullishDivergence?AX_DIR_BUY:AX_DIR_SELL;
+      if(bullishRsiBreak!=bearishRsiBreak)
+         m_rsiTrendlineDirection=bullishRsiBreak?AX_DIR_BUY:AX_DIR_SELL;
       m_signalBarTime=closedBar;
       m_ready=true;
       m_status="VALID_CLOSED_BAR_SNAPSHOT";
