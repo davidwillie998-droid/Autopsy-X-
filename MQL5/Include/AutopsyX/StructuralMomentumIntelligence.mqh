@@ -184,13 +184,13 @@ public:
          m_status="INSUFFICIENT_SYNCHRONIZED_HISTORY";
          return(false);
         }
-      m_lastBarTime=closedBar;
       m_atr=atr[0];
       if(m_atr<=0.0 || rates[0].close<=0.0)
         {
          m_status="INVALID_ATR_OR_CLOSE";
          return(false);
         }
+      m_lastBarTime=closedBar;
 
       double averageVolume=0.0;
       for(int v=1;v<=m_volumeLookback;v++)
