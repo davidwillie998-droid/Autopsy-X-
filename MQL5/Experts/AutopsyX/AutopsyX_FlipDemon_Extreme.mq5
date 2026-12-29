@@ -4642,7 +4642,7 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
       return(false);
      }
       {
-       int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
        if(!g_structuralMomentumReady ||
           !g_structuralMomentum.AllowsEntry(_Symbol,dir,structuralMaxAge,gateReason))
          {
@@ -11282,7 +11282,7 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
      }
 
       {
-       int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       int structuralMaxAge=(int)MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
        string structuralReason="";
        if(!g_structuralMomentumReady ||
           !g_structuralMomentum.AllowsEntry(symbol,direction,structuralMaxAge,structuralReason))
