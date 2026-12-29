@@ -160,7 +160,6 @@ public:
          return(false);
         }
       if(closedBar==m_lastBarTime) return(m_ready);
-      m_lastBarTime=closedBar;
       m_ready=false;
       m_breakoutDirection=AX_DIR_NONE;
       m_rsiTrendlineDirection=AX_DIR_NONE;
@@ -185,6 +184,7 @@ public:
          m_status="INSUFFICIENT_SYNCHRONIZED_HISTORY";
          return(false);
         }
+      m_lastBarTime=closedBar;
       m_atr=atr[0];
       if(m_atr<=0.0 || rates[0].close<=0.0)
         {
@@ -218,7 +218,7 @@ public:
         }
 
       double tolerance=m_atr*m_touchAtr;
-      if(highRecent>=0 && highOlder>highRecent)
+      if(highRecent>=0 && highOlder>highRecent && (highOlder-highRecent)>=5)
         {
          m_resistanceTouches=CountTouches(rates,needed,highOlder,rates[highOlder].high,
                                           highRecent,rates[highRecent].high,true,tolerance);
@@ -242,7 +242,7 @@ public:
             m_divergenceDirection=AX_DIR_SELL;
         }
 
-      if(lowRecent>=0 && lowOlder>lowRecent)
+      if(lowRecent>=0 && lowOlder>lowRecent && (lowOlder-lowRecent)>=5)
         {
          m_supportTouches=CountTouches(rates,needed,lowOlder,rates[lowOlder].low,
                                        lowRecent,rates[lowRecent].low,false,tolerance);
