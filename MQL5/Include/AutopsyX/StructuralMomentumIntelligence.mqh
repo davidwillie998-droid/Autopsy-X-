@@ -217,8 +217,27 @@ private:
 
    void ResetSnapshot(const string status)
      {
-      ZeroMemory(m_snapshot);
       m_snapshot.available=false;
+      m_snapshot.barTime=0;
+      m_snapshot.rsi=0.0;
+      m_snapshot.atr=0.0;
+      m_snapshot.volumeRatio=0.0;
+      m_snapshot.supportValid=false;
+      m_snapshot.resistanceValid=false;
+      m_snapshot.supportLine=0.0;
+      m_snapshot.resistanceLine=0.0;
+      m_snapshot.supportTouches=0;
+      m_snapshot.resistanceTouches=0;
+      m_snapshot.filteredBullBreak=false;
+      m_snapshot.filteredBearBreak=false;
+      m_snapshot.dynamicBullBreak=false;
+      m_snapshot.dynamicBearBreak=false;
+      m_snapshot.rsiBullBreak=false;
+      m_snapshot.rsiBearBreak=false;
+      m_snapshot.pivotBullDivergence=false;
+      m_snapshot.pivotBearDivergence=false;
+      m_snapshot.regressionBullDivergence=false;
+      m_snapshot.regressionBearDivergence=false;
       m_snapshot.status=status;
      }
 
@@ -333,6 +352,23 @@ public:
         {
          ResetSnapshot("INDICATOR_HISTORY_UNAVAILABLE");
          return(false);
+        }
+      if(rates[0].time!=latestClosedBar)
+        {
+         ResetSnapshot("OHLC_BAR_TIME_MISMATCH");
+         return(false);
+        }
+      for(int i=0;i<copied;i++)
+        {
+         if(rates[i].time<=0 || !Valid(rates[i].high) || !Valid(rates[i].low) ||
+            !Valid(rates[i].close) || rates[i].low<=0.0 ||
+            rates[i].high<rates[i].low || rates[i].close<rates[i].low ||
+            rates[i].close>rates[i].high || !Valid(rsi[i]) ||
+            rsi[i]<0.0 || rsi[i]>100.0)
+           {
+            ResetSnapshot("INVALID_OHLC_OR_RSI_HISTORY");
+            return(false);
+           }
         }
 
       double currentAtr=atrBuffer[0];
