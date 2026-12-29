@@ -22,6 +22,8 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("AX_SMI_DEFAULT_PIVOT_RIGHT", source)
         self.assertIn("rates[0].time", source)
         self.assertIn("m_lastBarTime=latestClosedBar", source)
+        self.assertIn("bool IsCurrent(void) const", source)
+        self.assertIn("latestClosedBar==m_snapshot.barTime", source)
 
     def test_filtered_trendlines_require_validity_and_three_touches(self):
         source = MODULE.read_text(encoding="utf-8")
@@ -71,6 +73,9 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("m_structuralMomentum.Release()", source)
         self.assertIn("enableStructuralMomentum=true", source)
         self.assertIn("m_structuralReady=(enableStructuralMomentum &&", source)
+        self.assertIn("m_structuralRequired=enableStructuralMomentum", source)
+        self.assertIn("!m_structuralMomentum.IsCurrent()", source)
+        self.assertIn("STRUCTURAL_MOMENTUM_SNAPSHOT_UNAVAILABLE_OR_STALE", source)
 
     def test_main_ea_initializes_updates_fuses_and_releases_engine(self):
         source = EA.read_text(encoding="utf-8")
@@ -82,6 +87,8 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("g_structuralMomentum.ApplyConfirmation(score,InpStructuralMomentumScoreWeight)", source)
         self.assertIn("g_structuralMomentum.Release()", source)
         self.assertIn("InpEnableStructuralMomentumIntelligence", source)
+        self.assertIn("!g_structuralMomentum.IsCurrent()", source)
+        self.assertIn("structural momentum evidence is unavailable or stale", source)
         portfolio = (ROOT / "MQL5/Include/AutopsyX/MultiSymbolPortfolioContext.mqh").read_text(encoding="utf-8")
         self.assertIn("enableStructuralMomentum=true", portfolio)
         self.assertIn("regimeTimeframe,structuralMomentumTimeframe,", portfolio)
