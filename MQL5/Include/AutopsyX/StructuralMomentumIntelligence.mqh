@@ -159,7 +159,7 @@ public:
          m_status="CLOSED_BAR_TIME_UNAVAILABLE";
          return(false);
         }
-      if(closedBar==m_lastBarTime) return(m_ready);
+      if(closedBar==m_lastBarTime) return(false);
       m_ready=false;
       m_breakoutDirection=AX_DIR_NONE;
       m_rsiTrendlineDirection=AX_DIR_NONE;
