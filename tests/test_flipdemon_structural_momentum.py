@@ -39,6 +39,8 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("m_snapshot.volumeRatio>1.0", source)
         self.assertIn("m_snapshot.dynamicBullBreak", source)
         self.assertIn("m_snapshot.dynamicBearBreak", source)
+        self.assertIn("BuildDynamicLine(rates,copied,lowPivots,true", source)
+        self.assertIn("BuildDynamicLine(rates,copied,highPivots,false", source)
 
     def test_rsi_pivot_and_regression_divergence_are_separate_engines(self):
         source = MODULE.read_text(encoding="utf-8")
