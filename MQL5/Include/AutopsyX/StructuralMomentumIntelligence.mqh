@@ -410,7 +410,7 @@ public:
       // Dynamic Trendlines & Breakouts: a confirmed close through structure plus
       // tick-volume greater than the preceding 20 completed bars' average.
       double priorVolume=0.0;
-      int volumeSamples=MathMin(20,copied-1);
+      int volumeSamples=(int)MathMin(20,copied-1);
       for(int i=1;i<=volumeSamples;i++)
          priorVolume+=(double)rates[i].tick_volume;
       double averageVolume=(volumeSamples>0)?priorVolume/(double)volumeSamples:0.0;
