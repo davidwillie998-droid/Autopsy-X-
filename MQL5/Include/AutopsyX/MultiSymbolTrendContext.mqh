@@ -50,6 +50,7 @@ private:
    CSignalScorer                 m_scorer;
    CStructuralMomentumIntelligence m_structuralMomentum;
    bool                           m_structuralReady;
+   double                         m_structuralMomentumScoreWeight;
    CAlphaTrendEngine              m_alphaTrend;
    CMFIEngine                     m_mfi;
    CSlingshotEMAEngine            m_slingshot;
@@ -93,6 +94,7 @@ public:
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
       m_structuralReady=false;
+      m_structuralMomentumScoreWeight=6.0;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -107,7 +109,8 @@ public:
              const double precisionCloseLocation,
              const bool captureFastTicks=false,
              const long captureMagic=0,
-             const bool enableStructuralMomentum=true)
+             const bool enableStructuralMomentum=true,
+             const double structuralMomentumScoreWeight=6.0)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -139,6 +142,8 @@ public:
       m_regimeTimeframe=regimeTimeframe;
       m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
+      m_structuralMomentumScoreWeight=(MathIsValidNumber(structuralMomentumScoreWeight) ?
+         AxClampD(structuralMomentumScoreWeight,0.0,6.0) : 0.0);
       m_structuralReady=(enableStructuralMomentum &&
                          m_structuralMomentum.Init(m_symbol,regimeTimeframe,false));
       if(enableStructuralMomentum && !m_structuralReady)
@@ -256,7 +261,7 @@ public:
       if(m_regimeReady && m_liquidityReady)
         {
          m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
-         if(m_structuralReady) m_structuralMomentum.ApplyConfirmation(m_score,6.0);
+         if(m_structuralReady) m_structuralMomentum.ApplyConfirmation(m_score,m_structuralMomentumScoreWeight);
          m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
         }
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
