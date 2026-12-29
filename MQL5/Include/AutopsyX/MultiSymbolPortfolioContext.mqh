@@ -70,6 +70,7 @@ public:
    bool Init(const string csvSymbols,
              const ENUM_TIMEFRAMES precisionTimeframe,
              const ENUM_TIMEFRAMES regimeTimeframe,
+             const ENUM_TIMEFRAMES structuralMomentumTimeframe,
              const double minScoreToAct,
              const double minGapToAct,
              const double minConfidenceToEnter,
@@ -110,7 +111,7 @@ public:
            }
          m_symbols[m_count]=symbol;
          bool ready=m_contexts[m_count].Init(symbol,precisionTimeframe,
-                                              regimeTimeframe,minScoreToAct,minGapToAct,
+                                              regimeTimeframe,structuralMomentumTimeframe,minScoreToAct,minGapToAct,
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
                                               precisionCloseLocation,captureFastTicks,captureMagic,
