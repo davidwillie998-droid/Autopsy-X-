@@ -1,0 +1,83 @@
+"""Source-contract tests for closed-bar structural momentum integration.
+
+These checks verify MQL5 wiring and safety boundaries. They do not replace
+MetaEditor compilation, Strategy Tester replay, or broker-forward validation.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "MQL5/Include/AutopsyX/StructuralMomentumIntelligence.mqh"
+CONTEXT = ROOT / "MQL5/Include/AutopsyX/MultiSymbolTrendContext.mqh"
+EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
+
+
+class StructuralMomentumSourceTests(unittest.TestCase):
+    def test_module_uses_completed_bars_and_confirmed_pivots(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("iTime(m_symbol,m_timeframe,1)", source)
+        self.assertIn("CopyRates(m_symbol,m_timeframe,1,", source)
+        self.assertIn("CopyBuffer(m_rsiHandle,0,1,", source)
+        self.assertIn("CopyBuffer(m_atrHandle,0,1,", source)
+        self.assertIn("AX_SMI_DEFAULT_PIVOT_RIGHT", source)
+        self.assertIn("rates[0].time", source)
+        self.assertIn("m_lastBarTime=latestClosedBar", source)
+
+    def test_filtered_trendlines_require_validity_and_three_touches(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("AX_SMI_DEFAULT_MIN_TOUCHES    3", source)
+        self.assertIn("violationBand=0.5*atr", source)
+        self.assertIn("touchBand=0.5*atr", source)
+        self.assertIn("touches<AX_SMI_DEFAULT_MIN_TOUCHES", source)
+        self.assertIn("m_snapshot.filteredBullBreak", source)
+        self.assertIn("m_snapshot.filteredBearBreak", source)
+
+    def test_dynamic_breakouts_require_above_average_tick_volume(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("rates[i].tick_volume", source)
+        self.assertIn("m_snapshot.volumeRatio", source)
+        self.assertIn("m_snapshot.volumeRatio>1.0", source)
+        self.assertIn("m_snapshot.dynamicBullBreak", source)
+        self.assertIn("m_snapshot.dynamicBearBreak", source)
+
+    def test_rsi_pivot_and_regression_divergence_are_separate_engines(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("m_snapshot.rsiBullBreak", source)
+        self.assertIn("m_snapshot.rsiBearBreak", source)
+        self.assertIn("m_snapshot.pivotBullDivergence", source)
+        self.assertIn("m_snapshot.pivotBearDivergence", source)
+        self.assertIn("RegressionSlope(rsi,copied", source)
+        self.assertIn("m_snapshot.regressionBullDivergence", source)
+        self.assertIn("m_snapshot.regressionBearDivergence", source)
+
+    def test_module_has_no_order_or_position_authority(self):
+        source = MODULE.read_text(encoding="utf-8")
+        for forbidden in ("CTrade", "OrderSend(", "OrderSendAsync(", "PositionOpen(", "PositionClose("):
+            self.assertNotIn(forbidden, source)
+
+    def test_multi_symbol_context_owns_and_releases_its_own_engine(self):
+        source = CONTEXT.read_text(encoding="utf-8")
+        self.assertIn('#include "StructuralMomentumIntelligence.mqh"', source)
+        self.assertIn("CStructuralMomentumIntelligence m_structuralMomentum;", source)
+        self.assertIn("m_structuralMomentum.Init(m_symbol,regimeTimeframe,false)", source)
+        self.assertIn("m_structuralMomentum.Update(true)", source)
+        self.assertIn("m_structuralMomentum.ApplyConfirmation(m_score,6.0)", source)
+        self.assertIn("m_structuralMomentum.Release()", source)
+
+    def test_main_ea_initializes_updates_fuses_and_releases_engine(self):
+        source = EA.read_text(encoding="utf-8")
+        self.assertIn("#include <AutopsyX/StructuralMomentumIntelligence.mqh>", source)
+        self.assertIn("g_structuralMomentum.Init(_Symbol,InpRegimeTimeframe,InpStructuralMomentumAlerts)", source)
+        self.assertIn("g_structuralMomentum.Update(true)", source)
+        self.assertIn("g_structuralMomentum.ApplyConfirmation(score,InpStructuralMomentumScoreWeight)", source)
+        self.assertIn("g_structuralMomentum.Release()", source)
+        self.assertIn("InpEnableStructuralMomentumIntelligence", source)
+
+    def test_confirmation_cannot_create_a_direction_from_no_base_signal(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("score.action==AX_DIR_NONE", source)
+        self.assertIn("Confirmation only: never manufactures a direction", source)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
