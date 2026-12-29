@@ -471,9 +471,11 @@ input int            InpMinTradesForGateSignal  = 20;      // Min trades before 
 input int            InpMinTradesForValidation  = 100;     // Min trades before VALIDATED is possible
 input double         InpMaxAcceptableDrawdownPct= 15.0;    // Max drawdown % still compatible with VALIDATED
 
+input double InpStructuralMomentumMinVolumeRatio = 1.20;
 input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
 input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar trendline, RSI divergence and volume-breakout analysis
 input bool InpStructuralMomentumVetoOpposingBreakout = true; // Confirmed opposing, volume-backed trendline breaks veto fresh chart entries
+input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input int InpStructuralMomentumLookback = 160;
 input int InpStructuralMomentumPivotWing = 2;
@@ -481,7 +483,6 @@ input int InpStructuralMomentumAtrPeriod = 14;
 input int InpStructuralMomentumVolumeLookback = 20;
 input double InpStructuralMomentumTouchAtr = 0.15;
 input double InpStructuralMomentumBreakAtr = 0.10;
-input double InpStructuralMomentumMinVolumeRatio = 1.20;
 input group "=== MISC ===";
 input ENUM_TIMEFRAMES InpRegimeTimeframe        = PERIOD_M1; // Timeframe used for regime/liquidity structure
 input bool            InpShowDashboard          = true;      // Show on-chart dashboard
@@ -587,7 +588,7 @@ bool                  g_regimeJournalReady = false;
 bool                  g_volatilityReady = false;
 bool                  g_regimeClassificationAvailable = false;
 CStructureEngine      g_structure;
-CStructuralMomentumIntelligence g_structuralMomentum;
+CStructuralMomentumPortfolioRegistry g_structuralMomentum;
 bool g_structuralMomentumReady=false;
 CStructureEngine      g_holdingStructureW1;
 CStructureEngine      g_holdingStructureD1;
@@ -4639,26 +4640,12 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
     if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
       {
-       datetime structuralNow=TimeTradeServer();
-       if(structuralNow<=0) structuralNow=TimeCurrent();
-       datetime structuralBarTime=g_structuralMomentum.BarTime();
-       int structuralMaxAgeSeconds=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
-       if(!g_structuralMomentumReady || !g_structuralMomentum.Ready() ||
-          structuralBarTime<=0 || structuralNow<structuralBarTime ||
-          (structuralNow-structuralBarTime)>structuralMaxAgeSeconds)
+       int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       if(!g_structuralMomentumReady ||
+          !g_structuralMomentum.AllowsEntry(_Symbol,dir,structuralMaxAge,gateReason))
          {
           if(InpVerboseLogging)
-             Print("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: required closed-bar snapshot is unavailable or stale.");
-          return(false);
-         }
-       ENUM_AX_DIR structuralBreakout=g_structuralMomentum.BreakoutDirection();
-       if(structuralBreakout!=AX_DIR_NONE && structuralBreakout!=dir)
-         {
-          if(InpVerboseLogging)
-             PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: requested=%s confirmed_breakout=%s volume_ratio=%.2f bar=%s.",
-                         AxDirToString(dir),AxDirToString(structuralBreakout),
-                         g_structuralMomentum.VolumeRatio(),
-                         TimeToString(g_structuralMomentum.BarTime(),TIME_DATE|TIME_MINUTES));
+             PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: symbol=%s reason=%s.",_Symbol,gateReason);
           return(false);
          }
       }
@@ -7784,6 +7771,19 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
+    if(InpEnableStructuralMomentumIntelligence)
+      {
+       g_structuralMomentumReady=g_structuralMomentum.Init(portfolioSymbols,InpRegimeTimeframe,
+          InpStructuralMomentumLookback,InpStructuralMomentumPivotWing,
+          InpStructuralMomentumAtrPeriod,InpStructuralMomentumVolumeLookback,
+          InpStructuralMomentumTouchAtr,InpStructuralMomentumBreakAtr,
+          InpStructuralMomentumMinVolumeRatio);
+       if(!g_structuralMomentumReady)
+          PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: portfolio registry unavailable (%s).",g_structuralMomentum.Status());
+       else
+          g_structuralMomentum.UpdateAll(false,InpVerboseLogging);
+      }
+
    // Every configured symbol receives its own durable pre-order intent journal.
    // An order must never be submitted unless its PREPARE record can be flushed
    // and later reconciled against exact broker order/deal history.
@@ -8022,18 +8022,6 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    AxUpdateHoldingStructures();
-    if(InpEnableStructuralMomentumIntelligence)
-      {
-       g_structuralMomentumReady=g_structuralMomentum.Init(_Symbol,InpRegimeTimeframe,
-          InpStructuralMomentumLookback,InpStructuralMomentumPivotWing,
-          InpStructuralMomentumAtrPeriod,InpStructuralMomentumVolumeLookback,
-          InpStructuralMomentumTouchAtr,InpStructuralMomentumBreakAtr,
-          InpStructuralMomentumMinVolumeRatio);
-       if(!g_structuralMomentumReady)
-          PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: initialization unavailable (%s).",g_structuralMomentum.Status());
-       else if(!g_structuralMomentum.Update())
-          PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: warming up (%s).",g_structuralMomentum.Status());
-      }
    if(InpEnableDashboardTelemetry &&
       (MQLInfoInteger(MQL_TESTER)!=0 || MQLInfoInteger(MQL_OPTIMIZATION)!=0))
       Print("AUTOPSY X DASHBOARD TELEMETRY: disabled in Strategy Tester/optimization; simulated positions must never enter the live broker dashboard.");
@@ -9073,6 +9061,8 @@ void AxProcessTick(void)
    bool snapshotCaptured=false;
    bool multiPositionLifecycleActive=false;
    if(!g_md.OnTickUpdate()) return;
+   if(g_structuralMomentumReady)
+      g_structuralMomentum.UpdateAll(InpEnableStructuralMomentumAlerts,InpVerboseLogging);
    AxUpdateOnnxShadowPortfolio();
 
    // Resolve broker-confirmed fill markouts from the accepted quote stream.
@@ -9578,23 +9568,6 @@ void AxProcessTick(void)
            }
         }
       g_structure.Update();
-      if(g_structuralMomentumReady && g_structuralMomentum.Update())
-        {
-         if(InpEnableStructuralMomentumAlerts)
-           {
-            if(g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE)
-               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": volume-confirmed trendline breakout ",AxDirToString(g_structuralMomentum.BreakoutDirection()));
-            if(g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE)
-               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": RSI trendline break ",AxDirToString(g_structuralMomentum.RsiTrendlineDirection()));
-            if(g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE)
-               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": RSI divergence ",AxDirToString(g_structuralMomentum.DivergenceDirection()));
-           }
-         if(InpVerboseLogging &&
-            (g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE ||
-             g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE ||
-             g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE))
-            PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: %s",g_structuralMomentum.Summary());
-        }
       AxUpdateHoldingStructures();
       if(g_purePriceActionReady)
         {
@@ -11310,6 +11283,20 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       return(false);
      }
 
+    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
+      {
+       int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       string structuralReason="";
+       if(!g_structuralMomentumReady ||
+          !g_structuralMomentum.AllowsEntry(symbol,direction,structuralMaxAge,structuralReason))
+         {
+          if(InpVerboseLogging)
+             PrintFormat("FLIPDEMON PORTFOLIO STRUCTURAL MOMENTUM BLOCK: symbol=%s reason=%s.",
+                         symbol,structuralReason);
+          return(false);
+         }
+      }
+
    SAxAdvancedVwapSnapshot symbolAdvancedVwap;
    ZeroMemory(symbolAdvancedVwap);
    if(InpRequireVWAPDirection)
@@ -12313,6 +12300,8 @@ bool AxResolveDistributedPendingIntent(const SAxAccountRiskSnapshot &snapshot,
 
 void OnTimer(void)
   {
+   if(g_structuralMomentumReady)
+      g_structuralMomentum.UpdateAll(InpEnableStructuralMomentumAlerts,InpVerboseLogging);
    g_multiSymbolPortfolio.UpdateAll(false);
    AxObservePortfolioSpreadCosts();
 
