@@ -31,6 +31,8 @@ struct SAxStructuralMomentumSnapshot
    bool     resistanceValid;
    double   supportLine;
    double   resistanceLine;
+   double   dynamicSupportLine;
+   double   dynamicResistanceLine;
    int      supportTouches;
    int      resistanceTouches;
    bool     filteredBullBreak;
@@ -113,6 +115,24 @@ private:
       if(olderIndex<=newerIndex) return(0.0);
       double slope=(olderPrice-newerPrice)/(double)(olderIndex-newerIndex);
       return(newerPrice+slope*(double)(targetIndex-newerIndex));
+     }
+
+   bool BuildDynamicLine(const MqlRates &rates[],const int count,
+                         const int &pivots[],const bool support,
+                         double &lineOut) const
+     {
+      lineOut=0.0;
+      if(count<5 || ArraySize(pivots)<2) return(false);
+      int newer=pivots[0];
+      int older=pivots[1];
+      if(newer<0 || older<=newer || older>=count) return(false);
+      double newerPrice=support?rates[newer].low:rates[newer].high;
+      double olderPrice=support?rates[older].low:rates[older].high;
+      if(!Valid(newerPrice) || !Valid(olderPrice) ||
+         newerPrice<=0.0 || olderPrice<=0.0)
+         return(false);
+      lineOut=ProjectLine(newer,newerPrice,older,olderPrice,0);
+      return(Valid(lineOut) && lineOut>0.0);
      }
 
    bool FindFilteredLine(const MqlRates &rates[],const int count,
@@ -226,6 +246,8 @@ private:
       m_snapshot.resistanceValid=false;
       m_snapshot.supportLine=0.0;
       m_snapshot.resistanceLine=0.0;
+      m_snapshot.dynamicSupportLine=0.0;
+      m_snapshot.dynamicResistanceLine=0.0;
       m_snapshot.supportTouches=0;
       m_snapshot.resistanceTouches=0;
       m_snapshot.filteredBullBreak=false;
@@ -417,10 +439,14 @@ public:
       m_snapshot.volumeRatio=(averageVolume>0.0)?
                              (double)rates[0].tick_volume/averageVolume:0.0;
       bool volumeConfirmed=(Valid(m_snapshot.volumeRatio) && m_snapshot.volumeRatio>1.0);
-      m_snapshot.dynamicBullBreak=(m_snapshot.resistanceValid && volumeConfirmed &&
-                                   rates[0].close>m_snapshot.resistanceLine+breakBuffer);
-      m_snapshot.dynamicBearBreak=(m_snapshot.supportValid && volumeConfirmed &&
-                                   rates[0].close<m_snapshot.supportLine-breakBuffer);
+      bool dynamicSupportValid=BuildDynamicLine(rates,copied,lowPivots,true,
+                                                m_snapshot.dynamicSupportLine);
+      bool dynamicResistanceValid=BuildDynamicLine(rates,copied,highPivots,false,
+                                                   m_snapshot.dynamicResistanceLine);
+      m_snapshot.dynamicBullBreak=(dynamicResistanceValid && volumeConfirmed &&
+                                   rates[0].close>m_snapshot.dynamicResistanceLine+breakBuffer);
+      m_snapshot.dynamicBearBreak=(dynamicSupportValid && volumeConfirmed &&
+                                   rates[0].close<m_snapshot.dynamicSupportLine-breakBuffer);
 
       // RSI trendline breaks. Only directionally meaningful lines are accepted:
       // falling RSI highs for bullish breaks, rising RSI lows for bearish breaks.
@@ -506,8 +532,8 @@ public:
       double evidence=0.0;
       if(score.action==AX_DIR_BUY)
         {
-         if(m_snapshot.filteredBullBreak) evidence+=2.5;
-         if(m_snapshot.dynamicBullBreak) evidence+=1.5;
+         if(m_snapshot.dynamicBullBreak) evidence+=3.0;
+         else if(m_snapshot.filteredBullBreak) evidence+=2.5;
          if(m_snapshot.rsiBullBreak) evidence+=0.75;
          if(m_snapshot.pivotBullDivergence) evidence+=0.50;
          if(m_snapshot.regressionBullDivergence) evidence+=0.75;
@@ -515,8 +541,8 @@ public:
         }
       else if(score.action==AX_DIR_SELL)
         {
-         if(m_snapshot.filteredBearBreak) evidence+=2.5;
-         if(m_snapshot.dynamicBearBreak) evidence+=1.5;
+         if(m_snapshot.dynamicBearBreak) evidence+=3.0;
+         else if(m_snapshot.filteredBearBreak) evidence+=2.5;
          if(m_snapshot.rsiBearBreak) evidence+=0.75;
          if(m_snapshot.pivotBearDivergence) evidence+=0.50;
          if(m_snapshot.regressionBearDivergence) evidence+=0.75;
