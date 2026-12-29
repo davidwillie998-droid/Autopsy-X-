@@ -153,3 +153,17 @@ class AdaptiveSizingPolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+    def test_strategy_family_identity_is_explicit_and_unknown_by_default(self):
+        from pathlib import Path
+        defs = Path("MQL5/Include/AutopsyX/Defs.mqh").read_text(encoding="utf-8")
+        ea = Path("MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5").read_text(encoding="utf-8")
+        journal = Path("MQL5/Include/AutopsyX/TradeAutopsy.mqh").read_text(encoding="utf-8")
+        self.assertIn("enum ENUM_AX_STRATEGY_FAMILY", defs)
+        self.assertIn("ENUM_AX_STRATEGY_FAMILY strategyFamily;", defs)
+        self.assertIn("g_posState.strategyFamily     = AX_STRATEGY_UNKNOWN;", ea)
+        self.assertIn("g_posState.strategyFamily                  = AX_STRATEGY_UNKNOWN;", ea)
+        self.assertIn("rec.strategyFamily = g_posState.strategyFamily;", ea)
+        self.assertIn("TradeAutopsy_v4.csv", journal)
+        self.assertIn('"StrategyFamily"', journal)
+        self.assertIn("(int)rec.strategyFamily", journal)
