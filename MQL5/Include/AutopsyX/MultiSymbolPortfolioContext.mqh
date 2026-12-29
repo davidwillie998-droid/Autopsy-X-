@@ -78,7 +78,8 @@ public:
              const double precisionCloseLocation,
              const bool captureFastTicks=false,
              const long captureMagic=0,
-             const bool enableStructuralMomentum=true)
+             const bool enableStructuralMomentum=true,
+             const double structuralMomentumScoreWeight=6.0)
      {
       Release();
       string tokens[];
@@ -113,7 +114,8 @@ public:
                                               minConfidenceToEnter,precisionMinBodyRatio,
                                               precisionMinRangeAtr,
                                               precisionCloseLocation,captureFastTicks,captureMagic,
-                                              enableStructuralMomentum);
+                                              enableStructuralMomentum,
+                                              structuralMomentumScoreWeight);
          // Init can return false while history is still loading even though the
          // symbol-owned context is valid and can recover on later updates. Keep
          // those contexts. Do not retain a context whose own initialization failed:
