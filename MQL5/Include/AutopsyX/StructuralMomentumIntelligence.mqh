@@ -291,4 +291,202 @@ public:
                           m_resistanceTouches,m_supportTouches,m_status));
      }
   };
+
+#define AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS 32
+
+// Symbol-owned coordinator. Each configured market owns independent RSI/ATR
+// handles and closed-bar state; off-chart symbols never borrow chart data.
+class CStructuralMomentumPortfolioRegistry
+  {
+private:
+   CStructuralMomentumIntelligence m_engines[AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS];
+   string m_symbols[AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS];
+   bool m_engineInitialized[AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS];
+   int m_count;
+   bool m_initialized;
+   ENUM_TIMEFRAMES m_timeframe;
+   int m_lookback;
+   int m_wing;
+   int m_atrPeriod;
+   int m_volumeLookback;
+   double m_touchAtr;
+   double m_breakAtr;
+   double m_minVolumeRatio;
+   string m_status;
+
+   int FindSymbol(const string symbol) const
+     {
+      for(int i=0;i<m_count;i++)
+         if(m_symbols[i]==symbol) return(i);
+      return(-1);
+     }
+
+public:
+                     CStructuralMomentumPortfolioRegistry(void)
+     {
+      m_count=0;
+      m_initialized=false;
+      m_timeframe=PERIOD_CURRENT;
+      m_lookback=160;
+      m_wing=2;
+      m_atrPeriod=14;
+      m_volumeLookback=20;
+      m_touchAtr=0.15;
+      m_breakAtr=0.10;
+      m_minVolumeRatio=1.20;
+      m_status="NOT_INITIALIZED";
+      for(int i=0;i<AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS;i++)
+        {
+         m_symbols[i]="";
+         m_engineInitialized[i]=false;
+        }
+     }
+
+   void Release(void)
+     {
+      for(int i=0;i<m_count;i++)
+        {
+         m_engines[i].Release();
+         m_symbols[i]="";
+         m_engineInitialized[i]=false;
+        }
+      m_count=0;
+      m_initialized=false;
+      m_status="RELEASED";
+     }
+
+   bool Init(const string csvSymbols,const ENUM_TIMEFRAMES timeframe,
+             const int lookback,const int wing,const int atrPeriod,
+             const int volumeLookback,const double touchAtr,
+             const double breakAtr,const double minVolumeRatio)
+     {
+      Release();
+      if(csvSymbols=="" || lookback<60 || wing<2 || atrPeriod<2 ||
+         volumeLookback<5 || touchAtr<=0.0 || breakAtr<0.0 ||
+         minVolumeRatio<=0.0)
+        {
+         m_status="INVALID_CONFIGURATION_OR_EMPTY_UNIVERSE";
+         return(false);
+        }
+      m_timeframe=timeframe;
+      m_lookback=lookback;
+      m_wing=wing;
+      m_atrPeriod=atrPeriod;
+      m_volumeLookback=volumeLookback;
+      m_touchAtr=touchAtr;
+      m_breakAtr=breakAtr;
+      m_minVolumeRatio=minVolumeRatio;
+      string tokens[];
+      ushort separator=StringGetCharacter(",",0);
+      int tokenCount=StringSplit(csvSymbols,separator,tokens);
+      for(int token=0;token<tokenCount && m_count<AX_STRUCTURAL_MOMENTUM_MAX_SYMBOLS;token++)
+        {
+         string symbol=tokens[token];
+         StringTrimLeft(symbol);
+         StringTrimRight(symbol);
+         if(symbol=="" || FindSymbol(symbol)>=0) continue;
+         int index=m_count;
+         m_symbols[index]=symbol;
+         bool selected=SymbolSelect(symbol,true);
+         if(selected)
+            m_engineInitialized[index]=m_engines[index].Init(symbol,m_timeframe,
+               m_lookback,m_wing,m_atrPeriod,m_volumeLookback,m_touchAtr,
+               m_breakAtr,m_minVolumeRatio);
+         m_count++;
+         if(!m_engineInitialized[index])
+            PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: symbol context pending/unavailable symbol=%s selected=%s.",
+                        symbol,selected?"yes":"no");
+        }
+      if(m_count<=0)
+        {
+         m_status="NO_SYMBOL_CONTEXTS_CREATED";
+         return(false);
+        }
+      m_initialized=true;
+      m_status="INITIALIZED_WITH_PER_SYMBOL_READINESS";
+      return(true);
+     }
+
+   int UpdateAll(const bool enableAlerts=false,const bool verbose=false)
+     {
+      if(!m_initialized) return(0);
+      int readyCount=0;
+      for(int i=0;i<m_count;i++)
+        {
+         if(!m_engineInitialized[i])
+            m_engineInitialized[i]=m_engines[i].Init(m_symbols[i],m_timeframe,
+               m_lookback,m_wing,m_atrPeriod,m_volumeLookback,m_touchAtr,
+               m_breakAtr,m_minVolumeRatio);
+         if(!m_engineInitialized[i]) continue;
+         if(!m_engines[i].Update()) 
+           {
+            if(m_engines[i].Ready()) readyCount++;
+            continue;
+           }
+         if(!m_engines[i].Ready()) continue;
+         readyCount++;
+         if(enableAlerts)
+           {
+            if(m_engines[i].BreakoutDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
+                     ": volume-confirmed trendline breakout ",
+                     AxDirToString(m_engines[i].BreakoutDirection()));
+            if(m_engines[i].RsiTrendlineDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
+                     ": RSI trendline break ",
+                     AxDirToString(m_engines[i].RsiTrendlineDirection()));
+            if(m_engines[i].DivergenceDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
+                     ": RSI divergence ",
+                     AxDirToString(m_engines[i].DivergenceDirection()));
+           }
+         if(verbose &&
+            (m_engines[i].BreakoutDirection()!=AX_DIR_NONE ||
+             m_engines[i].RsiTrendlineDirection()!=AX_DIR_NONE ||
+             m_engines[i].DivergenceDirection()!=AX_DIR_NONE))
+            PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: symbol=%s %s",
+                        m_symbols[i],m_engines[i].Summary());
+        }
+      return(readyCount);
+     }
+
+   bool AllowsEntry(const string symbol,const ENUM_AX_DIR direction,
+                    const int maximumAgeSeconds,string &reason) const
+     {
+      reason="";
+      int index=FindSymbol(symbol);
+      if(!m_initialized || index<0)
+        {
+         reason="STRUCTURAL_MOMENTUM_SYMBOL_CONTEXT_MISSING";
+         return(false);
+        }
+      if(!m_engineInitialized[index] || !m_engines[index].Ready())
+        {
+         reason="STRUCTURAL_MOMENTUM_SNAPSHOT_UNAVAILABLE";
+         return(false);
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0) now=TimeCurrent();
+      datetime barTime=m_engines[index].BarTime();
+      if(barTime<=0 || now<barTime ||
+         (now-barTime)>MathMax(1,maximumAgeSeconds))
+        {
+         reason="STRUCTURAL_MOMENTUM_SNAPSHOT_STALE";
+         return(false);
+        }
+      ENUM_AX_DIR breakout=m_engines[index].BreakoutDirection();
+      if(breakout!=AX_DIR_NONE && breakout!=direction)
+        {
+         reason=StringFormat("OPPOSING_CONFIRMED_VOLUME_BREAKOUT_%s",
+                             AxDirToString(breakout));
+         return(false);
+        }
+      return(true);
+     }
+
+   bool IsInitialized(void) const { return(m_initialized); }
+   int SymbolCount(void) const { return(m_count); }
+   string Status(void) const { return(m_status); }
+  };
+
 #endif
