@@ -18,6 +18,7 @@
 #include "Liquidity.mqh"
 #include "Regime.mqh"
 #include "SignalScore.mqh"
+#include "StructuralMomentumIntelligence.mqh"
 #include "ExitEngine.mqh"
 #include "MultiSymbolRiskRegistry.mqh"
 #include "AdvancedTrendSuite.mqh"
@@ -47,6 +48,8 @@ private:
    CLiquidityEngine              m_liquidity;
    CRegimeEngine                 m_regime;
    CSignalScorer                 m_scorer;
+   CStructuralMomentumIntelligence m_structuralMomentum;
+   bool                           m_structuralReady;
    CAlphaTrendEngine              m_alphaTrend;
    CMFIEngine                     m_mfi;
    CSlingshotEMAEngine            m_slingshot;
@@ -89,6 +92,7 @@ public:
       m_liquidityReady=false;
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
+      m_structuralReady=false;
       m_failureReason="NOT_INITIALIZED";
      }
 
@@ -134,6 +138,9 @@ public:
       m_regimeTimeframe=regimeTimeframe;
       m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
+      m_structuralReady=m_structuralMomentum.Init(m_symbol,regimeTimeframe,false);
+      if(!m_structuralReady)
+         PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM UNAVAILABLE symbol=%s; base signal analysis continues.",m_symbol);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
       // Symbol-owned advanced trend evidence. Use completed H1 bars and the
       // same defaults exposed by the chart-bound advanced trend suite.
@@ -175,6 +182,8 @@ public:
       m_alphaTrend.Deinit();
       m_mfi.Deinit();
       m_slingshot.Deinit();
+      m_structuralMomentum.Release();
+      m_structuralReady=false;
       m_advancedTrendReady=false;
       m_lastAdvancedTrendBar=0;
       m_regime.Deinit();
@@ -221,6 +230,7 @@ public:
         {
          m_lastSignalBar=signalBar;
          if(m_regimeReady) m_regime.Update();
+         if(m_structuralReady) m_structuralMomentum.Update(true);
          if(m_liquidityReady)
            {
             m_liquidity.RefreshLevels();
@@ -244,6 +254,7 @@ public:
       if(m_regimeReady && m_liquidityReady)
         {
          m_score=m_scorer.Evaluate(m_market,m_momentum,m_microstructure,m_liquidity,m_regime);
+         if(m_structuralReady) m_structuralMomentum.ApplyConfirmation(m_score,6.0);
          m_signalReady=(m_market.Count()>=5 && m_regime.TradingAllowed());
         }
       if(!m_w1Ready || !m_d1Ready || !m_h4Ready || !m_precisionReady)
