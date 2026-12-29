@@ -471,11 +471,12 @@ input int            InpMinTradesForGateSignal  = 20;      // Min trades before 
 input int            InpMinTradesForValidation  = 100;     // Min trades before VALIDATED is possible
 input double         InpMaxAcceptableDrawdownPct= 15.0;    // Max drawdown % still compatible with VALIDATED
 
-input double InpStructuralMomentumMinVolumeRatio = 1.20;
-input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
 input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar trendline, RSI divergence and volume-breakout analysis
-input bool InpStructuralMomentumVetoOpposingBreakout = true; // Confirmed opposing, volume-backed trendline breaks veto fresh chart entries
 input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
+input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
+input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
+input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar multi-symbol trendline, RSI divergence and volume-breakout analysis
+input bool InpStructuralMomentumVetoOpposingBreakout = true; // Require a fresh symbol-owned snapshot and veto opposing confirmed volume breaks
 input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input int InpStructuralMomentumLookback = 160;
 input int InpStructuralMomentumPivotWing = 2;
@@ -483,6 +484,8 @@ input int InpStructuralMomentumAtrPeriod = 14;
 input int InpStructuralMomentumVolumeLookback = 20;
 input double InpStructuralMomentumTouchAtr = 0.15;
 input double InpStructuralMomentumBreakAtr = 0.10;
+input double InpStructuralMomentumMinVolumeRatio = 1.20;
+
 input group "=== MISC ===";
 input ENUM_TIMEFRAMES InpRegimeTimeframe        = PERIOD_M1; // Timeframe used for regime/liquidity structure
 input bool            InpShowDashboard          = true;      // Show on-chart dashboard
@@ -4638,7 +4641,6 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                      AxDirToString(dir));
       return(false);
      }
-    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
       {
        int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
        if(!g_structuralMomentumReady ||
@@ -7774,10 +7776,6 @@ int OnInit(void)
     if(InpEnableStructuralMomentumIntelligence)
       {
        g_structuralMomentumReady=g_structuralMomentum.Init(portfolioSymbols,InpRegimeTimeframe,
-          InpStructuralMomentumLookback,InpStructuralMomentumPivotWing,
-          InpStructuralMomentumAtrPeriod,InpStructuralMomentumVolumeLookback,
-          InpStructuralMomentumTouchAtr,InpStructuralMomentumBreakAtr,
-          InpStructuralMomentumMinVolumeRatio);
        if(!g_structuralMomentumReady)
           PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: portfolio registry unavailable (%s).",g_structuralMomentum.Status());
        else
@@ -11283,7 +11281,6 @@ bool AxExecutePortfolioOpportunity(const SAxAIOpportunity &opportunity)
       return(false);
      }
 
-    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
       {
        int structuralMaxAge=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
        string structuralReason="";
