@@ -445,11 +445,11 @@ public:
             if(m_engines[i].RsiTrendlineDirection()!=AX_DIR_NONE)
                Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
                      ": RSI trendline break ",
-                     AxDirToString(m_engines[i].RsiTrendlineDirection()));
+                     DirectionLabel(m_engines[i].RsiTrendlineDirection()));
             if(m_engines[i].DivergenceDirection()!=AX_DIR_NONE)
                Alert("AUTOPSY X ",m_symbols[i]," ",EnumToString(m_timeframe),
                      ": RSI divergence ",
-                     AxDirToString(m_engines[i].DivergenceDirection()));
+                     DirectionLabel(m_engines[i].DivergenceDirection()));
            }
          if(verbose &&
             (m_engines[i].BreakoutDirection()!=AX_DIR_NONE ||
@@ -489,7 +489,7 @@ public:
       if(breakout!=AX_DIR_NONE && breakout!=direction)
         {
          reason=StringFormat("OPPOSING_CONFIRMED_VOLUME_BREAKOUT_%s",
-                             AxDirToString(breakout));
+                             DirectionLabel(breakout));
          return(false);
         }
       return(true);
