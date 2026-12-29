@@ -519,7 +519,8 @@ SAxTradeRecord AxBuildTradeRecord(const double closePrice,const double grossProf
    rec.buyScore      = g_posState.entryBuyScore;
    rec.sellScore     = g_posState.entrySellScore;
    rec.confidence    = g_posState.entryConfidence;
-   rec.regime        = g_posState.entryRegime;
+   rec.regime        = g_posState.entryRegime;    rec.strategyFamily = g_posState.strategyFamily;
+
    rec.entryReason   = g_posState.entryReason;
    rec.exitReason    = reason;
    rec.mfe           = g_posState.mfeCurrency;
