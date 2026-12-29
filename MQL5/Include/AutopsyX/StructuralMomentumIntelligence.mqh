@@ -184,7 +184,7 @@ public:
       m_resistanceTouches=0;
       m_supportTouches=0;
 
-      int needed=MathMax(m_lookback,m_volumeLookback+5);
+      int needed=(int)MathMax(m_lookback,m_volumeLookback+5);
       MqlRates rates[];
       double rsi[];
       double atr[];
@@ -505,7 +505,7 @@ public:
       if(now<=0) now=TimeCurrent();
       datetime barTime=m_engines[index].BarTime();
       if(barTime<=0 || now<barTime ||
-         (now-barTime)>MathMax(1,maximumAgeSeconds))
+         (now-barTime)>(int)MathMax(1,maximumAgeSeconds))
         {
          reason="STRUCTURAL_MOMENTUM_SNAPSHOT_STALE";
          return(false);
