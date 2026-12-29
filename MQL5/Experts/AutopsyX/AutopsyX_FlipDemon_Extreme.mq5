@@ -471,10 +471,10 @@ input int            InpMinTradesForGateSignal  = 20;      // Min trades before 
 input int            InpMinTradesForValidation  = 100;     // Min trades before VALIDATED is possible
 input double         InpMaxAcceptableDrawdownPct= 15.0;    // Max drawdown % still compatible with VALIDATED
 
-input group "=== MISC ===";
 input group "=== STRUCTURAL MOMENTUM INTELLIGENCE ===";
 input bool InpEnableStructuralMomentumIntelligence = true; // Closed-bar trendline, RSI divergence and volume-breakout analysis
 input bool InpStructuralMomentumVetoOpposingBreakout = true; // Confirmed opposing, volume-backed trendline breaks veto fresh chart entries
+input bool InpEnableStructuralMomentumAlerts = false; // Terminal alerts on newly confirmed closed-bar events
 input int InpStructuralMomentumLookback = 160;
 input int InpStructuralMomentumPivotWing = 2;
 input int InpStructuralMomentumAtrPeriod = 14;
@@ -482,6 +482,7 @@ input int InpStructuralMomentumVolumeLookback = 20;
 input double InpStructuralMomentumTouchAtr = 0.15;
 input double InpStructuralMomentumBreakAtr = 0.10;
 input double InpStructuralMomentumMinVolumeRatio = 1.20;
+input group "=== MISC ===";
 input ENUM_TIMEFRAMES InpRegimeTimeframe        = PERIOD_M1; // Timeframe used for regime/liquidity structure
 input bool            InpShowDashboard          = true;      // Show on-chart dashboard
 input bool            InpCloseAllOnKill         = true;      // Close open position when kill switch activates
@@ -4636,9 +4637,14 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
                      AxDirToString(dir));
       return(false);
      }
-    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout &&
-       g_structuralMomentumReady && g_structuralMomentum.Ready())
+    if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
       {
+       if(!g_structuralMomentumReady || !g_structuralMomentum.Ready())
+         {
+          if(InpVerboseLogging)
+             Print("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: required closed-bar snapshot is unavailable or stale.");
+          return(false);
+         }
        ENUM_AX_DIR structuralBreakout=g_structuralMomentum.BreakoutDirection();
        if(structuralBreakout!=AX_DIR_NONE && structuralBreakout!=dir)
          {
@@ -9566,11 +9572,23 @@ void AxProcessTick(void)
            }
         }
       g_structure.Update();
-      if(g_structuralMomentumReady && g_structuralMomentum.Update() && InpVerboseLogging &&
-         (g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE ||
-          g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE ||
-          g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE))
-         PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: %s",g_structuralMomentum.Summary());
+      if(g_structuralMomentumReady && g_structuralMomentum.Update())
+        {
+         if(InpEnableStructuralMomentumAlerts)
+           {
+            if(g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": volume-confirmed trendline breakout ",AxDirToString(g_structuralMomentum.BreakoutDirection()));
+            if(g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": RSI trendline break ",AxDirToString(g_structuralMomentum.RsiTrendlineDirection()));
+            if(g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE)
+               Alert("AUTOPSY X ",_Symbol," ",EnumToString(InpRegimeTimeframe),": RSI divergence ",AxDirToString(g_structuralMomentum.DivergenceDirection()));
+           }
+         if(InpVerboseLogging &&
+            (g_structuralMomentum.BreakoutDirection()!=AX_DIR_NONE ||
+             g_structuralMomentum.RsiTrendlineDirection()!=AX_DIR_NONE ||
+             g_structuralMomentum.DivergenceDirection()!=AX_DIR_NONE))
+            PrintFormat("AUTOPSY X STRUCTURAL MOMENTUM: %s",g_structuralMomentum.Summary());
+        }
       AxUpdateHoldingStructures();
       if(g_purePriceActionReady)
         {
