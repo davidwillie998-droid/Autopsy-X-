@@ -4639,7 +4639,13 @@ bool AxAttemptEntry(const ENUM_AX_DIR dir,const SAxScore &score,const int flipSe
      }
     if(InpEnableStructuralMomentumIntelligence && InpStructuralMomentumVetoOpposingBreakout)
       {
-       if(!g_structuralMomentumReady || !g_structuralMomentum.Ready())
+       datetime structuralNow=TimeTradeServer();
+       if(structuralNow<=0) structuralNow=TimeCurrent();
+       datetime structuralBarTime=g_structuralMomentum.BarTime();
+       int structuralMaxAgeSeconds=MathMax(60,PeriodSeconds(InpRegimeTimeframe)*2);
+       if(!g_structuralMomentumReady || !g_structuralMomentum.Ready() ||
+          structuralBarTime<=0 || structuralNow<structuralBarTime ||
+          (structuralNow-structuralBarTime)>structuralMaxAgeSeconds)
          {
           if(InpVerboseLogging)
              Print("FLIPDEMON STRUCTURAL MOMENTUM BLOCK: required closed-bar snapshot is unavailable or stale.");
