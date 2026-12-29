@@ -106,7 +106,8 @@ public:
              const double precisionMinRangeAtr,
              const double precisionCloseLocation,
              const bool captureFastTicks=false,
-             const long captureMagic=0)
+             const long captureMagic=0,
+             const bool enableStructuralMomentum=true)
      {
       Release();
       if(StringLen(symbol)==0 || !SymbolSelect(symbol,true))
@@ -138,8 +139,9 @@ public:
       m_regimeTimeframe=regimeTimeframe;
       m_minConfidenceToEnter=minConfidenceToEnter;
       m_regimeReady=m_regime.Init(m_symbol,regimeTimeframe);
-      m_structuralReady=m_structuralMomentum.Init(m_symbol,regimeTimeframe,false);
-      if(!m_structuralReady)
+      m_structuralReady=(enableStructuralMomentum &&
+                         m_structuralMomentum.Init(m_symbol,regimeTimeframe,false));
+      if(enableStructuralMomentum && !m_structuralReady)
          PrintFormat("FLIPDEMON STRUCTURAL MOMENTUM UNAVAILABLE symbol=%s; base signal analysis continues.",m_symbol);
       m_liquidityReady=m_liquidity.Init(m_symbol,regimeTimeframe);
       // Symbol-owned advanced trend evidence. Use completed H1 bars and the
