@@ -730,6 +730,9 @@ void AxInitPositionState(const ulong ticket,const ENUM_AX_DIR dir,const double l
    g_posState.entrySellScore     = score.sellScore;
    g_posState.entryConfidence    = score.confidence;
    g_posState.entryRegime        = score.regime;
+   // Never infer strategy identity from regime or free-text tags.
+   // The entry arbiter must provide a verified family before attribution is enabled.
+   g_posState.strategyFamily     = AX_STRATEGY_UNKNOWN;
    g_posState.entryReason        = entryReason;
    g_posState.entrySpreadPts     = g_md.CurrentSpreadPts();
    double point = g_md.Point();
@@ -1442,6 +1445,7 @@ void AxReconcileExistingPosition(void)
    g_posState.entrySellScore                = 0;
    g_posState.entryConfidence                = 0;
    g_posState.entryRegime                     = AX_REGIME_UNSAFE;
+   g_posState.strategyFamily                  = AX_STRATEGY_UNKNOWN;
    g_posState.entryReason                      = "RECONCILED_ON_INIT";
    g_posState.entrySpreadPts                    = 0;
    g_posState.entrySlippagePts                   = 0;
