@@ -22,7 +22,6 @@ struct SAxCampaignSequencePolicy
    string   accountCurrency;
    string   symbol;
    string   campaignId;
-   int      maximumApprovedDepth;
    bool     marketSnapshotKnown;
    bool     contractMetadataKnown;
    bool     adverseLossModelKnown;
@@ -93,8 +92,7 @@ public:
       decision.rejectionReason="UNSET";
 
       if(policy.accountCurrency=="" || policy.symbol=="" ||
-         policy.campaignId=="" || policy.maximumApprovedDepth<=0 ||
-         ArraySize(levels)<=0 || ArraySize(levels)>policy.maximumApprovedDepth)
+         policy.campaignId=="" || ArraySize(levels)<=0)
         {
          Reject(decision,"INVALID_CAMPAIGN_IDENTITY_OR_SEQUENCE_DEPTH");
          return(false);
