@@ -119,6 +119,15 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("precisionCloseLocation,captureFastTicks,captureMagic,", portfolio)
         self.assertIn("structuralMomentumScoreWeight=6.0", portfolio)
 
+    def test_conflicting_structure_reduces_confirmation_and_divergence_is_not_double_counted(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("double opposingEvidence=0.0", source)
+        self.assertIn("alignedEvidence+alignedDivergence-", source)
+        self.assertIn("opposingEvidence-opposingDivergence", source)
+        self.assertIn("MathMax(alignedDivergence,0.75)", source)
+        self.assertIn("MathMax(opposingDivergence,0.75)", source)
+        self.assertIn("-maximumWeight,maximumWeight", source)
+
     def test_confirmation_cannot_create_a_direction_from_no_base_signal(self):
         source = MODULE.read_text(encoding="utf-8")
         self.assertIn("score.action==AX_DIR_NONE", source)
