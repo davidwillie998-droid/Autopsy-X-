@@ -258,6 +258,9 @@ private:
 
    void ResetSnapshot(const string status)
      {
+      // Failed history/buffer reads must be retried on the next update,
+      // even when the latest completed bar has not changed.
+      m_lastBarTime=0;
       m_snapshot.available=false;
       m_snapshot.barTime=0;
       m_snapshot.rsi=0.0;
