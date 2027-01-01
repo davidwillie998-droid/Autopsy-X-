@@ -133,6 +133,13 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("score.action==AX_DIR_NONE", source)
         self.assertIn("Confirmation only: never manufactures a direction", source)
 
+    def test_structural_confirmation_cannot_reverse_the_base_signal(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("const ENUM_AX_DIR baseDirection=score.action", source)
+        self.assertIn("score.action!=AX_DIR_NONE && score.action!=baseDirection", source)
+        self.assertIn("score.action=AX_DIR_NONE", source)
+        self.assertIn("A reverse trade needs a fresh base signal", source)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
