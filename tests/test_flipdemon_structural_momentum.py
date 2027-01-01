@@ -59,6 +59,15 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         self.assertIn("currentRsi<projected-2.0", source)
         self.assertIn("older-newer>=AX_SMI_DEFAULT_MIN_LINE_BARS", source)
 
+    def test_pivot_divergence_requires_material_price_rsi_and_time_separation(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("AX_SMI_DEFAULT_MIN_DIV_BARS   8", source)
+        self.assertIn("AX_SMI_DEFAULT_MIN_DIV_ATR    0.25", source)
+        self.assertIn("AX_SMI_DEFAULT_MIN_DIV_RSI    3.0", source)
+        self.assertIn("pivotSeparation>=AX_SMI_DEFAULT_MIN_DIV_BARS", source)
+        self.assertIn("priceDisplacement>=AX_SMI_DEFAULT_MIN_DIV_ATR*currentAtr", source)
+        self.assertIn("rsiDisplacement>=AX_SMI_DEFAULT_MIN_DIV_RSI", source)
+
     def test_rsi_pivot_and_regression_divergence_are_separate_engines(self):
         source = MODULE.read_text(encoding="utf-8")
         self.assertIn("m_snapshot.rsiBullBreak", source)
