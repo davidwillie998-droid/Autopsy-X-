@@ -17,6 +17,9 @@
 #define AX_SMI_DEFAULT_MIN_TOUCHES    3
 #define AX_SMI_DEFAULT_MAX_LINE_AGE   150
 #define AX_SMI_DEFAULT_MIN_LINE_BARS  10
+#define AX_SMI_DEFAULT_MIN_DIV_BARS   8
+#define AX_SMI_DEFAULT_MIN_DIV_ATR    0.25
+#define AX_SMI_DEFAULT_MIN_DIV_RSI    3.0
 #define AX_SMI_DEFAULT_REG_WINDOW     20
 #define AX_SMI_MAX_PIVOTS             64
 
@@ -496,14 +499,22 @@ public:
       if(ArraySize(lowPivots)>=2)
         {
          int recent=lowPivots[0],prior=lowPivots[1];
-         m_snapshot.pivotBullDivergence=(rates[recent].low<rates[prior].low &&
-                                         rsi[recent]>rsi[prior]);
+         int pivotSeparation=prior-recent;
+         double priceDisplacement=rates[prior].low-rates[recent].low;
+         double rsiDisplacement=rsi[recent]-rsi[prior];
+         m_snapshot.pivotBullDivergence=(pivotSeparation>=AX_SMI_DEFAULT_MIN_DIV_BARS &&
+                                         priceDisplacement>=AX_SMI_DEFAULT_MIN_DIV_ATR*currentAtr &&
+                                         rsiDisplacement>=AX_SMI_DEFAULT_MIN_DIV_RSI);
         }
       if(ArraySize(highPivots)>=2)
         {
          int recent=highPivots[0],prior=highPivots[1];
-         m_snapshot.pivotBearDivergence=(rates[recent].high>rates[prior].high &&
-                                         rsi[recent]<rsi[prior]);
+         int pivotSeparation=prior-recent;
+         double priceDisplacement=rates[recent].high-rates[prior].high;
+         double rsiDisplacement=rsi[prior]-rsi[recent];
+         m_snapshot.pivotBearDivergence=(pivotSeparation>=AX_SMI_DEFAULT_MIN_DIV_BARS &&
+                                         priceDisplacement>=AX_SMI_DEFAULT_MIN_DIV_ATR*currentAtr &&
+                                         rsiDisplacement>=AX_SMI_DEFAULT_MIN_DIV_RSI);
         }
 
       // Independent regression divergence. Price slope is normalized by ATR
