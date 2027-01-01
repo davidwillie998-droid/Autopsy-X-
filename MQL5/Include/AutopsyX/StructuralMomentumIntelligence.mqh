@@ -573,6 +573,7 @@ public:
       if(!m_snapshot.available || score.action==AX_DIR_NONE ||
          !Valid(maximumWeight) || maximumWeight<=0.0)
          return;
+      const ENUM_AX_DIR baseDirection=score.action;
       double alignedEvidence=0.0;
       double opposingEvidence=0.0;
       double alignedDivergence=0.0;
@@ -625,6 +626,10 @@ public:
          else if(score.sellScore>score.buyScore && score.sellScore>=score.minimumScoreToAct)
             score.action=AX_DIR_SELL;
         }
+      // Structural confirmation may strengthen or invalidate the base direction,
+      // but it must never reverse it. A reverse trade needs a fresh base signal.
+      if(score.action!=AX_DIR_NONE && score.action!=baseDirection)
+         score.action=AX_DIR_NONE;
      }
   };
 
