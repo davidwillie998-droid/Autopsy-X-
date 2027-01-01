@@ -573,24 +573,47 @@ public:
       if(!m_snapshot.available || score.action==AX_DIR_NONE ||
          !Valid(maximumWeight) || maximumWeight<=0.0)
          return;
-      double evidence=0.0;
+      double alignedEvidence=0.0;
+      double opposingEvidence=0.0;
+      double alignedDivergence=0.0;
+      double opposingDivergence=0.0;
       if(score.action==AX_DIR_BUY)
         {
-         if(m_snapshot.dynamicBullBreak) evidence+=3.0;
-         else if(m_snapshot.filteredBullBreak) evidence+=2.5;
-         if(m_snapshot.rsiBullBreak) evidence+=0.75;
-         if(m_snapshot.pivotBullDivergence) evidence+=0.50;
-         if(m_snapshot.regressionBullDivergence) evidence+=0.75;
-         score.buyScore=AxClampD(score.buyScore+MathMin(maximumWeight,evidence),0.0,100.0);
+         if(m_snapshot.dynamicBullBreak) alignedEvidence+=3.0;
+         else if(m_snapshot.filteredBullBreak) alignedEvidence+=2.5;
+         if(m_snapshot.dynamicBearBreak) opposingEvidence+=3.0;
+         else if(m_snapshot.filteredBearBreak) opposingEvidence+=2.5;
+         if(m_snapshot.rsiBullBreak) alignedEvidence+=0.75;
+         if(m_snapshot.rsiBearBreak) opposingEvidence+=0.75;
+         if(m_snapshot.pivotBullDivergence) alignedDivergence=0.50;
+         if(m_snapshot.regressionBullDivergence)
+            alignedDivergence=MathMax(alignedDivergence,0.75);
+         if(m_snapshot.pivotBearDivergence) opposingDivergence=0.50;
+         if(m_snapshot.regressionBearDivergence)
+            opposingDivergence=MathMax(opposingDivergence,0.75);
+         double netEvidence=AxClampD(alignedEvidence+alignedDivergence-
+                                     opposingEvidence-opposingDivergence,
+                                     -maximumWeight,maximumWeight);
+         score.buyScore=AxClampD(score.buyScore+netEvidence,0.0,100.0);
         }
       else if(score.action==AX_DIR_SELL)
         {
-         if(m_snapshot.dynamicBearBreak) evidence+=3.0;
-         else if(m_snapshot.filteredBearBreak) evidence+=2.5;
-         if(m_snapshot.rsiBearBreak) evidence+=0.75;
-         if(m_snapshot.pivotBearDivergence) evidence+=0.50;
-         if(m_snapshot.regressionBearDivergence) evidence+=0.75;
-         score.sellScore=AxClampD(score.sellScore+MathMin(maximumWeight,evidence),0.0,100.0);
+         if(m_snapshot.dynamicBearBreak) alignedEvidence+=3.0;
+         else if(m_snapshot.filteredBearBreak) alignedEvidence+=2.5;
+         if(m_snapshot.dynamicBullBreak) opposingEvidence+=3.0;
+         else if(m_snapshot.filteredBullBreak) opposingEvidence+=2.5;
+         if(m_snapshot.rsiBearBreak) alignedEvidence+=0.75;
+         if(m_snapshot.rsiBullBreak) opposingEvidence+=0.75;
+         if(m_snapshot.pivotBearDivergence) alignedDivergence=0.50;
+         if(m_snapshot.regressionBearDivergence)
+            alignedDivergence=MathMax(alignedDivergence,0.75);
+         if(m_snapshot.pivotBullDivergence) opposingDivergence=0.50;
+         if(m_snapshot.regressionBullDivergence)
+            opposingDivergence=MathMax(opposingDivergence,0.75);
+         double netEvidence=AxClampD(alignedEvidence+alignedDivergence-
+                                     opposingEvidence-opposingDivergence,
+                                     -maximumWeight,maximumWeight);
+         score.sellScore=AxClampD(score.sellScore+netEvidence,0.0,100.0);
         }
       score.scoreGap=MathAbs(score.buyScore-score.sellScore);
       score.confidence=AxClampD(score.scoreGap*1.15,0.0,100.0);
