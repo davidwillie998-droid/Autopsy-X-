@@ -118,19 +118,37 @@ private:
      }
 
    bool BuildDynamicLine(const MqlRates &rates[],const int count,
-                         const int &pivots[],const bool support,
+                         const int &pivots[],const bool support,const double atr,
                          double &lineOut) const
      {
       lineOut=0.0;
-      if(count<5 || ArraySize(pivots)<2) return(false);
+      if(count<20 || ArraySize(pivots)<2 || !Valid(atr) || atr<=0.0)
+         return(false);
       int newer=pivots[0];
       int older=pivots[1];
-      if(newer<0 || older<=newer || older>=count) return(false);
+      if(newer<0 || newer>AX_SMI_DEFAULT_MAX_LINE_AGE ||
+         older<=newer || older>=count ||
+         older-newer<AX_SMI_DEFAULT_MIN_LINE_BARS)
+         return(false);
       double newerPrice=support?rates[newer].low:rates[newer].high;
       double olderPrice=support?rates[older].low:rates[older].high;
       if(!Valid(newerPrice) || !Valid(olderPrice) ||
          newerPrice<=0.0 || olderPrice<=0.0)
          return(false);
+
+      // A projected line is only valid if intervening completed candles
+      // respected it. Bar zero is deliberately excluded so a fresh breakout
+      // remains observable instead of invalidating its own reference line.
+      const double violationBand=0.5*atr;
+      for(int bar=1;bar<=older;bar++)
+        {
+         double projected=ProjectLine(newer,newerPrice,older,olderPrice,bar);
+         if(!Valid(projected) || projected<=0.0) return(false);
+         if(support && rates[bar].close<projected-violationBand)
+            return(false);
+         if(!support && rates[bar].close>projected+violationBand)
+            return(false);
+        }
       lineOut=ProjectLine(newer,newerPrice,older,olderPrice,0);
       return(Valid(lineOut) && lineOut>0.0);
      }
@@ -438,10 +456,10 @@ public:
       double averageVolume=(volumeSamples>0)?priorVolume/(double)volumeSamples:0.0;
       m_snapshot.volumeRatio=(averageVolume>0.0)?
                              (double)rates[0].tick_volume/averageVolume:0.0;
-      bool volumeConfirmed=(Valid(m_snapshot.volumeRatio) && m_snapshot.volumeRatio>1.0);
-      bool dynamicSupportValid=BuildDynamicLine(rates,copied,lowPivots,true,
+      bool volumeConfirmed=(Valid(m_snapshot.volumeRatio) && m_snapshot.volumeRatio>=1.20);
+      bool dynamicSupportValid=BuildDynamicLine(rates,copied,lowPivots,true,currentAtr,
                                                 m_snapshot.dynamicSupportLine);
-      bool dynamicResistanceValid=BuildDynamicLine(rates,copied,highPivots,false,
+      bool dynamicResistanceValid=BuildDynamicLine(rates,copied,highPivots,false,currentAtr,
                                                    m_snapshot.dynamicResistanceLine);
       m_snapshot.dynamicBullBreak=(dynamicResistanceValid && volumeConfirmed &&
                                    rates[0].close>m_snapshot.dynamicResistanceLine+breakBuffer);
@@ -453,19 +471,23 @@ public:
       if(ArraySize(rsiHighPivots)>=2)
         {
          int newer=rsiHighPivots[0],older=rsiHighPivots[1];
-         if(older>newer && rsi[newer]<rsi[older])
+         if(older-newer>=AX_SMI_DEFAULT_MIN_LINE_BARS &&
+            newer<=AX_SMI_DEFAULT_MAX_LINE_AGE && rsi[newer]<rsi[older])
            {
             double projected=ProjectLine(newer,rsi[newer],older,rsi[older],0);
-            m_snapshot.rsiBullBreak=(currentRsi>projected+1.5);
+            m_snapshot.rsiBullBreak=(Valid(projected) &&
+                                     currentRsi>projected+2.0);
            }
         }
       if(ArraySize(rsiLowPivots)>=2)
         {
          int newer=rsiLowPivots[0],older=rsiLowPivots[1];
-         if(older>newer && rsi[newer]>rsi[older])
+         if(older-newer>=AX_SMI_DEFAULT_MIN_LINE_BARS &&
+            newer<=AX_SMI_DEFAULT_MAX_LINE_AGE && rsi[newer]>rsi[older])
            {
             double projected=ProjectLine(newer,rsi[newer],older,rsi[older],0);
-            m_snapshot.rsiBearBreak=(currentRsi<projected-1.5);
+            m_snapshot.rsiBearBreak=(Valid(projected) &&
+                                     currentRsi<projected-2.0);
            }
         }
 
