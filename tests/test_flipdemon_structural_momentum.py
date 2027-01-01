@@ -38,11 +38,26 @@ class StructuralMomentumSourceTests(unittest.TestCase):
         source = MODULE.read_text(encoding="utf-8")
         self.assertIn("rates[i].tick_volume", source)
         self.assertIn("m_snapshot.volumeRatio", source)
-        self.assertIn("m_snapshot.volumeRatio>1.0", source)
+        self.assertIn("m_snapshot.volumeRatio>=1.20", source)
         self.assertIn("m_snapshot.dynamicBullBreak", source)
         self.assertIn("m_snapshot.dynamicBearBreak", source)
         self.assertIn("BuildDynamicLine(rates,copied,lowPivots,true", source)
         self.assertIn("BuildDynamicLine(rates,copied,highPivots,false", source)
+
+    def test_dynamic_lines_are_age_span_and_invalidation_filtered(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("older-newer<AX_SMI_DEFAULT_MIN_LINE_BARS", source)
+        self.assertIn("newer>AX_SMI_DEFAULT_MAX_LINE_AGE", source)
+        self.assertIn("Bar zero is deliberately excluded", source)
+        self.assertIn("rates[bar].close<projected-violationBand", source)
+        self.assertIn("rates[bar].close>projected+violationBand", source)
+
+    def test_breakout_volume_and_rsi_line_breaks_require_stronger_confirmation(self):
+        source = MODULE.read_text(encoding="utf-8")
+        self.assertIn("m_snapshot.volumeRatio>=1.20", source)
+        self.assertIn("currentRsi>projected+2.0", source)
+        self.assertIn("currentRsi<projected-2.0", source)
+        self.assertIn("older-newer>=AX_SMI_DEFAULT_MIN_LINE_BARS", source)
 
     def test_rsi_pivot_and_regression_divergence_are_separate_engines(self):
         source = MODULE.read_text(encoding="utf-8")
