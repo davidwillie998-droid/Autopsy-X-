@@ -13,6 +13,15 @@ EA = ROOT / "MQL5/Experts/AutopsyX/AutopsyX_FlipDemon_Extreme.mq5"
 
 
 class StructuralMomentumSourceTests(unittest.TestCase):
+    def test_failed_snapshot_resets_bar_cache_so_same_bar_can_retry(self):
+        source = MODULE.read_text(encoding="utf-8")
+        reset_start = source.index("void ResetSnapshot(const string status)")
+        reset_end = source.index("void EmitAlerts(void)", reset_start)
+        reset = source[reset_start:reset_end]
+        self.assertIn("m_lastBarTime=0", reset)
+        self.assertIn("latestClosedBar==m_lastBarTime", source)
+        self.assertIn("ResetSnapshot(\"INDICATOR_HISTORY_UNAVAILABLE\")", source)
+
     def test_module_uses_completed_bars_and_confirmed_pivots(self):
         source = MODULE.read_text(encoding="utf-8")
         self.assertIn("iTime(m_symbol,m_timeframe,1)", source)
