@@ -36,26 +36,16 @@ public:
          return(false);
         }
 
-      // Scores and confidence are evidence strengths, not win probabilities.
-      // Allocation is a share of independently approved monetary capacity.
-      // Confidence is weighted explicitly so a high directional score with
-      // weak calibration cannot command an oversized share of the portfolio.
-      double directionalStrength=AxClampD(selectedScore/100.0,0.0,1.0);
-      double separationStrength=AxClampD(score.scoreGap/100.0,0.0,1.0);
-      double confidenceStrength=AxClampD(score.confidence/100.0,0.0,1.0);
-
-      double evidence=AxClampD(0.40*directionalStrength+
-                               0.25*separationStrength+
-                               0.35*confidenceStrength,0.0,1.0);
-      allocationFraction=MathPow(evidence,1.15);
-      allocationFraction=AxClampD(allocationFraction,0.0,1.0);
-      if(!MathIsValidNumber(allocationFraction) || allocationFraction<=0.0)
-        {
-         allocationFraction=0.0;
-         reason="OPPORTUNITY_ALLOCATION_NOT_POSITIVE";
-         return(false);
-        }
-      reason="OPPORTUNITY_ALLOCATION_APPROVED";
+      // AUTOPSY X is an opportunity-driven account-flipping system.
+      // Once the complete upstream entry gate has produced a valid direction,
+      // score, separation and confidence above their configured thresholds,
+      // allocate the full remaining monetary survival capacity to this setup.
+      // This is NOT a claim that 100% of equity is safe to lose: the supplied
+      // capacity is already net of open, pending and reserved stop exposure,
+      // and downstream hybrid sizing, broker volume, margin and execution
+      // preflights remain mandatory.
+      allocationFraction=1.0;
+      reason="FULL_REMAINING_SURVIVAL_CAPACITY_ALLOCATED";
       return(true);
      }
   };
